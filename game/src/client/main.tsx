@@ -11,7 +11,7 @@ import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target 
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
+  moveLabel, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
 
@@ -903,11 +903,13 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
     case 'priority':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: {s.stack.length ? 'respond, or pass to resolve the top of the stack' : `your priority (${STEP_LABEL[s.step]})`}</div>
-          <div class="muted small">Click a card to play it or use its abilities. Mana is paid automatically.</div>
+          <div class="ptitle">{name}: {s.stack.length ? 'respond, or pass' : STEP_LABEL[s.step]}</div>
+          <div class="muted small">{s.stack.length
+            ? 'Passing lets the top of the stack resolve. Click a card to respond instead.'
+            : 'Click a card to play it. Click a land to tap it for mana.'}</div>
           <div class="row">
-            <button class="primary" onClick={() => act(decider, { type: 'pass' })}>{s.stack.length ? 'Pass (resolve)' : 'Pass'}</button>
-            {!s.stack.length && <button onClick={onPassTurn}>Pass to next turn</button>}
+            <button class="primary" onClick={() => act(decider, { type: 'pass' })}>{s.stack.length ? 'Pass' : moveLabel(s)}</button>
+            {!s.stack.length && !(s.step === 'end' && s.active === decider) && <button onClick={onPassTurn}>{s.active === decider ? 'End turn' : 'Skip to my turn'}</button>}
           </div>
         </div>
       );

@@ -124,10 +124,25 @@ export function targetLabel(s: GameState, t: Target): string {
 }
 
 export const STEP_LABEL: Record<Step, string> = {
-  untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main 1', beginCombat: 'Combat', declareAttackers: 'Attackers',
-  declareBlockers: 'Blockers', firstStrikeDamage: 'First strike', combatDamage: 'Damage', endCombat: 'End combat',
-  main2: 'Main 2', end: 'End', cleanup: 'Cleanup',
+  untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main 1', beginCombat: 'Combat', declareAttackers: 'Declare Attackers',
+  declareBlockers: 'Declare Blockers', firstStrikeDamage: 'First Strike Damage', combatDamage: 'Combat Damage', endCombat: 'End of Combat',
+  main2: 'Main 2', end: 'End Step', cleanup: 'Cleanup',
 };
+
+/**
+ * What passing with an empty stack does, as a button label: the step the game moves to
+ * (skipping blockers/damage when nobody attacked), or "End turn" at the end step.
+ */
+export function moveLabel(s: GameState): string {
+  const attacked = !!s.combat && s.combat.attackers.length > 0;
+  const next: Partial<Record<Step, Step>> = {
+    upkeep: 'draw', draw: 'main1', main1: 'beginCombat', beginCombat: 'declareAttackers',
+    declareAttackers: attacked ? 'declareBlockers' : 'endCombat', declareBlockers: 'combatDamage',
+    firstStrikeDamage: 'combatDamage', combatDamage: 'endCombat', endCombat: 'main2', main2: 'end',
+  };
+  const n = next[s.step];
+  return n ? `Move to ${STEP_LABEL[n]}` : 'End turn';
+}
 
 // ---------- auto-pass ----------
 
