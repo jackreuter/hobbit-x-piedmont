@@ -1074,30 +1074,31 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
   );
 }
 
-/** A graveyard or exile, top to bottom (most recent first), with a large view of the hovered card. */
+/**
+ * A graveyard or exile as the cards themselves, fanned so each name shows; the most recent card lies
+ * fully visible at the bottom, like the top of the pile. Hover to see one large, click to open it.
+ */
 function ZoneView({ s, player, zone, onOpen, onClose }: { s: GameState; player: PlayerId; zone: 'graveyard' | 'exile'; onOpen: (id: ObjId, e: MouseEvent) => void; onClose: () => void }) {
-  const ids = [...s.players[player][zone]].reverse();
-  const [focus, setFocus] = useState<ObjId | null>(ids[0] ?? null);
+  const ids = s.players[player][zone]; // oldest first; the last one is on top
+  const [focus, setFocus] = useState<ObjId | null>(ids[ids.length - 1] ?? null);
   const fd = focus !== null && s.objects[focus] ? getDef(s.objects[focus].def) : null;
   return (
     <div class="card-view" onClick={onClose}>
       <div class="zone-body" onClick={(e) => e.stopPropagation()}>
         <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
-        <div class="zone-list">
-          <h3>{s.players[player].name}'s {zone} <span class="muted small">({ids.length}, top first)</span></h3>
+        <div class="zone-col">
+          <h3>{s.players[player].name}'s {zone} <span class="muted small">({ids.length})</span></h3>
           {!ids.length && <p class="muted">Empty.</p>}
-          <ol>
-            {ids.map((id, i) => {
+          <div class="zone-stack">
+            {ids.map((id) => {
               const d = getDef(s.objects[id].def);
               return (
-                <li key={id} class={focus === id ? 'on' : ''} onMouseEnter={() => setFocus(id)} onClick={(e) => onOpen(id, e as MouseEvent)}>
-                  <span class="zone-pos">{i === 0 ? 'Top' : i + 1}</span>
-                  <span class="zone-name">{d.name}</span>
-                  <span class="zone-type muted small">{d.types.join(' ')}</span>
-                </li>
+                <div key={id} class={`zone-card ${focus === id ? 'on' : ''}`} onMouseEnter={() => setFocus(id)} onClick={(e) => onOpen(id, e as MouseEvent)}>
+                  {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <div class="textcard"><b>{d.name}</b></div>}
+                </div>
               );
             })}
-          </ol>
+          </div>
         </div>
         {fd && <div class="zone-preview">{fd.image ? <img src={fd.image} alt={fd.name} /> : <div class="textcard big"><b>{fd.name}</b><p>{fd.text}</p></div>}</div>}
       </div>

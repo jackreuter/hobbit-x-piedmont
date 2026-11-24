@@ -351,13 +351,14 @@ button.mana { min-width: 34px; }
 
 /* Graveyard / exile viewer */
 .zone-body { position: relative; display: flex; gap: 22px; align-items: flex-start; max-width: min(900px, 96vw); max-height: 86vh; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 20px 24px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-.zone-list { min-width: 280px; max-height: calc(86vh - 40px); overflow: auto; }
-.zone-list h3 { font: 400 24px var(--display); color: var(--red); margin: 0 30px 8px 0; }
-.zone-list ol { list-style: none; margin: 0; padding: 0; }
-.zone-list li { display: grid; grid-template-columns: 38px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 8px; border-bottom: 1px dotted var(--rule); cursor: pointer; border-radius: 6px; }
-.zone-list li.on { background: var(--bg); }
-.zone-pos { font: 700 11px var(--label); color: var(--ink-soft); }
-.zone-name { font-weight: 600; }
+.zone-col { display: flex; flex-direction: column; max-height: calc(86vh - 40px); overflow-y: auto; overflow-x: hidden; padding-right: 30px; }
+.zone-col h3 { font: 400 24px var(--display); color: var(--red); margin: 0 30px 10px 0; }
+/* Fanned pile: each card shows its title bar; the last (most recent) is fully visible. */
+.zone-stack { --zw: min(250px, 40vw); display: flex; flex-direction: column; padding-bottom: 4px; }
+.zone-card { width: var(--zw); aspect-ratio: 63 / 88; cursor: pointer; transition: transform .12s; }
+.zone-card + .zone-card { margin-top: calc(var(--zw) * 88 / 63 * -.875); }
+.zone-card img, .zone-card .textcard { width: 100%; height: 100%; border-radius: 4.5%; display: block; box-shadow: 0 -2px 6px rgba(0,0,0,.35); }
+.zone-card:hover { transform: translateX(18px); }
 .zone-preview img { width: min(320px, 38vw); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
 
 /* Lands in a pile overlap; a tapped one turns in place above its neighbour. */
