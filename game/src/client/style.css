@@ -78,13 +78,14 @@ a { color: var(--red); }
   position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0;
   margin-top: calc(var(--land-w) * 1.05); margin-bottom: calc(var(--hand-w) * .98);
   background:
-    radial-gradient(ellipse at 50% 50%, rgba(255,250,235,.7), transparent 70%),
-    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(107,93,69,.22)),
-    var(--page);
+    radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
+    repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
+    #24492f;
   border: 9px solid var(--red); border-radius: 18px;
-  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 5px var(--page), inset 0 0 0 6px rgba(166,124,30,.55), 0 10px 30px rgba(0,0,0,.45);
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 5px #24492f, inset 0 0 0 6px rgba(166,124,30,.55), 0 10px 30px rgba(0,0,0,.45);
 }
-.table::before, .table::after { content: ''; position: absolute; width: 200px; height: 220px; background: center / contain no-repeat; opacity: .13; pointer-events: none; }
+.table::before, .table::after { content: ''; position: absolute; width: 200px; height: 220px; background: center / contain no-repeat; opacity: .12; pointer-events: none; filter: invert(1) sepia(.4); }
 .table::before { background-image: url(/art/goblin.png); right: 18%; top: 6%; }
 .table::after { background-image: url(/art/dwarf.png); left: 18%; bottom: 6%; }
 .half { position: relative; z-index: 1; flex: 1; display: flex; gap: 12px; align-items: stretch; padding: 12px 18px; min-height: 0; }
@@ -140,9 +141,9 @@ a { color: var(--red); }
 .pile.library { cursor: default; }
 .pile .card.pile, .pile-empty { width: var(--land-w); aspect-ratio: 63 / 88; border-radius: 5%; }
 .pile.small .card.pile, .pile.small .pile-empty { width: calc(var(--land-w) * .7); }
-.pile-empty { border: 1.5px dashed var(--rule); }
-.pile .card.pile { box-shadow: calc(var(--depth, 1) * 1px) calc(var(--depth, 1) * 1px) 0 #d8c9a5, calc(var(--depth, 1) * 2px) calc(var(--depth, 1) * 2px) 0 #c4b38c, 0 3px 6px rgba(43,36,24,.35); }
-.pile-label { font: 11px var(--label); color: var(--ink-soft); white-space: nowrap; }
+.pile-empty { border: 1.5px dashed rgba(239,230,208,.35); }
+.pile .card.pile { box-shadow: calc(var(--depth, 1) * 1px) calc(var(--depth, 1) * 1px) 0 #16301f, calc(var(--depth, 1) * 2px) calc(var(--depth, 1) * 2px) 0 #10261a, 0 3px 6px rgba(0,0,0,.45); }
+.pile-label { font: 11px var(--label); color: rgba(239,230,208,.8); white-space: nowrap; }
 
 /* ----- permanents ----- */
 .perm { position: relative; display: flex; flex-direction: column; align-items: center; transition: transform .18s; }
