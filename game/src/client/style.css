@@ -141,13 +141,13 @@ a { color: var(--red); }
 .badge-slot { position: absolute; left: 12px; z-index: 6; }
 .badge-slot.top { top: 10px; left: auto; right: 12px; }
 .badge-slot.bottom { bottom: 10px; }
-.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 10px; padding: 4px 12px 4px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 300px; }
+.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 6px 16px 6px 10px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 380px; }
 .badge-info { display: flex; flex-direction: column; line-height: 1.2; }
 .player-badge.active { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), 0 2px 8px rgba(43,36,24,.15); }
 .player-badge.hl { box-shadow: 0 0 0 3px var(--hl); }
-.pname { font: 400 17px var(--display); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pname { font: 400 20px var(--display); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .turn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
-.life { font: 400 34px/1 var(--display); color: var(--red); min-width: 1.4em; text-align: center; }
+.life { font: 400 42px/1 var(--display); color: var(--red); min-width: 1.4em; text-align: center; }
 .mana-line { color: var(--ink-soft); }
 .pool { margin-top: 3px; font: 700 12px var(--label); color: var(--green); }
 .piles { flex: 0 0 auto; display: flex; gap: 10px; align-items: flex-end; }
@@ -416,3 +416,6 @@ button.mana { min-width: 34px; }
 /* While paying, mana by your name that the cost can use glows: click one to spend it. */
 .mana-sym.spendable { cursor: pointer; border-radius: 999px; box-shadow: 0 0 0 2px var(--hl); background: rgba(42,108,168,.12); }
 .mana-sym.spendable:hover { background: rgba(42,108,168,.25); }
+/* The player badges are a touch bigger: name, life and floating mana all easy to read. */
+.player-badge .mana-sym { font-size: 15px; gap: 3px; padding: 1px 3px; }
+.player-badge .mana-sym i { width: 20px; height: 20px; }
