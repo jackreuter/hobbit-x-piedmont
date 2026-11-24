@@ -8,6 +8,13 @@ import json, time, urllib.request, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 ids = [l.strip() for l in (HERE / 'card-ids.txt').read_text().splitlines() if l.strip() and not l.startswith('#')]
+# Engine keys for basics and tokens -> the printing whose art we show (Hobbit basics and tokens).
+EXTRA = {
+    'basic-plains': 'hob-189', 'basic-island': 'hob-190', 'basic-swamp': 'hob-191',
+    'basic-mountain': 'hob-192', 'basic-forest': 'hob-193',
+    'token-treasure': 'thob-12', 'token-human-soldier': 'thob-2', 'token-army': 'thob-3', 'token-warrior': 'ttdm-13',
+}
+ids += [v for v in EXTRA.values() if v not in ids]
 ENGINE_KW = {'flying', 'reach', 'haste', 'vigilance', 'defender', 'deathtouch', 'lifelink', 'first strike',
              'double strike', 'trample', 'menace', 'hexproof', 'flash', 'indestructible'}
 TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Land', 'Kindred']
@@ -47,5 +54,8 @@ for k in range(0, len(ids), 75):
         out[key] = d
     time.sleep(0.15)
 
+for k, v in EXTRA.items():
+    if v in out:
+        out[k] = out.pop(v)
 (HERE.parent / 'src/cards/data.json').write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True))
 print(f'wrote {len(out)} cards')

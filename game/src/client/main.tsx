@@ -3,14 +3,15 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
 import { canBlock, type Action } from '../engine/engine';
+import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
-import { chars } from '../engine/state';
+import { chars, hasKw, summoningSick } from '../engine/state';
 import type { GameState, ManaType, ObjId, PlayerId, Question, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
-  buildCandidates, buildNeed, finishBuild, key, menuFor, ptOf, shouldAutoPass, stackText, STEP_LABEL,
-  targetLabel, type Build, type MenuItem, type Stops,
+  buildCandidates, buildNeed, finishBuild, friendlyError, key, manaAvailable, menuFor, playableCards, ptOf,
+  shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
 
@@ -152,6 +153,18 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
       </div>
       {err && <p class="warn">{err}</p>}
       <p class="muted small">Online: you get a link to send {DECKS[picks[1]].pilot}. You play {DECKS[picks[0]].pilot}'s deck.</p>
+      {savedOnline().length > 0 && (
+        <div class="setup-side rejoin">
+          <h2>Your online games</h2>
+          {savedOnline().map((g) => (
+            <div class="row tight rejoin-row" key={g.id}>
+              <span>{g.names[0]} vs {g.names[1]}</span>
+              <span class="muted small">{g.created ? new Date(g.created).toLocaleString() : ''}</span>
+              <a href={`#g=${g.id}&s=${g.token}`}>Rejoin</a>
+            </div>
+          ))}
+        </div>
+      )}
       <p class="muted small">Only these two decks are supported so far.
         {' '}<a href="#" onClick={(e) => { e.preventDefault(); setPicks([picks[1], picks[0]]); setBasics([basics[1], basics[0]]); }}>Swap sides</a></p>
     </div>
@@ -180,6 +193,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [skipTurn, setSkipTurn] = useState<number | null>(null);
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
   const isOnline = ctl.kind === 'online';
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
   const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? decider : lock);
@@ -187,7 +201,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
 
   useEffect(() => {
-    ctl.onError = (m) => setError(m);
+    ctl.onError = (m) => setError(friendlyError(m));
     return () => { ctl.onError = undefined; };
   }, [ctl]);
   useEffect(() => {
@@ -197,6 +211,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   }, [error]);
   // A new state clears half-made selections.
   useEffect(() => { setUi(EMPTY_UI); }, [s]);
+  // Warm the image cache so cards don't pop in late.
+  useEffect(() => { for (const d of allDefs()) if (d.image) new Image().src = d.image; }, []);
+  // Keyboard: Space/Enter = the prompt's main button, Esc = cancel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+      if (e.key === 'Escape') { setUi(EMPTY_UI); return; }
+      if (e.key === ' ' || e.key === 'Enter') {
+        const b = document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
+        if (b) { e.preventDefault(); b.click(); }
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
 
   // Auto-pass: for whoever decides on a shared screen, or for your own seat online.
   useEffect(() => {
@@ -216,7 +246,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const act = (p: PlayerId, a: Action): boolean => {
     const err = ctl.act(p, a);
     if (err) {
-      setError(err);
+      setError(friendlyError(err));
       return false;
     }
     setPaused(false);
@@ -349,54 +379,64 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const playerTargets = new Set<PlayerId>();
   if (build) candidates.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
-  const cardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets };
+  const playable = !build && canAct(decider) && decider === viewer ? playableCards(s, viewer) : new Set<ObjId>();
+  const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
-    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-chip')) return; if (ui.menu) setUi({ ...ui, menu: null }); }}>
-      <div class="board">
-        {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
-        {paused && !ctl.proposal && <div class="banner">Went back in time. Auto-pass is paused until someone acts. <button class="tiny" onClick={() => setPaused(false)}>Resume</button></div>}
-        {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
-        <PlayerArea s={s} p={opp} top viewer={viewer} peek={peek} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
-        <div class="middle">
-          <Phases s={s} />
-          <div class="stack">
-            {s.stack.length === 0 ? <span class="muted">Stack is empty</span> : [...s.stack].reverse().map((it, i) => (
-              <div class={`stack-item ${i === 0 ? 'top' : ''}`} key={it.id}>
-                <MiniCard s={s} def={it.def} />
-                <div>
-                  <div>{stackText(s, it)}</div>
-                  <div class="muted small">{s.players[it.controller].name}{it.targets.flat().length ? ` → ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
+    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile')) return; if (ui.menu) setUi({ ...ui, menu: null }); }}>
+      <div class="tablewrap">
+        <div class="banners">
+          {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
+          {paused && !ctl.proposal && <div class="banner">Went back in time. Auto-pass is paused until someone acts. <button class="tiny" onClick={() => setPaused(false)}>Resume</button></div>}
+          {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
+        </div>
+        <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
+        <div class="table">
+          <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
+          <div class="band">
+            <Phases s={s} />
+            <div class="band-stack">
+              {s.stack.length === 0 ? <span class="band-empty">Hobbit Cube</span> : [...s.stack].reverse().map((it, i) => (
+                <div class={`stack-item ${i === 0 ? 'top' : ''}`} key={it.id} onMouseEnter={() => setHover(it.def)}>
+                  <MiniCard s={s} def={it.def} />
+                  <div class="stack-text">
+                    <div>{stackText(s, it)}</div>
+                    <div class="small">{s.players[it.controller].name}{it.targets.flat().length ? ` → ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
+                  </div>
+                  <button class="tiny ghost" title="Manual fix: remove from the stack" onClick={() => override({ op: 'removeFromStack', stackId: it.id })}>✕</button>
                 </div>
-                <button class="tiny" title="Manual: remove from stack" onClick={() => override({ op: 'removeFromStack', stackId: it.id })}>✕</button>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
+          <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
+        </div>
+        <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
-        <PlayerArea s={s} p={viewer} viewer={viewer} peek cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
+        <Hand s={s} p={viewer} cardProps={cardProps} />
       </div>
       <aside class="side">
+        <Preview def={hover} />
         <div class="controls">
-          <button onClick={() => ctl.undoTo !== null && rewind(ctl.undoTo, 'the last move')} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
+          <div class="row tight">
+            <button onClick={() => ctl.undoTo !== null && rewind(ctl.undoTo, 'the last move')} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
+            <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
+            <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
+          </div>
           {!isOnline && (
-            <>
+            <div class="row tight">
               <select value={String(lock)} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setLock(v === 'auto' ? 'auto' : (Number(v) as PlayerId)); }}>
                 <option value="auto">View: whoever decides</option>
                 <option value="0">View: {s.players[0].name}</option>
                 <option value="1">View: {s.players[1].name}</option>
               </select>
-              <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Show both hands</label>
-            </>
+              <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Both hands</label>
+            </div>
           )}
           <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
-          <div class="row">
-            <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>{s.players[viewer].name} concedes</button>
-            <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
-          </div>
-          <div class="muted small">Click a log line to go back to that moment{isOnline ? ' (your opponent must agree)' : ''}.</div>
+          <div class="muted small">Space = pass / confirm · Esc = cancel · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
         </div>
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
@@ -415,7 +455,6 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     </div>
   );
 }
-
 
 function ProposalBanner({ s, ctl, viewer }: { s: GameState; ctl: Controller; viewer: PlayerId }) {
   const p = ctl.proposal!;
@@ -460,30 +499,32 @@ interface CardProps {
   blocking: Set<ObjId>;
   onClick: (id: ObjId, e: MouseEvent) => void;
   playerTargets?: Set<PlayerId>;
+  playable?: Set<ObjId>;
+  onHover?: (def: string) => void;
 }
 
-function Card({ id, p, small }: { id: ObjId; p: CardProps; small?: boolean }) {
+type CardSize = 'bf' | 'land' | 'hand' | 'choice' | 'pile';
+
+function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize }) {
   const { s } = p;
   const o = s.objects[id];
-  if (!o) return <div class={`card back ${small ? 'small' : ''}`} />;
+  if (!o) return <div class={`card back ${size}`} />;
   const d = getDef(o.def);
-  const pt = o.zone === 'battlefield' ? ptOf(s, id) : null;
+  const onBf = o.zone === 'battlefield';
+  const pt = onBf ? ptOf(s, id) : null;
+  const sick = onBf && s.active === o.controller && chars(s, o).types.includes('Creature') && summoningSick(s, o) && !hasKw(s, o, 'haste');
   const cls = [
-    'card', small ? 'small' : '', o.tapped && o.zone === 'battlefield' ? 'tapped' : '',
-    p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
-    p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '',
+    'card', size, p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
+    p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '', p.playable?.has(id) ? 'playable' : '',
   ].join(' ');
   return (
-    <div class={cls} title={`${d.name}\n${d.text ?? ''}${d.partial ? `\n\n⚠ ${d.partial}` : ''}`} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
-      {d.image ? <img src={d.image} alt={d.name} loading="lazy" draggable={false} /> : (
-        <div class={`textcard ${d.token ? 'token' : ''} c-${(d.subtypes ?? [])[0] ?? ''}`}>
-          <div class="tc-name">{d.name}</div>
-          <div class="tc-type">{d.token ? 'Token ' : ''}{d.types.join(' ')}{d.subtypes?.length ? ` — ${d.subtypes.join(' ')}` : ''}</div>
-          {d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}
-        </div>
+    <div class={cls} onMouseEnter={() => p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
+      {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : (
+        <div class="textcard"><div class="tc-name">{d.name}</div><div class="tc-type">{d.types.join(' ')}</div>{d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}</div>
       )}
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
-      {Object.entries(o.counters).filter(([, n]) => n > 0).map(([k, n], i) => <div class="counter" style={{ top: `${4 + i * 18}px` }} key={k}>{k === '+1/+1' ? '+1' : k} ×{n}</div>)}
+      {Object.entries(o.counters).filter(([, n]) => n > 0).map(([k, n], i) => <div class="counter" style={{ top: `${4 + i * 17}px` }} key={k}>{k === '+1/+1' ? '+1' : k} ×{n}</div>)}
+      {sick && <div class="sick" title="Summoning sick: can't attack or tap this turn">zZ</div>}
       {d.partial && <div class="partial" title={d.partial}>!</div>}
     </div>
   );
@@ -494,63 +535,152 @@ function MiniCard({ s, def }: { s: GameState; def: string }) {
   return d.image ? <img class="mini" src={d.image} alt={d.name} /> : <div class="mini textmini">{d.name}</div>;
 }
 
-function Battlefield({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps }) {
-  const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
-  const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
-  const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
-  const isLand = (id: ObjId) => chars(s, s.objects[id]).types.includes('Land') && !chars(s, s.objects[id]).types.includes('Creature');
-  const group = (ids: ObjId[]) => ids.map((id) => (
-    <div class="perm" key={id}>
-      <div class={`slot ${s.objects[id].tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} small /></div>
-      {attached(id).map((a) => <div class={`attached slot ${s.objects[a].tapped ? 'tapped' : ''}`} key={a}><Card id={a} p={cardProps} small /></div>)}
-    </div>
-  ));
+/** Large image of the last card you hovered. */
+function Preview({ def }: { def: string | null }) {
+  if (!def) return <div class="preview empty"><span class="muted small">Hover a card to see it here</span></div>;
+  const d = getDef(def);
   return (
-    <div class="bf">
-      <div class="bf-row">{group(roots.filter((id) => !isLand(id)))}</div>
-      <div class="bf-row lands">{group(roots.filter(isLand))}</div>
+    <div class="preview">
+      {d.image ? <img src={d.image} alt={d.name} /> : <div class="preview-text"><b>{d.name}</b><p>{d.text}</p></div>}
+      {d.partial && <div class="warn small">⚠ {d.partial}</div>}
     </div>
   );
 }
 
-function PlayerArea({ s, p, top, viewer, peek, cardProps, onPlayer, onZone }: {
-  s: GameState; p: PlayerId; top?: boolean; viewer: PlayerId; peek: boolean; cardProps: CardProps;
-  onPlayer: (p: PlayerId) => void; onZone: (z: 'graveyard' | 'exile') => void;
-}) {
-  const pl = s.players[p];
-  const pool = Object.entries(pl.manaPool).filter(([, n]) => n > 0);
-  const targetable = !!cardProps.playerTargets?.has(p);
-  const chip = (
-    <div class={`player-chip ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)}>
-      <div class="pname">{pl.name}{s.active === p ? ' ★' : ''}</div>
-      <div class="life">{pl.life}</div>
-      <div class="muted small">Library {pl.library.length} · Hand {pl.hand.length}</div>
-      <div class="zones">
-        <button class="tiny" onClick={(e) => { e.stopPropagation(); onZone('graveyard'); }}>Graveyard {pl.graveyard.length}</button>
-        <button class="tiny" onClick={(e) => { e.stopPropagation(); onZone('exile'); }}>Exile {pl.exile.length}</button>
+function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'top' | 'bottom'; cardProps: CardProps }) {
+  const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
+  const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
+  const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
+  const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
+  const blocks = s.combat?.blocks ?? [];
+  const name = (id: ObjId) => (s.objects[id] ? getDef(s.objects[id].def).name : '');
+
+  const perm = (id: ObjId, size: CardSize) => {
+    const o = s.objects[id];
+    const atk = cardProps.attacking.has(id);
+    const blk = blocks.find((b) => b.blocker === id);
+    return (
+      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id}>
+        <div class="perm-cards">
+          <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
+          {attached(id).map((a) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a}><Card id={a} p={cardProps} size={size} /></div>)}
+        </div>
+        {atk && <div class="tag atk">attacking</div>}
+        {blk && <div class="tag blk">blocks {name(blk.attacker)}</div>}
       </div>
-      {pool.length > 0 && <div class="pool">Mana: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
-      {pl.enduringStory && <div class="small">Enduring story</div>}
-      {targetable && <div class="small muted">(click to target)</div>}
-    </div>
-  );
-  const showHand = p === viewer || peek;
-  const hand = (
-    <div class={`hand ${top ? 'opp' : ''}`}>
-      {pl.hand.map((id) => (showHand ? <Card id={id} p={cardProps} key={id} /> : <div class="card back" key={id} />))}
-      {s.mayPlay.filter((m) => m.player === p && s.objects[m.id]).map((m) => (
-        <div class="exile-play" key={m.id} title="You may play this from exile"><Card id={m.id} p={cardProps} /></div>
+    );
+  };
+
+  // Identical plain lands (same card, same tapped state, nothing on them) sit in one overlapping pile.
+  const lands = roots.filter(isLand);
+  const groups: ObjId[][] = [];
+  for (const id of lands) {
+    const o = s.objects[id];
+    const plain = !Object.keys(o.counters).length && !attached(id).length;
+    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && f.tapped === o.tapped && !Object.keys(f.counters).length && !attached(x[0]).length; });
+    if (g) g.push(id); else groups.push([id]);
+  }
+  const creatures = <div class="row-field creatures">{roots.filter((id) => !isLand(id)).map((id) => perm(id, 'bf'))}</div>;
+  const landRow = (
+    <div class="row-field lands">
+      {groups.map((g) => (
+        <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
+          {g.map((id) => perm(id, 'land'))}
+          {g.length > 2 && <div class="pile-count">×{g.length}</div>}
+        </div>
       ))}
     </div>
   );
+  return <div class="field">{side === 'top' ? <>{landRow}{creatures}</> : <>{creatures}{landRow}</>}</div>;
+}
+
+function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
+  const pl = s.players[p];
+  const topGy = pl.graveyard[pl.graveyard.length - 1];
+  const topEx = pl.exile[pl.exile.length - 1];
+  const depth = (n: number) => ({ '--depth': Math.min(6, Math.ceil(n / 6)) } as Record<string, number>);
   return (
-    <div class={`player-area ${top ? 'top' : 'bottom'}`}>
-      {top && hand}
-      <div class="player-main">
-        {chip}
-        <Battlefield s={s} p={p} cardProps={cardProps} />
+    <div class="piles">
+      <div class="pile library" style={depth(pl.library.length)} title={`Library: ${pl.library.length} cards`}>
+        {pl.library.length ? <div class="card back pile" /> : <div class="pile-empty" />}
+        <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      {!top && hand}
+      <div class="pile" style={depth(pl.graveyard.length)} onClick={() => onZone('graveyard')} title="Graveyard (click to look)">
+        {topGy !== undefined ? <div onMouseEnter={() => cardProps.onHover?.(s.objects[topGy].def)}><MiniPileCard s={s} id={topGy} /></div> : <div class="pile-empty" />}
+        <div class="pile-label">Graveyard {pl.graveyard.length}</div>
+      </div>
+      <div class="pile small" onClick={() => onZone('exile')} title="Exile (click to look)">
+        {topEx !== undefined ? <MiniPileCard s={s} id={topEx} /> : <div class="pile-empty" />}
+        <div class="pile-label">Exile {pl.exile.length}</div>
+      </div>
+    </div>
+  );
+}
+
+function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
+  const o = s.objects[id];
+  const d = o ? getDef(o.def) : null;
+  return d?.image ? <img class="card pile" src={d.image} alt={d.name} /> : <div class="card back pile" />;
+}
+
+function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void }) {
+  const pl = s.players[p];
+  const pool = Object.entries(pl.manaPool).filter(([, n]) => n > 0);
+  const targetable = !!cardProps.playerTargets?.has(p);
+  const mana = manaAvailable(s, p);
+  return (
+    <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
+      <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}</div>
+      <div class="life">{pl.life}</div>
+      <div class="small">Hand {pl.hand.length}</div>
+      <div class="small mana-line" title="Untapped mana you can make">{mana.length ? `Mana ${mana.length}: ${mana.join(' ')}` : 'No untapped mana'}</div>
+      {pool.length > 0 && <div class="pool">Pool: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
+      {pl.enduringStory && <div class="small">Enduring story</div>}
+    </div>
+  );
+}
+
+function Half({ s, p, side, cardProps, onPlayer, onZone }: {
+  s: GameState; p: PlayerId; side: 'top' | 'bottom'; viewer: PlayerId; cardProps: CardProps;
+  onPlayer: (p: PlayerId) => void; onZone: (z: 'graveyard' | 'exile') => void;
+}) {
+  return (
+    <div class={`half ${side}`}>
+      <PlayerBadge s={s} p={p} cardProps={cardProps} onPlayer={onPlayer} />
+      <Field s={s} p={p} side={side} cardProps={cardProps} />
+      <Piles s={s} p={p} cardProps={cardProps} onZone={onZone} />
+    </div>
+  );
+}
+
+/** Your hand, fanned along the bottom edge of the table. */
+function Hand({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps }) {
+  const ids = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && s.objects[m.id]).map((m) => m.id)];
+  const n = ids.length;
+  const mid = (n - 1) / 2;
+  const spread = Math.min(5, 34 / Math.max(1, n));
+  return (
+    <div class="hand-fan" style={{ '--n': n } as Record<string, number>}>
+      {ids.map((id, i) => (
+        <div class={`fan-card ${s.objects[id]?.zone === 'exile' ? 'from-exile' : ''}`} key={id}
+          style={{ transform: `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
+          <Card id={id} p={cardProps} size="hand" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: boolean; cardProps: CardProps }) {
+  const ids = s.players[p].hand;
+  const mid = (ids.length - 1) / 2;
+  return (
+    <div class="opp-fan">
+      {ids.map((id, i) => (
+        <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * 3}deg) translateY(${-(Math.abs(i - mid) ** 2)}px)` }}>
+          {show ? <Card id={id} p={cardProps} size="land" /> : <div class="card back land" />}
+        </div>
+      ))}
     </div>
   );
 }
@@ -662,10 +792,10 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
           <div class="choices">
             {q.options.map((id) => (
               <div key={id} class={`choice ${ui.picked.includes(id) ? 'picked' : ''}`} onClick={() => toggle(id)}>
-                <Card id={id} p={{ ...noop, onClick: () => toggle(id) }} />
+                <Card id={id} p={{ ...noop, onClick: () => toggle(id) }} size="choice" />
               </div>
             ))}
-            {(q.reveal ?? []).filter((id) => !q.options.includes(id)).map((id) => <div key={id} class="choice dim"><Card id={id} p={noop} /></div>)}
+            {(q.reveal ?? []).filter((id) => !q.options.includes(id)).map((id) => <div key={id} class="choice dim"><Card id={id} p={noop} size="choice" /></div>)}
           </div>
           <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm ({ui.picked.length})</button></div>
         </div>
@@ -710,7 +840,7 @@ function ZoneView({ s, player, zone, cardProps, onClose }: { s: GameState; playe
     <div class="modal" onClick={onClose}>
       <div class="modal-body" onClick={(e) => e.stopPropagation()}>
         <div class="menu-head"><b>{s.players[player].name}'s {zone} ({ids.length})</b><button class="tiny" onClick={onClose}>✕</button></div>
-        <div class="choices">{[...ids].reverse().map((id) => <Card key={id} id={id} p={cardProps} />)}</div>
+        <div class="choices">{[...ids].reverse().map((id) => <Card key={id} id={id} p={cardProps} size="choice" />)}</div>
         {!ids.length && <p class="muted">Empty.</p>}
       </div>
     </div>

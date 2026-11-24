@@ -45,6 +45,86 @@
    "Creature"
   ]
  },
+ "basic-forest": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/3/c3e84b42-5423-4d4d-b8fc-cfbb2c53a4ca.jpg?1785323365",
+  "keywords": [],
+  "name": "Forest",
+  "subtypes": [
+   "Forest"
+  ],
+  "supertypes": [
+   "Basic"
+  ],
+  "text": "({T}: Add {G}.)",
+  "types": [
+   "Land"
+  ]
+ },
+ "basic-island": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/6/c6aa89a8-3584-4906-b9a9-41ef2f021f8e.jpg?1785323353",
+  "keywords": [],
+  "name": "Island",
+  "subtypes": [
+   "Island"
+  ],
+  "supertypes": [
+   "Basic"
+  ],
+  "text": "({T}: Add {U}.)",
+  "types": [
+   "Land"
+  ]
+ },
+ "basic-mountain": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/4/c49d378e-9549-4320-b3c6-1aeb216d1e98.jpg?1785323363",
+  "keywords": [],
+  "name": "Mountain",
+  "subtypes": [
+   "Mountain"
+  ],
+  "supertypes": [
+   "Basic"
+  ],
+  "text": "({T}: Add {R}.)",
+  "types": [
+   "Land"
+  ]
+ },
+ "basic-plains": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/7/b/7b7c408b-8660-4db5-9a16-5003c11b4ac1.jpg?1785323349",
+  "keywords": [],
+  "name": "Plains",
+  "subtypes": [
+   "Plains"
+  ],
+  "supertypes": [
+   "Basic"
+  ],
+  "text": "({T}: Add {W}.)",
+  "types": [
+   "Land"
+  ]
+ },
+ "basic-swamp": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/4/0/4031e5e4-e573-4130-8d20-4a606edef0a0.jpg?1785323357",
+  "keywords": [],
+  "name": "Swamp",
+  "subtypes": [
+   "Swamp"
+  ],
+  "supertypes": [
+   "Basic"
+  ],
+  "text": "({T}: Add {B}.)",
+  "types": [
+   "Land"
+  ]
+ },
  "c21-245": {
   "cost": "{2}",
   "image": "https://cards.scryfall.io/normal/front/1/c/1ccdb407-ac8f-4736-89d3-ab0d086096ea.jpg?1783927513",
@@ -760,6 +840,70 @@
   "supertypes": [],
   "text": "Deathtouch\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
   "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-army": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/2/e/2e2028b1-34c0-40b6-8f65-79f79a279996.jpg?1785497644",
+  "keywords": [],
+  "name": "Goblin Army",
+  "power": 0,
+  "subtypes": [
+   "Goblin",
+   "Army"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 0,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-human-soldier": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/6/0/6007af81-4541-4b55-90ea-03d365362ae5.jpg?1785497653",
+  "keywords": [],
+  "name": "Human Soldier",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-treasure": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/6/c6e096bb-ad9e-4a8b-8b42-26852fa32c1d.jpg?1783902770",
+  "keywords": [],
+  "name": "Treasure",
+  "subtypes": [
+   "Treasure"
+  ],
+  "supertypes": [],
+  "text": "{T}, Sacrifice this token: Add one mana of any color.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "token-warrior": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/7/e/7edc0515-a130-45a7-aa09-0e23bba41587.jpg?1783906783",
+  "keywords": [],
+  "name": "Warrior",
+  "power": 1,
+  "subtypes": [
+   "Warrior"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
   "types": [
    "Creature"
   ]

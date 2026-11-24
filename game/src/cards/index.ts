@@ -531,10 +531,13 @@ const eric: CardDef[] = [
   }),
 ];
 
+/** Basics and tokens get the Hobbit printings' art from data.json. */
+const withArt = (d: CardDef): CardDef => ({ ...d, image: DATA[d.key]?.image || d.image });
+
 register(
-  basic(BASICS.W, 'Plains', 'W'), basic(BASICS.U, 'Island', 'U'), basic(BASICS.B, 'Swamp', 'B'),
-  basic(BASICS.R, 'Mountain', 'R'), basic(BASICS.G, 'Forest', 'G'),
-  ...tokens, ...tim, ...eric,
+  ...[basic(BASICS.W, 'Plains', 'W'), basic(BASICS.U, 'Island', 'U'), basic(BASICS.B, 'Swamp', 'B'),
+    basic(BASICS.R, 'Mountain', 'R'), basic(BASICS.G, 'Forest', 'G'), ...tokens].map(withArt),
+  ...tim, ...eric,
 );
 
 export const TIM_IDS = tim.map((c) => c.key);

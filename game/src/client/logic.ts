@@ -1,6 +1,6 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
-import { apply, targetCandidates, type Action } from '../engine/engine';
+import { apply, freeManaSources, targetCandidates, type Action } from '../engine/engine';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
 import { chars } from '../engine/state';
@@ -171,4 +171,55 @@ export function ptOf(s: GameState, id: ObjId): { power: number; toughness: numbe
   if (!c.types.includes('Creature')) return null;
   const d = getDef(o.def);
   return { power: c.power, toughness: c.toughness - o.damage, base: [d.power ?? 0, d.toughness ?? 0] };
+}
+
+// ---------- hints ----------
+
+/** Cards p could play right now (hand, or exile with permission), tried with the first legal choices. */
+export function playableCards(s: GameState, p: PlayerId): Set<ObjId> {
+  const out = new Set<ObjId>();
+  if (s.pending?.kind !== 'priority' || s.pending.player !== p) return out;
+  const ids = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id)];
+  for (const id of ids) {
+    const o = s.objects[id];
+    if (!o) continue;
+    const d = getDef(o.def);
+    try {
+      if (d.types.includes('Land')) {
+        if (!apply(s, p, { type: 'playLand', card: id }).error) out.add(id);
+        continue;
+      }
+      const modes = d.spell?.modes ? d.spell.modes.map((_, i) => i) : [undefined];
+      for (const mode of modes) {
+        const specs = (mode !== undefined ? d.spell!.modes![mode] : d.spell)?.targets ?? [];
+        const targets = specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
+        if (targets.some((t, i) => t.length < (specs[i].min ?? 1))) continue;
+        const sacSpec = d.additionalCost?.sacrifice;
+        const sacrifice = sacSpec
+          ? s.battlefield.filter((x) => s.objects[x].controller === p && sacSpec.filter(s, s.objects[x], id)).slice(0, sacSpec.count)
+          : undefined;
+        if (!apply(s, p, { type: 'cast', card: id, mode, targets, sacrifice }).error) { out.add(id); break; }
+      }
+    } catch { /* redacted copy can't simulate this one */ }
+  }
+  return out;
+}
+
+/** Untapped mana p could make without sacrificing anything, e.g. "R R R/W". */
+export function manaAvailable(s: GameState, p: PlayerId): string[] {
+  return freeManaSources(s, p).map((m) => (m.produce.length === 5 ? 'any' : m.produce.join('/')).repeat(1) + (m.amount > 1 ? `×${m.amount}` : ''));
+}
+
+const FRIENDLY: [RegExp, string][] = [
+  [/can't pay the mana cost/, 'Not enough mana for that.'],
+  [/sorcery speed/, 'Only during your main phase, with nothing on the stack.'],
+  [/already played a land/, "You've already played a land this turn."],
+  [/can only play lands in your main phase/, 'Lands can only be played in your main phase, with nothing on the stack.'],
+  [/summoning sick/, "It just arrived this turn, so it can't tap yet."],
+  [/not your decision/, "It's not your turn to decide."],
+  [/illegal target/, "That isn't a legal target."],
+];
+export function friendlyError(msg: string): string {
+  for (const [re, text] of FRIENDLY) if (re.test(msg)) return text;
+  return msg.charAt(0).toUpperCase() + msg.slice(1);
 }
