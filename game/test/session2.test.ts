@@ -7,6 +7,11 @@ const W = BASICS.W, U = BASICS.U, B = BASICS.B, R = BASICS.R, G = BASICS.G;
 const q = (s: GameState) => (s.pending as { kind: string; player: PlayerId; question: { kind: string; options: unknown[]; prompt: string } });
 const pickTarget = (s: GameState, id: ObjId) => q(s).question.options.findIndex((o) => (o as { id: number }).id === id);
 const pt = (s: GameState, id: ObjId) => { const c = chars(s, obj(s, id)); return [c.power, c.toughness]; };
+/** Answer a trigger's target question with its only (first) option. */
+const pickOnly = (s: GameState) => {
+  expect(q(s)).toMatchObject({ question: { kind: 'targets' } });
+  return act(s, q(s).player, { type: 'answer', value: [0] });
+};
 
 describe('equipment and ward', () => {
   it('Spatula: gain 2 on entering, equip {1} gives +1/+1, falls off when the creature dies', () => {
@@ -30,7 +35,8 @@ describe('equipment and ward', () => {
     let s = scenario({ p0: { battlefield: [R, R, 'hob-88'], hand: ['hob-172'] }, p1: { battlefield: [B, B, B], hand: ['spm-65', 'spm-65'] } });
     s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
     s = passBoth(s);
-    s = passBoth(s); // attach trigger: only one Dwarf, chosen automatically
+    s = pickOnly(s); // attach trigger: the only Dwarf, but you still choose it
+    s = passBoth(s);
     const bombur = find(s, 0, 'battlefield', 'hob-88');
     expect(pt(s, bombur)).toEqual([7, 5]);
     s = act(s, 0, { type: 'pass' });
@@ -125,10 +131,12 @@ describe('sagas and delayed triggers', () => {
   it('Burn, Burn, Tree and Fern runs all four chapters, then is sacrificed', () => {
     let s = scenario({ p0: { battlefield: [R, R, R, R] , hand: ['hob-90'] }, p1: { battlefield: ['iko-8', 'woe-249'] } });
     s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
-    s = passBoth(s); // saga resolves, chapter I triggers (one legal target)
+    s = passBoth(s); // saga resolves, chapter I triggers
+    s = pickOnly(s); // one legal target, still chosen by the player
     s = passBoth(s);
     expect(s.players[1].graveyard.map((id) => obj(s, id).def)).toEqual(['iko-8']);
     s = passUntil(s, (x) => x.turn === 5 && x.step === 'main1');
+    s = pickOnly(s);
     s = passBoth(s); // chapter II: destroy the Prism
     expect(findAll(s, 1, 'woe-249')).toHaveLength(0);
     s = passUntil(s, (x) => x.turn === 7 && x.step === 'main1');
@@ -147,7 +155,8 @@ describe('sagas and delayed triggers', () => {
     s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
     s = passBoth(s);
     s = act(s, 0, { type: 'answer', value: [pickTarget(s, cap)] });
-    s = passBoth(s); // exiled; Captain's leave trigger targets Marshal automatically
+    s = passBoth(s); // exiled; Captain's leave trigger: choose Marshal
+    s = pickOnly(s);
     s = passBoth(s);
     expect(findAll(s, 0, 'msc-774')).toHaveLength(0);
     expect(obj(s, find(s, 0, 'battlefield', 'iko-8')).counters['+1/+1']).toBe(1);
@@ -311,6 +320,7 @@ describe('casting options', () => {
     let s = scenario({ p0: { battlefield: [B, B, B, B, B, 'hob-11'], hand: ['iko-86'] } });
     s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
     s = passBoth(s);
+    s = pickOnly(s);
     s = passBoth(s);
     const eagle = find(s, 0, 'battlefield', 'hob-11');
     expect(chars(s, obj(s, eagle)).keywords.has('lifelink')).toBe(true);
@@ -338,5 +348,21 @@ describe('trigger ordering', () => {
     expect(q(s).question.options).toHaveLength(2);
     s = act(s, 0, { type: 'answer', value: 1 });
     expect(s.stack).toHaveLength(2);
+  });
+});
+
+describe('trigger targets', () => {
+  it('always asks for a trigger target, even with one option, and logs when there is none', () => {
+    let s = scenario({ p0: { battlefield: [R, R, R, R], hand: ['hob-90'] }, p1: { battlefield: ['iko-8'] } });
+    s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
+    s = passBoth(s);
+    expect(q(s)).toMatchObject({ player: 0, question: { kind: 'targets', prompt: 'Target creature an opponent controls' } });
+    expect(q(s).question.options).toHaveLength(1);
+
+    let e = scenario({ p0: { battlefield: [R, R, R, R], hand: ['hob-90'] } });
+    e = act(e, 0, { type: 'cast', card: e.players[0].hand[0] });
+    e = passBoth(e);
+    expect(e.stack).toHaveLength(0);
+    expect(e.log.some((l) => l.includes('no legal targets, so it does nothing'))).toBe(true);
   });
 });

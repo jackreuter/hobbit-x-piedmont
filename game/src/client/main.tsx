@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
 import { canBlock, type Action } from '../engine/engine';
@@ -263,7 +263,23 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     ctl.propose(to, label);
   };
 
-  if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { ctl };
+  if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { ctl, flyCard };
+
+  // When a spell leaves the stack, fly its card to wherever it went (battlefield, graveyard, exile, hand).
+  const prevState = useRef(s);
+  const stackRects = useRef(new Map<number, DOMRect>());
+  useLayoutEffect(() => {
+    const prev = prevState.current;
+    prevState.current = s;
+    if (prev === s) return;
+    for (const it of prev.stack) {
+      if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
+      const from = stackRects.current.get(it.id);
+      const dest = destinationOf(prev, s, it);
+      const el = dest ? document.querySelector<HTMLElement>(dest.selector) : null;
+      if (from && el) flyCard(getDef(it.def).image, from, el, dest!.hide);
+    }
+  }, [s]);
   // ----- building multi-step actions -----
   const build = ui.build;
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
@@ -388,7 +404,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const playerTargets = new Set<PlayerId>();
   if (build) candidates.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
-  const playable = !build && canAct(decider) && decider === viewer ? playableCards(s, viewer) : new Set<ObjId>();
+  const showPlayable = !build && canAct(decider) && decider === viewer;
+  const playable = useMemo(() => (showPlayable ? playableCards(s, viewer) : new Set<ObjId>()), [s, viewer, showPlayable]);
   const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
@@ -408,7 +425,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
-        <StackPile s={s} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
+        <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
@@ -520,7 +537,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
     p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '', p.playable?.has(id) ? 'playable' : '',
   ].join(' ');
   return (
-    <div class={cls} onMouseEnter={() => p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
+    <div class={cls} data-id={id} onMouseEnter={() => p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
       {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : (
         <div class="textcard"><div class="tc-name">{d.name}</div><div class="tc-type">{d.types.join(' ')}</div>{d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}</div>
       )}
@@ -626,15 +643,15 @@ function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardPro
   const depth = (n: number) => ({ '--depth': Math.min(6, Math.ceil(n / 6)) } as Record<string, number>);
   return (
     <div class="piles">
-      <div class="pile library" style={depth(pl.library.length)} title={`Library: ${pl.library.length} cards`}>
+      <div class="pile library" data-pile={`${p}-library`} style={depth(pl.library.length)} title={`Library: ${pl.library.length} cards`}>
         {pl.library.length ? <div class="card back pile" /> : <div class="pile-empty" />}
         <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      <div class="pile" style={depth(pl.graveyard.length)} onClick={() => onZone('graveyard')} title="Graveyard (click to look)">
+      <div class="pile" data-pile={`${p}-graveyard`} style={depth(pl.graveyard.length)} onClick={() => onZone('graveyard')} title="Graveyard (click to look)">
         {topGy !== undefined ? <div onMouseEnter={() => cardProps.onHover?.(s.objects[topGy].def)}><MiniPileCard s={s} id={topGy} /></div> : <div class="pile-empty" />}
         <div class="pile-label">Graveyard {pl.graveyard.length}</div>
       </div>
-      <div class="pile small" onClick={() => onZone('exile')} title="Exile (click to look)">
+      <div class="pile small" data-pile={`${p}-exile`} onClick={() => onZone('exile')} title="Exile (click to look)">
         {topEx !== undefined ? <MiniPileCard s={s} id={topEx} /> : <div class="pile-empty" />}
         <div class="pile-label">Exile {pl.exile.length}</div>
       </div>
@@ -685,7 +702,7 @@ function Hand({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardP
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
   return (
-    <div class="hand-fan" style={{ '--n': n } as Record<string, number>}>
+    <div class="hand-fan" data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
       {ids.map((id, i) => (
         <div class={`fan-card ${s.objects[id]?.zone === 'exile' ? 'from-exile' : ''}`} key={id}
           style={{ transform: `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
@@ -700,7 +717,7 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
   const ids = s.players[p].hand;
   const mid = (ids.length - 1) / 2;
   return (
-    <div class="opp-fan">
+    <div class="opp-fan" data-pile={`${p}-hand`}>
       {ids.map((id, i) => (
         <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * 3}deg) translateY(${-(Math.abs(i - mid) ** 2)}px)` }}>
           {show ? <Card id={id} p={cardProps} size="land" /> : <div class="card back land" />}
@@ -879,12 +896,17 @@ function StackMenu({ s, id, x, y, onRemove, onClose }: { s: GameState; id: numbe
 }
 
 /** The stack as an actual pile of cards; the top one resolves first, and resolved ones lift away. */
-function StackPile({ s, onHover, onClick }: { s: GameState; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
+function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<number, DOMRect>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
   const prev = useRef<StackItem[]>(s.stack);
+  const box = useRef<HTMLDivElement>(null);
+  // Remember where each stack card is drawn, so a resolving spell can fly from there.
+  useLayoutEffect(() => {
+    box.current?.querySelectorAll<HTMLElement>('.stack-card[data-stack-id]').forEach((el) => rects.set(Number(el.dataset.stackId), el.getBoundingClientRect()));
+  });
   const [leaving, setLeaving] = useState<StackItem[]>([]);
   useEffect(() => {
     const ids = new Set(s.stack.map((i) => i.id));
-    const gone = prev.current.filter((i) => !ids.has(i.id));
+    const gone = prev.current.filter((i) => !ids.has(i.id) && i.kind !== 'spell'); // spells fly to their destination instead
     prev.current = s.stack;
     if (!gone.length) return;
     // Each resolved item plays its lift-away animation, then disappears (not cancelled by later updates).
@@ -895,11 +917,11 @@ function StackPile({ s, onHover, onClick }: { s: GameState; onHover: (def: strin
   if (!s.stack.length && !leaving.length) return null;
   const top = s.stack[s.stack.length - 1];
   return (
-    <div class="stack-pile">
+    <div class="stack-pile" ref={box}>
       <div class="stack-head">The stack{s.stack.length > 1 ? ` · ${s.stack.length}` : ''}</div>
       <div class="stack-cards" style={{ '--n': s.stack.length + leaving.length } as Record<string, number>}>
         {s.stack.map((it, i) => (
-          <div class={`stack-card ${it === top ? 'top' : ''}`} key={it.id} style={{ '--i': i } as Record<string, number>}
+          <div class={`stack-card ${it === top ? 'top' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
             onMouseEnter={() => onHover(it.def)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
             <StackFace s={s} it={it} />
           </div>
@@ -945,3 +967,44 @@ function ZoneView({ s, player, zone, cardProps, onClose }: { s: GameState; playe
 }
 
 render(<App />, document.getElementById('app')!);
+
+/** Where a spell's card ended up after leaving the stack, as a selector for its new spot on screen. */
+function destinationOf(prev: GameState, next: GameState, it: StackItem): { selector: string; hide: boolean } | null {
+  const owner = prev.objects[it.obj]?.owner ?? it.controller;
+  for (const [k, o] of Object.entries(next.objects)) {
+    const id = Number(k);
+    if (prev.objects[id] || o.def !== it.def) continue;
+    if (o.zone === 'battlefield') return { selector: `[data-id="${id}"]`, hide: true };
+    if (o.zone === 'graveyard' || o.zone === 'exile' || o.zone === 'library' || o.zone === 'hand') return { selector: `[data-pile="${o.owner}-${o.zone}"]`, hide: false };
+  }
+  // Hidden from this player (e.g. returned to an opponent's hand): fly toward that hand.
+  if (next.players[owner].hand.length > prev.players[owner].hand.length) return { selector: `[data-pile="${owner}-hand"]`, hide: false };
+  return null;
+}
+
+/** Animate a copy of a card from one spot to another; the real card appears when it lands. */
+function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, hideTarget: boolean): void {
+  if (!image || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ghost = document.createElement('img');
+  ghost.src = image;
+  ghost.className = 'fly-card';
+  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+  document.body.appendChild(ghost);
+  if (hideTarget) target.style.visibility = 'hidden';
+  const done = () => { ghost.remove(); target.style.visibility = ''; };
+  // Start once the browser is painting frames again; after a busy update the animation clock would
+  // otherwise run out before the first frame and the card would just jump.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const now = target.getBoundingClientRect();
+    const dx = now.left + now.width / 2 - (from.left + from.width / 2);
+    const dy = now.top + now.height / 2 - (from.top + from.height / 2);
+    const scale = Math.max(0.3, Math.min(now.width, now.height * 63 / 88) / from.width);
+    const anim = ghost.animate(
+      [{ transform: 'none', offset: 0 }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) scale(${(1 + scale) / 2 + 0.06})`, offset: 0.5 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, offset: 1 }],
+      { duration: 560, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'forwards' },
+    );
+    anim.onfinish = done;
+    anim.oncancel = done;
+  }));
+  setTimeout(done, 3000); // never leave a stray copy behind
+}

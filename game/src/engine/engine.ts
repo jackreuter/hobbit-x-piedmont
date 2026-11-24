@@ -95,7 +95,7 @@ const TASKS: Record<Task['kind'], (s: GameState, ask: Ask) => void> = {
 function forcedAnswer(q: Question): { value: unknown } | null {
   if (q.kind === 'objects' && q.min === q.max && q.options.length === q.min) return { value: [...q.options] };
   if (q.kind === 'objects' && q.max === 0) return { value: [] };
-  if (q.kind === 'targets' && q.min === q.max && q.options.length === q.min) return { value: q.options.map((_, i) => i) };
+  // Targets are always chosen by the player, even with only one option, so they can see what's targeted.
   return null;
 }
 
@@ -211,7 +211,10 @@ function putTriggersTask(s: GameState, ask: Ask): void {
       const t = mine.splice(i, 1)[0];
       const specs = t.special ? [] : getDef(t.def).triggers![t.ability].targets ?? [];
       const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId);
-      if (!targets) continue; // no legal targets: removed from the stack
+      if (!targets) {
+        log(s, `${triggerText(t)}: no legal targets, so it does nothing`);
+        continue;
+      }
       const id = s.nextId++;
       s.stack.push({
         id, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
