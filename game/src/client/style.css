@@ -371,9 +371,8 @@ button.mana { min-width: 34px; }
 .zone-card:hover { transform: translateX(18px); }
 .zone-preview img { width: min(280px, 34vw); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
 
-/* Lands in a pile overlap; tapped lands always sit underneath untapped ones. */
-.land-pile > .perm { position: relative; z-index: 2; }
-.land-pile > .perm:has(.slot.tapped) { z-index: 1; }
+/* Lands in a pile overlap; each land sits underneath the one to its right. */
+.land-pile > .perm { position: relative; }
 
 /* Graveyard / exile fanned on the table: each card shows its title bar, the most recent lies on top. */
 .fan-pile { cursor: default; }
