@@ -231,7 +231,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
       if (e.key === 'Escape') { setUi(EMPTY_UI); return; }
       if (e.key === ' ' || e.key === 'Enter') {
-        const b = document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
+        const open = document.querySelector('.card-view');
+        const b = open ? open.querySelector<HTMLButtonElement>('button.primary:not(:disabled)') : document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
         if (b) { e.preventDefault(); b.click(); }
       }
     };
@@ -863,41 +864,60 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   }
 }
 
-function Menu({ s, viewer, id, x, y, onChoose, onClose }: { s: GameState; viewer: PlayerId; id: ObjId; x: number; y: number; onChoose: (m: MenuItem) => void; onClose: () => void }) {
+/** Clicking a card opens it front and center: large and readable, with what you can do beside it. */
+function Menu({ s, viewer, id, onChoose, onClose }: { s: GameState; viewer: PlayerId; id: ObjId; x: number; y: number; onChoose: (m: MenuItem) => void; onClose: () => void }) {
   const [manual, setManual] = useState(false);
+  const o = s.objects[id];
+  if (!o) return null;
   const items = menuFor(s, viewer, id);
-  const d = getDef(s.objects[id].def);
-  const shown = items.filter((i) => i.group !== 'manual');
-  const left = Math.min(x, window.innerWidth - 300);
-  const top = Math.min(y, window.innerHeight - 360);
+  const d = getDef(o.def);
+  const casts = items.filter((i) => i.group === 'cast');
+  const abilities = items.filter((i) => i.group === 'ability');
+  const zone = o.zone === 'battlefield' ? (o.tapped ? 'On the battlefield (tapped)' : 'On the battlefield') : o.zone === 'hand' ? 'In hand' : `In the ${o.zone}`;
   return (
-    <div class="menu" style={{ left: `${Math.max(8, left)}px`, top: `${Math.max(8, top)}px` }}>
-      <div class="menu-head"><b>{d.name}</b><button class="tiny" onClick={onClose}>✕</button></div>
-      {d.text && <div class="menu-text">{d.text}</div>}
-      {d.partial && <div class="menu-text warn">⚠ {d.partial}</div>}
-      {shown.map((m, i) => <button key={i} class={`menu-item ${m.group === 'cast' ? 'cast' : ''}`} onClick={() => onChoose(m)}>{m.label}</button>)}
-      {!shown.length && <div class="muted small">Nothing to play or use.</div>}
-      <button class="menu-item manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
-      {manual && items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="menu-item manual" onClick={() => onChoose(m)}>{m.label}</button>)}
+    <div class="card-view" onClick={onClose}>
+      <div class="card-view-body" onClick={(e) => e.stopPropagation()}>
+        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
+        <div class="card-view-img">{d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p>{d.text}</p></div>}</div>
+        <div class="card-view-side">
+          <h3>{d.name}</h3>
+          <div class="muted small">{zone}{o.zone === 'battlefield' && o.controller !== o.owner ? ` · owned by ${s.players[o.owner].name}` : ''}</div>
+          {d.partial && <div class="warn small">⚠ {d.partial}</div>}
+          <div class="card-view-actions">
+            {casts.map((m, i) => <button key={`c${i}`} class="primary big" onClick={() => onChoose(m)}>{m.label === 'Cast' ? 'Play' : m.label.replace(/^Cast — /, 'Play: ').replace(/^Cast for /, 'Play for ')}</button>)}
+            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}>{m.label}</button>)}
+            {!casts.length && !abilities.length && <div class="muted small">Nothing to play or use right now.</div>}
+          </div>
+          <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+          {manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+        </div>
+      </div>
     </div>
   );
 }
 
-function StackMenu({ s, id, x, y, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; onRemove: (id: number) => void; onClose: () => void }) {
+function StackMenu({ s, id, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; onRemove: (id: number) => void; onClose: () => void }) {
   const [manual, setManual] = useState(false);
   const it = s.stack.find((i) => i.id === id);
   if (!it) return null;
+  const d = getDef(it.def);
   const pos = s.stack.length - s.stack.indexOf(it);
   return (
-    <div class="menu" style={{ left: `${Math.max(8, Math.min(x, window.innerWidth - 300))}px`, top: `${Math.max(8, Math.min(y, window.innerHeight - 300))}px` }}>
-      <div class="menu-head"><b>{stackText(s, it)}</b><button class="tiny" onClick={onClose}>✕</button></div>
-      <div class="menu-text">
-        {it.kind === 'spell' ? 'Spell' : 'Ability'} controlled by {s.players[it.controller].name}.
-        {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
-        {' '}{pos === 1 ? 'It resolves next.' : `It resolves after the ${pos - 1} above it.`}
+    <div class="card-view" onClick={onClose}>
+      <div class="card-view-body" onClick={(e) => e.stopPropagation()}>
+        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
+        <div class="card-view-img">{it.kind === 'spell' && d.image ? <img src={d.image} alt={d.name} /> : <div class="stack-face-big"><StackFace s={s} it={it} /></div>}</div>
+        <div class="card-view-side">
+          <h3>{stackText(s, it)}</h3>
+          <p class="small">
+            {it.kind === 'spell' ? 'Spell' : 'Ability'} controlled by {s.players[it.controller].name}.
+            {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
+            {' '}{pos === 1 ? 'It resolves next.' : `It resolves after the ${pos - 1} above it.`}
+          </p>
+          <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+          {manual && <div class="card-view-manual"><button class="tiny" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button></div>}
+        </div>
       </div>
-      <button class="menu-item manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
-      {manual && <button class="menu-item manual" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button>}
     </div>
   );
 }
