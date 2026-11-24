@@ -683,7 +683,8 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   for (const id of lands) {
     const o = s.objects[id];
     const plain = !Object.keys(o.counters).length && !attached(id).length;
-    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && f.tapped === o.tapped && !Object.keys(f.counters).length && !attached(x[0]).length; });
+    // Group by card only (not tapped state), so tapping one never reshuffles the pile.
+    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && !Object.keys(f.counters).length && !attached(x[0]).length; });
     if (g) g.push(id); else groups.push([id]);
   }
   const creatures = <div class="row-field creatures">{roots.filter((id) => !isLand(id)).map((id) => perm(id, 'bf'))}</div>;

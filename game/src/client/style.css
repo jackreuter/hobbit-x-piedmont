@@ -359,3 +359,7 @@ button.mana { min-width: 34px; }
 .zone-pos { font: 700 11px var(--label); color: var(--ink-soft); }
 .zone-name { font-weight: 600; }
 .zone-preview img { width: min(320px, 38vw); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
+
+/* Lands in a pile overlap; a tapped one turns in place above its neighbour. */
+.land-pile > .perm { position: relative; }
+.land-pile > .perm:has(.slot.tapped) { z-index: 2; }
