@@ -404,10 +404,11 @@ button.mana { min-width: 34px; }
 .perm .card, .perm .tag, .pile-count { pointer-events: auto; }
 
 /* Colour choice: just the mana symbols */
-.prompt.color-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
-.mana-btn { padding: 0; border: 0; background: none; border-radius: 50%; }
-.mana-btn i { width: 40px; height: 40px; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .1s; }
+/* All five colors (plus ✕) always fit: the symbols shrink to share the width, up to 32px each. */
+.prompt.color-pick { display: flex; align-items: center; gap: 6px; padding: 10px 12px; }
+.mana-btn { flex: 0 1 32px; min-width: 18px; padding: 0; border: 0; background: none; border-radius: 50%; }
+.mana-btn i { display: block; width: 100%; height: auto; aspect-ratio: 1; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .1s; }
 .mana-btn:hover i { transform: scale(1.12); }
-.color-cancel { margin-left: auto; }
-.color-label { font: 400 20px var(--display); color: var(--ink); margin-right: 2px; }
+.color-cancel { flex: none; margin-left: auto; }
+.color-label { flex: none; font: 400 18px var(--display); color: var(--ink); margin-right: 2px; }
 .sym { height: 1.05em; width: auto; vertical-align: -0.16em; margin: 0 1px; border-radius: 50%; box-shadow: -1px 1px 0 rgba(0,0,0,.6); }
