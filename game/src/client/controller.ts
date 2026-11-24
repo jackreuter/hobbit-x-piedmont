@@ -28,6 +28,8 @@ export interface Controller {
   canFreeUndo(p: PlayerId): boolean;
   /** Undo it right away. */
   freeUndo(p: PlayerId): void;
+  /** Untap a land you just tapped for mana (no agreement needed). Returns an error if it can't. */
+  freeUntap(p: PlayerId, obj: number): string | undefined;
   reply(ok: boolean): void;
   cancelProposal(): void;
   subscribe(fn: () => void): () => void;
@@ -120,6 +122,11 @@ export class LocalController extends Base implements Controller {
     this.sess.rewindTo(n);
     this.save();
     this.emit();
+  }
+  freeUntap(p: PlayerId, obj: number): string | undefined {
+    const err = this.sess.freeUntap(p, obj);
+    if (!err) { this.save(); this.emit(); }
+    return err;
   }
   reply(): void { /* no-op on a shared screen */ }
   cancelProposal(): void { /* no-op */ }
@@ -218,6 +225,10 @@ export class OnlineController extends Base implements Controller {
   }
   freeUndo(): void {
     this.send({ t: 'freeUndo' });
+  }
+  freeUntap(_p: PlayerId, obj: number): string | undefined {
+    this.send({ t: 'freeUntap', obj });
+    return;
   }
   reply(ok: boolean): void {
     this.send({ t: 'rewindReply', ok });

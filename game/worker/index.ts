@@ -31,7 +31,8 @@ export type ClientMsg =
   | { t: 'rewind'; to: number; label?: string }
   | { t: 'rewindReply'; ok: boolean }
   | { t: 'rewindCancel' }
-  | { t: 'freeUndo' };
+  | { t: 'freeUndo' }
+  | { t: 'freeUntap'; obj: number };
 
 export type ServerMsg =
   | {
@@ -75,6 +76,7 @@ export class GameRoom extends DurableObject<Env> {
   private meta: Meta | null = null;
   private proposal: Proposal | null = null;
   private rev = 0; // bumps on every rewind so clients pause auto-pass once
+  private lastLog: SessionData['actions'] = [];
 
   /** Load the game into memory (after creation, or when the room wakes from hibernation). */
   private async load(): Promise<boolean> {
@@ -158,6 +160,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     const s = this.sess!;
+    this.lastLog = s.data.actions.map((a) => ({ ...a }));
     const fail = (m: string) => ws.send(JSON.stringify({ t: 'error', msg: m } satisfies ServerMsg));
     try {
       if (msg.t === 'act') {
@@ -177,6 +180,20 @@ export class GameRoom extends DurableObject<Env> {
         if (n === null) return fail("That can't be undone without asking your opponent.");
         s.rewindTo(n);
         await this.ctx.storage.delete(`a:${pad(n)}`);
+        await this.saveState();
+      } else if (msg.t === 'freeUntap') {
+        const before = s.data.actions.length;
+        const err = s.freeUntap(seat, Number(msg.obj));
+        if (err) return fail(err);
+        // The action log changed from the removed tap onward: rewrite those rows.
+        const first = s.data.actions.findIndex((a, i) => JSON.stringify(a) !== JSON.stringify(this.lastLog[i]));
+        const from = first < 0 ? s.data.actions.length : first;
+        const keys: string[] = [];
+        for (let i = from; i < before; i++) keys.push(`a:${pad(i)}`);
+        for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+        const rows: Record<string, unknown> = {};
+        for (let i = from; i < s.data.actions.length; i++) rows[`a:${pad(i)}`] = s.data.actions[i];
+        if (Object.keys(rows).length) await this.ctx.storage.put(rows);
         await this.saveState();
       } else if (msg.t === 'rewindCancel') {
         if (this.proposal?.by !== seat) return;

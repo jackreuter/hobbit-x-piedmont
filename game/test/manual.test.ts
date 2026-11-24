@@ -155,3 +155,24 @@ describe('instant undo', () => {
     expect(JSON.stringify(sess.state)).toBe(before);
   });
 });
+
+describe('untap a land you just tapped', () => {
+  it('untaps one land from a run of mana taps and keeps the others', () => {
+    const sess = Session.start({ decks: [Array(40).fill(BASICS.R), Array(40).fill(BASICS.B)], seed: 9, first: 0, autoPay: false });
+    sess.act(0, { type: 'answer', value: true });
+    sess.act(1, { type: 'answer', value: true });
+    while (sess.state.step !== 'main1') sess.act((sess.state.pending as { player: 0 | 1 }).player, { type: 'pass' }, true);
+    sess.act(0, { type: 'playLand', card: sess.state.players[0].hand[0] });
+    // second land via manual fix so there are two to tap
+    sess.act(0, { type: 'override', override: { op: 'move', obj: sess.state.players[0].hand[0], to: 'battlefield' } });
+    const [a, b] = sess.state.battlefield;
+    sess.act(0, { type: 'activate', source: a, ability: 0 });
+    sess.act(0, { type: 'activate', source: b, ability: 0 });
+    expect(sess.state.players[0].manaPool.R).toBe(2);
+    expect(sess.freeUntap(1, a)).toMatch(/can't/); // not your land
+    expect(sess.freeUntap(0, a)).toBeUndefined();
+    expect(sess.state.objects[a].tapped).toBe(false);
+    expect(sess.state.objects[b].tapped).toBe(true);
+    expect(sess.state.players[0].manaPool.R).toBe(1);
+  });
+});

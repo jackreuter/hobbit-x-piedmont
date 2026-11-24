@@ -390,6 +390,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === id);
       if (i >= 0) { togglePick(i); return; }
     }
+    // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
+    const clicked = s.objects[id];
+    if (!build && clicked?.zone === 'battlefield' && clicked.tapped && clicked.controller === viewer && canAct(viewer) && getDef(clicked.def).types.includes('Land')) {
+      if (!ctl.freeUntap(viewer, id)) return;
+    }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
     const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
@@ -689,7 +694,6 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
 
 function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
   const pl = s.players[p];
-  const topGy = pl.graveyard[pl.graveyard.length - 1];
   const topEx = pl.exile[pl.exile.length - 1];
   const depth = (n: number) => ({ '--depth': Math.min(6, Math.ceil(n / 6)) } as Record<string, number>);
   return (
@@ -698,14 +702,43 @@ function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardPro
         {pl.library.length ? <div class="card back pile" /> : <div class="pile-empty" />}
         <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      <div class="pile" data-pile={`${p}-graveyard`} style={depth(pl.graveyard.length)} onClick={() => onZone('graveyard')} title="Graveyard (click to look)">
-        {topGy !== undefined ? <div onMouseEnter={() => cardProps.onHover?.(s.objects[topGy].def)}><MiniPileCard s={s} id={topGy} /></div> : <div class="pile-empty" />}
-        <div class="pile-label">Graveyard {pl.graveyard.length}</div>
-      </div>
+      <Graveyard s={s} p={p} cardProps={cardProps} onZone={onZone} />
       <div class="pile small" data-pile={`${p}-exile`} onClick={() => onZone('exile')} title="Exile (click to look)">
         {topEx !== undefined ? <MiniPileCard s={s} id={topEx} /> : <div class="pile-empty" />}
         <div class="pile-label">Exile {pl.exile.length}</div>
       </div>
+    </div>
+  );
+}
+
+const STRIPS = 10;
+
+/** The graveyard fanned out: earlier cards peek out as name strips, the most recent lies fully on top. */
+function Graveyard({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
+  const gy = s.players[p].graveyard;
+  const top = gy[gy.length - 1];
+  const earlier = gy.slice(0, -1);
+  const shown = earlier.slice(-STRIPS);
+  const hidden = earlier.length - shown.length;
+  const color = (id: ObjId) => {
+    const c = s.objects[id] ? chars(s, s.objects[id]).colors : [];
+    return c.length > 1 ? 'm' : c.length ? c[0].toLowerCase() : 'c';
+  };
+  return (
+    <div class="pile graveyard" data-pile={`${p}-graveyard`} title="Graveyard: most recent on top">
+      <div class="gy-stack">
+        {hidden > 0 && <button class="gy-more tiny" onClick={(e) => { e.stopPropagation(); onZone('graveyard'); }}>+{hidden} more</button>}
+        {shown.map((id) => (
+          <div key={id} class={`gy-strip c-${color(id)}`} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
+            onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
+            {getDef(s.objects[id].def).name}
+          </div>
+        ))}
+        {top !== undefined ? (
+          <div class="gy-top" onMouseEnter={() => cardProps.onHover?.(s.objects[top].def)}><Card id={top} p={cardProps} size="land" /></div>
+        ) : <div class="pile-empty gy-empty" />}
+      </div>
+      <div class="pile-label" onClick={() => onZone('graveyard')}>Graveyard {gy.length}</div>
     </div>
   );
 }

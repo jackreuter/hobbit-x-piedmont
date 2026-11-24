@@ -345,3 +345,20 @@ button.mana { min-width: 34px; }
 .mana-sym.r i { background-image: var(--sym-r); } .mana-sym.g i { background-image: var(--sym-g); } .mana-sym.c i { background-image: var(--sym-c); }
 
 .hand-count { font: 12px var(--label); color: var(--ink-soft); margin-left: 4px; }
+
+/* Opponent's piles mirror yours: graveyard and exile on the outside of the library. */
+.half.top .piles { flex-direction: row-reverse; }
+
+/* Graveyard fanned so every name is readable; most recent on top. */
+.pile.graveyard { cursor: default; }
+.gy-stack { display: flex; flex-direction: column; align-items: stretch; width: calc(var(--land-w) * 1.9); }
+.half.top .gy-stack { flex-direction: column-reverse; }
+.gy-strip { height: 17px; margin-bottom: -2px; padding: 1px 6px; border-radius: 4px 4px 0 0; font: 600 11px/15px var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: #1d1710; border: 1px solid rgba(0,0,0,.45); box-shadow: 0 -1px 2px rgba(0,0,0,.25); }
+.half.top .gy-strip { margin-bottom: 0; margin-top: -2px; border-radius: 0 0 4px 4px; }
+.gy-strip:hover { filter: brightness(1.12); transform: translateX(4px); }
+.gy-strip.c-w { background: #f2ead2; } .gy-strip.c-u { background: #a9c8e6; } .gy-strip.c-b { background: #b9b0ad; }
+.gy-strip.c-r { background: #e9a98f; } .gy-strip.c-g { background: #a9cf9f; } .gy-strip.c-m { background: #e3cd85; } .gy-strip.c-c { background: #cfc8bb; }
+.gy-top { align-self: center; }
+.gy-top .card.land, .gy-empty { width: calc(var(--land-w) * 1.3); }
+.gy-more { align-self: center; margin-bottom: 3px; }
+.half.top .gy-more { margin: 3px 0 0; }

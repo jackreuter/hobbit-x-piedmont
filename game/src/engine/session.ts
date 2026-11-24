@@ -90,6 +90,46 @@ export class Session {
     return n;
   }
 
+  /** Is action i a mana ability by `player` that changed nothing hidden? (needs cached states) */
+  private isFreeMana(i: number, player: PlayerId): boolean {
+    const a = this.data.actions[i];
+    if (!a || a.player !== player || a.action.type !== 'activate') return false;
+    const before = this.stateAfter(i);
+    const after = this.stateAfter(i + 1);
+    if (!before || !after) return false;
+    const src = before.objects[a.action.source];
+    if (!src || !getDef(src.def).activated?.[a.action.ability]?.mana) return false;
+    if (after.stack.length !== before.stack.length || after.task) return false;
+    return before.players.every((p, k) => p.library.length === after.players[k].library.length && p.hand.length === after.players[k].hand.length);
+  }
+
+  /**
+   * Untap one land without asking: it was tapped for mana by `player` in their latest run of mana
+   * taps and nothing else has happened since. The other taps in that run are kept.
+   */
+  freeUntap(player: PlayerId, obj: number): string | undefined {
+    const acts = this.data.actions;
+    let k = acts.length - 1;
+    let found = -1;
+    while (k >= 0 && this.isFreeMana(k, player)) {
+      if ((acts[k].action as { source?: number }).source === obj) { found = k; break; }
+      k--;
+    }
+    if (found < 0) return "That can't be untapped without asking.";
+    const later = acts.slice(found + 1);
+    const saved = { actions: [...acts], states: [...this.states], start: this.start };
+    this.rewindTo(found);
+    for (const a of later) {
+      if (this.act(a.player, a.action, a.auto)) {
+        this.data.actions.splice(0, this.data.actions.length, ...saved.actions);
+        this.states = saved.states;
+        this.start = saved.start;
+        return "That can't be untapped without asking.";
+      }
+    }
+    return;
+  }
+
   /** The state after the first `n` actions, if it's still cached. */
   private stateAfter(n: number): GameState | null {
     const i = n - this.start;
