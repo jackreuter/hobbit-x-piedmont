@@ -147,7 +147,11 @@ a { color: var(--red); }
 .life { font: 400 34px/1 var(--display); color: var(--red); min-width: 1.4em; text-align: center; }
 .mana-line { color: var(--ink-soft); }
 .pool { margin-top: 3px; font: 700 12px var(--label); color: var(--green); }
-.piles { flex: 0 0 auto; display: flex; gap: 10px; align-items: center; }
+.piles { flex: 0 0 auto; display: flex; gap: 10px; align-items: flex-end; }
+/* Opponent: labels above the piles, tops aligned (their graveyard grows downward). You: labels below, bottoms aligned. */
+.half.top .piles { align-items: flex-start; }
+.half.top .pile { flex-direction: column-reverse; }
+.half.top .pile-label { margin: 0 0 4px; }
 .pile { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .pile.library { cursor: default; }
 .pile .card.pile, .pile-empty { width: var(--land-w); aspect-ratio: 63 / 88; border-radius: 5%; }
