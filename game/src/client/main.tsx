@@ -525,6 +525,29 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const attacking = new Set([...(s.combat?.attackers ?? []), ...(pend?.kind === 'attackers' ? ui.attackers : [])]);
   const blockPairs = [...(s.combat?.blocks ?? []), ...(pend?.kind === 'blockers' ? ui.blocks : [])];
   const blockingIds = new Set(blockPairs.map((b) => b.blocker));
+  // Center each row of the field on the table itself (not just the space beside the piles), as far
+  // as it can shift without running under the piles.
+  useLayoutEffect(() => {
+    const center = () => {
+      const table = document.querySelector('.table')?.getBoundingClientRect();
+      if (!table) return;
+      const mid = table.left + table.width / 2;
+      document.querySelectorAll<HTMLElement>('.half .row-field').forEach((row) => {
+        const field = row.parentElement!.getBoundingClientRect();
+        const want = mid - (field.left + field.width / 2);
+        const kids = Array.from(row.children) as HTMLElement[];
+        const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+        const content = kids.reduce((a, k) => a + k.offsetWidth, 0) + gap * Math.max(0, kids.length - 1);
+        const room = Math.max(0, (field.width - content) / 2);
+        const shift = Math.sign(want) * Math.min(Math.abs(want), room);
+        row.style.paddingLeft = shift > 0 ? `${Math.round(2 * shift)}px` : '';
+        row.style.paddingRight = shift < 0 ? `${Math.round(-2 * shift)}px` : '';
+      });
+    };
+    center();
+    addEventListener('resize', center);
+    return () => removeEventListener('resize', center);
+  });
   // Blockers step forward and line up with the attacker they block (several share it side by side).
   useLayoutEffect(() => {
     const want = new Map<number, { attacker: number; i: number; n: number }>();
