@@ -532,8 +532,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y} showManual={showManual}
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
-      {ui.zoneView && <ZoneView s={s} {...ui.zoneView} onClose={() => setUi({ ...ui, zoneView: null })}
-        onOpen={(id, e) => { setUi({ ...ui, zoneView: null }); clickCard(id, e); }} />}
+
       {error && <div class="toast">{error}</div>}
     </div>
   );
@@ -710,26 +709,38 @@ function stackStyle(n: number, edge: [string, string]): Record<string, string> {
   return { boxShadow: shadows.join(', '), marginBottom: `${Math.round(layers * 0.9)}px` };
 }
 
-function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
+const FAN_MAX = 8;
+
+/** Graveyard / exile on the table: the cards fanned so every name shows, most recent fully visible. */
+function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps }) {
+  const ids = s.players[p][zone];
+  const shown = ids.slice(-FAN_MAX);
+  const older = ids.length - shown.length;
+  return (
+    <div class={`pile fan-pile ${zone}`} data-pile={`${p}-${zone}`}>
+      <div class="fan" style={older ? stackStyle(older, ['#3a3836', '#1c1b1a']) : undefined}>
+        {shown.length ? shown.map((id) => (
+          <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
+            onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
+            <MiniPileCard s={s} id={id} />
+          </div>
+        )) : <div class="pile-empty" />}
+      </div>
+      <div class="pile-label">{zone === 'graveyard' ? 'Graveyard' : 'Exile'} {ids.length}</div>
+    </div>
+  );
+}
+
+function Piles({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone?: unknown }) {
   const pl = s.players[p];
-  const topGy = pl.graveyard[pl.graveyard.length - 1];
-  const topEx = pl.exile[pl.exile.length - 1];
   return (
     <div class="piles">
       <div class="pile library" data-pile={`${p}-library`} title={`Library: ${pl.library.length} cards`}>
         {pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
         <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      <div class="pile" data-pile={`${p}-graveyard`} onClick={() => onZone('graveyard')} title="Graveyard: click to see every card">
-        {topGy !== undefined
-          ? <div class="pile-top" style={stackStyle(pl.graveyard.length - 1, ['#3a3836', '#1c1b1a'])} onMouseEnter={() => cardProps.onHover?.(s.objects[topGy].def)}><MiniPileCard s={s} id={topGy} /></div>
-          : <div class="pile-empty" />}
-        <div class="pile-label">Graveyard {pl.graveyard.length}</div>
-      </div>
-      <div class="pile small" data-pile={`${p}-exile`} onClick={() => onZone('exile')} title="Exile: click to see every card">
-        {topEx !== undefined ? <div class="pile-top" style={stackStyle(pl.exile.length - 1, ['#3a3836', '#1c1b1a'])}><MiniPileCard s={s} id={topEx} /></div> : <div class="pile-empty" />}
-        <div class="pile-label">Exile {pl.exile.length}</div>
-      </div>
+      <FanPile s={s} p={p} zone="graveyard" cardProps={cardProps} />
+      <FanPile s={s} p={p} zone="exile" cardProps={cardProps} />
     </div>
   );
 }
@@ -982,7 +993,6 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
             {d.partial && <div class="staging-note warn">⚠ {d.partial}</div>}
             {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
             {showManual && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
-            {!casts.length && !abilities.length && !d.partial && <div class="staging-note">Nothing to do with this card right now.</div>}
           </div>
         )}
       </div>
@@ -1070,53 +1080,6 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
       <div class="ability-label">Ability</div>
       <div class="ability-text">{stackText(s, it).replace(`${d.name}: `, '')}</div>
       <div class="ability-src">{d.name}</div>
-    </div>
-  );
-}
-
-/**
- * A graveyard or exile as the cards themselves, fanned so each name shows; the most recent card lies
- * fully visible at the bottom, like the top of the pile. Hover to see one large, click to open it.
- */
-function ZoneView({ s, player, zone, onOpen, onClose }: { s: GameState; player: PlayerId; zone: 'graveyard' | 'exile'; onOpen: (id: ObjId, e: MouseEvent) => void; onClose: () => void }) {
-  const ids = s.players[player][zone]; // oldest first; the last one is on top
-  const [focus, setFocus] = useState<ObjId | null>(ids[ids.length - 1] ?? null);
-  const fd = focus !== null && s.objects[focus] ? getDef(s.objects[focus].def) : null;
-  // A floating window: drag it by its title bar; the table stays usable underneath.
-  const [pos, setPos] = useState(() => ({ x: Math.max(16, innerWidth / 2 - 330), y: 70 }));
-  const drag = useRef<{ dx: number; dy: number } | null>(null);
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (!drag.current) return;
-      setPos({ x: Math.min(innerWidth - 120, Math.max(0, e.clientX - drag.current.dx)), y: Math.min(innerHeight - 60, Math.max(0, e.clientY - drag.current.dy)) });
-    };
-    const up = () => { drag.current = null; };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
-    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
-  }, []);
-  return (
-    <div class="zone-window" style={{ left: `${pos.x}px`, top: `${pos.y}px` }} onClick={(e) => e.stopPropagation()}>
-      <div class="zone-titlebar" onPointerDown={(e) => { drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}>
-        <span>{s.players[player].name}'s {zone} <span class="muted small">({ids.length})</span></span>
-        <button class="tiny" onPointerDown={(e) => e.stopPropagation()} onClick={onClose} title="Close (Esc)">✕</button>
-      </div>
-      <div class="zone-body">
-        <div class="zone-col">
-          {!ids.length && <p class="muted">Empty.</p>}
-          <div class="zone-stack">
-            {ids.map((id) => {
-              const d = getDef(s.objects[id].def);
-              return (
-                <div key={id} class={`zone-card ${focus === id ? 'on' : ''}`} onMouseEnter={() => setFocus(id)} onClick={(e) => onOpen(id, e as MouseEvent)}>
-                  {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <div class="textcard"><b>{d.name}</b></div>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        {fd && <div class="zone-preview">{fd.image ? <img src={fd.image} alt={fd.name} /> : <div class="textcard big"><b>{fd.name}</b><p>{fd.text}</p></div>}</div>}
-      </div>
     </div>
   );
 }

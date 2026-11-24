@@ -367,3 +367,13 @@ button.mana { min-width: 34px; }
 /* Lands in a pile overlap; a tapped one turns in place above its neighbour. */
 .land-pile > .perm { position: relative; }
 .land-pile > .perm:has(.slot.tapped) { z-index: 2; }
+
+/* Graveyard / exile fanned on the table: each card shows its title bar, the most recent lies on top. */
+.fan-pile { cursor: default; }
+.fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
+.fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
+.fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
+.fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }
+.fan-item:hover { transform: translateX(8px); }
+.pile.graveyard .fan { --fw: calc(var(--bf-w) * 1.25); }
+.pile.exile .fan { --fw: calc(var(--land-w) * .8); }
