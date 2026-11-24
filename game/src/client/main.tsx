@@ -1082,12 +1082,27 @@ function ZoneView({ s, player, zone, onOpen, onClose }: { s: GameState; player: 
   const ids = s.players[player][zone]; // oldest first; the last one is on top
   const [focus, setFocus] = useState<ObjId | null>(ids[ids.length - 1] ?? null);
   const fd = focus !== null && s.objects[focus] ? getDef(s.objects[focus].def) : null;
+  // A floating window: drag it by its title bar; the table stays usable underneath.
+  const [pos, setPos] = useState(() => ({ x: Math.max(16, innerWidth / 2 - 330), y: 70 }));
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      if (!drag.current) return;
+      setPos({ x: Math.min(innerWidth - 120, Math.max(0, e.clientX - drag.current.dx)), y: Math.min(innerHeight - 60, Math.max(0, e.clientY - drag.current.dy)) });
+    };
+    const up = () => { drag.current = null; };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  }, []);
   return (
-    <div class="card-view" onClick={onClose}>
-      <div class="zone-body" onClick={(e) => e.stopPropagation()}>
-        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
+    <div class="zone-window" style={{ left: `${pos.x}px`, top: `${pos.y}px` }} onClick={(e) => e.stopPropagation()}>
+      <div class="zone-titlebar" onPointerDown={(e) => { drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}>
+        <span>{s.players[player].name}'s {zone} <span class="muted small">({ids.length})</span></span>
+        <button class="tiny" onPointerDown={(e) => e.stopPropagation()} onClick={onClose} title="Close (Esc)">✕</button>
+      </div>
+      <div class="zone-body">
         <div class="zone-col">
-          <h3>{s.players[player].name}'s {zone} <span class="muted small">({ids.length})</span></h3>
           {!ids.length && <p class="muted">Empty.</p>}
           <div class="zone-stack">
             {ids.map((id) => {

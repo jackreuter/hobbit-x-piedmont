@@ -165,7 +165,7 @@ a { color: var(--red); }
 .perm-cards { display: flex; align-items: flex-start; }
 .slot { position: relative; }
 /* Tapping turns the card where it stands; nothing around it moves. */
-.slot > .card { transition: transform .22s ease; }
+.slot > .card { transition: transform .22s ease; transform-origin: 100% 100%; }
 .slot.tapped > .card { transform: rotate(90deg); }
 .attached { margin-left: calc(var(--bf-w) * -.62); margin-top: 18px; z-index: 0; }
 .perm-cards > .slot:first-child { z-index: 1; }
@@ -350,8 +350,11 @@ button.mana { min-width: 34px; }
 
 
 /* Graveyard / exile viewer */
-.zone-body { position: relative; display: flex; gap: 22px; align-items: flex-start; max-width: min(900px, 96vw); max-height: 86vh; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 20px 24px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-.zone-col { display: flex; flex-direction: column; max-height: calc(86vh - 40px); overflow-y: auto; overflow-x: hidden; padding-right: 30px; }
+.zone-window { position: fixed; z-index: 72; background: var(--page); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.45); overflow: hidden; }
+.zone-titlebar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px 6px 14px; background: var(--red); color: var(--page); font: 400 18px var(--display); cursor: move; user-select: none; touch-action: none; }
+.zone-titlebar .muted { color: rgba(247,240,221,.75); }
+.zone-body { display: flex; gap: 18px; align-items: flex-start; max-width: min(760px, 94vw); max-height: 78vh; padding: 14px 16px; }
+.zone-col { display: flex; flex-direction: column; max-height: calc(78vh - 40px); overflow-y: auto; overflow-x: hidden; padding-right: 24px; }
 .zone-col h3 { font: 400 24px var(--display); color: var(--red); margin: 0 30px 10px 0; }
 /* Fanned pile: each card shows its title bar; the last (most recent) is fully visible. */
 .zone-stack { --zw: min(250px, 40vw); display: flex; flex-direction: column; padding-bottom: 4px; }
@@ -359,7 +362,7 @@ button.mana { min-width: 34px; }
 .zone-card + .zone-card { margin-top: calc(var(--zw) * 88 / 63 * -.875); }
 .zone-card img, .zone-card .textcard { width: 100%; height: 100%; border-radius: 4.5%; display: block; box-shadow: 0 -2px 6px rgba(0,0,0,.35); }
 .zone-card:hover { transform: translateX(18px); }
-.zone-preview img { width: min(320px, 38vw); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
+.zone-preview img { width: min(280px, 34vw); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
 
 /* Lands in a pile overlap; a tapped one turns in place above its neighbour. */
 .land-pile > .perm { position: relative; }
