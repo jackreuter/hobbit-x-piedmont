@@ -17,13 +17,16 @@ import type {
 export type Action =
   | { type: 'pass' }
   | { type: 'playLand'; card: ObjId }
-  | { type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[] }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[] }
+  | { type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[]; pay?: ManaPay }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
   | { type: 'override'; override: Override }
   | { type: 'concede' };
+
+/** Exactly which floating mana to spend on a cost (when the player chose it). */
+export type ManaPay = Partial<Record<ManaType, number>>;
 
 export interface NewGameOpts {
   decks: [string[], string[]];
@@ -598,15 +601,12 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   const terr = validateTargets(s, specs, targets, p, o.id);
   if (terr) return terr;
 
-  let costStr = d.cost;
   if (a.alt) {
     const alt = d.altCosts?.find((x) => x.name === a.alt);
     if (!alt) return `no ${a.alt} cost`;
     if (!alt.condition(s, p)) return `can't use ${a.alt} now`;
-    costStr = alt.cost;
   }
-  const cost = parseCost(costStr);
-  cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets));
+  const cost = castCost(s, p, d, a.alt, targets);
   const sac = a.sacrifice ?? [];
   const serr = validateSacrifice(s, p, d.additionalCost?.sacrifice, sac, o.id);
   if (serr) return serr;
@@ -615,7 +615,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode };
   s.stack.push(item);
-  if (!payMana(s, p, cost)) return "can't pay the mana cost";
+  const perr = payWith(s, p, cost, a.pay);
+  if (perr) return perr;
   for (const id of sac) moveObject(s, id, 'graveyard');
   log(s, `${s.players[p].name} casts ${d.name}${a.alt ? ` (${a.alt})` : ''}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
@@ -664,7 +665,10 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const creature = zone === 'battlefield' && isCreature(s, o);
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
-  if (c.mana && !payMana(s, p, parseCost(c.mana))) return "can't pay the mana cost";
+  if (c.mana) {
+    const perr = payWith(s, p, parseCost(c.mana), a.pay);
+    if (perr) return perr;
+  }
   if (c.payLife) s.players[p].life -= c.payLife;
   if (c.removeCounter) o.counters[c.removeCounter.counter] -= c.removeCounter.count;
   for (const id of sac) {
@@ -768,6 +772,44 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
 }
 
 /** Pay a cost from the mana pool, tapping free mana sources for the rest. False if impossible. */
+function castCost(s: GameState, p: PlayerId, d: CardDef, alt: string | undefined, targets: Target[][]): ManaCost {
+  const cost = parseCost(alt ? d.altCosts?.find((x) => x.name === alt)?.cost : d.cost);
+  cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets));
+  return cost;
+}
+
+/** The mana an action would cost right now (after reductions), or null if it costs none / isn't valid. */
+export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | null {
+  if (a.type === 'cast') {
+    const o = s.objects[a.card];
+    if (!o) return null;
+    const d = getDef(o.def);
+    const specs = (d.spell?.modes ? d.spell.modes[a.mode ?? 0]?.targets : d.spell?.targets) ?? [];
+    return castCost(s, p, d, a.alt, a.targets ?? specs.map(() => []));
+  }
+  if (a.type === 'activate') {
+    const o = s.objects[a.source];
+    const m = o && getDef(o.def).activated?.[a.ability]?.cost.mana;
+    return m ? parseCost(m) : null;
+  }
+  return null;
+}
+
+/** Pay a cost, from exactly the chosen floating mana if the player picked it. */
+function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined): string | undefined {
+  if (!pay) return payMana(s, p, cost) ? undefined : "can't pay the mana cost";
+  const pool = s.players[p].manaPool;
+  const use = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, ...pay } as Record<ManaType, number>;
+  for (const k of Object.keys(use) as ManaType[]) {
+    if (!Number.isInteger(use[k]) || use[k] < 0) return 'bad mana choice';
+    if (use[k] > pool[k]) return "that mana isn't in your pool";
+  }
+  const left = payFrom(use, cost);
+  if (!left || Object.values(left).some((n) => n > 0)) return "that mana doesn't pay the cost exactly";
+  for (const k of Object.keys(use) as ManaType[]) pool[k] -= use[k];
+  return;
+}
+
 export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   const pl = s.players[p];
   const direct = payFrom(pl.manaPool, cost);

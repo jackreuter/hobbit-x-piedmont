@@ -86,8 +86,9 @@ a { color: var(--red); }
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
     repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
     #24492f;
-  border: 9px solid var(--red); border-radius: 18px;
-  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 5px #24492f, inset 0 0 0 6px rgba(166,124,30,.55), 0 10px 30px rgba(0,0,0,.45);
+  /* The frame is the same dark red as the phase strip, with its shadow (no lighter red outside it). */
+  border: 9px solid #5f1811; border-radius: 18px;
+  box-shadow: inset 0 0 0 1px rgba(166,124,30,.55), inset 0 2px 8px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.45);
 }
 .table::before, .table::after { content: ''; position: absolute; width: 200px; height: 220px; background: center / contain no-repeat; opacity: .12; pointer-events: none; filter: invert(1) sepia(.4); }
 .table::before { background-image: url(/art/goblin.png); right: 18%; top: 6%; }
@@ -412,3 +413,6 @@ button.mana { min-width: 34px; }
 .color-cancel { flex: none; margin-left: auto; }
 .color-label { flex: none; font: 400 18px var(--display); color: var(--ink); margin-right: 2px; }
 .sym { height: 1.05em; width: auto; vertical-align: -0.16em; margin: 0 1px; border-radius: 50%; box-shadow: -1px 1px 0 rgba(0,0,0,.6); }
+/* While paying, mana by your name that the cost can use glows: click one to spend it. */
+.mana-sym.spendable { cursor: pointer; border-radius: 999px; box-shadow: 0 0 0 2px var(--hl); background: rgba(42,108,168,.12); }
+.mana-sym.spendable:hover { background: rgba(42,108,168,.25); }

@@ -366,3 +366,25 @@ describe('trigger targets', () => {
     expect(e.log.some((l) => l.includes('no legal targets, so it does nothing'))).toBe(true);
   });
 });
+
+describe('choosing which floating mana pays', () => {
+  const tapAll = (s: GameState) => {
+    for (const id of s.battlefield.filter((x) => obj(s, x).controller === 0)) s = act(s, 0, { type: 'activate', source: id, ability: 0 });
+    return s;
+  };
+  it('spends exactly the chosen mana, keeping the rest floating', () => {
+    let s = scenario({ p0: { battlefield: [U, B, R], hand: ['hob-100'] } });
+    s = { ...s, autoPay: false };
+    s = tapAll(s);
+    s = act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'hob-100'), pay: { R: 1, U: 1 } });
+    expect(s.players[0].manaPool).toMatchObject({ U: 0, B: 1, R: 0 });
+  });
+  it("refuses mana you don't have or that doesn't pay the cost exactly", () => {
+    let s = scenario({ p0: { battlefield: [U, B, R], hand: ['hob-100'] } });
+    s = tapAll({ ...s, autoPay: false });
+    const card = find(s, 0, 'hand', 'hob-100');
+    expect(fails(s, 0, { type: 'cast', card, pay: { R: 1, G: 1 } })).toMatch(/isn't in your pool/);
+    expect(fails(s, 0, { type: 'cast', card, pay: { U: 1, B: 1 } })).toMatch(/doesn't pay the cost/);
+    expect(fails(s, 0, { type: 'cast', card, pay: { R: 1, U: 1, B: 1 } })).toMatch(/doesn't pay the cost/);
+  });
+});

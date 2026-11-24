@@ -2,12 +2,12 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
-import { apply, canBlock, type Action } from '../engine/engine';
+import { apply, canBlock, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
-import { parseCost } from '../engine/mana';
+import { totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
@@ -15,6 +15,8 @@ import {
   moveLabel, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
+
+const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
 // ---------------------------------------------------------------------------
 // Routing: #g=<game id>&s=<seat token> opens an online game; otherwise setup or the local game.
@@ -203,9 +205,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [hover, setHover] = useState<string | null>(null);
   /** A spell/ability you tried to play without enough mana: tap lands and it goes ahead once paid. */
   const [paying, setPaying] = useState<Build | null>(null);
+  /** Floating mana the player has put toward the cost, by clicking the symbols by their name. */
+  const [committed, setCommitted] = useState<Record<ManaType, number>>(NO_MANA);
   /** Lands tapped while paying, so Cancel can untap them. */
   const payTaps = useRef<ObjId[]>([]);
-  const startPaying = (b: Build | null) => { payTaps.current = []; setPaying(b); };
+  const startPaying = (b: Build | null) => { payTaps.current = []; setCommitted(NO_MANA); setPaying(b); };
   const cancelPay = () => {
     for (const id of [...payTaps.current].reverse()) ctl.freeUntap(viewer, id);
     startPaying(null);
@@ -370,12 +374,26 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
   const candKeys = new Set(candidates.map(key));
 
-  /** Play a finished build. Short on mana? Wait for lands to be tapped instead of refusing. */
+  /**
+   * Play a finished build. Anything with a mana cost goes to the pay step first: tap lands, then click
+   * the mana by your name to put it toward the cost, then Confirm.
+   */
   const submit = (b: Build) => {
     setUi({ ...ui, build: null, menu: null });
     const a = finishBuild(b);
+    const cost = a.type === 'playLand' ? null : manaCostOf(s, viewer, a);
+    // A mana ability with a cost (e.g. Prophetic Prism) used mid-payment just pays from the pool.
+    const manaAbility = a.type === 'activate' && !!getDef(s.objects[a.source].def).activated?.[a.ability]?.mana;
+    if (cost && totalCost(cost) > 0 && !(paying && manaAbility)) {
+      // Check everything but the mana now, so a bad play is refused before any paying.
+      try {
+        const err = apply({ ...s, autoPay: true, players: s.players.map((pl, i) => (i === viewer ? { ...pl, manaPool: { W: 99, U: 99, B: 99, R: 99, G: 99, C: 99 } } : pl)) as GameState['players'] }, viewer, a).error;
+        if (err) { setError(friendlyError(err)); return; }
+      } catch { /* our copy lacks hidden cards online: the server decides */ }
+      startPaying(b);
+      return;
+    }
     const err = ctl.act(viewer, a);
-    if (err && a.type !== 'playLand' && /can't pay the mana cost/.test(err)) { startPaying(b); return; }
     if (err) { setError(friendlyError(err)); return; }
     if (paying && a.type === 'activate') payTaps.current.push(a.source);
     setPaused(false);
@@ -387,19 +405,26 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const src = a.type === 'activate' ? a.source : (a as { card: ObjId }).card;
     if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) startPaying(null);
   }, [s, paying]);
-  const payReady = useMemo(() => {
-    if (!paying) return false;
-    if (!Object.values(s.players[viewer].manaPool).some((n) => n > 0)) return false;
-    try {
-      const err = apply(s, viewer, finishBuild(paying)).error;
-      return !err || !/can't pay the mana cost/.test(err);
-    } catch { return true; } // our copy lacks hidden cards online: let the server decide
-  }, [s, paying, viewer]);
+  const payCost = paying ? manaCostOf(s, viewer, finishBuild(paying)) : null;
+  const payLeft = payCost ? leftToPay(payCost, committed) : null;
+  const payReady = !!payLeft && totalCost(payLeft) === 0;
+  const freePool = (() => {
+    const pool = { ...s.players[viewer].manaPool };
+    if (paying) for (const k of Object.keys(pool) as ManaType[]) pool[k] -= committed[k];
+    return pool;
+  })();
+  /** Click a mana symbol by your name: put one of it toward the cost (if the cost still needs it). */
+  const commitMana = (k: ManaType) => {
+    if (!paying || !payLeft || freePool[k] <= 0) return;
+    if (payLeft.colored[k] <= 0 && payLeft.generic <= 0) { setError(`The cost doesn't need {${k}}.`); return; }
+    setCommitted({ ...committed, [k]: committed[k] + 1 });
+  };
   const confirmPay = () => {
-    if (!paying) return;
+    if (!paying || !payReady) return;
     const b = paying;
+    const pay = { ...committed };
     startPaying(null);
-    const err = ctl.act(viewer, finishBuild(b));
+    const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) setError(friendlyError(err)); else setPaused(false);
   };
 
@@ -599,7 +624,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer}
-          pool={paying ? splitPool(costOf(s, paying), s.players[viewer].manaPool).free : undefined} /></div>
+          pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
+          useful={payLeft ?? undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           <div class="midline" />
@@ -625,6 +651,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
+            payLeft={payLeft}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
@@ -888,7 +915,10 @@ function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
   return d?.image ? <img class="card pile" src={d.image} alt={d.name} /> : <div class="card back pile" />;
 }
 
-function PlayerBadge({ s, p, cardProps, onPlayer, pool }: { s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void; pool?: Record<ManaType, number> }) {
+function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
+  s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void;
+  pool?: Record<ManaType, number>; onMana?: (k: ManaType) => void; useful?: ManaCost;
+}) {
   const pl = s.players[p];
   const shown = pool ?? pl.manaPool; // while paying, mana committed to the spell isn't shown as free
   const targetable = !!cardProps.playerTargets?.has(p);
@@ -899,7 +929,8 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool }: { s: GameState; p: Pla
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
-            <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'}`}><i />{shown[k]}</span>
+            <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful && (useful.colored[k] > 0 || useful.generic > 0) ? 'spendable' : ''}`}
+            onClick={onMana ? (e) => { e.stopPropagation(); onMana(k); } : undefined} title={onMana ? 'Click to spend one' : undefined}><i />{shown[k]}</span>
           ))}
         </div>
       </div>
@@ -963,10 +994,11 @@ function Phases({ s }: { s: GameState }) {
   );
 }
 
-function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay }: {
+function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay, payLeft }: {
   s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
   act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; canAct: boolean; onPassTurn: () => void;
   submit: (b: Build) => void; paying: Build | null; payReady: boolean; onCancelPay: () => void; onConfirmPay: () => void;
+  payLeft: ManaCost | null;
 }) {
   const pend = s.pending;
   const name = s.players[decider].name;
@@ -979,7 +1011,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={paying.label} /></div>
-        {!payReady && <div>Pay <SymText text={splitPool(costOf(s, paying), s.players[viewer].manaPool).remaining} />: click your lands to tap them.</div>}
+        {!payReady && payLeft && <div>Pay <SymText text={costText(payLeft)} />: tap lands, then click your mana by your name to spend it.</div>}
         <div class="row">
           {payReady && <button class="primary" onClick={onConfirmPay}>Confirm</button>}
           <button onClick={onCancelPay}>Cancel</button>
@@ -1279,39 +1311,23 @@ function chooseTargets(min: number, max: number): string {
   return min === max ? `Choose ${max} targets` : min === 0 ? `Choose up to ${max} targets` : `Choose ${min}–${max} targets`;
 }
 
-/**
- * Split the floating mana against a cost: what's still to pay, and what floats free (mana that
- * covers the cost is committed to it). Colored first, then generic from the rest (colorless first).
- */
-function splitPool(cost: string, pool: Record<ManaType, number>): { remaining: string; free: Record<ManaType, number> } {
-  let c;
-  try { c = parseCost(cost); } catch { return { remaining: cost, free: pool }; }
-  const free = { ...pool };
-  const colored: string[] = [];
-  for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as ManaType[]) {
-    const use = Math.min(free[k], c.colored[k]);
-    free[k] -= use;
-    for (let i = 0; i < c.colored[k] - use; i++) colored.push(`{${k}}`);
+/** What's still owed after the committed mana: each committed color pays its own symbols first, the rest goes to generic. */
+function leftToPay(cost: ManaCost, committed: Record<ManaType, number>): ManaCost {
+  const colored = { ...cost.colored };
+  let extra = 0;
+  for (const k of Object.keys(colored) as ManaType[]) {
+    const use = Math.min(colored[k], committed[k]);
+    colored[k] -= use;
+    extra += committed[k] - use;
   }
-  let g = c.generic;
-  for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as ManaType[]) {
-    const use = Math.min(free[k], g);
-    free[k] -= use;
-    g -= use;
-  }
-  return { remaining: (g ? `{${g}}` : '') + colored.join('') || '{0}', free };
+  return { generic: Math.max(0, cost.generic - extra), colored };
 }
 
-/** The mana cost of what's being paid for, as printed (e.g. "{2}{R}"). */
-function costOf(s: GameState, b: Build): string {
-  const a = b.action;
-  if (a.type === 'activate') {
-    const o = s.objects[a.source];
-    return (o && getDef(o.def).activated?.[a.ability]?.cost.mana) || '';
-  }
-  const o = s.objects[a.card];
-  const d = o ? getDef(o.def) : null;
-  return (a.alt ? d?.altCosts?.find((x) => x.name === a.alt)?.cost : d?.cost) ?? '';
+/** A cost as card symbols, e.g. "{2}{B}". */
+function costText(c: ManaCost): string {
+  let out = c.generic ? `{${c.generic}}` : '';
+  for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as ManaType[]) out += `{${k}}`.repeat(c.colored[k]);
+  return out || '{0}';
 }
 
 const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
