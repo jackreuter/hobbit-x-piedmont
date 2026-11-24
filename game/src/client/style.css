@@ -23,8 +23,8 @@
   --body: "Alegreya", "Iowan Old Style", Georgia, serif;
   --label: "Alegreya Sans SC", "Gill Sans", "Trebuchet MS", sans-serif;
   --bf-w: clamp(56px, 10.2vh, 132px);
-  --land-w: clamp(46px, 7.4vh, 100px);
-  --hand-w: clamp(78px, 13vh, 170px);
+  --land-w: var(--bf-w); /* one standard size for every card on the table */
+  --hand-w: clamp(84px, 14vh, 180px);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -151,7 +151,7 @@ a { color: var(--red); }
 .pile { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .pile.library { cursor: default; }
 .pile .card.pile, .pile-empty { width: var(--land-w); aspect-ratio: 63 / 88; border-radius: 5%; }
-.pile.small .card.pile, .pile.small .pile-empty { width: calc(var(--land-w) * .7); }
+
 .pile-empty { border: 1.5px dashed rgba(239,230,208,.35); }
 /* A pile looks like a stack of real cards: thin edges peeking out under the top card. */
 .pile-top { border-radius: 5%; line-height: 0; }
@@ -321,10 +321,10 @@ button.mana { min-width: 34px; }
 .staging-backdrop { position: absolute; inset: 0; z-index: 28; background: rgba(0,0,0,.18); }
 .staging { position: absolute; z-index: 29; left: calc(var(--bf-w) * 1.05 + 80px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .staging-card { position: relative; z-index: 1; transform-origin: 0 0; }
-.staging-card img, .staging-card .textcard.big { width: clamp(170px, 29vh, 290px); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 0 2px rgba(201,164,58,.6); }
-.staging.choosing .staging-card img { width: clamp(150px, 24vh, 240px); box-shadow: 0 12px 30px rgba(0,0,0,.5), 0 0 0 3px var(--hl); }
+.staging-card img, .staging-card .textcard.big { width: clamp(200px, 37vh, 380px); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 0 2px rgba(201,164,58,.6); }
+.staging.choosing .staging-card img { width: clamp(170px, 28vh, 290px); box-shadow: 0 12px 30px rgba(0,0,0,.5), 0 0 0 3px var(--hl); }
 .staging-close { position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; padding: 0; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
-.staging-actions { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: clamp(170px, 29vh, 290px); }
+.staging-actions { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: clamp(200px, 37vh, 380px); }
 .staging-actions button.primary { font-size: 17px; padding: 10px 22px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
 .staging-actions .manual-toggle, .staging-actions .ability-btn { box-shadow: 0 3px 10px rgba(0,0,0,.3); }
 .staging-note { font: italic 14px var(--fell); color: var(--page); background: rgba(0,0,0,.45); padding: 4px 10px; border-radius: 8px; }
@@ -377,5 +377,5 @@ button.mana { min-width: 34px; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
 .fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }
 .fan-item:hover { transform: translateX(8px); }
-.pile.graveyard .fan { --fw: calc(var(--bf-w) * 1.25); }
-.pile.exile .fan { --fw: calc(var(--land-w) * .8); }
+.pile.graveyard .fan { --fw: var(--bf-w); }
+.pile.exile .fan { --fw: var(--bf-w); }
