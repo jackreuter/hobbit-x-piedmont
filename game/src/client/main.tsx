@@ -966,9 +966,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={paying.label} /></div>
-        <div>{payReady ? <>Mana paid. Play it?</> : <>Pay <SymText text={remainingCost(costOf(s, paying), s.players[viewer].manaPool)} />: click your lands to tap them.</>}</div>
+        {!payReady && <div>Pay <SymText text={remainingCost(costOf(s, paying), s.players[viewer].manaPool)} />: click your lands to tap them.</div>}
         <div class="row">
-          {payReady && <button class="primary" onClick={onConfirmPay}>Play</button>}
+          {payReady && <button class="primary" onClick={onConfirmPay}>Confirm</button>}
           <button onClick={onCancelPay}>Cancel</button>
         </div>
       </div>
