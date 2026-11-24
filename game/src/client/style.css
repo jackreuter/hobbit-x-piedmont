@@ -80,7 +80,7 @@ a { color: var(--red); }
 /* The table is a page of the Red Book: parchment, red binding, a gold rule, faint ink drawings. */
 .table {
   position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0;
-  margin-top: calc(var(--hand-w) * .98); margin-bottom: calc(var(--hand-w) * .98);
+  margin-top: calc(var(--hand-w) * .8); margin-bottom: calc(var(--hand-w) * .8);
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
@@ -99,16 +99,16 @@ a { color: var(--red); }
 .half.bottom > .piles { align-self: flex-end; }
 .field { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .row-field { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: center; min-height: calc(var(--land-w) * 1.4); }
-.row-field.creatures { min-height: calc(var(--bf-w) * 1.4); }
+.row-field.creatures { min-height: calc(var(--bf-w) * 1.4 + var(--step)); } /* + room to step forward */
 .half.top .row-field { align-items: flex-start; }
 
 /* Band across the middle: phases on one line, the title between Rackham ornaments. */
-.band { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 18px; min-height: 52px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); background: linear-gradient(#7a2219, #5a1710); box-shadow: 0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
+.band { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 3px 18px; min-height: 34px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); background: linear-gradient(#7a2219, #5a1710); box-shadow: 0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
 .band-title { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; overflow: hidden; margin-right: min(330px, 30%); }
-.band-title span { font: 400 22px var(--display); color: var(--red); white-space: nowrap; }
+.band-title span { font: 400 19px var(--display); color: var(--red); white-space: nowrap; }
 .band-title img { height: 20px; max-width: 100%; opacity: .7; object-fit: contain; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-title img.flip { transform: scaleX(-1); }
-.band-orn { height: 24px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .75; filter: invert(1) sepia(.6) saturate(1.4); }
+.band-orn { height: 18px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .75; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-orn.flip { transform: scaleX(-1); }
 .phases { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; white-space: nowrap; font: 16px var(--label); letter-spacing: .03em; color: rgba(239,230,208,.72); }
 .phases span { padding: 2px 10px; border-radius: 999px; }
@@ -164,13 +164,18 @@ a { color: var(--red); }
 
 /* ----- permanents ----- */
 .perm { position: relative; display: flex; flex-direction: column; align-items: center; transition: transform .25s ease; }
-/* Attackers step toward the opponent; blockers step forward too, lined up under their attacker. */
+/* Attackers step toward the opponent; blockers step forward too, lined up under their attacker.
+   Each creature row keeps room on the middle side for that step, so nobody crosses the band. */
+:root { --step: calc(var(--bf-w) * .32); }
+.half.bottom .row-field.creatures { padding-top: var(--step); }
+.half.top .row-field.creatures { padding-bottom: var(--step); }
 .perm { z-index: 0; }
-.half.bottom .perm.atk { transform: translateY(calc(var(--bf-w) * -.42)); z-index: 3; }
-.half.top .perm.atk { transform: translateY(calc(var(--bf-w) * .42)); z-index: 3; }
+.half.bottom .perm.atk { transform: translateY(calc(var(--step) * -1)); z-index: 3; }
+.half.top .perm.atk { transform: translateY(var(--step)); z-index: 3; }
 .perm.lined-up { z-index: 4; }
-/* Stepping forward may cross the middle band: that half then draws above it. */
-.half:has(.perm.atk), .half:has(.perm.lined-up) { z-index: 3; }
+/* A tapped attacker lies on its side: make room so attackers never overlap. */
+.perm-cards > .slot:first-child { transition: margin .25s ease; }
+.perm.atk .perm-cards > .slot.tapped:first-child { margin-right: calc(var(--bf-w) * .4); }
 .perm-cards { display: flex; align-items: flex-start; transition: transform .25s ease; }
 .slot { position: relative; }
 /* Tapping turns the card where it stands; nothing around it moves. */
@@ -189,14 +194,14 @@ a { color: var(--red); }
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
-.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 32%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
+.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 45%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
 .hand-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% 120%; transition: transform .15s; touch-action: none; }
 .hand-fan .fan-card:first-child { margin-left: 0; }
 .hand-fan .fan-card:hover { z-index: 50 !important; }
 .hand-fan .fan-card:hover .card { transform: translateY(-34%) scale(1.12); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
 .hand-fan .from-exile .card { outline: 2px dashed var(--gold); }
-.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -32%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
+.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
 .opp-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% -20%; }
 .opp-fan .fan-card:first-child { margin-left: 0; }
 

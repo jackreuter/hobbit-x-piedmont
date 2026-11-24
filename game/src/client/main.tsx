@@ -548,7 +548,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const card = perm.querySelector<HTMLElement>('.slot > .card');
       const cw = card?.offsetWidth ?? me.width;
       const dx = a.left + a.width / 2 - (me.left + cw / 2) + (w.i - (w.n - 1) / 2) * cw * 1.08;
-      const forward = (card?.offsetHeight ?? me.height) * 0.3 * (perm.closest('.half.top') ? 1 : -1);
+      const forward = cw * 0.32 * (perm.closest('.half.top') ? 1 : -1); // same step as attackers (--step)
       inner.style.transform = `translate(${Math.round(dx)}px, ${Math.round(forward)}px)`;
       perm.classList.add('lined-up');
     });
