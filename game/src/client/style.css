@@ -142,8 +142,11 @@ a { color: var(--red); }
 .pile .card.pile, .pile-empty { width: var(--land-w); aspect-ratio: 63 / 88; border-radius: 5%; }
 .pile.small .card.pile, .pile.small .pile-empty { width: calc(var(--land-w) * .7); }
 .pile-empty { border: 1.5px dashed rgba(239,230,208,.35); }
-.pile .card.pile { box-shadow: calc(var(--depth, 1) * 1px) calc(var(--depth, 1) * 1px) 0 #16301f, calc(var(--depth, 1) * 2px) calc(var(--depth, 1) * 2px) 0 #10261a, 0 3px 6px rgba(0,0,0,.45); }
-.pile-label { font: 11px var(--label); color: rgba(239,230,208,.8); white-space: nowrap; }
+/* A pile looks like a stack of real cards: thin edges peeking out under the top card. */
+.pile .card.pile { box-shadow: 1px 1px 0 var(--edge-a), 2px 2px 0 var(--edge-b), 3px 3px 0 var(--edge-a), 4px 4px 0 var(--edge-b), 4px 6px 8px rgba(0,0,0,.45); --edge-a: #3c3a36; --edge-b: #1f1e1c; }
+.pile.library .card.pile { --edge-a: #7a2318; --edge-b: #4a140e; }
+.pile.small .card.pile { box-shadow: 1px 1px 0 #3c3a36, 2px 2px 0 #1f1e1c, 2px 4px 6px rgba(0,0,0,.4); }
+.pile-label { position: relative; z-index: 2; margin-top: 4px; font: 11px var(--label); color: rgba(239,230,208,.85); white-space: nowrap; }
 
 /* ----- permanents ----- */
 .perm { position: relative; display: flex; flex-direction: column; align-items: center; transition: transform .18s; }
