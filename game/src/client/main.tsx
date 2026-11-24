@@ -1008,7 +1008,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
         {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted permanents.</div>}
-        {need === 'targets' && <div><SymText text={spec.prompt} />{(spec.max ?? 1) > 1 || (spec.min ?? 1) === 0 ? ` (choose ${spec.min ?? 1}–${spec.max ?? 1})` : ''}: click a highlighted card or player.</div>}
+        {need === 'targets' && <div>{chooseTargets(spec.min ?? 1, spec.max ?? 1)}</div>}
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
             <button class="primary" onClick={() => {
@@ -1096,7 +1096,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       return (
         <div class="prompt">
           <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
-          <div class="muted small">Click a highlighted card or player.</div>
+          <div>{chooseTargets(q.min, q.max)}</div>
           <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
         </div>
       );
@@ -1271,6 +1271,12 @@ function SymText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+/** "Choose target", "Choose targets" or "Choose up to 2 targets". */
+function chooseTargets(min: number, max: number): string {
+  if (max <= 1) return min === 0 ? 'Choose up to one target' : 'Choose target';
+  return min === max ? `Choose ${max} targets` : min === 0 ? `Choose up to ${max} targets` : `Choose ${min}–${max} targets`;
 }
 
 /**
