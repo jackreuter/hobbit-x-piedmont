@@ -175,9 +175,8 @@ a { color: var(--red); }
 .half.bottom .perm.atk { transform: translateY(calc(var(--step) * -1)); z-index: 3; }
 .half.top .perm.atk { transform: translateY(var(--step)); z-index: 3; }
 .perm.lined-up { z-index: 4; }
-/* A tapped attacker lies on its side: make room so attackers never overlap. */
-.perm-cards > .slot:first-child { transition: margin .25s ease; }
-.perm.atk .perm-cards > .slot.tapped:first-child { margin-right: calc(var(--bf-w) * .4); }
+/* Every creature keeps room to lie on its side, so tapping never overlaps a neighbour or moves anyone. */
+.row-field.creatures .perm-cards > .slot:first-child { margin-right: calc(var(--bf-w) * .4); }
 .perm-cards { display: flex; align-items: flex-start; transition: transform .25s ease; }
 .slot { position: relative; }
 /* Tapping turns the card where it stands; nothing around it moves. */
@@ -409,3 +408,5 @@ button.mana { min-width: 34px; }
 .color-cancel { margin-left: auto; }
 .color-label { font: 400 20px var(--display); color: var(--ink); margin-right: 2px; }
 .sym { height: 1.05em; width: auto; vertical-align: -0.16em; margin: 0 1px; border-radius: 50%; box-shadow: -1px 1px 0 rgba(0,0,0,.6); }
+/* Auras and equipment keep peeking out from the same spot under a creature. */
+.row-field.creatures .attached { margin-left: calc(var(--bf-w) * -1.02); }
