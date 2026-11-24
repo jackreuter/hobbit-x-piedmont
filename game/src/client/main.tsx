@@ -550,7 +550,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           return (
             <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''}`} title="Go back to before this"
               onClick={() => at !== undefined && rewind(at, m ? m[2] : l)}>
-              <span class="lt">T{m?.[1]}</span> {m ? m[2] : l}
+              <span class="lt">T{m?.[1]}</span> <SymText text={m ? m[2] : l} />
             </div>
           );
         })}</div>
@@ -560,7 +560,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
 
-      {error && <div class="toast">{error}</div>}
+      {error && <div class="toast"><SymText text={error} /></div>}
     </div>
   );
 }
@@ -569,11 +569,11 @@ function ProposalBanner({ s, ctl, viewer }: { s: GameState; ctl: Controller; vie
   const p = ctl.proposal!;
   const name = s.players[p.by].name;
   if (p.by === viewer) {
-    return <div class="banner">Waiting for {s.players[p.by === 0 ? 1 : 0].name} to agree to go back to before: <b>{p.label}</b> <button class="tiny" onClick={() => ctl.cancelProposal()}>Cancel</button></div>;
+    return <div class="banner">Waiting for {s.players[p.by === 0 ? 1 : 0].name} to agree to go back to before: <b><SymText text={p.label} /></b> <button class="tiny" onClick={() => ctl.cancelProposal()}>Cancel</button></div>;
   }
   return (
     <div class="banner ask">
-      {name} wants to go back to before: <b>{p.label}</b>
+      {name} wants to go back to before: <b><SymText text={p.label} /></b>
       <button class="primary tiny" onClick={() => ctl.reply(true)}>Allow</button>
       <button class="tiny" onClick={() => ctl.reply(false)}>Deny</button>
     </div>
@@ -673,8 +673,8 @@ function Preview({ def }: { def: string | null }) {
   const d = getDef(def);
   return (
     <div class="preview">
-      {d.image ? <img src={d.image} alt={d.name} /> : <div class="preview-text"><b>{d.name}</b><p>{d.text}</p></div>}
-      {d.partial && <div class="warn small">⚠ {d.partial}</div>}
+      {d.image ? <img src={d.image} alt={d.name} /> : <div class="preview-text"><b>{d.name}</b><p><SymText text={d.text ?? ''} /></p></div>}
+      {d.partial && <div class="warn small">⚠ <SymText text={d.partial} /></div>}
     </div>
   );
 }
@@ -860,7 +860,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
   if (!canAct && pend && pend.kind !== 'gameOver' && !build) {
     const what = pend.kind === 'attackers' ? 'choosing attackers' : pend.kind === 'blockers' ? 'choosing blockers'
       : pend.kind === 'question' ? pend.question.prompt.replace(/^Opponent is deciding: /, '') : s.stack.length ? 'deciding whether to respond' : `playing (${STEP_LABEL[s.step]})`;
-    return <div class="prompt waiting"><div class="ptitle">Waiting for {name}…</div><div class="muted small">{what}</div></div>;
+    return <div class="prompt waiting"><div class="ptitle">Waiting for {name}…</div><div class="muted small"><SymText text={what} /></div></div>;
   }
   if (build) {
     const need = buildNeed(build);
@@ -881,9 +881,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
     }
     return (
       <div class="prompt building">
-        <div class="ptitle">{build.label}</div>
+        <div class="ptitle"><SymText text={build.label} /></div>
         {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted permanents.</div>}
-        {need === 'targets' && <div>{spec.prompt}{(spec.max ?? 1) > 1 || (spec.min ?? 1) === 0 ? ` (choose ${spec.min ?? 1}–${spec.max ?? 1})` : ''}: click a highlighted card or player.</div>}
+        {need === 'targets' && <div><SymText text={spec.prompt} />{(spec.max ?? 1) > 1 || (spec.min ?? 1) === 0 ? ` (choose ${spec.min ?? 1}–${spec.max ?? 1})` : ''}: click a highlighted card or player.</div>}
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
             <button class="primary" onClick={() => {
@@ -947,14 +947,14 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
-      return <div class="prompt"><div class="ptitle">{name}: {q.prompt}</div><div class="row"><button class="primary" onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button></div></div>;
+      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button></div></div>;
     case 'option':
-      return <div class="prompt"><div class="ptitle">{name}: {q.prompt}</div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}>{o}</button>)}</div></div>;
+      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: {q.prompt}{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           <div class="choices">
             {q.options.map((id) => (
               <div key={id} class={`choice ${ui.picked.includes(id) ? 'picked' : ''}`} onClick={() => toggle(id)}>
@@ -971,7 +971,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: {q.prompt}{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           <div class="col">{q.options.map((t, i) => <button key={i} class={ui.picked.includes(i) ? 'picked' : ''} onClick={() => toggle(i)}>{targetLabel(s, t)}</button>)}</div>
           <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
         </div>
@@ -1028,14 +1028,14 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
       {!choosing && <div class="staging-backdrop" onClick={onClose} />}
       <div class={`staging ${choosing ? 'choosing' : ''}`}>
         <div class="staging-card" ref={img}>
-          {d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p>{d.text}</p></div>}
+          {d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p><SymText text={d.text ?? ''} /></p></div>}
           <button class="staging-close" onClick={onClose} title="Put it back (Esc)">✕</button>
         </div>
         {choosing ? null : (
           <div class="staging-actions">
-            {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}>{playLabel(m)}</button>)}
+            {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}><SymText text={playLabel(m)} /></button>)}
             {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>)}
-            {d.partial && <div class="staging-note warn">⚠ {d.partial}</div>}
+            {d.partial && <div class="staging-note warn">⚠ <SymText text={d.partial} /></div>}
             {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
             {showManual && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
           </div>
