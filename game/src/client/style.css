@@ -155,7 +155,7 @@ a { color: var(--red); }
 .pile-empty { border: 1.5px dashed rgba(239,230,208,.35); }
 /* A pile looks like a stack of real cards: thin edges peeking out under the top card. */
 .pile .card.pile { box-shadow: 1px 1px 0 var(--edge-a), 2px 2px 0 var(--edge-b), 3px 3px 0 var(--edge-a), 4px 4px 0 var(--edge-b), 4px 6px 8px rgba(0,0,0,.45); --edge-a: #3c3a36; --edge-b: #1f1e1c; }
-.pile.library .card.pile { --edge-a: #7a2318; --edge-b: #4a140e; }
+.pile.library .card.pile { --edge-a: #2a2a2a; --edge-b: #0e0e0e; }
 .pile.small .card.pile { box-shadow: 1px 1px 0 #3c3a36, 2px 2px 0 #1f1e1c, 2px 4px 6px rgba(0,0,0,.4); }
 .pile-label { position: relative; z-index: 2; margin-top: 4px; font: 11px var(--label); color: rgba(239,230,208,.85); white-space: nowrap; }
 
@@ -165,9 +165,9 @@ a { color: var(--red); }
 .half.top .perm.atk { transform: translateY(16px); }
 .perm-cards { display: flex; align-items: flex-start; }
 .slot { position: relative; }
-.slot.tapped.bf { width: calc(var(--bf-w) * 88 / 63); height: var(--bf-w); }
-.slot.tapped.land { width: calc(var(--land-w) * 88 / 63); height: var(--land-w); }
-.slot.tapped > .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(90deg); }
+/* Tapping turns the card where it stands; nothing around it moves. */
+.slot > .card { transition: transform .22s ease; }
+.slot.tapped > .card { transform: rotate(90deg); }
 .attached { margin-left: calc(var(--bf-w) * -.62); margin-top: 18px; z-index: 0; }
 .perm-cards > .slot:first-child { z-index: 1; }
 .tag { font: 700 11px var(--label); padding: 0 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; color: var(--page); }
@@ -175,7 +175,6 @@ a { color: var(--red); }
 .tag.blk { background: var(--block); }
 .land-pile { position: relative; display: flex; }
 .land-pile > .perm + .perm { margin-left: calc(var(--land-w) * -.7); }
-.land-pile > .perm:has(.tapped) + .perm { margin-left: calc(var(--land-w) * -.9); }
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
