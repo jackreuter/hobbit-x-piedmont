@@ -1,0 +1,210 @@
+// Where a game lives: on this screen (LocalController) or in a server room (OnlineController).
+// The UI talks only to this interface.
+import { apply, type Action, type NewGameOpts } from '../engine/engine';
+import { Session, type SessionData } from '../engine/session';
+import type { GameState, PlayerId } from '../engine/types';
+
+export interface Proposal {
+  by: PlayerId;
+  to: number;
+  label: string;
+}
+
+export interface Controller {
+  readonly kind: 'local' | 'online';
+  /** Your seat online; null on a shared screen (you act for whoever is deciding). */
+  readonly seat: PlayerId | null;
+  state: GameState | null;
+  undoTo: number | null;
+  proposal: Proposal | null;
+  /** Bumps on each rewind; the UI pauses auto-pass once when it changes. */
+  rev: number;
+  online: [boolean, boolean];
+  status: 'connecting' | 'open' | 'closed';
+  act(p: PlayerId, a: Action, auto?: boolean): string | undefined;
+  /** Ask to go back to just before action `to`. */
+  propose(to: number, label: string): void;
+  reply(ok: boolean): void;
+  cancelProposal(): void;
+  subscribe(fn: () => void): () => void;
+  onError?: (msg: string) => void;
+  close(): void;
+}
+
+abstract class Base {
+  private subs = new Set<() => void>();
+  onError?: (msg: string) => void;
+  subscribe(fn: () => void): () => void {
+    this.subs.add(fn);
+    return () => this.subs.delete(fn);
+  }
+  protected emit(): void {
+    this.subs.forEach((f) => f());
+  }
+}
+
+const SAVE_KEY = 'hobbit-game-v1';
+
+export function loadLocal(): SessionData | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? (JSON.parse(raw) as SessionData) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocal(): void {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* storage unavailable */ }
+}
+
+export class LocalController extends Base implements Controller {
+  readonly kind = 'local';
+  readonly seat = null;
+  proposal: Proposal | null = null;
+  rev = 0;
+  online: [boolean, boolean] = [true, true];
+  status = 'open' as const;
+  constructor(private sess: Session) {
+    super();
+  }
+  static start(opts: NewGameOpts): LocalController {
+    const c = new LocalController(Session.start(opts));
+    c.save();
+    return c;
+  }
+  static resume(): LocalController | null {
+    const d = loadLocal();
+    if (!d) return null;
+    try {
+      return new LocalController(new Session(d));
+    } catch {
+      return null;
+    }
+  }
+  get state(): GameState {
+    return this.sess.state;
+  }
+  get undoTo(): number | null {
+    return this.sess.undoTarget();
+  }
+  private save(): void {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.sess.data)); } catch { /* storage unavailable */ }
+  }
+  act(p: PlayerId, a: Action, auto = false): string | undefined {
+    const err = this.sess.act(p, a, auto);
+    if (!err) {
+      this.save();
+      this.emit();
+    }
+    return err;
+  }
+  propose(to: number, label: string): void {
+    if (!confirm(`Both players agree to go back to before:\n\n${label}`)) return;
+    const err = this.sess.rewindTo(to);
+    if (err) { this.onError?.(err); return; }
+    this.rev++;
+    this.save();
+    this.emit();
+  }
+  reply(): void { /* no-op on a shared screen */ }
+  cancelProposal(): void { /* no-op */ }
+  close(): void { /* nothing to close */ }
+}
+
+/** Create an online game; returns its id and the two seat tokens. */
+export async function createOnlineGame(opts: { decks: [string[], string[]]; names: [string, string]; first?: PlayerId }): Promise<{ id: string; seats: [string, string] }> {
+  const res = await fetch('/api/games', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(opts) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as { error?: string }).error ?? `server error ${res.status}`);
+  return body as { id: string; seats: [string, string] };
+}
+
+export class OnlineController extends Base implements Controller {
+  readonly kind = 'online';
+  seat: PlayerId | null = null;
+  state: GameState | null = null;
+  undoTo: number | null = null;
+  proposal: Proposal | null = null;
+  rev = 0;
+  online: [boolean, boolean] = [false, false];
+  status: 'connecting' | 'open' | 'closed' = 'connecting';
+  private ws: WebSocket | null = null;
+  private closed = false;
+  private retry = 0;
+
+  constructor(readonly gameId: string, readonly token: string) {
+    super();
+    this.connect();
+  }
+
+  private connect(): void {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/api/games/${this.gameId}/ws?seat=${encodeURIComponent(this.token)}`);
+    this.ws = ws;
+    this.status = 'connecting';
+    this.emit();
+    ws.onopen = () => {
+      this.retry = 0;
+      this.status = 'open';
+      this.emit();
+    };
+    ws.onmessage = (ev) => {
+      let msg: { t: string; [k: string]: unknown };
+      try {
+        msg = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      if (msg.t === 'state') {
+        this.seat = msg.seat as PlayerId;
+        this.state = msg.state as GameState;
+        this.undoTo = msg.undoTo as number | null;
+        this.proposal = msg.proposal as Proposal | null;
+        this.rev = msg.rev as number;
+        this.online = msg.online as [boolean, boolean];
+        this.emit();
+      } else if (msg.t === 'error') {
+        this.onError?.(String(msg.msg));
+      }
+    };
+    ws.onclose = () => {
+      this.status = 'closed';
+      this.emit();
+      if (this.closed) return;
+      const delay = Math.min(10000, 500 * 2 ** this.retry++);
+      setTimeout(() => !this.closed && this.connect(), delay);
+    };
+  }
+
+  private send(msg: unknown): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    else this.onError?.('Not connected — reconnecting…');
+  }
+
+  act(p: PlayerId, a: Action, auto = false): string | undefined {
+    if (p !== this.seat && a.type !== 'override') return "it's not your decision";
+    // Catch obvious mistakes instantly using our copy of the state (the server has the final say).
+    if (this.state && a.type !== 'pass' && a.type !== 'override') {
+      try {
+        const r = apply(this.state, p, a);
+        if (r.error) return r.error;
+      } catch { /* our copy lacks hidden cards; let the server decide */ }
+    }
+    this.send({ t: 'act', action: a, auto });
+    return;
+  }
+  propose(to: number, label: string): void {
+    this.send({ t: 'rewind', to, label });
+  }
+  reply(ok: boolean): void {
+    this.send({ t: 'rewindReply', ok });
+  }
+  cancelProposal(): void {
+    this.send({ t: 'rewindCancel' });
+  }
+  close(): void {
+    this.closed = true;
+    this.ws?.close();
+  }
+}

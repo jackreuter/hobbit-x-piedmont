@@ -2,48 +2,74 @@ import { render } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
-import { canBlock, possibleBlockers, type Action } from '../engine/engine';
+import { canBlock, type Action } from '../engine/engine';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
-import { Session, type SessionData } from '../engine/session';
 import { chars } from '../engine/state';
 import type { GameState, ManaType, ObjId, PlayerId, Question, Target } from '../engine/types';
+import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
-  autoPass, buildCandidates, buildNeed, finishBuild, key, menuFor, passToNextTurn, ptOf, stackText, STEP_LABEL,
+  buildCandidates, buildNeed, finishBuild, key, menuFor, ptOf, shouldAutoPass, stackText, STEP_LABEL,
   targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
 
-const SAVE_KEY = 'hobbit-game-v1';
-const load = (): SessionData | null => {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? (JSON.parse(raw) as SessionData) : null;
-  } catch {
-    return null;
-  }
-};
-const save = (d: SessionData | null) => {
-  try {
-    if (d) localStorage.setItem(SAVE_KEY, JSON.stringify(d));
-    else localStorage.removeItem(SAVE_KEY);
-  } catch { /* storage unavailable */ }
-};
-
 // ---------------------------------------------------------------------------
+// Routing: #g=<game id>&s=<seat token> opens an online game; otherwise setup or the local game.
+
+interface SavedOnline { id: string; token: string; invite: string; names: [string, string]; created: string }
+const ONLINE_KEY = 'hobbit-online-games';
+function savedOnline(): SavedOnline[] {
+  try { return JSON.parse(localStorage.getItem(ONLINE_KEY) ?? '[]') as SavedOnline[]; } catch { return []; }
+}
+function rememberOnline(g: SavedOnline): void {
+  try { localStorage.setItem(ONLINE_KEY, JSON.stringify([g, ...savedOnline().filter((x) => x.id !== g.id)].slice(0, 10))); } catch { /* storage unavailable */ }
+}
+const linkFor = (id: string, token: string) => `${location.origin}${location.pathname}#g=${id}&s=${token}`;
+
+function parseHash(): { id: string; token: string } | null {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const id = h.get('g');
+  const token = h.get('s');
+  return id && token && /^[0-9a-f]{64}$/.test(id) && /^[0-9a-f]{32}$/.test(token) ? { id, token } : null;
+}
 
 function App() {
-  const [sess, setSess] = useState<Session | null>(() => {
-    const d = load();
-    if (!d) return null;
-    try {
-      return new Session(d);
-    } catch {
-      return null;
-    }
-  });
-  if (!sess) return <Setup onStart={(s) => { save(s.data); setSess(s); }} />;
-  return <Game sess={sess} onQuit={() => { save(null); setSess(null); }} />;
+  const [route, setRoute] = useState(parseHash);
+  const [local, setLocal] = useState<LocalController | null>(() => LocalController.resume());
+  useEffect(() => {
+    const f = () => setRoute(parseHash());
+    addEventListener('hashchange', f);
+    return () => removeEventListener('hashchange', f);
+  }, []);
+  if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
+  if (local) return <GameShell ctl={local} onQuit={() => { if (confirm('End this game and go back to setup?')) { clearLocal(); setLocal(null); } }} />;
+  return (
+    <Setup
+      onLocal={(o) => setLocal(LocalController.start(o))}
+      onOnline={async (o) => {
+        const { id, seats } = await createOnlineGame(o);
+        rememberOnline({ id, token: seats[0], invite: linkFor(id, seats[1]), names: o.names, created: new Date().toISOString() });
+        location.hash = `g=${id}&s=${seats[0]}`;
+      }}
+    />
+  );
+}
+
+function OnlineGame({ id, token }: { id: string; token: string }) {
+  const ctl = useMemo(() => new OnlineController(id, token), [id, token]);
+  useEffect(() => () => ctl.close(), [ctl]);
+  return <GameShell ctl={ctl} onQuit={() => { location.hash = ''; }} />;
+}
+
+/** Re-renders on controller updates; waits for the first state. */
+function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
+  const [, setTick] = useState(0);
+  useEffect(() => ctl.subscribe(() => setTick((t) => t + 1)), [ctl]);
+  if (!ctl.state) {
+    return <div class="setup"><h2>Connecting…</h2><p class="muted">{ctl.status === 'closed' ? 'Connection lost, retrying.' : 'Joining the game.'}</p><button onClick={onQuit}>Back</button></div>;
+  }
+  return <Game ctl={ctl} s={ctl.state} onQuit={onQuit} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -61,7 +87,11 @@ function basicCounts(cards: readonly string[]): Record<string, number> {
   return out;
 }
 
-function Setup({ onStart }: { onStart: (s: Session) => void }) {
+type StartOpts = { decks: [string[], string[]]; names: [string, string]; first?: PlayerId };
+
+function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnline: (o: StartOpts) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [picks, setPicks] = useState<[DeckKey, DeckKey]>(['tim', 'eric']);
   const [basics, setBasics] = useState(() => [basicCounts(DECKS.tim.cards), basicCounts(DECKS.eric.cards)]);
   const [first, setFirst] = useState<'random' | '0' | '1'>('random');
@@ -90,21 +120,24 @@ function Setup({ onStart }: { onStart: (s: Session) => void }) {
     );
   };
 
-  const start = () => {
-    const decks = picks.map((k, i) => [
+  const opts = (): StartOpts => ({
+    decks: picks.map((k, i) => [
       ...DECKS[k].cards,
       ...COLORS.flatMap((c) => Array(basics[i][c]).fill(BASICS[c as keyof typeof BASICS])),
-    ]) as [string[], string[]];
-    onStart(Session.start({
-      decks, names: [DECKS[picks[0]].pilot, DECKS[picks[1]].pilot],
-      first: first === 'random' ? undefined : (Number(first) as PlayerId),
-    }));
+    ]) as [string[], string[]],
+    names: [DECKS[picks[0]].pilot, DECKS[picks[1]].pilot],
+    first: first === 'random' ? undefined : (Number(first) as PlayerId),
+  });
+  const online = async () => {
+    setBusy(true);
+    setErr(null);
+    try { await onOnline(opts()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
   return (
     <div class="setup">
       <h1>Hobbit Cube: Play</h1>
-      <p class="muted">Two players, one screen. The view switches to whoever has to decide.</p>
+      <p class="muted">Pick the decks, then play online (each on your own device) or together on this screen.</p>
       <div class="setup-sides">{side(0)}{side(1)}</div>
       <label class="first">Who goes first?{' '}
         <select value={first} onChange={(e) => setFirst((e.target as HTMLSelectElement).value as typeof first)}>
@@ -113,7 +146,12 @@ function Setup({ onStart }: { onStart: (s: Session) => void }) {
           <option value="1">{DECKS[picks[1]].pilot}</option>
         </select>
       </label>
-      <button class="primary big" onClick={start}>Start game</button>
+      <div class="row center">
+        <button class="primary big" disabled={busy} onClick={online}>{busy ? 'Creating…' : 'Create online game'}</button>
+        <button class="big" onClick={() => onLocal(opts())}>Play on this screen</button>
+      </div>
+      {err && <p class="warn">{err}</p>}
+      <p class="muted small">Online: you get a link to send {DECKS[picks[1]].pilot}. You play {DECKS[picks[0]].pilot}'s deck.</p>
       <p class="muted small">Only these two decks are supported so far.
         {' '}<a href="#" onClick={(e) => { e.preventDefault(); setPicks([picks[1], picks[0]]); setBasics([basics[1], basics[0]]); }}>Swap sides</a></p>
     </div>
@@ -133,46 +171,64 @@ interface UIState {
 }
 const EMPTY_UI: UIState = { build: null, menu: null, attackers: [], blocks: [], blocker: null, picked: [], zoneView: null };
 
-function Game({ sess, onQuit }: { sess: Session; onQuit: () => void }) {
-  const [, setTick] = useState(0);
+function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () => void }) {
   const [ui, setUi] = useState<UIState>(EMPTY_UI);
   const [error, setError] = useState<string | null>(null);
   const [stops, setStops] = useState<Stops>('smart');
   const [lock, setLock] = useState<'auto' | PlayerId>('auto');
   const [peek, setPeek] = useState(false);
-  const s = sess.state;
+  const [skipTurn, setSkipTurn] = useState<number | null>(null);
+  const [seenRev, setSeenRev] = useState(ctl.rev);
+  const [paused, setPaused] = useState(false);
+  const isOnline = ctl.kind === 'online';
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
-  const viewer: PlayerId = lock === 'auto' ? decider : lock;
+  const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? decider : lock);
   const opp: PlayerId = viewer === 0 ? 1 : 0;
+  const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
 
+  useEffect(() => {
+    ctl.onError = (m) => setError(m);
+    return () => { ctl.onError = undefined; };
+  }, [ctl]);
   useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => setError(null), 3500);
     return () => clearTimeout(t);
   }, [error]);
+  // A new state clears half-made selections.
+  useEffect(() => { setUi(EMPTY_UI); }, [s]);
 
-  const refresh = () => {
-    autoPass(sess, stops);
-    save(sess.data);
-    setUi(EMPTY_UI);
-    setTick((t) => t + 1);
-  };
+  // Auto-pass: for whoever decides on a shared screen, or for your own seat online.
+  useEffect(() => {
+    if (ctl.rev !== seenRev) {
+      setSeenRev(ctl.rev);
+      setPaused(true); // just rewound: let players look before anything moves
+      return;
+    }
+    if (skipTurn !== null && s.turn > skipTurn && s.step === 'main1') { setSkipTurn(null); return; }
+    if (paused || s.pending?.kind !== 'priority') return;
+    const p = s.pending.player;
+    if (!canAct(p) || !shouldAutoPass(s, p, stops, skipTurn)) return;
+    const t = setTimeout(() => ctl.act(p, { type: 'pass' }, true), isOnline ? 150 : 0);
+    return () => clearTimeout(t);
+  }, [s, stops, skipTurn, paused, ctl.rev]);
+
   const act = (p: PlayerId, a: Action): boolean => {
-    const err = sess.act(p, a);
+    const err = ctl.act(p, a);
     if (err) {
       setError(err);
       return false;
     }
-    refresh();
+    setPaused(false);
     return true;
   };
   const override = (o: Override) => act(viewer, { type: 'override', override: o });
+  const rewind = (to: number, label: string) => {
+    if (isOnline && !confirm(`Ask ${s.players[opp].name} to go back to before:\n\n${label}`)) return;
+    ctl.propose(to, label);
+  };
 
-  // Run auto-pass once on mount (e.g. resuming a saved game).
-  useEffect(() => { refresh(); }, []);
-  // Dev-only handle for driving the game from the console while testing.
-  if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { sess, refresh: () => { save(sess.data); setUi(EMPTY_UI); setTick((t) => t + 1); } };
-
+  if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { ctl };
   // ----- building multi-step actions -----
   const build = ui.build;
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
@@ -298,6 +354,9 @@ function Game({ sess, onQuit }: { sess: Session; onQuit: () => void }) {
   return (
     <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-chip')) return; if (ui.menu) setUi({ ...ui, menu: null }); }}>
       <div class="board">
+        {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
+        {paused && !ctl.proposal && <div class="banner">Went back in time. Auto-pass is paused until someone acts. <button class="tiny" onClick={() => setPaused(false)}>Resume</button></div>}
+        {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
         <PlayerArea s={s} p={opp} top viewer={viewer} peek={peek} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
         <div class="middle">
           <Phases s={s} />
@@ -313,31 +372,80 @@ function Game({ sess, onQuit }: { sess: Session; onQuit: () => void }) {
               </div>
             ))}
           </div>
-          <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider}
-            onPassTurn={() => { passToNextTurn(sess); refresh(); }} />
+          <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
+            onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <PlayerArea s={s} p={viewer} viewer={viewer} peek cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
       </div>
       <aside class="side">
         <div class="controls">
-          <button onClick={() => { sess.undo(); save(sess.data); setUi(EMPTY_UI); setTick((t) => t + 1); }} disabled={!sess.canUndo}>Undo</button>
-          <select value={String(lock)} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setLock(v === 'auto' ? 'auto' : (Number(v) as PlayerId)); }}>
-            <option value="auto">View: whoever decides</option>
-            <option value="0">View: {s.players[0].name}</option>
-            <option value="1">View: {s.players[1].name}</option>
-          </select>
-          <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Show both hands</label>
+          <button onClick={() => ctl.undoTo !== null && rewind(ctl.undoTo, 'the last move')} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
+          {!isOnline && (
+            <>
+              <select value={String(lock)} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setLock(v === 'auto' ? 'auto' : (Number(v) as PlayerId)); }}>
+                <option value="auto">View: whoever decides</option>
+                <option value="0">View: {s.players[0].name}</option>
+                <option value="1">View: {s.players[1].name}</option>
+              </select>
+              <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Show both hands</label>
+            </>
+          )}
           <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
+          {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
           <div class="row">
-            <button onClick={() => act(viewer, { type: 'concede' })} disabled={s.over}>{s.players[viewer].name} concedes</button>
-            <button onClick={() => { if (confirm('End this game and go back to setup?')) onQuit(); }}>New game</button>
+            <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>{s.players[viewer].name} concedes</button>
+            <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
           </div>
+          <div class="muted small">Click a log line to go back to that moment{isOnline ? ' (your opponent must agree)' : ''}.</div>
         </div>
-        <div class="log">{[...s.log].reverse().slice(0, 80).map((l, i) => <div key={i} class={l.includes('[manual]') ? 'manual' : ''}>{l.replace(/^T\d+ \w+: /, '')}</div>)}</div>
+        <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
+          const m = l.match(/^T(\d+) \w+: (.*)$/);
+          const at = s.logAt[i];
+          return (
+            <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''}`} title="Go back to before this"
+              onClick={() => at !== undefined && rewind(at, m ? m[2] : l)}>
+              <span class="lt">T{m?.[1]}</span> {m ? m[2] : l}
+            </div>
+          );
+        })}</div>
       </aside>
       {ui.menu && <Menu s={s} viewer={viewer} id={ui.menu.id} x={ui.menu.x} y={ui.menu.y} onChoose={chooseMenu} onClose={() => setUi({ ...ui, menu: null })} />}
       {ui.zoneView && <ZoneView s={s} {...ui.zoneView} cardProps={cardProps} onClose={() => setUi({ ...ui, zoneView: null })} />}
       {error && <div class="toast">{error}</div>}
+    </div>
+  );
+}
+
+
+function ProposalBanner({ s, ctl, viewer }: { s: GameState; ctl: Controller; viewer: PlayerId }) {
+  const p = ctl.proposal!;
+  const name = s.players[p.by].name;
+  if (p.by === viewer) {
+    return <div class="banner">Waiting for {s.players[p.by === 0 ? 1 : 0].name} to agree to go back to before: <b>{p.label}</b> <button class="tiny" onClick={() => ctl.cancelProposal()}>Cancel</button></div>;
+  }
+  return (
+    <div class="banner ask">
+      {name} wants to go back to before: <b>{p.label}</b>
+      <button class="primary tiny" onClick={() => ctl.reply(true)}>Allow</button>
+      <button class="tiny" onClick={() => ctl.reply(false)}>Deny</button>
+    </div>
+  );
+}
+
+function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; viewer: PlayerId }) {
+  const [copied, setCopied] = useState('');
+  const opp: PlayerId = viewer === 0 ? 1 : 0;
+  const mine = savedOnline().find((g) => g.id === ctl.gameId && g.token === ctl.token);
+  const copy = (text: string, what: string) => {
+    navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(''), 2000); }, () => prompt('Copy this link', text));
+  };
+  return (
+    <div class="online-info small">
+      <div>You are <b>{s.players[viewer].name}</b>. {s.players[opp].name} is {ctl.online[opp] ? <span class="ok">online</span> : <span class="muted">not connected</span>}.</div>
+      <div class="row">
+        {mine && <button class="tiny" onClick={() => copy(mine.invite, 'invite')}>{copied === 'invite' ? 'Copied!' : `Copy ${s.players[opp].name}'s invite link`}</button>}
+        <button class="tiny" onClick={() => copy(location.href, 'mine')}>{copied === 'mine' ? 'Copied!' : 'Copy my link (other device)'}</button>
+      </div>
     </div>
   );
 }
@@ -457,12 +565,17 @@ function Phases({ s }: { s: GameState }) {
   );
 }
 
-function Prompt({ s, ui, setUi, build, act, viewer, decider, onPassTurn }: {
+function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn }: {
   s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
-  act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; onPassTurn: () => void;
+  act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; canAct: boolean; onPassTurn: () => void;
 }) {
   const pend = s.pending;
   const name = s.players[decider].name;
+  if (!canAct && pend && pend.kind !== 'gameOver' && !build) {
+    const what = pend.kind === 'attackers' ? 'choosing attackers' : pend.kind === 'blockers' ? 'choosing blockers'
+      : pend.kind === 'question' ? pend.question.prompt.replace(/^Opponent is deciding: /, '') : s.stack.length ? 'deciding whether to respond' : `playing (${STEP_LABEL[s.step]})`;
+    return <div class="prompt waiting"><div class="ptitle">Waiting for {name}…</div><div class="muted small">{what}</div></div>;
+  }
   if (build) {
     const need = buildNeed(build);
     const spec = build.specs[build.step];

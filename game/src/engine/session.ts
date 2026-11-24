@@ -1,5 +1,5 @@
 // A game as its starting options plus the list of actions taken. The state is always derived by
-// replaying, so undo is "drop the last action", and a saved game is tiny and tamper-evident.
+// replaying, so undo/rewind is "drop actions after N", and a saved game is tiny.
 import { apply, newGame, type Action, type NewGameOpts } from './engine';
 import type { GameState, PlayerId } from './types';
 
@@ -8,14 +8,29 @@ export interface SessionData {
   actions: { player: PlayerId; action: Action; auto?: boolean }[];
 }
 
+const CACHE = 400;
+
 export class Session {
   readonly data: SessionData;
+  /** states[i] is the state after (start + i) actions. */
   private states: GameState[];
+  private start: number;
 
-  constructor(data: SessionData) {
+  /** Rebuild by replaying every action, or resume from a saved snapshot of the latest state. */
+  constructor(data: SessionData, snapshot?: GameState) {
+    if (snapshot) {
+      this.data = { opts: data.opts, actions: [...data.actions] };
+      this.states = [snapshot];
+      this.start = data.actions.length;
+      return;
+    }
     this.data = { opts: data.opts, actions: [] };
     this.states = [newGame(data.opts)];
-    for (const a of data.actions) this.act(a.player, a.action);
+    this.start = 0;
+    for (const a of data.actions) {
+      const err = this.act(a.player, a.action, a.auto);
+      if (err) throw new Error(`replay failed at action ${this.data.actions.length}: ${err}`);
+    }
   }
 
   static start(opts: NewGameOpts): Session {
@@ -33,24 +48,45 @@ export class Session {
     if (r.error) return r.error;
     this.states.push(r.state);
     this.data.actions.push(auto ? { player, action, auto } : { player, action });
-    // Keep memory bounded; older states can be rebuilt by replay if ever needed.
-    if (this.states.length > 400) this.states.splice(1, this.states.length - 400);
+    if (this.states.length > CACHE) {
+      const drop = this.states.length - CACHE;
+      this.states.splice(0, drop);
+      this.start += drop;
+    }
     return;
   }
 
   get canUndo(): boolean {
-    return this.data.actions.length > 0;
+    return this.undoTarget() !== null;
   }
 
-  /** Undo back to before the last action a player chose (skipping automatic passes after it). */
-  undo(): void {
+  /** Where undo goes: just before the last action a player chose (skipping automatic passes after it). */
+  undoTarget(): number | null {
     const acts = this.data.actions;
-    let k = 0;
-    while (k < acts.length && acts[acts.length - 1 - k].auto) k++;
-    if (k < acts.length) k++;
-    if (!k) return;
-    acts.splice(acts.length - k, k);
-    if (this.states.length - 1 >= k) this.states.splice(this.states.length - k, k);
-    else this.states = new Session(this.data).states;
+    let i = acts.length - 1;
+    while (i >= 0 && acts[i].auto) i--;
+    return i >= 0 ? i : null;
+  }
+
+  undo(): void {
+    const t = this.undoTarget();
+    if (t !== null) this.rewindTo(t);
+  }
+
+  /** Go back to the state just before action n (0 = the start of the game). */
+  rewindTo(n: number): string | undefined {
+    const acts = this.data.actions;
+    if (!Number.isInteger(n) || n < 0 || n > acts.length) return 'no such point in the game';
+    if (n === acts.length) return;
+    if (n >= this.start) {
+      acts.splice(n);
+      this.states.splice(n - this.start + 1);
+      return;
+    }
+    const rebuilt = new Session({ opts: this.data.opts, actions: acts.slice(0, n) });
+    acts.splice(n);
+    this.states = rebuilt.states;
+    this.start = rebuilt.start;
+    return;
   }
 }

@@ -3,7 +3,6 @@ import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { apply, targetCandidates, type Action } from '../engine/engine';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
-import type { Session } from '../engine/session';
 import { chars } from '../engine/state';
 import type { GameState, ManaType, ObjId, PlayerId, StackItem, Step, Target } from '../engine/types';
 
@@ -134,46 +133,35 @@ export const STEP_LABEL: Record<Step, string> = {
 /** Could p do something at instant speed right now? (Tries casting instants/flash cards.) */
 export function hasInstantPlay(s: GameState, p: PlayerId): boolean {
   for (const id of s.players[p].hand) {
-    const d = getDef(s.objects[id].def);
+    const o = s.objects[id];
+    if (!o) continue;
+    const d = getDef(o.def);
     if (!(d.types.includes('Instant') || (d.keywords ?? []).includes('flash'))) continue;
     const mode = d.spell?.modes ? 0 : undefined;
     const specs = (mode !== undefined ? d.spell!.modes![0] : d.spell)?.targets ?? [];
     const targets = specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
     if (targets.some((t, i) => t.length < (specs[i].min ?? 1))) continue;
-    if (!apply(s, p, { type: 'cast', card: id, mode, targets }).error) return true;
+    try {
+      if (!apply(s, p, { type: 'cast', card: id, mode, targets }).error) return true;
+    } catch { /* a redacted copy can't always simulate; assume no */ }
   }
   return false;
 }
 
 export type Stops = 'smart' | 'all';
 
-/** Pass priority automatically through steps where nothing is likely to happen. */
-export function autoPass(sess: Session, stops: Stops): void {
-  if (stops === 'all') return;
-  for (let i = 0; i < 300; i++) {
-    const s = sess.state;
-    const d = s.pending;
-    if (!d || d.kind !== 'priority' || s.stack.length) return;
-    const p = d.player;
-    const mine = s.active === p;
-    let stop: boolean;
-    if (mine) stop = s.step === 'main1' || s.step === 'main2' || (s.step === 'declareBlockers' && hasInstantPlay(s, p));
-    else stop = (s.step === 'end' || s.step === 'declareAttackers') && hasInstantPlay(s, p);
-    if (stop) return;
-    if (sess.act(p, { type: 'pass' }, true)) return;
-  }
-}
-
-/** Keep passing until the turn changes and its first main phase begins, unless something happens. */
-export function passToNextTurn(sess: Session): void {
-  const turn = sess.state.turn;
-  for (let i = 0; i < 300; i++) {
-    const s = sess.state;
-    const d = s.pending;
-    if (!d || d.kind !== 'priority' || s.stack.length) return;
-    if (s.turn > turn && s.step === 'main1') return;
-    if (sess.act(d.player, { type: 'pass' }, true)) return;
-  }
+/**
+ * Should p's priority be passed automatically? Smart stops: your main phases, after blocks if you
+ * have a trick, and the opponent's attack/end step only if you can cast something. Never with
+ * something on the stack. `skipTurn`: "pass to next turn" was pressed during that turn.
+ */
+export function shouldAutoPass(s: GameState, p: PlayerId, stops: Stops, skipTurn: number | null): boolean {
+  const d = s.pending;
+  if (!d || d.kind !== 'priority' || d.player !== p || s.stack.length) return false;
+  if (skipTurn !== null && !(s.turn > skipTurn && s.step === 'main1')) return true;
+  if (stops === 'all') return false;
+  if (s.active === p) return !(s.step === 'main1' || s.step === 'main2' || (s.step === 'declareBlockers' && hasInstantPlay(s, p)));
+  return !((s.step === 'end' || s.step === 'declareAttackers') && hasInstantPlay(s, p));
 }
 
 export function ptOf(s: GameState, id: ObjId): { power: number; toughness: number; base?: [number, number] } | null {

@@ -10,7 +10,16 @@ npm run dev       # play in the browser (two players, one screen) at http://loca
 npm test          # scenario tests + random-bot fuzz games
 npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
 npm run build     # static client into dist/
+npm run worker    # build + run the real server locally (online play) at http://localhost:8787
+npm run deploy    # build + deploy to Cloudflare (needs `npx wrangler login` once)
 ```
+
+Online play: the Worker in `worker/index.ts` serves the built client and `/api`. `POST /api/games`
+creates a game (one Durable Object per game) and returns two secret seat tokens; each player opens
+`/#g=<id>&s=<token>` and talks to the room over a websocket. The room keeps the action log and a
+gzipped snapshot of the state in its storage, and sends each player `redact(state, seat)`.
+Going back in time: every log line carries the action number that produced it (`state.logAt`);
+a player proposes a rewind, the other must allow it, and the room replays to that point.
 
 ## How it works
 
@@ -41,7 +50,8 @@ npm run build     # static client into dist/
 | `src/decks.ts` | v1 deck lists, basic land fill |
 | `src/engine/manual.ts` | manual overrides (move, tap, counters, life, tokens, control, remove from stack) |
 | `src/engine/session.ts` | a game as options + action log; replay, undo (skips auto-passes), save/load |
-| `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`) |
+| `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`), local/online controllers (`controller.ts`) |
+| `worker/index.ts` | Cloudflare Worker + GameRoom Durable Object |
 
 ## Supported so far
 
@@ -54,5 +64,6 @@ cards from exile, extra land plays, storied, keyword counters, "loses all abilit
 
 - Choices the engine makes automatically: legend rule (keeps newest), combat damage assignment
   order, order of cards put on the bottom (Morbius).
-- Online play (server, hidden hands, join link). Hot-seat only for now; the game saves in the browser.
+- Not deployed yet; runs locally with `npm run worker`. Wrangler is pinned to 4.86 (last version that runs on Node 20).
+- Results are not written back to the sheet yet.
 - Basic lands and tokens show as text cards (no images).

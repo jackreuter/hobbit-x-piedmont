@@ -138,3 +138,13 @@ button.mana { min-width: 34px; font-weight: 700; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 15; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-body { background: var(--panel); border-radius: 12px; padding: 12px; max-width: 760px; width: 100%; max-height: 80vh; overflow: auto; }
 .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: #c0392b; color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 30; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.row.center { justify-content: center; }
+.banner { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; margin: 6px 10px 0; padding: 6px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.banner.ask { border-width: 2px; box-shadow: 0 0 0 2px var(--sel); }
+.banner.warn-bg { border-color: #c0392b; }
+.prompt.waiting { border-color: var(--line); }
+.logline { cursor: pointer; }
+.logline:hover { background: var(--felt); }
+.logline .lt { color: var(--muted); font-size: 10px; margin-right: 2px; }
+.online-info { border-top: 1px solid var(--line); padding-top: 6px; }
+.online-info .ok { color: var(--block); font-weight: 600; }

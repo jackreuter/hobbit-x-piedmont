@@ -1,0 +1,230 @@
+// Cloudflare Worker + Durable Object: one GameRoom per online game.
+// The room is the only place that runs the real game; each player gets a redacted copy.
+import { DurableObject } from 'cloudflare:workers';
+import '../src/cards';
+import type { Action } from '../src/engine/engine';
+import { getDef, hasDef } from '../src/engine/registry';
+import { Session, type SessionData } from '../src/engine/session';
+import type { GameState, PlayerId } from '../src/engine/types';
+import { redact } from '../src/engine/view';
+
+interface Env {
+  ROOMS: DurableObjectNamespace<GameRoom>;
+  ASSETS: Fetcher;
+}
+
+interface Meta {
+  opts: SessionData['opts'];
+  seats: [string, string];   // secret tokens in each player's join link
+  created: string;
+}
+
+/** A request to go back to the state just before action `to`; the other player must agree. */
+export interface Proposal {
+  by: PlayerId;
+  to: number;
+  label: string;
+}
+
+export type ClientMsg =
+  | { t: 'act'; action: Action; auto?: boolean }
+  | { t: 'rewind'; to: number; label?: string }
+  | { t: 'rewindReply'; ok: boolean }
+  | { t: 'rewindCancel' };
+
+export type ServerMsg =
+  | {
+    t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null;
+    proposal: Proposal | null; rev: number; online: [boolean, boolean];
+  }
+  | { t: 'error'; msg: string };
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+const token = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const pad = (n: number) => String(n).padStart(6, '0');
+
+async function gzip(text: string): Promise<ArrayBuffer> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
+async function gunzip(buf: ArrayBuffer): Promise<string> {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).text();
+}
+
+/** Validate a new-game request from the client. */
+function parseNewGame(body: unknown): { error: string } | { opts: SessionData['opts'] } {
+  const b = body as { decks?: unknown; names?: unknown; first?: unknown };
+  if (!Array.isArray(b?.decks) || b.decks.length !== 2) return { error: 'need two decks' };
+  for (const d of b.decks) {
+    if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
+    for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
+  }
+  const names = (Array.isArray(b.names) ? b.names : []).map((n, i) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 24) : `Player ${i + 1}`));
+  const first = b.first === 0 || b.first === 1 ? (b.first as PlayerId) : undefined;
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+  return { opts: { decks: b.decks as [string[], string[]], names: [names[0] ?? 'Player 1', names[1] ?? 'Player 2'], first, seed } };
+}
+
+export class GameRoom extends DurableObject<Env> {
+  private sess: Session | null = null;
+  private meta: Meta | null = null;
+  private proposal: Proposal | null = null;
+  private rev = 0; // bumps on every rewind so clients pause auto-pass once
+
+  /** Load the game into memory (after creation, or when the room wakes from hibernation). */
+  private async load(): Promise<boolean> {
+    if (this.sess && this.meta) return true;
+    const meta = await this.ctx.storage.get<Meta>('meta');
+    if (!meta) return false;
+    const rows = await this.ctx.storage.list<SessionData['actions'][number]>({ prefix: 'a:' });
+    const actions = [...rows.values()];
+    const snap = await this.ctx.storage.get<ArrayBuffer>('state');
+    const state = snap ? (JSON.parse(await gunzip(snap)) as GameState) : undefined;
+    this.meta = meta;
+    this.sess = new Session({ opts: meta.opts, actions }, state);
+    this.proposal = (await this.ctx.storage.get<Proposal | null>('proposal')) ?? null;
+    this.rev = (await this.ctx.storage.get<number>('rev')) ?? 0;
+    return true;
+  }
+
+  private async saveState(): Promise<void> {
+    await this.ctx.storage.put('state', await gzip(JSON.stringify(this.sess!.state)));
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/init' && req.method === 'POST') {
+      if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
+      const parsed = parseNewGame(await req.json().catch(() => null));
+      if ('error' in parsed) return json(parsed, 400);
+      const meta: Meta = { opts: parsed.opts, seats: [token(), token()], created: new Date().toISOString() };
+      this.meta = meta;
+      this.sess = new Session({ opts: parsed.opts, actions: [] });
+      await this.ctx.storage.put('meta', meta);
+      await this.saveState();
+      return json({ seats: meta.seats });
+    }
+
+    if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a websocket' }, 426);
+    if (!(await this.load())) return json({ error: 'no such game' }, 404);
+    const seat = this.meta!.seats.indexOf(url.searchParams.get('seat') ?? '') as PlayerId | -1;
+    if (seat === -1) return json({ error: 'bad seat link' }, 403);
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
+    this.sendState(pair[1], seat);
+    this.broadcast();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private seatOf(ws: WebSocket): PlayerId | null {
+    const tag = this.ctx.getTags(ws).find((t) => t.startsWith('seat'));
+    return tag ? (Number(tag.slice(4)) as PlayerId) : null;
+  }
+
+  private online(): [boolean, boolean] {
+    const seats = this.ctx.getWebSockets().map((ws) => this.seatOf(ws));
+    return [seats.includes(0), seats.includes(1)];
+  }
+
+  private sendState(ws: WebSocket, seat: PlayerId): void {
+    const s = this.sess!;
+    const msg: ServerMsg = {
+      t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(),
+      proposal: this.proposal, rev: this.rev, online: this.online(),
+    };
+    try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
+  }
+
+  private broadcast(): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      const seat = this.seatOf(ws);
+      if (seat !== null) this.sendState(ws, seat);
+    }
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const seat = this.seatOf(ws);
+    if (seat === null || typeof raw !== 'string' || raw.length > 20000) return;
+    if (!(await this.load())) return;
+    let msg: ClientMsg;
+    try {
+      msg = JSON.parse(raw) as ClientMsg;
+    } catch {
+      return;
+    }
+    const s = this.sess!;
+    const fail = (m: string) => ws.send(JSON.stringify({ t: 'error', msg: m } satisfies ServerMsg));
+    try {
+      if (msg.t === 'act') {
+        const n = s.data.actions.length;
+        const err = s.act(seat, msg.action, !!msg.auto);
+        if (err) return fail(err);
+        this.proposal = null; // playing on cancels a pending rewind request
+        await this.ctx.storage.put({ [`a:${pad(n)}`]: s.data.actions[n], proposal: null });
+        await this.saveState();
+      } else if (msg.t === 'rewind') {
+        if (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= s.data.actions.length) return fail('no such point in the game');
+        this.proposal = { by: seat, to: msg.to, label: String(msg.label ?? '').slice(0, 200) };
+        await this.ctx.storage.put('proposal', this.proposal);
+      } else if (msg.t === 'rewindCancel') {
+        if (this.proposal?.by !== seat) return;
+        this.proposal = null;
+        await this.ctx.storage.put('proposal', null);
+      } else if (msg.t === 'rewindReply') {
+        const prop = this.proposal;
+        if (!prop || prop.by === seat) return;
+        if (msg.ok) {
+          const before = s.data.actions.length;
+          const err = s.rewindTo(prop.to);
+          if (err) return fail(err);
+          const keys: string[] = [];
+          for (let i = prop.to; i < before; i++) keys.push(`a:${pad(i)}`);
+          for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+          this.rev++;
+          await this.ctx.storage.put('rev', this.rev);
+          await this.saveState();
+        }
+        this.proposal = null;
+        await this.ctx.storage.put('proposal', null);
+      } else {
+        return;
+      }
+    } catch (e) {
+      return fail(`server error: ${(e as Error).message}`);
+    }
+    this.broadcast();
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try { ws.close(code === 1005 ? 1000 : code); } catch { /* already closed */ }
+    if (await this.load()) this.broadcast();
+  }
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/api/games' && req.method === 'POST') {
+      const id = env.ROOMS.newUniqueId();
+      const res = await env.ROOMS.get(id).fetch('https://room/init', { method: 'POST', body: await req.text() });
+      if (!res.ok) return res;
+      const { seats } = (await res.json()) as { seats: [string, string] };
+      return json({ id: id.toString(), seats });
+    }
+    const m = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/ws$/);
+    if (m) {
+      let id: DurableObjectId;
+      try {
+        id = env.ROOMS.idFromString(m[1]);
+      } catch {
+        return json({ error: 'no such game' }, 404);
+      }
+      return env.ROOMS.get(id).fetch(req);
+    }
+    if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    return env.ASSETS.fetch(req);
+  },
+};

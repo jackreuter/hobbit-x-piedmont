@@ -60,3 +60,65 @@ describe('session', () => {
     expect(JSON.stringify(sess.state)).toBe(before);
   });
 });
+
+describe('redacted views', () => {
+  it("hides the opponent's hand, libraries and RNG, but keeps your own hand and public zones", async () => {
+    const { redact } = await import('../src/engine/view');
+    const s = scenario({ p0: { hand: ['iko-8'], battlefield: ['hob-100'] }, p1: { hand: ['spm-65', 'hob-62'] } });
+    const v = redact(s, 0);
+    expect(v.players[1].hand).toHaveLength(2);
+    expect(v.players[1].hand.every((id) => id < 0 && !v.objects[id])).toBe(true);
+    expect(v.players[0].library.every((id) => !v.objects[id])).toBe(true);
+    expect(v.objects[s.players[0].hand[0]].def).toBe('iko-8');
+    expect(v.battlefield).toEqual(s.battlefield);
+    expect(v.rng).toBe(0);
+    const json = JSON.stringify(v);
+    expect(json).not.toContain('spm-65');
+    expect(json).not.toContain('hob-62');
+  });
+
+  it("shows a pending question's cards only to the player answering", async () => {
+    const { redact } = await import('../src/engine/view');
+    let s = scenario({ p0: { battlefield: [BASICS.B, BASICS.B], hand: ['hob-85'] }, p1: { hand: ['iko-8', BASICS.W] } });
+    s = act(s, 0, { type: 'cast', card: s.players[0].hand[0] });
+    for (let i = 0; i < 4 && s.pending?.kind === 'priority'; i++) s = act(s, s.pending.player, { type: 'pass' });
+    expect(s.pending).toMatchObject({ kind: 'question', player: 1 });
+    expect(JSON.stringify(redact(s, 1))).toContain('iko-8');
+    const v0 = redact(s, 0);
+    expect(JSON.stringify(v0)).not.toContain('iko-8');
+    expect(v0.task).toBeNull();
+  });
+});
+
+describe('rewind', () => {
+  it('each log line records its action, and rewinding to it restores the state just before', () => {
+    const sess = Session.start({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], seed: 21, first: 0 });
+    sess.act(0, { type: 'answer', value: true });
+    sess.act(1, { type: 'answer', value: true });
+    for (let i = 0; i < 120 && !sess.state.over; i++) {
+      const d = sess.state.pending!;
+      if (d.kind === 'priority' && sess.state.step === 'main1' && sess.state.active === d.player && sess.state.players[d.player].landsPlayed === 0) {
+        const land = sess.state.players[d.player].hand.find((id) => sess.state.objects[id].def.startsWith('basic-'));
+        if (land !== undefined && !sess.act(d.player, { type: 'playLand', card: land })) continue;
+      }
+      if (sess.state.pending!.kind === 'priority') sess.act(sess.state.pending!.player as 0 | 1, { type: 'pass' }, true);
+      else if (d.kind === 'attackers') sess.act(d.player, { type: 'attack', attackers: [] });
+      else if (d.kind === 'blockers') sess.act(d.player, { type: 'block', blocks: [] });
+      else break;
+    }
+    const s = sess.state;
+    expect(s.logAt).toHaveLength(s.log.length);
+    expect(s.log.length).toBeGreaterThan(3);
+    // a line that is the first one written by its action
+    let line = Math.floor(s.log.length / 2);
+    while (line > 1 && s.logAt[line - 1] === s.logAt[line]) line--;
+    const target = s.logAt[line];
+    const expected = JSON.stringify(new Session({ opts: sess.data.opts, actions: sess.data.actions.slice(0, target) }).state);
+    expect(sess.rewindTo(target)).toBeUndefined();
+    expect(JSON.stringify(sess.state)).toBe(expected);
+    // Going back to a line removes that line and everything after it, and nothing before it.
+    expect(sess.state.log).toEqual(s.log.slice(0, line));
+    expect(sess.data.actions).toHaveLength(target);
+    expect(sess.rewindTo(9999)).toMatch(/no such point/);
+  });
+});

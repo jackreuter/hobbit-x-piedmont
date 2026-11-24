@@ -1,78 +1,46 @@
 // What one player is allowed to see. The server sends this, never the full state.
-import { chars } from './state';
-import type { Decision, GameObject, GameState, ObjId, PlayerId, StackItem, Step } from './types';
+// It keeps the GameState shape so the same UI and helper code run on it unchanged.
+import type { GameState, ObjId, PlayerId } from './types';
 
-export interface ObjectView extends GameObject {
-  power: number;
-  toughness: number;
-  keywords: string[];
-}
-
-export interface PlayerView {
-  id: PlayerId;
-  name: string;
-  life: number;
-  libraryCount: number;
-  handCount: number;
-  hand: ObjId[] | null;        // only your own
-  graveyard: ObjId[];
-  exile: ObjId[];
-  manaPool: Record<string, number>;
-}
-
-export interface GameView {
-  you: PlayerId;
-  turn: number;
-  active: PlayerId;
-  step: Step;
-  players: [PlayerView, PlayerView];
-  objects: Record<number, ObjectView>;
-  battlefield: ObjId[];
-  stack: Omit<StackItem, 'event'>[];
-  combat: GameState['combat'];
-  pending: Decision | null;
-  log: string[];
-  over: boolean;
-  winner: PlayerId | null;
-}
-
-export function viewFor(s: GameState, you: PlayerId): GameView {
-  const visible = new Set<ObjId>([...s.battlefield, ...s.players[you].hand]);
-  for (const p of s.players) [...p.graveyard, ...p.exile].forEach((id) => visible.add(id));
-  for (const it of s.stack) if (it.kind === 'spell') visible.add(it.obj);
+/**
+ * A copy of the state with hidden information removed for player `you`:
+ * - the opponent's hand and both libraries become placeholder ids (negative, no object)
+ * - cards revealed to you by a pending question stay visible
+ * - another player's pending question is replaced by a neutral "deciding" prompt
+ * - RNG state, task bookkeeping (which holds a full earlier state) and hidden events are dropped
+ */
+export function redact(s: GameState, you: PlayerId): GameState {
+  const r = structuredClone(s);
+  const keep = new Set<ObjId>();
   const pend = s.pending;
   if (pend?.kind === 'question' && pend.player === you) {
-    if ('reveal' in pend.question) pend.question.reveal?.forEach((id) => visible.add(id));
-    if (pend.question.kind === 'objects') pend.question.options.forEach((id) => visible.add(id));
+    const q = pend.question;
+    if (q.kind === 'objects') {
+      q.options.forEach((id) => keep.add(id));
+      q.reveal?.forEach((id) => keep.add(id));
+    }
   }
 
-  const objects: Record<number, ObjectView> = {};
-  for (const id of visible) {
-    const o = s.objects[id];
-    if (!o) continue;
-    const c = chars(s, o);
-    objects[id] = { ...o, power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
+  let fake = -1;
+  const hide = (ids: ObjId[]): ObjId[] => ids.map((id) => {
+    if (keep.has(id)) return id;
+    delete r.objects[id];
+    return fake--;
+  });
+  for (const p of r.players) {
+    p.library = hide(p.library);
+    if (p.id !== you) p.hand = hide(p.hand);
   }
 
-  const player = (p: PlayerId): PlayerView => {
-    const pl = s.players[p];
-    return {
-      id: p, name: pl.name, life: pl.life, libraryCount: pl.library.length, handCount: pl.hand.length,
-      hand: p === you ? [...pl.hand] : null, graveyard: [...pl.graveyard], exile: [...pl.exile], manaPool: { ...pl.manaPool },
-    };
-  };
-
-  // Another player's question is hidden except for who is deciding.
-  let pending: Decision | null = pend;
   if (pend?.kind === 'question' && pend.player !== you) {
-    pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: 'Opponent is deciding…' } };
+    r.pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: `Opponent is deciding: ${pend.question.prompt}` } };
   }
-
-  // Deliberately left out: rng/seed (would reveal library order), task (its saved base state
-  // contains hidden zones), and the full turn log of events.
-  return {
-    you, turn: s.turn, active: s.active, step: s.step, players: [player(0), player(1)], objects,
-    battlefield: [...s.battlefield], stack: s.stack.map(({ event: _e, ...rest }) => rest), combat: s.combat,
-    pending, log: s.log.slice(-50), over: s.over, winner: s.winner,
-  };
+  r.seed = 0;
+  r.rng = 0;
+  r.task = null;
+  r.triggerQueue = [];
+  // Keep only public events (used for "this turn" checks like Highspire Bell-Ringer).
+  r.turnLog = r.turnLog.filter((e) => e.kind === 'cast' || e.kind === 'damage' || e.kind === 'attacks' || e.kind === 'attackersDeclared' || e.kind === 'lifeGain' || e.kind === 'lifeLoss');
+  r.stack = r.stack.map(({ event: _event, ...rest }) => rest);
+  return r;
 }

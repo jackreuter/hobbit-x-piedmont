@@ -42,7 +42,7 @@ export function newGame(opts: NewGameOpts): GameState {
     players: [newPlayer(0, names[0]), newPlayer(1, names[1])],
     objects: {}, battlefield: [], stack: [], effects: [], triggerQueue: [], combat: null,
     priority: 0, passes: 0, flow: 'beginStep', pending: null, task: null, turnLog: [], log: [],
-    over: false, winner: null, turnFlags: {}, delayed: [], mayPlay: [], extraCombats: 0,
+    over: false, winner: null, turnFlags: {}, delayed: [], mayPlay: [], extraCombats: 0, actionNo: 0, logAt: [],
   };
   for (const p of [0, 1] as PlayerId[]) {
     for (const key of opts.decks[p]) createObject(s, key, p, 'library');
@@ -68,6 +68,7 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
   const err = applyMut(s, player, action);
   if (err) return { state, error: err };
   advance(s);
+  s.actionNo++;
   return { state: s };
 }
 
@@ -110,6 +111,7 @@ function runTask(s: GameState): void {
       task.base = b;
     }
     const draft = structuredClone(task.base);
+    draft.actionNo = s.actionNo; // the task's base is older; log lines belong to the current action
     let i = 0;
     const ask: Ask = <T>(p: PlayerId, q: Question): T => {
       if (i < task.answers.length) return task.answers[i++] as T;

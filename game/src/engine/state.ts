@@ -15,8 +15,15 @@ export function newPlayer(id: PlayerId, name: string): PlayerState {
   };
 }
 
+const LOG_MAX = 300;
+
 export function log(s: GameState, msg: string): void {
   s.log.push(`T${s.turn} ${s.step}: ${msg}`);
+  s.logAt.push(s.actionNo);
+  if (s.log.length > LOG_MAX) {
+    s.log.splice(0, s.log.length - LOG_MAX);
+    s.logAt.splice(0, s.logAt.length - LOG_MAX);
+  }
 }
 
 export function obj(s: GameState, id: ObjId): GameObject {

@@ -195,6 +195,10 @@ export interface GameState {
   pending: Decision | null;
   task: Task | null;
   turnLog: GameEvent[];      // events this turn, for "this turn" conditions
+  /** Index of the action being applied (= actions taken so far). */
+  actionNo: number;
+  /** For each log line, the action that produced it: rewinding to that number returns to just before it. */
+  logAt: number[];
   turnFlags: Record<string, true>; // "only once each turn" bookkeeping, cleared each turn
   delayed: DelayedTrigger[];
   mayPlay: MayPlay[];
