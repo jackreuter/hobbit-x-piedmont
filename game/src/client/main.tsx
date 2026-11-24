@@ -525,7 +525,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y}
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
-      {ui.zoneView && <ZoneView s={s} {...ui.zoneView} cardProps={cardProps} onClose={() => setUi({ ...ui, zoneView: null })} />}
+      {ui.zoneView && <ZoneView s={s} {...ui.zoneView} onClose={() => setUi({ ...ui, zoneView: null })}
+        onOpen={(id, e) => { setUi({ ...ui, zoneView: null }); clickCard(id, e); }} />}
       {error && <div class="toast">{error}</div>}
     </div>
   );
@@ -692,53 +693,35 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   return <div class="field">{side === 'top' ? <>{landRow}{creatures}</> : <>{creatures}{landRow}</>}</div>;
 }
 
-function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
-  const pl = s.players[p];
-  const topEx = pl.exile[pl.exile.length - 1];
-  const depth = (n: number) => ({ '--depth': Math.min(6, Math.ceil(n / 6)) } as Record<string, number>);
-  return (
-    <div class="piles">
-      <div class="pile library" data-pile={`${p}-library`} style={depth(pl.library.length)} title={`Library: ${pl.library.length} cards`}>
-        {pl.library.length ? <div class="card back pile" /> : <div class="pile-empty" />}
-        <div class="pile-label">Library {pl.library.length}</div>
-      </div>
-      <Graveyard s={s} p={p} cardProps={cardProps} onZone={onZone} />
-      <div class="pile small" data-pile={`${p}-exile`} onClick={() => onZone('exile')} title="Exile (click to look)">
-        {topEx !== undefined ? <MiniPileCard s={s} id={topEx} /> : <div class="pile-empty" />}
-        <div class="pile-label">Exile {pl.exile.length}</div>
-      </div>
-    </div>
-  );
+/** A pile drawn as a real stack: one card edge per couple of cards, so its height shows how many there are. */
+function stackStyle(n: number, edge: [string, string]): Record<string, string> {
+  const layers = Math.min(30, Math.ceil(n / 2));
+  const shadows: string[] = [];
+  for (let i = 1; i <= layers; i++) shadows.push(`${(i * 0.45).toFixed(2)}px ${(i * 0.9).toFixed(2)}px 0 ${i % 2 ? edge[0] : edge[1]}`);
+  shadows.push(`${(layers * 0.45 + 2).toFixed(1)}px ${(layers * 0.9 + 4).toFixed(1)}px 8px rgba(0,0,0,.45)`);
+  return { boxShadow: shadows.join(', '), marginBottom: `${Math.round(layers * 0.9)}px` };
 }
 
-const STRIPS = 10;
-
-/** The graveyard fanned out: earlier cards peek out as name strips, the most recent lies fully on top. */
-function Graveyard({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
-  const gy = s.players[p].graveyard;
-  const top = gy[gy.length - 1];
-  const earlier = gy.slice(0, -1);
-  const shown = earlier.slice(-STRIPS);
-  const hidden = earlier.length - shown.length;
-  const color = (id: ObjId) => {
-    const c = s.objects[id] ? chars(s, s.objects[id]).colors : [];
-    return c.length > 1 ? 'm' : c.length ? c[0].toLowerCase() : 'c';
-  };
+function Piles({ s, p, cardProps, onZone }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone: (z: 'graveyard' | 'exile') => void }) {
+  const pl = s.players[p];
+  const topGy = pl.graveyard[pl.graveyard.length - 1];
+  const topEx = pl.exile[pl.exile.length - 1];
   return (
-    <div class="pile graveyard" data-pile={`${p}-graveyard`} title="Graveyard: most recent on top">
-      <div class="gy-stack">
-        {hidden > 0 && <button class="gy-more tiny" onClick={(e) => { e.stopPropagation(); onZone('graveyard'); }}>+{hidden} more</button>}
-        {shown.map((id) => (
-          <div key={id} class={`gy-strip c-${color(id)}`} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
-            onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
-            {getDef(s.objects[id].def).name}
-          </div>
-        ))}
-        {top !== undefined ? (
-          <div class="gy-top" onMouseEnter={() => cardProps.onHover?.(s.objects[top].def)}><Card id={top} p={cardProps} size="land" /></div>
-        ) : <div class="pile-empty gy-empty" />}
+    <div class="piles">
+      <div class="pile library" data-pile={`${p}-library`} title={`Library: ${pl.library.length} cards`}>
+        {pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
+        <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      <div class="pile-label" onClick={() => onZone('graveyard')}>Graveyard {gy.length}</div>
+      <div class="pile" data-pile={`${p}-graveyard`} onClick={() => onZone('graveyard')} title="Graveyard: click to see every card">
+        {topGy !== undefined
+          ? <div class="pile-top" style={stackStyle(pl.graveyard.length - 1, ['#3a3836', '#1c1b1a'])} onMouseEnter={() => cardProps.onHover?.(s.objects[topGy].def)}><MiniPileCard s={s} id={topGy} /></div>
+          : <div class="pile-empty" />}
+        <div class="pile-label">Graveyard {pl.graveyard.length}</div>
+      </div>
+      <div class="pile small" data-pile={`${p}-exile`} onClick={() => onZone('exile')} title="Exile: click to see every card">
+        {topEx !== undefined ? <div class="pile-top" style={stackStyle(pl.exile.length - 1, ['#3a3836', '#1c1b1a'])}><MiniPileCard s={s} id={topEx} /></div> : <div class="pile-empty" />}
+        <div class="pile-label">Exile {pl.exile.length}</div>
+      </div>
     </div>
   );
 }
@@ -1082,14 +1065,32 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
   );
 }
 
-function ZoneView({ s, player, zone, cardProps, onClose }: { s: GameState; player: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; onClose: () => void }) {
-  const ids = s.players[player][zone];
+/** A graveyard or exile, top to bottom (most recent first), with a large view of the hovered card. */
+function ZoneView({ s, player, zone, onOpen, onClose }: { s: GameState; player: PlayerId; zone: 'graveyard' | 'exile'; onOpen: (id: ObjId, e: MouseEvent) => void; onClose: () => void }) {
+  const ids = [...s.players[player][zone]].reverse();
+  const [focus, setFocus] = useState<ObjId | null>(ids[0] ?? null);
+  const fd = focus !== null && s.objects[focus] ? getDef(s.objects[focus].def) : null;
   return (
-    <div class="modal" onClick={onClose}>
-      <div class="modal-body" onClick={(e) => e.stopPropagation()}>
-        <div class="menu-head"><b>{s.players[player].name}'s {zone} ({ids.length})</b><button class="tiny" onClick={onClose}>✕</button></div>
-        <div class="choices">{[...ids].reverse().map((id) => <Card key={id} id={id} p={cardProps} size="choice" />)}</div>
-        {!ids.length && <p class="muted">Empty.</p>}
+    <div class="card-view" onClick={onClose}>
+      <div class="zone-body" onClick={(e) => e.stopPropagation()}>
+        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
+        <div class="zone-list">
+          <h3>{s.players[player].name}'s {zone} <span class="muted small">({ids.length}, top first)</span></h3>
+          {!ids.length && <p class="muted">Empty.</p>}
+          <ol>
+            {ids.map((id, i) => {
+              const d = getDef(s.objects[id].def);
+              return (
+                <li key={id} class={focus === id ? 'on' : ''} onMouseEnter={() => setFocus(id)} onClick={(e) => onOpen(id, e as MouseEvent)}>
+                  <span class="zone-pos">{i === 0 ? 'Top' : i + 1}</span>
+                  <span class="zone-name">{d.name}</span>
+                  <span class="zone-type muted small">{d.types.join(' ')}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        {fd && <div class="zone-preview">{fd.image ? <img src={fd.image} alt={fd.name} /> : <div class="textcard big"><b>{fd.name}</b><p>{fd.text}</p></div>}</div>}
       </div>
     </div>
   );
