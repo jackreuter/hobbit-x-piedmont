@@ -493,7 +493,6 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       <div class="tablewrap">
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
-          {paused && !ctl.proposal && <div class="banner">Went back in time. Auto-pass is paused until someone acts. <button class="tiny" onClick={() => setPaused(false)}>Resume</button></div>}
           {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
         </div>
         <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
