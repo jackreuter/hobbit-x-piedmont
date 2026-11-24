@@ -1218,7 +1218,13 @@ function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, 
   const ghost = document.createElement('img');
   ghost.src = image;
   ghost.className = 'fly-card';
-  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+  // A sideways (tapped) card starts sideways: same box turned 90°, never a stretched picture.
+  const start = from.width > from.height * 1.05 ? 90 : 0;
+  const gw = start ? from.height : from.width;
+  const gh = start ? from.width : from.height;
+  const cx = from.left + from.width / 2;
+  const cy = from.top + from.height / 2;
+  Object.assign(ghost.style, { left: `${cx - gw / 2}px`, top: `${cy - gh / 2}px`, width: `${gw}px`, height: `${gh}px`, transform: `rotate(${start}deg)` });
   document.body.appendChild(ghost);
   if (hideTarget) target.style.visibility = 'hidden';
   const done = () => { ghost.remove(); target.style.visibility = ''; };
@@ -1226,17 +1232,18 @@ function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, 
   // otherwise run out before the first frame and the card would just jump.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const now = target.getBoundingClientRect();
-    const dx = now.left + now.width / 2 - (from.left + from.width / 2);
-    const dy = now.top + now.height / 2 - (from.top + from.height / 2);
+    const dx = now.left + now.width / 2 - cx;
+    const dy = now.top + now.height / 2 - cy;
     // Land the copy exactly as the card sits: same angle (e.g. a land that enters tapped) and true size.
     const m = new DOMMatrix(getComputedStyle(target).transform === 'none' ? undefined : getComputedStyle(target).transform);
     const angle = Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI);
-    const sx = Math.max(0.3, (target.offsetWidth || Math.min(now.width, now.height * 63 / 88)) / from.width);
-    const sy = Math.max(0.3, (target.offsetHeight || Math.min(now.height, now.width * 88 / 63)) / from.height);
+    // One scale for both axes, so the card keeps its shape (a pile's box isn't card-shaped).
+    const sx = Math.max(0.3, (target.offsetWidth || Math.min(now.width, now.height * 63 / 88)) / gw);
+    const sy = sx;
     const anim = ghost.animate(
       [
-        { transform: 'none', offset: 0 },
-        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) rotate(${angle / 2}deg) scale(${(1 + sx) / 2 + 0.06}, ${(1 + sy) / 2 + 0.06})`, offset: 0.5 },
+        { transform: `rotate(${start}deg)`, offset: 0 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) rotate(${(start + angle) / 2}deg) scale(${(1 + sx) / 2 + 0.06}, ${(1 + sy) / 2 + 0.06})`, offset: 0.5 },
         { transform: `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${sx}, ${sy})`, offset: 1 },
       ],
       { duration: 560, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'forwards' },
