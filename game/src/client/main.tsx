@@ -310,6 +310,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (prev === s) return;
     // The card waiting at the staging spot was played: slide it onto the stack (or battlefield, for a land).
     const st = staged.current;
+    const playedFromStaging = st && !s.objects[st.id] ? st.id : null;
     if (st && !s.objects[st.id]) {
       staged.current = null;
       const onStack = [...s.stack].reverse().find((x) => x.kind === 'spell' && x.def === st.def && !prev.stack.some((y) => y.id === x.id));
@@ -320,12 +321,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     // Any other card that changed zones (destroyed, bounced, exiled, drawn, played as a land...):
     // pair each card that disappeared with the new card of the same name, and fly it across.
-    const gone = Object.keys(prev.objects).map(Number).filter((k) => !s.objects[k] && prev.objects[k].zone !== 'stack');
+    const gone = Object.keys(prev.objects).map(Number).filter((k) => !s.objects[k] && prev.objects[k].zone !== 'stack' && k !== playedFromStaging);
     const used = new Set<number>();
     for (const k of Object.keys(s.objects).map(Number)) {
       if (prev.objects[k]) continue;
       const now = s.objects[k];
-      if (now.zone === 'stack' || st?.id === k) continue;
+      if (now.zone === 'stack') continue;
       const g = gone.find((x) => !used.has(x) && prev.objects[x].def === now.def && prev.objects[x].owner === now.owner);
       if (g === undefined) continue;
       used.add(g);
@@ -344,6 +345,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (from && el) flyCard(getDef(it.def).image, from, el, dest!.hide);
     }
   }, [s]);
+  // A card at the staging spot is picked up: its old spot stays empty until it's played or put back.
+  // Put back (✕, Esc, clicking away, or the game moving on): it flies home from the staging spot.
+  const lifted = ui.menu?.id ?? null;
+  const lastLifted = useRef<{ id: ObjId; rect: DOMRect | null } | null>(null);
+  const stageRect = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const was = lastLifted.current;
+    lastLifted.current = lifted === null ? null : { id: lifted, rect: null };
+    if (!was || was.id === lifted || !stageRect.current || !s.objects[was.id]) return;
+    const el = document.querySelector<HTMLElement>(`[data-id="${was.id}"]`);
+    if (el) flyCard(getDef(s.objects[was.id].def).image, stageRect.current, el, true);
+    stageRect.current = null;
+  }, [lifted]);
   useLayoutEffect(() => {
     cardRects.current.clear();
     document.querySelectorAll<HTMLElement>('.tablewrap [data-id]').forEach((el) => cardRects.current.set(Number(el.dataset.id), el.getBoundingClientRect()));
@@ -513,9 +527,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
+        {lifted !== null && s.objects[lifted] && <style>{`[data-id="${lifted}"] { visibility: hidden !important; }`}</style>}
         {ui.menu && s.objects[ui.menu.id] && (
           <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build} showManual={showManual}
-            onRect={(rect) => { staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
+            onRect={(rect) => { stageRect.current = rect; staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
             onChoose={chooseMenu} onClose={() => { staged.current = null; setUi({ ...ui, menu: null, build: null }); }} />
         )}
       </div>
@@ -996,6 +1011,7 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
     const el = img.current;
     if (!el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const to = el.getBoundingClientRect();
+    onRect(to); // where it will rest, known before the lift starts
     const anim = el.animate(
       [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }],
       { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' },
@@ -1177,9 +1193,17 @@ function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, 
     const now = target.getBoundingClientRect();
     const dx = now.left + now.width / 2 - (from.left + from.width / 2);
     const dy = now.top + now.height / 2 - (from.top + from.height / 2);
-    const scale = Math.max(0.3, Math.min(now.width, now.height * 63 / 88) / from.width);
+    // Land the copy exactly as the card sits: same angle (e.g. a land that enters tapped) and true size.
+    const m = new DOMMatrix(getComputedStyle(target).transform === 'none' ? undefined : getComputedStyle(target).transform);
+    const angle = Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI);
+    const sx = Math.max(0.3, (target.offsetWidth || Math.min(now.width, now.height * 63 / 88)) / from.width);
+    const sy = Math.max(0.3, (target.offsetHeight || Math.min(now.height, now.width * 88 / 63)) / from.height);
     const anim = ghost.animate(
-      [{ transform: 'none', offset: 0 }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) scale(${(1 + scale) / 2 + 0.06})`, offset: 0.5 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, offset: 1 }],
+      [
+        { transform: 'none', offset: 0 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) rotate(${angle / 2}deg) scale(${(1 + sx) / 2 + 0.06}, ${(1 + sy) / 2 + 0.06})`, offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${sx}, ${sy})`, offset: 1 },
+      ],
       { duration: 560, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'forwards' },
     );
     anim.onfinish = done;
