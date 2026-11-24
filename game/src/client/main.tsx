@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
-import { canBlock, type Action } from '../engine/engine';
+import { apply, canBlock, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
@@ -200,6 +200,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  /** A spell/ability you tried to play without enough mana: tap lands and it goes ahead once paid. */
+  const [paying, setPaying] = useState<Build | null>(null);
   const [showManual, setShowManual] = useState(() => { try { return localStorage.getItem('hobbit-manual') === 'on'; } catch { return false; } });
   const toggleManual = () => {
     const next = !showManual;
@@ -240,7 +242,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() !== 'z') return;
-      if (e.key === 'Escape') { setUi(EMPTY_UI); return; }
+      if (e.key === 'Escape') { setUi(EMPTY_UI); setPaying(null); return; }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undoRef.current();
@@ -358,12 +360,43 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
   const candKeys = new Set(candidates.map(key));
 
+  /** Play a finished build. Short on mana? Wait for lands to be tapped instead of refusing. */
+  const submit = (b: Build) => {
+    setUi({ ...ui, build: null, menu: null });
+    const a = finishBuild(b);
+    const err = ctl.act(viewer, a);
+    if (err && a.type !== 'playLand' && /can't pay the mana cost/.test(err)) { setPaying(b); return; }
+    if (err) { setError(friendlyError(err)); return; }
+    setPaused(false);
+  };
+  // While paying: once the tapped mana covers it, a confirm button appears (nothing plays by itself).
+  useEffect(() => {
+    if (!paying) return;
+    const a = finishBuild(paying);
+    const src = a.type === 'activate' ? a.source : (a as { card: ObjId }).card;
+    if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) setPaying(null);
+  }, [s, paying]);
+  const payReady = useMemo(() => {
+    if (!paying) return false;
+    if (!Object.values(s.players[viewer].manaPool).some((n) => n > 0)) return false;
+    try {
+      const err = apply(s, viewer, finishBuild(paying)).error;
+      return !err || !/can't pay the mana cost/.test(err);
+    } catch { return true; } // our copy lacks hidden cards online: let the server decide
+  }, [s, paying, viewer]);
+  const confirmPay = () => {
+    if (!paying) return;
+    const b = paying;
+    setPaying(null);
+    const err = ctl.act(viewer, finishBuild(b));
+    if (err) setError(friendlyError(err)); else setPaused(false);
+  };
+
   const advanceBuild = (b: Build) => {
     let next = b;
     const need = buildNeed(next);
     if (need === 'ready') {
-      setUi({ ...ui, build: null });
-      act(viewer, finishBuild(next));
+      submit(next);
       return;
     }
     // Skip target specs with nothing to choose and min 0.
@@ -513,6 +546,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
+            submit={submit} paying={paying} payReady={payReady} onCancelPay={() => setPaying(null)} onConfirmPay={confirmPay}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
@@ -853,9 +887,10 @@ function Phases({ s }: { s: GameState }) {
   );
 }
 
-function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn }: {
+function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay }: {
   s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
   act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; canAct: boolean; onPassTurn: () => void;
+  submit: (b: Build) => void; paying: Build | null; payReady: boolean; onCancelPay: () => void; onConfirmPay: () => void;
 }) {
   const pend = s.pending;
   const name = s.players[decider].name;
@@ -864,6 +899,18 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
       : pend.kind === 'question' ? pend.question.prompt.replace(/^Opponent is deciding: /, '') : s.stack.length ? 'deciding whether to respond' : `playing (${STEP_LABEL[s.step]})`;
     return <div class="prompt waiting"><div class="ptitle">Waiting for {name}…</div><div class="muted small"><SymText text={what} /></div></div>;
   }
+  if (paying && !build) {
+    return (
+      <div class="prompt building">
+        <div class="ptitle"><SymText text={paying.label} /></div>
+        <div>{payReady ? <>Mana paid. Play it?</> : <>Pay <SymText text={costOf(s, paying)} />: click your lands to tap them.</>}</div>
+        <div class="row">
+          {payReady && <button class="primary" onClick={onConfirmPay}>Play</button>}
+          <button onClick={onCancelPay}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
   if (build) {
     const need = buildNeed(build);
     const spec = build.specs[build.step];
@@ -871,7 +918,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
       // Just the mana symbols to pick from.
       const pick = (c: ManaType) => {
         const b = { ...build, action: { ...build.action, color: c } } as Build;
-        if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); } else setUi({ ...ui, build: b });
+        if (buildNeed(b) === 'ready') submit(b); else setUi({ ...ui, build: b });
       };
       return (
         <div class="prompt building color-pick">
@@ -890,7 +937,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
             <button class="primary" onClick={() => {
               const b = { ...build, step: build.step + 1 };
-              if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); } else setUi({ ...ui, build: b });
+              if (buildNeed(b) === 'ready') submit(b); else setUi({ ...ui, build: b });
             }}>Done choosing</button>
           )}
           <button onClick={() => setUi({ ...ui, build: null })}>Cancel</button>
@@ -1149,6 +1196,18 @@ function SymText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+/** The mana cost of what's being paid for, as printed (e.g. "{2}{R}"). */
+function costOf(s: GameState, b: Build): string {
+  const a = b.action;
+  if (a.type === 'activate') {
+    const o = s.objects[a.source];
+    return (o && getDef(o.def).activated?.[a.ability]?.cost.mana) || '';
+  }
+  const o = s.objects[a.card];
+  const d = o ? getDef(o.def) : null;
+  return (a.alt ? d?.altCosts?.find((x) => x.name === a.alt)?.cost : d?.cost) ?? '';
 }
 
 const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';

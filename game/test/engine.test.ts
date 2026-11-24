@@ -148,7 +148,13 @@ describe('effects and triggers', () => {
   it('Pilfer: you see their hand and pick a nonland card', () => {
     let s = scenario({ p0: { battlefield: [B, B], hand: ['fdn-181'] }, p1: { hand: [W, 'iko-8'] } });
     s = act(s, 0, { type: 'cast', card: s.players[0].hand[0], targets: [[player(1)]] });
-    s = passBoth(s); // only one nonland card: chosen automatically
+    s = passBoth(s);
+    // Only one nonland card, but it's still your choice: no silent picks.
+    const q = s.pending as { kind: string; player: number; question: { kind: string; options: number[] } };
+    expect(q.kind).toBe('question');
+    expect(q.player).toBe(0);
+    expect(q.question.options.map((id) => obj(s, id).def)).toEqual(['iko-8']);
+    s = act(s, 0, { type: 'answer', value: q.question.options });
     expect(s.players[1].hand.map((id) => obj(s, id).def)).toEqual([W]);
   });
 

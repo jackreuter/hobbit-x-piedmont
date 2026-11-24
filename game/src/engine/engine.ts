@@ -91,11 +91,13 @@ const TASKS: Record<Task['kind'], (s: GameState, ask: Ask) => void> = {
   cleanupDiscard: cleanupTask,
 };
 
-/** If a question has only one possible answer, give it automatically. */
+/**
+ * Only a question with nothing to pick is answered automatically. Every real choice is shown to the
+ * player, even with a single option, so they always see what's happening.
+ */
 function forcedAnswer(q: Question): { value: unknown } | null {
-  if (q.kind === 'objects' && q.min === q.max && q.options.length === q.min) return { value: [...q.options] };
   if (q.kind === 'objects' && q.max === 0) return { value: [] };
-  // Targets are always chosen by the player, even with only one option, so they can see what's targeted.
+  if (q.kind === 'objects' && q.options.length === 0) return { value: [] };
   return null;
 }
 
