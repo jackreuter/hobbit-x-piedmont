@@ -7,6 +7,7 @@ import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
+import { parseCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
@@ -202,6 +203,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [hover, setHover] = useState<string | null>(null);
   /** A spell/ability you tried to play without enough mana: tap lands and it goes ahead once paid. */
   const [paying, setPaying] = useState<Build | null>(null);
+  /** Lands tapped while paying, so Cancel can untap them. */
+  const payTaps = useRef<ObjId[]>([]);
+  const startPaying = (b: Build | null) => { payTaps.current = []; setPaying(b); };
+  const cancelPay = () => {
+    for (const id of [...payTaps.current].reverse()) ctl.freeUntap(viewer, id);
+    startPaying(null);
+  };
   const [showManual, setShowManual] = useState(() => { try { return localStorage.getItem('hobbit-manual') === 'on'; } catch { return false; } });
   const toggleManual = () => {
     const next = !showManual;
@@ -242,7 +250,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() !== 'z') return;
-      if (e.key === 'Escape') { setUi(EMPTY_UI); setPaying(null); return; }
+      if (e.key === 'Escape') { setUi(EMPTY_UI); cancelRef.current(); return; }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undoRef.current();
@@ -290,6 +298,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (ctl.seat === null && ctl.canFreeUndo(me === 0 ? 1 : 0)) { ctl.freeUndo(me === 0 ? 1 : 0); return; }
     setError('Only tapping for mana can be undone instantly. Use "Undo last move" to ask.');
   };
+  const cancelRef = useRef(() => {});
+  cancelRef.current = () => { if (paying) cancelPay(); };
   const undoRef = useRef(quickUndo);
   undoRef.current = quickUndo;
   const rewind = (to: number, label: string) => {
@@ -365,8 +375,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     setUi({ ...ui, build: null, menu: null });
     const a = finishBuild(b);
     const err = ctl.act(viewer, a);
-    if (err && a.type !== 'playLand' && /can't pay the mana cost/.test(err)) { setPaying(b); return; }
+    if (err && a.type !== 'playLand' && /can't pay the mana cost/.test(err)) { startPaying(b); return; }
     if (err) { setError(friendlyError(err)); return; }
+    if (paying && a.type === 'activate') payTaps.current.push(a.source);
     setPaused(false);
   };
   // While paying: once the tapped mana covers it, a confirm button appears (nothing plays by itself).
@@ -374,7 +385,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (!paying) return;
     const a = finishBuild(paying);
     const src = a.type === 'activate' ? a.source : (a as { card: ObjId }).card;
-    if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) setPaying(null);
+    if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) startPaying(null);
   }, [s, paying]);
   const payReady = useMemo(() => {
     if (!paying) return false;
@@ -387,7 +398,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const confirmPay = () => {
     if (!paying) return;
     const b = paying;
-    setPaying(null);
+    startPaying(null);
     const err = ctl.act(viewer, finishBuild(b));
     if (err) setError(friendlyError(err)); else setPaused(false);
   };
@@ -462,7 +473,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
     const clicked = s.objects[id];
     if (!build && clicked?.zone === 'battlefield' && clicked.tapped && clicked.controller === viewer && canAct(viewer) && getDef(clicked.def).types.includes('Land')) {
-      if (!ctl.freeUntap(viewer, id)) return;
+      if (!ctl.freeUntap(viewer, id)) { payTaps.current = payTaps.current.filter((x) => x !== id); return; }
     }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
@@ -510,8 +521,39 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   } else if (pend?.kind === 'question' && pend.question.kind === 'objects') {
     pend.question.options.forEach((id) => (ui.picked.includes(id) ? selected : highlight).add(id));
   }
-  const attacking = new Set(s.combat?.attackers ?? []);
-  const blockingIds = new Set(s.combat?.blocks.map((b) => b.blocker) ?? []);
+  // Attackers step forward as you pick them; they tap when the attack is confirmed.
+  const attacking = new Set([...(s.combat?.attackers ?? []), ...(pend?.kind === 'attackers' ? ui.attackers : [])]);
+  const blockPairs = [...(s.combat?.blocks ?? []), ...(pend?.kind === 'blockers' ? ui.blocks : [])];
+  const blockingIds = new Set(blockPairs.map((b) => b.blocker));
+  // Blockers step forward and line up with the attacker they block (several share it side by side).
+  useLayoutEffect(() => {
+    const want = new Map<number, { attacker: number; i: number; n: number }>();
+    const byAtk = new Map<number, number[]>();
+    for (const b of blockPairs) {
+      if (want.has(b.blocker)) continue;
+      const list = byAtk.get(b.attacker) ?? [];
+      list.push(b.blocker);
+      byAtk.set(b.attacker, list);
+      want.set(b.blocker, { attacker: b.attacker, i: 0, n: 0 });
+    }
+    for (const list of byAtk.values()) list.forEach((id, i) => { const w = want.get(id)!; w.i = i; w.n = list.length; });
+    document.querySelectorAll<HTMLElement>('[data-perm]').forEach((perm) => {
+      const inner = perm.querySelector<HTMLElement>('.perm-cards');
+      if (!inner) return;
+      const w = want.get(Number(perm.dataset.perm));
+      const atkCard = w && document.querySelector<HTMLElement>(`[data-perm="${w.attacker}"] .slot > .card`);
+      if (!w || !atkCard) { inner.style.transform = ''; perm.classList.remove('lined-up'); return; }
+      const a = atkCard.getBoundingClientRect();
+      const me = perm.getBoundingClientRect(); // the perm itself never moves; its cards do
+      const card = perm.querySelector<HTMLElement>('.slot > .card');
+      const cw = card?.offsetWidth ?? me.width;
+      const dx = a.left + a.width / 2 - (me.left + cw / 2) + (w.i - (w.n - 1) / 2) * cw * 1.08;
+      const forward = (card?.offsetHeight ?? me.height) * 0.3 * (perm.closest('.half.top') ? 1 : -1);
+      inner.style.transform = `translate(${Math.round(dx)}px, ${Math.round(forward)}px)`;
+      perm.classList.add('lined-up');
+    });
+  });
+
 
   const playerTargets = new Set<PlayerId>();
   if (build) candidates.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
@@ -546,7 +588,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
-            submit={submit} paying={paying} payReady={payReady} onCancelPay={() => setPaying(null)} onConfirmPay={confirmPay}
+            submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
@@ -721,20 +763,17 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
   const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
   const blocks = s.combat?.blocks ?? [];
-  const name = (id: ObjId) => (s.objects[id] ? getDef(s.objects[id].def).name : '');
 
   const perm = (id: ObjId, size: CardSize) => {
     const o = s.objects[id];
     const atk = cardProps.attacking.has(id);
     const blk = blocks.find((b) => b.blocker === id);
     return (
-      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id}>
+      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id}>
         <div class="perm-cards">
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
           {attached(id).map((a) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a}><Card id={a} p={cardProps} size={size} /></div>)}
         </div>
-        {atk && <div class="tag atk">attacking</div>}
-        {blk && <div class="tag blk">blocks {name(blk.attacker)}</div>}
       </div>
     );
   };
@@ -903,7 +942,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={paying.label} /></div>
-        <div>{payReady ? <>Mana paid. Play it?</> : <>Pay <SymText text={costOf(s, paying)} />: click your lands to tap them.</>}</div>
+        <div>{payReady ? <>Mana paid. Play it?</> : <>Pay <SymText text={remainingCost(costOf(s, paying), s.players[viewer].manaPool)} />: click your lands to tap them.</>}</div>
         <div class="row">
           {payReady && <button class="primary" onClick={onConfirmPay}>Play</button>}
           <button onClick={onCancelPay}>Cancel</button>
@@ -977,8 +1016,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       return (
         <div class="prompt">
           <div class="ptitle">{name}: declare blockers</div>
-          <div class="muted small">{ui.blocker === null ? 'Click one of your creatures, then the attacker it blocks.' : `Now click the attacker ${getDef(s.objects[ui.blocker].def).name} blocks.`}</div>
-          {ui.blocks.map((b, i) => <div class="small" key={i}>{getDef(s.objects[b.blocker].def).name} blocks {getDef(s.objects[b.attacker].def).name} <a href="#" onClick={(e) => { e.preventDefault(); setUi({ ...ui, blocks: ui.blocks.filter((_, j) => j !== i) }); }}>undo</a></div>)}
+          <div class="muted small">{ui.blocker === null ? (ui.blocks.length ? 'Click a blocker again to take it back.' : 'Click one of your creatures, then the attacker it blocks.') : `Now click the attacker ${getDef(s.objects[ui.blocker].def).name} blocks.`}</div>
           <div class="row"><button class="primary" onClick={() => act(decider, { type: 'block', blocks: ui.blocks })}>{ui.blocks.length ? 'Done blocking' : 'No blocks'}</button></div>
         </div>
       );
@@ -1196,6 +1234,24 @@ function SymText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+/** What's left to pay once the floating mana is used (colored first, then generic from the rest). */
+function remainingCost(cost: string, pool: Record<ManaType, number>): string {
+  let c;
+  try { c = parseCost(cost); } catch { return cost; }
+  const left = { ...pool };
+  let out = '';
+  const colored: string[] = [];
+  for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as ManaType[]) {
+    const use = Math.min(left[k], c.colored[k]);
+    left[k] -= use;
+    for (let i = 0; i < c.colored[k] - use; i++) colored.push(`{${k}}`);
+  }
+  const spare = Object.values(left).reduce((a, b) => a + b, 0);
+  const generic = Math.max(0, c.generic - spare);
+  if (generic) out += `{${generic}}`;
+  return out + colored.join('') || '{0}';
 }
 
 /** The mana cost of what's being paid for, as printed (e.g. "{2}{R}"). */
