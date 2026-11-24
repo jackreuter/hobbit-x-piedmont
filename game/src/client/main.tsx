@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, withBasics } from '../decks';
 import { canBlock, type Action } from '../engine/engine';
@@ -7,11 +7,11 @@ import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
-import type { GameState, ManaType, ObjId, PlayerId, Question, Target } from '../engine/types';
+import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, manaAvailable, menuFor, playableCards, ptOf,
-  shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
+  quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
 
@@ -88,7 +88,7 @@ function basicCounts(cards: readonly string[]): Record<string, number> {
   return out;
 }
 
-type StartOpts = { decks: [string[], string[]]; names: [string, string]; first?: PlayerId };
+type StartOpts = { decks: [string[], string[]]; names: [string, string]; first?: PlayerId; autoPay?: boolean };
 
 function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnline: (o: StartOpts) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -128,6 +128,7 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
     ]) as [string[], string[]],
     names: [DECKS[picks[0]].pilot, DECKS[picks[1]].pilot],
     first: first === 'random' ? undefined : (Number(first) as PlayerId),
+    autoPay: false, // players tap their own lands
   });
   const online = async () => {
     setBusy(true);
@@ -137,7 +138,10 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
 
   return (
     <div class="setup">
-      <h1>Hobbit Cube: Play</h1>
+      <img class="setup-art" src="/art/hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
+      <h1>The Hobbit Cube</h1>
+      <div class="setup-eyebrow">Play a game</div>
+      <img class="setup-band" src="/art/band.png" alt="" />
       <p class="muted">Pick the decks, then play online (each on your own device) or together on this screen.</p>
       <div class="setup-sides">{side(0)}{side(1)}</div>
       <label class="first">Who goes first?{' '}
@@ -176,13 +180,14 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
 interface UIState {
   build: Build | null;
   menu: { id: ObjId; x: number; y: number } | null;
+  stackMenu: { id: number; x: number; y: number } | null;
   attackers: ObjId[];
   blocks: { blocker: ObjId; attacker: ObjId }[];
   blocker: ObjId | null;
   picked: unknown[]; // selections for a question
   zoneView: { player: PlayerId; zone: 'graveyard' | 'exile' } | null;
 }
-const EMPTY_UI: UIState = { build: null, menu: null, attackers: [], blocks: [], blocker: null, picked: [], zoneView: null };
+const EMPTY_UI: UIState = { build: null, menu: null, stackMenu: null, attackers: [], blocks: [], blocker: null, picked: [], zoneView: null };
 
 function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () => void }) {
   const [ui, setUi] = useState<UIState>(EMPTY_UI);
@@ -332,8 +337,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === id);
       if (i >= 0) { togglePick(i); return; }
     }
+    const q = !build ? quickMana(s, viewer, id) : null;
+    if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
     setUi({ ...ui, menu: { id, x: e.clientX, y: e.clientY } });
   };
+
+
 
   const togglePick = (v: unknown) => {
     const picked = ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v];
@@ -383,7 +392,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
-    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile')) return; if (ui.menu) setUi({ ...ui, menu: null }); }}>
+    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile, .stack-card')) return; if (ui.menu || ui.stackMenu) setUi({ ...ui, menu: null, stackMenu: null }); }}>
       <div class="tablewrap">
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
@@ -395,21 +404,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           <div class="band">
             <Phases s={s} />
-            <div class="band-stack">
-              {s.stack.length === 0 ? <span class="band-empty">Hobbit Cube</span> : [...s.stack].reverse().map((it, i) => (
-                <div class={`stack-item ${i === 0 ? 'top' : ''}`} key={it.id} onMouseEnter={() => setHover(it.def)}>
-                  <MiniCard s={s} def={it.def} />
-                  <div class="stack-text">
-                    <div>{stackText(s, it)}</div>
-                    <div class="small">{s.players[it.controller].name}{it.targets.flat().length ? ` → ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
-                  </div>
-                  <button class="tiny ghost" title="Manual fix: remove from the stack" onClick={() => override({ op: 'removeFromStack', stackId: it.id })}>✕</button>
-                </div>
-              ))}
-            </div>
+            <div class="band-title"><img src="/art/band.png" alt="" /></div>
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
+        <StackPile s={s} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
@@ -450,6 +449,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         })}</div>
       </aside>
       {ui.menu && <Menu s={s} viewer={viewer} id={ui.menu.id} x={ui.menu.x} y={ui.menu.y} onChoose={chooseMenu} onClose={() => setUi({ ...ui, menu: null })} />}
+      {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y}
+        onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
+        onClose={() => setUi({ ...ui, stackMenu: null })} />}
       {ui.zoneView && <ZoneView s={s} {...ui.zoneView} cardProps={cardProps} onClose={() => setUi({ ...ui, zoneView: null })} />}
       {error && <div class="toast">{error}</div>}
     </div>
@@ -523,9 +525,32 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
         <div class="textcard"><div class="tc-name">{d.name}</div><div class="tc-type">{d.types.join(' ')}</div>{d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}</div>
       )}
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
-      {Object.entries(o.counters).filter(([, n]) => n > 0).map(([k, n], i) => <div class="counter" style={{ top: `${4 + i * 17}px` }} key={k}>{k === '+1/+1' ? '+1' : k} ×{n}</div>)}
+      <Counters counters={o.counters} />
       {sick && <div class="sick" title="Summoning sick: can't attack or tap this turn">zZ</div>}
       {d.partial && <div class="partial" title={d.partial}>!</div>}
+    </div>
+  );
+}
+
+const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'reach', 'menace', 'hexproof', 'indestructible', 'haste']);
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+
+/** Counters as physical tokens: a coin per kind, stacked to show how many. */
+function Counters({ counters }: { counters: Record<string, number> }) {
+  const list = Object.entries(counters).filter(([, n]) => n > 0);
+  if (!list.length) return null;
+  return (
+    <div class="counters">
+      {list.map(([k, n]) => {
+        const kind = k === '+1/+1' ? 'plus' : k === '-1/-1' ? 'minus' : k === 'lore' ? 'lore' : k === 'charge' ? 'charge' : KEYWORD_COUNTERS.has(k) ? 'keyword' : 'other';
+        const face = kind === 'plus' ? '+1' : kind === 'minus' ? '−1' : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? k.slice(0, 4) : kind === 'charge' ? '⚡' : k.slice(0, 3);
+        return (
+          <div class="coin-stack" key={k} title={`${n} ${k} counter${n > 1 ? 's' : ''}`}>
+            <div class={`coin k-${kind}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
+            {n > 1 && kind !== 'lore' && <div class="coin-n">×{n}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -818,7 +843,7 @@ function Menu({ s, viewer, id, x, y, onChoose, onClose }: { s: GameState; viewer
   const [manual, setManual] = useState(false);
   const items = menuFor(s, viewer, id);
   const d = getDef(s.objects[id].def);
-  const play = items.filter((i) => i.group === 'play');
+  const shown = items.filter((i) => i.group !== 'manual');
   const left = Math.min(x, window.innerWidth - 300);
   const top = Math.min(y, window.innerHeight - 360);
   return (
@@ -826,10 +851,82 @@ function Menu({ s, viewer, id, x, y, onChoose, onClose }: { s: GameState; viewer
       <div class="menu-head"><b>{d.name}</b><button class="tiny" onClick={onClose}>✕</button></div>
       {d.text && <div class="menu-text">{d.text}</div>}
       {d.partial && <div class="menu-text warn">⚠ {d.partial}</div>}
-      {play.map((m, i) => <button key={i} class="menu-item" onClick={() => onChoose(m)}>{m.label}</button>)}
-      {!play.length && <div class="muted small">Nothing to play or activate.</div>}
+      {shown.map((m, i) => <button key={i} class={`menu-item ${m.group === 'cast' ? 'cast' : ''}`} onClick={() => onChoose(m)}>{m.label}</button>)}
+      {!shown.length && <div class="muted small">Nothing to play or use.</div>}
       <button class="menu-item manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
       {manual && items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="menu-item manual" onClick={() => onChoose(m)}>{m.label}</button>)}
+    </div>
+  );
+}
+
+function StackMenu({ s, id, x, y, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; onRemove: (id: number) => void; onClose: () => void }) {
+  const [manual, setManual] = useState(false);
+  const it = s.stack.find((i) => i.id === id);
+  if (!it) return null;
+  const pos = s.stack.length - s.stack.indexOf(it);
+  return (
+    <div class="menu" style={{ left: `${Math.max(8, Math.min(x, window.innerWidth - 300))}px`, top: `${Math.max(8, Math.min(y, window.innerHeight - 300))}px` }}>
+      <div class="menu-head"><b>{stackText(s, it)}</b><button class="tiny" onClick={onClose}>✕</button></div>
+      <div class="menu-text">
+        {it.kind === 'spell' ? 'Spell' : 'Ability'} controlled by {s.players[it.controller].name}.
+        {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
+        {' '}{pos === 1 ? 'It resolves next.' : `It resolves after the ${pos - 1} above it.`}
+      </div>
+      <button class="menu-item manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+      {manual && <button class="menu-item manual" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button>}
+    </div>
+  );
+}
+
+/** The stack as an actual pile of cards; the top one resolves first, and resolved ones lift away. */
+function StackPile({ s, onHover, onClick }: { s: GameState; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
+  const prev = useRef<StackItem[]>(s.stack);
+  const [leaving, setLeaving] = useState<StackItem[]>([]);
+  useEffect(() => {
+    const ids = new Set(s.stack.map((i) => i.id));
+    const gone = prev.current.filter((i) => !ids.has(i.id));
+    prev.current = s.stack;
+    if (!gone.length) return;
+    // Each resolved item plays its lift-away animation, then disappears (not cancelled by later updates).
+    const goneIds = new Set(gone.map((i) => i.id));
+    setLeaving((l) => [...l.filter((x) => !goneIds.has(x.id)), ...gone]);
+    setTimeout(() => setLeaving((l) => l.filter((x) => !goneIds.has(x.id))), 480);
+  }, [s.stack]);
+  if (!s.stack.length && !leaving.length) return null;
+  const top = s.stack[s.stack.length - 1];
+  return (
+    <div class="stack-pile">
+      <div class="stack-head">The stack{s.stack.length > 1 ? ` · ${s.stack.length}` : ''}</div>
+      <div class="stack-cards" style={{ '--n': s.stack.length + leaving.length } as Record<string, number>}>
+        {s.stack.map((it, i) => (
+          <div class={`stack-card ${it === top ? 'top' : ''}`} key={it.id} style={{ '--i': i } as Record<string, number>}
+            onMouseEnter={() => onHover(it.def)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
+            <StackFace s={s} it={it} />
+          </div>
+        ))}
+        {leaving.map((it, k) => (
+          <div class="stack-card leaving" key={`l${it.id}`} style={{ '--i': s.stack.length + k } as Record<string, number>}><StackFace s={s} it={it} /></div>
+        ))}
+      </div>
+      {top && (
+        <div class="stack-caption">
+          <b>{stackText(s, top)}</b>
+          <div>{s.players[top.controller].name}{top.targets.flat().length ? ` → ${top.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StackFace({ s, it }: { s: GameState; it: StackItem }) {
+  const d = getDef(it.def);
+  if (it.kind === 'spell') return d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <div class="textcard"><b>{d.name}</b></div>;
+  return (
+    <div class="ability-card">
+      <div class="ability-art" style={d.image ? { backgroundImage: `url(${d.image})` } : undefined} />
+      <div class="ability-label">Ability</div>
+      <div class="ability-text">{stackText(s, it).replace(`${d.name}: `, '')}</div>
+      <div class="ability-src">{d.name}</div>
     </div>
   );
 }

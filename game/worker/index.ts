@@ -64,8 +64,9 @@ function parseNewGame(body: unknown): { error: string } | { opts: SessionData['o
   }
   const names = (Array.isArray(b.names) ? b.names : []).map((n, i) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 24) : `Player ${i + 1}`));
   const first = b.first === 0 || b.first === 1 ? (b.first as PlayerId) : undefined;
+  const autoPay = (b as { autoPay?: unknown }).autoPay === true;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
-  return { opts: { decks: b.decks as [string[], string[]], names: [names[0] ?? 'Player 1', names[1] ?? 'Player 2'], first, seed } };
+  return { opts: { decks: b.decks as [string[], string[]], names: [names[0] ?? 'Player 1', names[1] ?? 'Player 2'], first, seed, autoPay } };
 }
 
 export class GameRoom extends DurableObject<Env> {

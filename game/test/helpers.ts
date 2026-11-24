@@ -23,7 +23,7 @@ export function scenario(opts: { p0?: Side; p1?: Side; active?: PlayerId; seed?:
   }
   Object.assign(s, {
     turn: 3, active, step: 'main1', flow: 'priority', priority: active, passes: 0,
-    pending: { kind: 'priority', player: active }, log: [], logAt: [], turnLog: [], triggerQueue: [], task: null,
+    pending: { kind: 'priority', player: active }, log: [], logAt: [], autoPay: true, turnLog: [], triggerQueue: [], task: null,
   });
   ([0, 1] as PlayerId[]).forEach((p) => {
     const side = (p === 0 ? opts.p0 : opts.p1) ?? {};

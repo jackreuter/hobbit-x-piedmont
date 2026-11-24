@@ -122,3 +122,16 @@ describe('rewind', () => {
     expect(sess.rewindTo(9999)).toMatch(/no such point/);
   });
 });
+
+describe('manual mana', () => {
+  it('without auto-pay you tap lands first, then cast from the pool', () => {
+    let s = scenario({ p0: { battlefield: [BASICS.W, BASICS.W, BASICS.W, BASICS.W], hand: ['iko-8'] } });
+    s.autoPay = false;
+    const card = s.players[0].hand[0];
+    expect(() => act(s, 0, { type: 'cast', card })).toThrow(/pay/);
+    for (const id of s.battlefield.filter((i) => s.objects[i].def === BASICS.W)) s = act(s, 0, { type: 'activate', source: id, ability: 0 });
+    expect(s.players[0].manaPool.W).toBe(4);
+    s = act(s, 0, { type: 'cast', card });
+    expect(s.players[0].manaPool.W).toBe(0);
+  });
+});

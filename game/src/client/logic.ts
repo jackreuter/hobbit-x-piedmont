@@ -11,7 +11,8 @@ export interface MenuItem {
   /** Start building an action (may need targets etc.), or apply directly. */
   build?: Build;
   override?: Override;
-  group: 'play' | 'manual';
+  /** cast = puts the card into play (done by dragging from hand); ability = activated ability. */
+  group: 'cast' | 'ability' | 'manual';
 }
 
 /** An action being assembled: color → sacrifice → targets (one spec at a time) → submit. */
@@ -41,13 +42,13 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   const playable = (o.zone === 'hand' && o.owner === p) || (o.zone === 'exile' && s.mayPlay.some((m) => m.id === id && m.player === p));
   if (playable) {
     if (d.types.includes('Land')) {
-      items.push({ group: 'play', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
+      items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else if (d.spell?.modes) {
-      d.spell.modes.forEach((m, i) => items.push({ group: 'play', label: `Cast — ${m.text}`, build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id, mode: i }, id, m.targets ?? [], d.additionalCost?.sacrifice) }));
+      d.spell.modes.forEach((m, i) => items.push({ group: 'cast', label: `Cast — ${m.text}`, build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id, mode: i }, id, m.targets ?? [], d.additionalCost?.sacrifice) }));
     } else {
-      items.push({ group: 'play', label: 'Cast', build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
+      items.push({ group: 'cast', label: 'Cast', build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
       for (const alt of d.altCosts ?? []) {
-        items.push({ group: 'play', label: `Cast for ${alt.name} ${alt.cost}`, build: newBuild(`Cast ${d.name} (${alt.name})`, { type: 'cast', card: id, alt: alt.name }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
+        items.push({ group: 'cast', label: `Cast for ${alt.name} ${alt.cost}`, build: newBuild(`Cast ${d.name} (${alt.name})`, { type: 'cast', card: id, alt: alt.name }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
       }
     }
   }
@@ -56,7 +57,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
     items.push({
-      group: 'play', label: ab.text,
+      group: 'ability', label: ab.text,
       build: newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], ab.cost.sacrifice, colors && colors.length > 1 ? colors : undefined),
     });
   });
@@ -131,7 +132,8 @@ export const STEP_LABEL: Record<Step, string> = {
 // ---------- auto-pass ----------
 
 /** Could p do something at instant speed right now? (Tries casting instants/flash cards.) */
-export function hasInstantPlay(s: GameState, p: PlayerId): boolean {
+export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
+  const s = withAutoPay(state);
   for (const id of s.players[p].hand) {
     const o = s.objects[id];
     if (!o) continue;
@@ -158,6 +160,7 @@ export type Stops = 'smart' | 'all';
 export function shouldAutoPass(s: GameState, p: PlayerId, stops: Stops, skipTurn: number | null): boolean {
   const d = s.pending;
   if (!d || d.kind !== 'priority' || d.player !== p || s.stack.length) return false;
+  if (Object.values(s.players[p].manaPool).some((n) => n > 0)) return false; // mid-payment: wait for them
   if (skipTurn !== null && !(s.turn > skipTurn && s.step === 'main1')) return true;
   if (stops === 'all') return false;
   if (s.active === p) return !(s.step === 'main1' || s.step === 'main2' || (s.step === 'declareBlockers' && hasInstantPlay(s, p)));
@@ -176,7 +179,8 @@ export function ptOf(s: GameState, id: ObjId): { power: number; toughness: numbe
 // ---------- hints ----------
 
 /** Cards p could play right now (hand, or exile with permission), tried with the first legal choices. */
-export function playableCards(s: GameState, p: PlayerId): Set<ObjId> {
+export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
+  const s = withAutoPay(state);
   const out = new Set<ObjId>();
   if (s.pending?.kind !== 'priority' || s.pending.player !== p) return out;
   const ids = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id)];
@@ -211,7 +215,7 @@ export function manaAvailable(s: GameState, p: PlayerId): string[] {
 }
 
 const FRIENDLY: [RegExp, string][] = [
-  [/can't pay the mana cost/, 'Not enough mana for that.'],
+  [/can't pay the mana cost/, 'Not enough mana in your pool. Tap your lands first (click a land).'],
   [/sorcery speed/, 'Only during your main phase, with nothing on the stack.'],
   [/already played a land/, "You've already played a land this turn."],
   [/can only play lands in your main phase/, 'Lands can only be played in your main phase, with nothing on the stack.'],
@@ -222,4 +226,18 @@ const FRIENDLY: [RegExp, string][] = [
 export function friendlyError(msg: string): string {
   for (const [re, text] of FRIENDLY) if (re.test(msg)) return text;
   return msg.charAt(0).toUpperCase() + msg.slice(1);
+}
+
+/** Hints assume you'd tap your lands, even when mana is paid by hand. */
+function withAutoPay(s: GameState): GameState {
+  return s.autoPay ? s : { ...s, autoPay: true };
+}
+
+/** Clicking an untapped land (or other source) whose only abilities make mana taps it right away. */
+export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'battlefield' || o.controller !== p || o.tapped) return null;
+  const abs = getDef(o.def).activated ?? [];
+  if (abs.length !== 1 || !abs[0].mana || abs[0].cost.sacrificeSelf) return null;
+  return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;
 }

@@ -195,6 +195,8 @@ export interface GameState {
   pending: Decision | null;
   task: Task | null;
   turnLog: GameEvent[];      // events this turn, for "this turn" conditions
+  /** Pay mana costs by tapping lands automatically (off: players tap mana sources themselves). */
+  autoPay: boolean;
   /** Index of the action being applied (= actions taken so far). */
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */
