@@ -873,6 +873,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
       };
       return (
         <div class="prompt building color-pick">
+          <span class="color-label">Choose:</span>
           {build.colors!.map((c) => <button key={c} class={`mana-btn mana-sym ${c.toLowerCase()}`} onClick={() => pick(c)} title={c}><i /></button>)}
           <button class="tiny color-cancel" onClick={() => setUi({ ...ui, build: null })} title="Cancel">✕</button>
         </div>

@@ -396,3 +396,4 @@ button.mana { min-width: 34px; }
 .mana-btn i { width: 40px; height: 40px; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .1s; }
 .mana-btn:hover i { transform: scale(1.12); }
 .color-cancel { margin-left: auto; }
+.color-label { font: 400 20px var(--display); color: var(--ink); margin-right: 2px; }
