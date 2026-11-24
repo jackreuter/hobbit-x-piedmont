@@ -119,7 +119,8 @@ a { color: var(--red); }
 .phases .turn { color: var(--page); font-weight: 700; margin-right: 6px; }
 
 /* ----- the stack: a floating pile of cards at the left of the table ----- */
-.stack-pile { position: absolute; left: 34px; top: 50%; transform: translateY(-50%); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(var(--bf-w) * 1.05 + 30px); }
+/* Anchored at the top (not centred), so adding a card grows the pile downward instead of shifting it. */
+.stack-pile { position: absolute; left: 34px; top: 50%; transform: translateY(calc(var(--bf-w) * -1.05 * 88 / 63 / 2 - 24px)); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(var(--bf-w) * 1.05 + 30px); }
 .stack-head { font: 12px var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--page); background: var(--red); border-radius: 999px; padding: 1px 10px; }
 .stack-cards { position: relative; width: calc(var(--bf-w) * 1.05); height: calc(var(--bf-w) * 1.05 * 88 / 63 + (var(--n) - 1) * 22px); }
 .stack-card { position: absolute; left: 0; top: calc(var(--i) * 22px); width: 100%; aspect-ratio: 63 / 88; border-radius: 5%; cursor: pointer; animation: stack-in .25s ease-out; box-shadow: 0 6px 14px rgba(43,36,24,.45); transition: transform .15s; }

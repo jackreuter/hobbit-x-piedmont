@@ -317,9 +317,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const prevState = useRef(s);
   const staged = useRef<{ id: ObjId; def: string; rect: DOMRect } | null>(null);
   // Where every card and pile was drawn after the last render, so moves can fly from there.
-  const cardRects = useRef(new Map<number, DOMRect>());
-  const pileRects = useRef(new Map<string, DOMRect>());
-  const stackRects = useRef(new Map<number, DOMRect>());
+  const cardRects = useRef(new Map<number, Geom>());
+  const pileRects = useRef(new Map<string, Geom>());
+  const stackRects = useRef(new Map<number, Geom>());
   useLayoutEffect(() => {
     const prev = prevState.current;
     prevState.current = s;
@@ -363,12 +363,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (from && el) flyCard(getDef(it.def).image, from, el, dest!.hide);
     }
   }, [s]);
-  useLayoutEffect(() => {
+  const measure = () => {
     cardRects.current.clear();
-    document.querySelectorAll<HTMLElement>('.tablewrap [data-id]').forEach((el) => cardRects.current.set(Number(el.dataset.id), el.getBoundingClientRect()));
+    document.querySelectorAll<HTMLElement>('.tablewrap [data-id]').forEach((el) => cardRects.current.set(Number(el.dataset.id), geomOf(el)));
     pileRects.current.clear();
-    document.querySelectorAll<HTMLElement>('[data-pile]').forEach((el) => pileRects.current.set(el.dataset.pile!, el.getBoundingClientRect()));
-  });
+    document.querySelectorAll<HTMLElement>('[data-pile]').forEach((el) => pileRects.current.set(el.dataset.pile!, geomOf(cardIn(el))));
+  };
+  useLayoutEffect(measure);
+  // Measure again once a tap / step-forward finishes, so a card that moves next flies from where it rests.
+  useEffect(() => {
+    const again = (e: Event) => { if ((e.target as Element).closest?.('.tablewrap')) measureRef.current(); };
+    addEventListener('transitionend', again);
+    addEventListener('animationend', again);
+    return () => { removeEventListener('transitionend', again); removeEventListener('animationend', again); };
+  }, []);
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
   // ----- building multi-step actions -----
   const build = ui.build;
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
@@ -934,7 +944,7 @@ function Piles({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: Card
 function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
   const o = s.objects[id];
   const d = o ? getDef(o.def) : null;
-  return d?.image ? <img class="card pile" src={d.image} alt={d.name} /> : <div class="card back pile" />;
+  return d?.image ? <img class="card pile" data-id={id} src={d.image} alt={d.name} /> : <div class="card back pile" data-id={id} />;
 }
 
 function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
@@ -1239,12 +1249,12 @@ function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id:
 }
 
 /** The stack as an actual pile of cards; the top one resolves first, and resolved ones lift away. */
-function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<number, DOMRect>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
+function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<number, Geom>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
   const prev = useRef<StackItem[]>(s.stack);
   const box = useRef<HTMLDivElement>(null);
   // Remember where each stack card is drawn, so a resolving spell can fly from there.
   useLayoutEffect(() => {
-    box.current?.querySelectorAll<HTMLElement>('.stack-card[data-stack-id]').forEach((el) => rects.set(Number(el.dataset.stackId), el.getBoundingClientRect()));
+    box.current?.querySelectorAll<HTMLElement>('.stack-card[data-stack-id]').forEach((el) => rects.set(Number(el.dataset.stackId), geomOf(el)));
   });
   const [leaving, setLeaving] = useState<StackItem[]>([]);
   useEffect(() => {
@@ -1305,6 +1315,8 @@ function destinationOf(prev: GameState, next: GameState, it: StackItem): { selec
     const id = Number(k);
     if (prev.objects[id] || o.def !== it.def) continue;
     if (o.zone === 'battlefield') return { selector: `[data-id="${id}"]`, hide: true };
+    // Graveyard / exile / your hand: land exactly on the new card (hidden until it lands); library: on the pile.
+    if ((o.zone === 'graveyard' || o.zone === 'exile' || o.zone === 'hand') && document.querySelector(`[data-id="${id}"]`)) return { selector: `[data-id="${id}"]`, hide: true };
     if (o.zone === 'graveyard' || o.zone === 'exile' || o.zone === 'library' || o.zone === 'hand') return { selector: `[data-pile="${o.owner}-${o.zone}"]`, hide: false };
   }
   // Hidden from this player (e.g. returned to an opponent's hand): fly toward that hand.
@@ -1354,39 +1366,73 @@ function costText(c: ManaCost): string {
 
 const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
 
-/** Animate a copy of a card from one spot to another; the real card appears when it lands. */
-function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, hideTarget: boolean): void {
+/** Where a card is drawn: its centre, true (unrotated) size and angle on screen. */
+interface Geom { cx: number; cy: number; w: number; h: number; angle: number }
+
+/** Measure a card as drawn, including the tilt and scale its parents give it (a fanned hand, a tapped slot). */
+function geomOf(el: HTMLElement): Geom {
+  const r = el.getBoundingClientRect();
+  let m = new DOMMatrix();
+  for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+    const tr = getComputedStyle(e).transform;
+    if (tr && tr !== 'none') m = new DOMMatrix(tr).multiply(m);
+  }
+  const scale = Math.hypot(m.a, m.b) || 1;
+  return {
+    cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+    w: (el.offsetWidth || r.width) * scale, h: (el.offsetHeight || r.height) * scale,
+    angle: (Math.atan2(m.b, m.a) * 180) / Math.PI,
+  };
+}
+
+/** The card picture inside a pile or slot (so a pile's label doesn't count as card). */
+function cardIn(el: HTMLElement): HTMLElement {
+  return el.matches('.card, .stack-card') ? el : el.querySelector<HTMLElement>('.card') ?? el;
+}
+
+/** Let any animation still moving the target (or its parents) finish, so we measure where it will rest. */
+function settle(el: HTMLElement): void {
+  for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+    for (const a of e.getAnimations()) {
+      try { a.finish(); } catch { /* endless animation: leave it */ }
+    }
+  }
+}
+
+/**
+ * Animate a copy of a card from where it was to where it is now; the real card appears when it lands.
+ * It starts at the card's true angle and size (tilted in a fanned hand, sideways when tapped) and ends at
+ * the destination's, so nothing snaps at either end.
+ */
+function flyCard(image: string | undefined, from: Geom, target: HTMLElement, hideTarget: boolean): void {
   if (!image || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const ghost = document.createElement('img');
   ghost.src = image;
   ghost.className = 'fly-card';
-  // A sideways (tapped) card starts sideways: same box turned 90°, never a stretched picture.
-  const start = from.width > from.height * 1.05 ? 90 : 0;
-  const gw = start ? from.height : from.width;
-  const gh = start ? from.width : from.height;
-  const cx = from.left + from.width / 2;
-  const cy = from.top + from.height / 2;
-  Object.assign(ghost.style, { left: `${cx - gw / 2}px`, top: `${cy - gh / 2}px`, width: `${gw}px`, height: `${gh}px`, transform: `rotate(${start}deg)` });
+  Object.assign(ghost.style, {
+    left: `${from.cx - from.w / 2}px`, top: `${from.cy - from.h / 2}px`, width: `${from.w}px`, height: `${from.h}px`,
+    transform: `rotate(${from.angle}deg)`,
+  });
   document.body.appendChild(ghost);
   if (hideTarget) target.style.visibility = 'hidden';
   const done = () => { ghost.remove(); target.style.visibility = ''; };
   // Start once the browser is painting frames again; after a busy update the animation clock would
   // otherwise run out before the first frame and the card would just jump.
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const now = target.getBoundingClientRect();
-    const dx = now.left + now.width / 2 - cx;
-    const dy = now.top + now.height / 2 - cy;
-    // Land the copy exactly as the card sits: same angle (e.g. a land that enters tapped) and true size.
-    const m = new DOMMatrix(getComputedStyle(target).transform === 'none' ? undefined : getComputedStyle(target).transform);
-    const angle = Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI);
-    // One scale for both axes, so the card keeps its shape (a pile's box isn't card-shaped).
-    const sx = Math.max(0.3, (target.offsetWidth || Math.min(now.width, now.height * 63 / 88)) / gw);
-    const sy = sx;
+    const card = cardIn(target);
+    settle(card);
+    const to = geomOf(card);
+    const dx = to.cx - from.cx;
+    const dy = to.cy - from.cy;
+    let turn = to.angle - from.angle;
+    turn = ((turn + 540) % 360) - 180; // the short way round
+    const end = from.angle + turn;
+    const k = Math.max(0.3, to.w / from.w); // one scale for both axes: the card keeps its shape
     const anim = ghost.animate(
       [
-        { transform: `rotate(${start}deg)`, offset: 0 },
-        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) rotate(${(start + angle) / 2}deg) scale(${(1 + sx) / 2 + 0.06}, ${(1 + sy) / 2 + 0.06})`, offset: 0.5 },
-        { transform: `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${sx}, ${sy})`, offset: 1 },
+        { transform: `rotate(${from.angle}deg)`, offset: 0 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) rotate(${from.angle + turn / 2}deg) scale(${(1 + k) / 2 + 0.06})`, offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(${end}deg) scale(${k})`, offset: 1 },
       ],
       { duration: 560, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'forwards' },
     );
