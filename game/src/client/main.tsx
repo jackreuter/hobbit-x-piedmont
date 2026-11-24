@@ -300,6 +300,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // When a spell leaves the stack, fly its card to wherever it went (battlefield, graveyard, exile, hand).
   const prevState = useRef(s);
   const staged = useRef<{ id: ObjId; def: string; rect: DOMRect } | null>(null);
+  // Where every card and pile was drawn after the last render, so moves can fly from there.
+  const cardRects = useRef(new Map<number, DOMRect>());
+  const pileRects = useRef(new Map<string, DOMRect>());
   const stackRects = useRef(new Map<number, DOMRect>());
   useLayoutEffect(() => {
     const prev = prevState.current;
@@ -315,6 +318,24 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const el = sel ? document.querySelector<HTMLElement>(sel) : null;
       if (el) flyCard(getDef(st.def).image, st.rect, el, true);
     }
+    // Any other card that changed zones (destroyed, bounced, exiled, drawn, played as a land...):
+    // pair each card that disappeared with the new card of the same name, and fly it across.
+    const gone = Object.keys(prev.objects).map(Number).filter((k) => !s.objects[k] && prev.objects[k].zone !== 'stack');
+    const used = new Set<number>();
+    for (const k of Object.keys(s.objects).map(Number)) {
+      if (prev.objects[k]) continue;
+      const now = s.objects[k];
+      if (now.zone === 'stack' || st?.id === k) continue;
+      const g = gone.find((x) => !used.has(x) && prev.objects[x].def === now.def && prev.objects[x].owner === now.owner);
+      if (g === undefined) continue;
+      used.add(g);
+      const was = prev.objects[g];
+      const from = cardRects.current.get(g) ?? pileRects.current.get(`${was.owner}-${was.zone}`);
+      const el = document.querySelector<HTMLElement>(`[data-id="${k}"]`) ?? document.querySelector<HTMLElement>(`[data-pile="${now.owner}-${now.zone}"]`);
+      if (!from || !el) continue;
+      const hidden = now.zone === 'library' || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
+      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`));
+    }
     for (const it of prev.stack) {
       if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
       const from = stackRects.current.get(it.id);
@@ -323,6 +344,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (from && el) flyCard(getDef(it.def).image, from, el, dest!.hide);
     }
   }, [s]);
+  useLayoutEffect(() => {
+    cardRects.current.clear();
+    document.querySelectorAll<HTMLElement>('.tablewrap [data-id]').forEach((el) => cardRects.current.set(Number(el.dataset.id), el.getBoundingClientRect()));
+    pileRects.current.clear();
+    document.querySelectorAll<HTMLElement>('[data-pile]').forEach((el) => pileRects.current.set(el.dataset.pile!, el.getBoundingClientRect()));
+  });
   // ----- building multi-step actions -----
   const build = ui.build;
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
@@ -839,15 +866,22 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn 
   if (build) {
     const need = buildNeed(build);
     const spec = build.specs[build.step];
+    if (need === 'color') {
+      // Just the mana symbols to pick from.
+      const pick = (c: ManaType) => {
+        const b = { ...build, action: { ...build.action, color: c } } as Build;
+        if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); } else setUi({ ...ui, build: b });
+      };
+      return (
+        <div class="prompt building color-pick">
+          {build.colors!.map((c) => <button key={c} class={`mana-btn mana-sym ${c.toLowerCase()}`} onClick={() => pick(c)} title={c}><i /></button>)}
+          <button class="tiny color-cancel" onClick={() => setUi({ ...ui, build: null })} title="Cancel">✕</button>
+        </div>
+      );
+    }
     return (
       <div class="prompt building">
         <div class="ptitle">{build.label}</div>
-        {need === 'color' && <div>Choose a color: {build.colors!.map((c) => (
-          <button key={c} class={`mana m-${c}`} onClick={() => {
-            const b = { ...build, action: { ...build.action, color: c } } as Build;
-            setUi({ ...ui, build: b });
-            if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); }
-          }}>{c}</button>))}</div>}
         {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted permanents.</div>}
         {need === 'targets' && <div>{spec.prompt}{(spec.max ?? 1) > 1 || (spec.min ?? 1) === 0 ? ` (choose ${spec.min ?? 1}–${spec.max ?? 1})` : ''}: click a highlighted card or player.</div>}
         <div class="row">
@@ -1110,6 +1144,8 @@ function destinationOf(prev: GameState, next: GameState, it: StackItem): { selec
   if (next.players[owner].hand.length > prev.players[owner].hand.length) return { selector: `[data-pile="${owner}-hand"]`, hide: false };
   return null;
 }
+
+const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
 
 /** Animate a copy of a card from one spot to another; the real card appears when it lands. */
 function flyCard(image: string | undefined, from: DOMRect, target: HTMLElement, hideTarget: boolean): void {
