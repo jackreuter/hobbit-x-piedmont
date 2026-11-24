@@ -106,18 +106,18 @@ a { color: var(--red); }
 /* The middle of the table is just a gold line between the two sides. */
 
 /* Phases run along the bottom of the table, one line between Rackham ornaments. */
-.band { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; padding: 1px 12px; background: var(--gold); box-shadow: 0 0 6px rgba(0,0,0,.35); }
+.band { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; padding: 1px 12px; background: #5f1811; box-shadow: 0 0 6px rgba(0,0,0,.35); }
 .band-title { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; overflow: hidden; margin-right: min(330px, 30%); }
 .band-title span { font: 400 19px var(--display); color: var(--red); white-space: nowrap; }
 .band-title img { height: 20px; max-width: 100%; opacity: .7; object-fit: contain; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-title img.flip { transform: scaleX(-1); }
 .band-orn { height: 18px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .75; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-orn.flip { transform: scaleX(-1); }
-/* The phases run across the middle of the table on a slim gold bar. */
-.phases { display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; white-space: nowrap; font: 13px/1.25 var(--label); letter-spacing: .03em; color: rgba(43,30,10,.75); }
+/* The phases run across the middle of the table on a slim red bar, the same red as the frame. */
+.phases { display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; white-space: nowrap; font: 13px/1.25 var(--label); letter-spacing: .03em; color: rgba(239,230,208,.72); }
 .phases span { padding: 0 9px; border-radius: 999px; }
-.phases span.on { background: var(--red-deep); color: var(--page); font-weight: 700; }
-.phases .turn { color: #2b1e0a; font-weight: 700; margin-right: 6px; }
+.phases span.on { background: var(--page); color: var(--red-deep); font-weight: 700; }
+.phases .turn { color: var(--page); font-weight: 700; margin-right: 6px; }
 
 /* ----- the stack: a floating pile of cards at the left of the table ----- */
 /* Anchored at the top (not centred), so adding a card grows the pile downward instead of shifting it. */
