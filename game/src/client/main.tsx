@@ -610,7 +610,18 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             <img class="band-orn flip" src="/art/band.png" alt="" />
           </div>
         </div>
-        <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
+        <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => {
+          // A spell on the stack can be a target too: click its card.
+          const it = s.stack.find((x) => x.id === id);
+          if (it?.kind === 'spell') {
+            if (build && clickTarget({ kind: 'object', id: it.obj })) return;
+            if (pend?.kind === 'question' && pend.question.kind === 'targets') {
+              const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === it.obj);
+              if (i >= 0) { togglePick(i); return; }
+            }
+          }
+          setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } });
+        }} />
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
@@ -797,7 +808,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
       <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id}>
         <div class="perm-cards">
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
-          {attached(id).map((a) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a}><Card id={a} p={cardProps} size={size} /></div>)}
+          {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
         </div>
       </div>
     );
@@ -1085,7 +1096,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       return (
         <div class="prompt">
           <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
-          <div class="col">{q.options.map((t, i) => <button key={i} class={ui.picked.includes(i) ? 'picked' : ''} onClick={() => toggle(i)}>{targetLabel(s, t)}</button>)}</div>
+          <div class="muted small">Click a highlighted card or player.</div>
           <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
         </div>
       );

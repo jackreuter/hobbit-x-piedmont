@@ -185,7 +185,10 @@ a { color: var(--red); }
    19.84% of the width across, 14.2% of the height down. */
 .slot > .card { transition: transform .22s ease; transform-origin: 50% 50%; }
 .slot.tapped > .card { transform: translate(19.84%, 14.2%) rotate(90deg); }
-.attached { margin-left: calc(var(--bf-w) * -.62); margin-top: 18px; z-index: 0; }
+/* Auras and equipment tuck behind their permanent, peeking out above it, without changing its size
+   (so an enchanted creature lines up with the rest of the row). */
+.perm-cards { position: relative; }
+.attached { position: absolute; left: 0; top: calc(var(--i) * -18px); z-index: -1; }
 .perm-cards > .slot:first-child { z-index: 1; }
 .tag { font: 700 11px var(--label); padding: 0 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; color: var(--page); }
 .tag.atk { background: var(--attack); }
@@ -408,5 +411,3 @@ button.mana { min-width: 34px; }
 .color-cancel { margin-left: auto; }
 .color-label { font: 400 20px var(--display); color: var(--ink); margin-right: 2px; }
 .sym { height: 1.05em; width: auto; vertical-align: -0.16em; margin: 0 1px; border-radius: 50%; box-shadow: -1px 1px 0 rgba(0,0,0,.6); }
-/* Auras and equipment keep peeking out from the same spot under a creature. */
-.row-field.creatures .attached { margin-left: calc(var(--bf-w) * -1.02); }
