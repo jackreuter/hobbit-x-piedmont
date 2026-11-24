@@ -974,7 +974,18 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
   });
   const items = menuFor(s, viewer, id);
   const casts = items.filter((i) => i.group === 'cast');
-  const abilities = items.filter((i) => i.group === 'ability');
+  // Hide abilities that would do nothing useful here: anything needing {T} on a tapped card, and the
+  // single mana ability of a plain land (clicking the land on the table taps it).
+  const defAbilities = d.activated ?? [];
+  const onlyMana = defAbilities.length === 1 && !!defAbilities[0].mana;
+  const abilities = items.filter((i) => {
+    if (i.group !== 'ability' || i.build?.action.type !== 'activate') return false;
+    const ab = defAbilities[i.build.action.ability];
+    if (!ab) return false;
+    if (o.zone === 'battlefield' && o.tapped && ab.cost.tap) return false;
+    if (onlyMana && ab.mana) return false;
+    return true;
+  });
   const playLabel = (m: MenuItem) => (m.label === 'Cast' ? 'Play' : m.label.replace(/^Cast — /, 'Play: ').replace(/^Cast for /, 'Play for '));
   return (
     <>
