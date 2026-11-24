@@ -156,7 +156,7 @@ describe('effects and triggers', () => {
     let s = scenario({ p0: { battlefield: [W, 'iko-77', 'iko-8'] } });
     s = act(s, 0, { type: 'activate', source: find(s, 0, 'battlefield', 'iko-77'), ability: 0, sacrifice: [find(s, 0, 'battlefield', 'iko-8')] });
     s = passBoth(s);
-    expect(s.players[0].life).toBe(22);
+    expect(s.players[0].life).toBe(23); // Marshal is 3/3
     expect(s.players[0].hand).toHaveLength(1);
   });
 
@@ -246,7 +246,7 @@ describe('combat', () => {
     const eagle = find(s, 0, 'battlefield', 'hob-11');
     s = act(s, 0, { type: 'attack', attackers: [eagle] });
     s = passBoth(s); // trigger resolves
-    expect(chars(s, obj(s, eagle))).toMatchObject({ power: 5, toughness: 5 });
+    expect(chars(s, obj(s, eagle))).toMatchObject({ power: 4, toughness: 7 }) // 2/5 +2/+2;
   });
 
   it('Rig for War: first strike kills the blocker before it strikes back', () => {
@@ -265,7 +265,7 @@ describe('combat', () => {
 
   it('a player at 0 life loses', () => {
     let s = scenario({ p0: { battlefield: ['hob-100'] } });
-    s.players[1].life = 2;
+    s.players[1].life = 1;
     s = passUntil(s, atAttackers);
     s = act(s, 0, { type: 'attack', attackers: [find(s, 0, 'battlefield', 'hob-100')] });
     s = passUntil(s, (x) => x.over);

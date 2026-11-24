@@ -4,7 +4,7 @@ import { getDef } from './registry';
 import { canBlock } from './engine';
 import { obj } from './state';
 import type { GameState, ObjId, PlayerId, Question, Target } from './types';
-import type { TargetSpec } from './def';
+import type { SacrificeSpec, TargetSpec } from './def';
 
 type Rnd = () => number;
 const pick = <T>(arr: T[], r: Rnd): T => arr[Math.floor(r() * arr.length)];
@@ -58,26 +58,35 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     }
     case 'priority': {
       const actions: Action[] = [];
-      for (const id of s.players[p].hand) {
+      const sacFor = (spec: SacrificeSpec | undefined, source: ObjId): ObjId[] | undefined | null => {
+        if (!spec) return undefined;
+        const opts = s.battlefield.filter((x) => x !== source && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
+        return opts.length < spec.count ? null : sample(opts, spec.count, spec.count, r);
+      };
+      const playable = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id)];
+      for (const id of playable) {
+        if (!s.objects[id]) continue;
         const def = getDef(obj(s, id).def);
-        if (def.types.includes('Land')) actions.push({ type: 'playLand', card: id });
-        else {
-          const t = randomTargets(s, def.spell?.targets ?? [], p, id, r);
-          if (t) actions.push({ type: 'cast', card: id, targets: t });
+        if (def.types.includes('Land')) {
+          actions.push({ type: 'playLand', card: id });
+          continue;
         }
+        const mode = def.spell?.modes ? Math.floor(r() * def.spell.modes.length) : undefined;
+        const specs = (mode !== undefined ? def.spell!.modes![mode] : def.spell)?.targets ?? [];
+        const t = randomTargets(s, specs, p, id, r);
+        const sacrifice = sacFor(def.additionalCost?.sacrifice, id);
+        if (!t || sacrifice === null) continue;
+        const alt = def.altCosts?.length && r() < 0.5 ? def.altCosts[0].name : undefined;
+        actions.push({ type: 'cast', card: id, targets: t, mode, alt, sacrifice });
       }
-      for (const id of s.battlefield) {
+      const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
+      for (const id of sources) {
         const o = obj(s, id);
-        if (o.controller !== p) continue;
         getDef(o.def).activated?.forEach((ab, i) => {
+          if ((ab.zone ?? 'battlefield') !== o.zone) return;
           const t = randomTargets(s, ab.targets ?? [], p, id, r);
-          if (!t) return;
-          let sacrifice: ObjId[] | undefined;
-          if (ab.cost.sacrifice) {
-            const opts = s.battlefield.filter((x) => x !== id && obj(s, x).controller === p && ab.cost.sacrifice!.filter(s, obj(s, x), id));
-            if (opts.length < ab.cost.sacrifice.count) return;
-            sacrifice = sample(opts, ab.cost.sacrifice.count, ab.cost.sacrifice.count, r);
-          }
+          const sacrifice = sacFor(ab.cost.sacrifice, id);
+          if (!t || sacrifice === null) return;
           actions.push({ type: 'activate', source: id, ability: i, targets: t, color: pick(['W', 'U', 'B', 'R', 'G'] as const, r), sacrifice });
         });
       }

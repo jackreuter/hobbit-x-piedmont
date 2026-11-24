@@ -1,4 +1,5 @@
-// Card definition types. A card is data plus small functions that use the effect helpers.
+// Card definition types. A card is data (from Scryfall, see cards/data.json) plus small functions
+// written with the effect helpers.
 import type {
   CardType, Color, GameEvent, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId,
   Question, Snapshot, StackItem, Target,
@@ -29,23 +30,37 @@ export interface TargetSpec {
   zone?: 'battlefield' | 'graveyard' | 'stack';
 }
 
+export interface SacrificeSpec {
+  count: number;
+  prompt: string;
+  filter: (s: GameState, o: GameObject, sourceId: ObjId) => boolean;
+}
+
 export interface CostSpec {
   tap?: boolean;
   mana?: string;
   sacrificeSelf?: boolean;
+  discardSelf?: boolean;
+  exileSelf?: boolean;
   payLife?: number;
+  removeCounter?: { counter: string; count: number };
   /** Sacrifice other permanents as a cost; chosen in the activate action. */
-  sacrifice?: { count: number; prompt: string; filter: (s: GameState, o: GameObject, sourceId: ObjId) => boolean };
+  sacrifice?: SacrificeSpec;
 }
 
 export interface ActivatedDef {
   text: string;
   cost: CostSpec;
+  /** Zone the ability works from (default battlefield). */
+  zone?: 'battlefield' | 'hand' | 'graveyard';
   /** Present for mana abilities, which resolve immediately without using the stack. */
   mana?: { produce: ManaType[] | 'any'; amount?: number };
   targets?: TargetSpec[];
   resolve?: (ctx: Ctx) => void;
   sorcery?: boolean;
+  oncePerTurn?: boolean;
+  /** This is a cycling ability (emits a "cycle" event). */
+  cycling?: boolean;
   /** Extra restriction (e.g. "activate only during your turn"). */
   condition?: (s: GameState, self: GameObject) => boolean;
 }
@@ -56,6 +71,10 @@ export interface TriggerDef {
   on: (s: GameState, e: GameEvent, self: GameObject | Snapshot) => boolean;
   /** Check this trigger on the object's last known information after it leaves the battlefield. */
   lookBack?: boolean;
+  /** Triggers from the card itself when it's cycled ("When you cycle this card"). */
+  onCycle?: boolean;
+  /** "This ability triggers only once each turn." */
+  oncePerTurn?: boolean;
   targets?: TargetSpec[];
   /** "you may" — asks the controller on resolution. */
   optional?: string;
@@ -74,6 +93,8 @@ export interface Chars {
   keywords: Set<Keyword>;
   manaValue: number;
   noAbilities: boolean;
+  noUntap: boolean;
+  ward: number;
 }
 
 export interface StaticDef {
@@ -81,6 +102,19 @@ export interface StaticDef {
   layer: 4 | 6 | '7b' | '7c';
   affects: (s: GameState, self: GameObject, o: GameObject) => boolean;
   apply: (c: Chars, s: GameState, self: GameObject, o: GameObject) => void;
+}
+
+export interface ModeDef {
+  text: string;
+  targets?: TargetSpec[];
+  resolve: (ctx: Ctx) => void;
+}
+
+export interface SagaChapter {
+  at: number[];
+  text: string;
+  targets?: TargetSpec[];
+  resolve: (ctx: Ctx) => void;
 }
 
 export interface CardDef {
@@ -95,16 +129,32 @@ export interface CardDef {
   toughness?: number;
   keywords?: Keyword[];
   text?: string;
-  /** Effect of an instant or sorcery. */
-  spell?: { targets?: TargetSpec[]; resolve: (ctx: Ctx) => void };
+  image?: string;
+  token?: boolean;
+  /** Not fully implemented: shown in the UI so players know to use manual overrides. */
+  partial?: string;
+
+  /** Instants and sorceries, and the "enchant" target of Auras. */
+  spell?: { targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
   triggers?: TriggerDef[];
   activated?: ActivatedDef[];
   statics?: StaticDef[];
-  /** Generic mana reduction, decided at cast time (may depend on chosen targets). */
+  saga?: SagaChapter[];
+
+  /** Generic mana reduction for this spell, decided at cast time (may depend on chosen targets). */
   costReduction?: (s: GameState, controller: PlayerId, targets: Target[][]) => number;
-  entersTapped?: boolean;
+  /** As a permanent: reduce the generic cost of spells `caster` casts. */
+  spellCostReduction?: (s: GameState, self: GameObject, caster: PlayerId, spell: CardDef) => number;
+  /** As a permanent: extra land plays for its controller each turn. */
+  extraLands?: (s: GameState, self: GameObject) => number;
+  /** As a permanent: other objects that lose all abilities (checked without computing characteristics). */
+  removesAbilities?: (s: GameState, self: GameObject, o: GameObject) => boolean;
+  /** "As an additional cost to cast this spell, sacrifice ..." */
+  additionalCost?: { sacrifice: SacrificeSpec };
+  /** Alternative costs, e.g. freerunning. */
+  altCosts?: { name: string; cost: string; condition: (s: GameState, p: PlayerId) => boolean }[];
+  /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
+  storied?: boolean;
+  entersTapped?: boolean | ((s: GameState, controller: PlayerId) => boolean);
   entersWithCounters?: Record<string, number>;
-  token?: boolean;
-  /** Scryfall image for the client. */
-  image?: string;
 }

@@ -1,10 +1,11 @@
 // Building blocks that card effects are written with.
 import type { Ctx, TargetSpec } from './def';
-import { getDef } from './registry';
+import { getDef, registerSpecial } from './registry';
+import { shuffle } from './rng';
 import {
   chars, createToken, emit, exists, hasKw, isCreature, log, moveObject, nameOf, obj, opponent, snapshot,
 } from './state';
-import type { GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Target } from './types';
+import type { GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, Target } from './types';
 
 export function draw(s: GameState, p: PlayerId, n = 1): void {
   for (let i = 0; i < n; i++) {
@@ -76,8 +77,9 @@ export function discard(s: GameState, id: ObjId): void {
 export function addCounters(s: GameState, id: ObjId, counter: string, n: number): void {
   if (n <= 0 || !exists(s, id, 'battlefield')) return;
   const o = obj(s, id);
-  o.counters[counter] = (o.counters[counter] ?? 0) + n;
-  emit(s, { kind: 'counters', obj: id, counter, amount: n });
+  const before = o.counters[counter] ?? 0;
+  o.counters[counter] = before + n;
+  emit(s, { kind: 'counters', obj: id, counter, amount: n, before });
 }
 
 export function addMana(s: GameState, p: PlayerId, type: ManaType, n = 1): void {
@@ -153,6 +155,10 @@ export function chooseAndDiscard(ctx: Ctx, p: PlayerId, n: number): void {
 const onBf = (s: GameState, t: Target) => t.kind === 'object' && exists(s, t.id, 'battlefield');
 
 export const T = {
+  /** Any permanent matching a predicate. */
+  where: (prompt: string, pred: (s: GameState, o: GameObject, controller: PlayerId, sourceId: ObjId) => boolean, opts: { min?: number; max?: number } = {}): TargetSpec => ({
+    prompt, ...opts, filter: (s, t, c, src) => onBf(s, t) && pred(s, obj(s, (t as { id: ObjId }).id), c, src),
+  }),
   creature: (prompt = 'Target creature'): TargetSpec => ({
     prompt, filter: (s, t) => onBf(s, t) && isCreature(s, obj(s, (t as { id: ObjId }).id)),
   }),
@@ -178,3 +184,118 @@ export const firstPlayer = (ctx: Ctx, i = 0): PlayerId | undefined => {
   const t = ctx.targets[i]?.[0];
   return t && t.kind === 'player' ? t.id : undefined;
 };
+
+// ---------- session 2 helpers ----------
+
+export function untap(s: GameState, id: ObjId): void {
+  if (exists(s, id, 'battlefield')) obj(s, id).tapped = false;
+}
+
+export function tap(s: GameState, id: ObjId): void {
+  if (exists(s, id, 'battlefield')) obj(s, id).tapped = true;
+}
+
+/** Attach an Equipment or Aura to a permanent. */
+export function attach(s: GameState, attachment: ObjId, host: ObjId): void {
+  if (!exists(s, attachment, 'battlefield') || !exists(s, host, 'battlefield')) return;
+  obj(s, attachment).attachedTo = host;
+  log(s, `${nameOf(s, attachment)} is attached to ${nameOf(s, host)}`);
+}
+
+/** Counter a spell or ability on the stack. Returns false if it can't be countered. */
+export function counterItem(s: GameState, stackId: number): boolean {
+  const i = s.stack.findIndex((it) => it.id === stackId);
+  if (i < 0) return false;
+  const it = s.stack[i];
+  if (it.kind === 'spell') {
+    const card = s.objects[it.obj];
+    if (card && hasKw(s, card, "can't be countered")) return false;
+    s.stack.splice(i, 1);
+    log(s, `${getDef(it.def).name} is countered`);
+    if (card) moveObject(s, it.obj, 'graveyard');
+  } else {
+    s.stack.splice(i, 1);
+    log(s, `${getDef(it.def).name}'s ability is countered`);
+  }
+  return true;
+}
+
+/** The stack item for a spell card targeted by a counterspell. */
+export function stackItemFor(s: GameState, cardId: ObjId) {
+  return s.stack.find((it) => it.kind === 'spell' && it.obj === cardId);
+}
+
+/** Draw a card, then discard a card. */
+export function loot(ctx: Ctx, p: PlayerId = ctx.controller): ObjId | undefined {
+  draw(ctx.s, p);
+  const hand = ctx.s.players[p].hand;
+  if (!hand.length) return;
+  const [id] = ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: 'Discard a card', options: [...hand], min: 1, max: 1 });
+  const wasLand = getDef(obj(ctx.s, id).def).types.includes('Land');
+  discard(ctx.s, id);
+  return wasLand ? -1 : id;
+}
+
+/** Recruit: draw, discard; if the discard was a nonland card, create a 1/1 Human Soldier. */
+export function recruit(ctx: Ctx): void {
+  const r = loot(ctx);
+  if (r !== undefined && r !== -1) makeTokens(ctx.s, 'token-human-soldier', ctx.controller);
+}
+
+/** Schedule an engine ability for the beginning of the next end step. */
+export function atNextEndStep(ctx: Ctx, special: Special): void {
+  const src = ctx.source;
+  const snap = 'tapped' in src ? snapshot(ctx.s, src as GameObject) : src;
+  ctx.s.delayed.push({ at: 'end', controller: ctx.controller, sourceId: ctx.sourceId, source: snap, special });
+}
+
+/** Exile permanents and return them at the beginning of the next end step. */
+export function flicker(ctx: Ctx, ids: ObjId[]): void {
+  const exiled: ObjId[] = [];
+  for (const id of ids) {
+    if (!exists(ctx.s, id, 'battlefield')) continue;
+    log(ctx.s, `${nameOf(ctx.s, id)} is exiled until the next end step`);
+    const n = moveObject(ctx.s, id, 'exile');
+    if (n !== null) exiled.push(n);
+  }
+  if (exiled.length) atNextEndStep(ctx, { name: 'returnFromExile', data: { ids: exiled } });
+}
+
+registerSpecial('returnFromExile', {
+  text: () => 'Return exiled cards to the battlefield',
+  resolve: (ctx, data) => {
+    for (const id of data.ids as ObjId[]) {
+      if (exists(ctx.s, id, 'exile')) moveObject(ctx.s, id, 'battlefield', { controller: obj(ctx.s, id).owner });
+    }
+  },
+});
+
+registerSpecial('sacrifice', {
+  text: () => 'Sacrifice tokens at end of turn',
+  resolve: (ctx, data) => {
+    for (const id of data.ids as ObjId[]) sacrifice(ctx.s, id);
+  },
+});
+
+/** Search a library for a card matching `filter` (the searcher chooses, or finds nothing). Shuffles. */
+export function searchLibrary(ctx: Ctx, p: PlayerId, prompt: string, filter: (o: GameObject) => boolean): ObjId | undefined {
+  const lib = ctx.s.players[p].library;
+  const options = lib.filter((id) => filter(obj(ctx.s, id)));
+  const pick = ctx.ask<ObjId[]>(p, { kind: 'objects', prompt, options, min: 0, max: Math.min(1, options.length), reveal: options });
+  shuffle(ctx.s, lib);
+  return pick[0];
+}
+
+/** Let a player play a card from exile until the end of a given turn. */
+export function mayPlayFromExile(s: GameState, id: ObjId, p: PlayerId, untilTurn: number): void {
+  s.mayPlay.push({ id, player: p, untilTurn });
+}
+
+export function removeAllCounters(s: GameState, id: ObjId): void {
+  if (exists(s, id, 'battlefield')) obj(s, id).counters = {};
+}
+
+/** Lands a player controls. */
+export function landsOf(s: GameState, p: PlayerId): ObjId[] {
+  return s.battlefield.filter((id) => s.objects[id].controller === p && getDef(s.objects[id].def).types.includes('Land'));
+}

@@ -66,6 +66,7 @@ export interface PlayerState {
   landsPlayed: number;
   drewFromEmpty: boolean;
   mulligans: number;
+  enduringStory: boolean;
 }
 
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
@@ -82,6 +83,29 @@ export interface StackItem {
   source?: Snapshot;         // source as it last existed
   event?: GameEvent;         // what triggered it
   extra?: Record<string, number>; // e.g. sacrificed creature's toughness
+  mode?: number;             // chosen mode of a modal spell
+  special?: Special;         // engine-defined ability (ward, delayed triggers)
+}
+
+/** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */
+export interface Special {
+  name: string;
+  data: Record<string, unknown>;
+}
+
+export interface DelayedTrigger {
+  at: 'end';
+  controller: PlayerId;
+  sourceId: ObjId;
+  source: Snapshot;
+  special: Special;
+}
+
+/** Permission to play a card from exile (e.g. Snowslope Hunter). */
+export interface MayPlay {
+  id: ObjId;
+  player: PlayerId;
+  untilTurn: number;         // through the end of this turn number
 }
 
 export type Duration = 'eot';
@@ -92,19 +116,23 @@ export type ContinuousEffect =
 
 export type GameEvent =
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
-  | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[] }
+  | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[] }
   | { kind: 'attacks'; attacker: ObjId; controller: PlayerId }
+  | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number }
+  | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[] }
+  | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
   | { kind: 'discard'; player: PlayerId; card: Snapshot }
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
-  | { kind: 'counters'; obj: ObjId; counter: string; amount: number }
-  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean };
+  | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
+  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean };
 
 export interface PendingTrigger {
   def: string;
-  ability: number;
+  ability: number;           // -1 for specials
+  special?: Special;
   controller: PlayerId;
   sourceId: ObjId;
   source: Snapshot;
@@ -167,6 +195,10 @@ export interface GameState {
   pending: Decision | null;
   task: Task | null;
   turnLog: GameEvent[];      // events this turn, for "this turn" conditions
+  turnFlags: Record<string, true>; // "only once each turn" bookkeeping, cleared each turn
+  delayed: DelayedTrigger[];
+  mayPlay: MayPlay[];
+  extraCombats: number;
   log: string[];
   over: boolean;
   winner: PlayerId | null;

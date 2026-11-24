@@ -61,11 +61,14 @@ export function passBoth(s: GameState): GameState {
   return s;
 }
 
-/** Keep passing until a predicate holds (or a non-priority decision comes up). */
-export function passUntil(s: GameState, pred: (s: GameState) => boolean, max = 200): GameState {
+/** Keep passing until a predicate holds (or a non-priority decision comes up, unless skipCombat). */
+export function passUntil(s: GameState, pred: (s: GameState) => boolean, max = 200, skipCombat = false): GameState {
   for (let i = 0; i < max && !pred(s); i++) {
-    if (s.pending?.kind !== 'priority') return s;
-    s = act(s, s.pending.player, { type: 'pass' });
+    const d = s.pending;
+    if (skipCombat && d?.kind === 'attackers') s = act(s, d.player, { type: 'attack', attackers: [] });
+    else if (skipCombat && d?.kind === 'blockers') s = act(s, d.player, { type: 'block', blocks: [] });
+    else if (d?.kind !== 'priority') return s;
+    else s = act(s, d.player, { type: 'pass' });
   }
   return s;
 }

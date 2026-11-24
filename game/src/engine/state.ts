@@ -3,7 +3,7 @@ import type { Chars } from './def';
 import { emptyPool, manaValue } from './mana';
 import { defColors, getDef } from './registry';
 import type {
-  GameEvent, GameObject, GameState, ObjId, PlayerId, PlayerState, Snapshot, ZoneName,
+  GameEvent, GameObject, GameState, Keyword, ObjId, PlayerId, PlayerState, Snapshot, ZoneName,
 } from './types';
 
 export const opponent = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
@@ -11,7 +11,7 @@ export const opponent = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 export function newPlayer(id: PlayerId, name: string): PlayerState {
   return {
     id, name, life: 20, library: [], hand: [], graveyard: [], exile: [],
-    manaPool: emptyPool(), landsPlayed: 0, drewFromEmpty: false, mulligans: 0,
+    manaPool: emptyPool(), landsPlayed: 0, drewFromEmpty: false, mulligans: 0, enduringStory: false,
   };
 }
 
@@ -38,6 +38,17 @@ export function nameOf(s: GameState, id: ObjId): string {
 // ---------- characteristics ----------
 
 let charsDepth = 0;
+const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'reach', 'menace', 'hexproof', 'indestructible', 'haste']);
+
+/** Does some permanent make `o` lose all abilities (e.g. Enchanted River's Grasp)? */
+export function lostAbilities(s: GameState, o: GameObject): boolean {
+  for (const sid of s.battlefield) {
+    const src = s.objects[sid];
+    const f = getDef(src.def).removesAbilities;
+    if (f && f(s, src, o)) return true;
+  }
+  return false;
+}
 
 /** Characteristics of an object after continuous effects (simplified layer system). */
 export function chars(s: GameState, o: GameObject): Chars {
@@ -53,8 +64,11 @@ export function chars(s: GameState, o: GameObject): Chars {
     keywords: new Set(d.keywords ?? []),
     manaValue: d.token ? 0 : manaValue(d.cost),
     noAbilities: false,
+    noUntap: false,
+    ward: 0,
   };
   if (o.zone !== 'battlefield') return c;
+  c.noAbilities = lostAbilities(s, o);
 
   // Static abilities of permanents. Skipped when already computing chars for a static,
   // to avoid loops; statics should test base characteristics.
@@ -65,6 +79,7 @@ export function chars(s: GameState, o: GameObject): Chars {
       for (const sid of s.battlefield) {
         const src = s.objects[sid];
         const sd = getDef(src.def);
+        if (sd.statics?.length && lostAbilities(s, src)) continue;
         for (const st of sd.statics ?? []) {
           if (st.affects(s, src, o)) statics.push({ layer: String(st.layer), run: () => st.apply(c, s, src, o) });
         }
@@ -76,9 +91,11 @@ export function chars(s: GameState, o: GameObject): Chars {
   const run = (layer: string) => statics.filter((x) => x.layer === layer).forEach((x) => x.run());
 
   run('4');
+  if (c.noAbilities) c.keywords.clear();
   run('6');
   for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));
-  if (c.noAbilities) c.keywords.clear();
+  // Keyword counters (e.g. a lifelink counter).
+  for (const [k, n] of Object.entries(o.counters)) if (n > 0 && KEYWORD_COUNTERS.has(k)) c.keywords.add(k as Keyword);
   run('7b');
   run('7c');
   for (const e of s.effects) {
@@ -175,8 +192,10 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
       attachedTo: null, controlSince: s.turn, timestamp: s.timestamp++,
     };
     if (to === 'battlefield') {
-      n.tapped = !!(opts.tapped || d.entersTapped);
+      const et = typeof d.entersTapped === 'function' ? d.entersTapped(s, n.controller) : d.entersTapped;
+      n.tapped = !!(opts.tapped || et);
       if (d.entersWithCounters) n.counters = { ...d.entersWithCounters };
+      if (d.saga) n.counters.lore = (n.counters.lore ?? 0) + 1; // "As this Saga enters, add a lore counter"
     }
     s.objects[n.id] = n;
     const nl = zoneList(s, n);
@@ -187,7 +206,15 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     newId = n.id;
   }
   emit(s, { kind: 'zoneChange', obj: snap, newId, from, to });
+  if (newId !== null && to === 'battlefield') emitEntersWithCounters(s, s.objects[newId]);
   return newId;
+}
+
+/** Counters an object enters with count as being put on it (e.g. a Saga's first lore counter). */
+function emitEntersWithCounters(s: GameState, o: GameObject): void {
+  for (const [counter, amount] of Object.entries(o.counters)) {
+    if (amount > 0) emit(s, { kind: 'counters', obj: o.id, counter, amount, before: 0 });
+  }
 }
 
 /** Put a token onto the battlefield. */
@@ -197,6 +224,7 @@ export function createToken(s: GameState, def: string, controller: PlayerId, opt
   const d = getDef(def);
   if (d.entersWithCounters) o.counters = { ...d.entersWithCounters };
   emit(s, { kind: 'zoneChange', obj: snapshot(s, o), newId: o.id, from: null, to: 'battlefield' });
+  emitEntersWithCounters(s, o);
   return o;
 }
 
@@ -210,10 +238,37 @@ export function emit(s: GameState, e: GameEvent): void {
     if (!d.triggers?.length) continue;
     if (chars(s, o).noAbilities) continue;
     d.triggers.forEach((t, i) => {
-      if (!t.lookBack && t.on(s, e, o)) {
-        s.triggerQueue.push({ def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e });
+      if (t.lookBack || t.onCycle || !t.on(s, e, o)) return;
+      if (t.oncePerTurn) {
+        const k = `trig:${o.id}:${i}`;
+        if (s.turnFlags[k]) return;
+        s.turnFlags[k] = true;
+      }
+      s.triggerQueue.push({ def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e });
+    });
+  }
+  // "When you cycle this card" triggers from the cycled card itself.
+  if (e.kind === 'cycle') {
+    const card = s.objects[e.card];
+    getDef(e.def).triggers?.forEach((t, i) => {
+      if (t.onCycle && card) {
+        s.triggerQueue.push({ def: e.def, ability: i, controller: e.player, sourceId: card.id, source: snapshot(s, card), event: e });
       }
     });
+  }
+  // Ward: counter the spell or ability unless its controller pays.
+  if (e.kind === 'targeted') {
+    for (const id of e.targets) {
+      const o = s.objects[id];
+      if (!o || o.zone !== 'battlefield' || o.controller === e.controller) continue;
+      const ward = chars(s, o).ward;
+      if (ward > 0) {
+        s.triggerQueue.push({
+          def: o.def, ability: -1, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e,
+          special: { name: 'ward', data: { stackId: e.stackId, amount: ward } },
+        });
+      }
+    }
   }
   // Leaves-the-battlefield abilities "look back" at the object as it last existed.
   if (e.kind === 'zoneChange' && e.from === 'battlefield') {

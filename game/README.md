@@ -19,8 +19,11 @@ npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
 - Effects that stop to ask a question run as **tasks**. A task re-runs from its saved starting
   state with the answers so far, so card code can just call `ctx.ask(...)` in the middle of resolving.
 - `viewFor(state, player)` is what a client may see: no opponent hand, no library order, no RNG.
-- Cards are in `src/cards/`, keyed by the site's card ids (`hob-100`). Effects are built from the
-  helpers in `src/engine/effects.ts`.
+- Cards are in `src/cards/`, keyed by the site's card ids (`hob-100`). Names, costs, types,
+  power/toughness, keywords and text come from `src/cards/data.json`, generated from Scryfall by
+  `python3 scripts/card_data.py` (ids listed in `scripts/card-ids.txt`). Card code only adds
+  behaviour, built from the helpers in `src/engine/effects.ts`. Never type stats by hand.
+- `src/decks.ts` holds the v1 decks; `withBasics()` fills a deck to 40 with basics by color.
 
 ## Layout
 
@@ -31,10 +34,19 @@ npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
 | `src/engine/effects.ts` | draw, damage, destroy, tokens, counters, scry/surveil, amass, targeting helpers |
 | `src/engine/legal.ts` | candidate actions (UI + bots) |
 | `src/engine/view.ts` | per-player redacted view |
-| `src/cards/index.ts` | card definitions |
+| `src/cards/index.ts` | card behaviour (all 51 cards in Tim's and Eric's decks) |
+| `src/cards/data.json` | generated Scryfall data |
+| `src/decks.ts` | v1 deck lists, basic land fill |
+
+## Supported so far
+
+Turn structure, mulligans, priority, stack, mana (auto-pay), triggers with ordering, look-back
+triggers, delayed triggers, combat keywords, extra combats, equipment, auras, ward, sagas, flicker,
+modal spells, cycling, alternative and additional costs, counterspells, cost reductions, playing
+cards from exile, extra land plays, storied, keyword counters, "loses all abilities", base P/T.
 
 ## Not done yet
 
-Trigger ordering choice, legend rule choice, damage assignment choice (auto for now), auras,
-equipment attach, sagas, flicker, extra combats, cost choices beyond the basics, manual
-override panel, UI, server.
+- Choices the engine makes automatically: legend rule (keeps newest), combat damage assignment
+  order, order of cards put on the bottom (Morbius).
+- Manual override panel, UI, server (sessions 3+).

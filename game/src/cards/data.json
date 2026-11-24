@@ -1,0 +1,779 @@
+{
+ "2xm-237": {
+  "cost": "{3}",
+  "image": "https://cards.scryfall.io/normal/front/1/3/13ddba34-e627-4f4c-b78c-ea0c48a22537.jpg?1783930117",
+  "keywords": [],
+  "name": "Cathodion",
+  "power": 3,
+  "subtypes": [
+   "Construct"
+  ],
+  "supertypes": [],
+  "text": "When this creature dies, add {C}{C}{C}.",
+  "toughness": 3,
+  "types": [
+   "Creature",
+   "Artifact"
+  ]
+ },
+ "acr-30": {
+  "cost": "{3}{B}",
+  "image": "https://cards.scryfall.io/normal/front/9/a/9a2b1b20-e5fd-4ccb-8529-12dbde0e0811.jpg?1783910980",
+  "keywords": [],
+  "name": "Restart Sequence",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Freerunning {1}{B} (You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.)\nReturn target creature card from your graveyard to the battlefield.",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ "akh-69": {
+  "cost": "{1}{U}",
+  "image": "https://cards.scryfall.io/normal/front/7/f/7f0b7bfc-f126-4885-a663-6f8dcc52e663.jpg?1783936517",
+  "keywords": [],
+  "name": "Seeker of Insight",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Wizard"
+  ],
+  "supertypes": [],
+  "text": "{T}: Draw a card, then discard a card. Activate only if you've cast a noncreature spell this turn.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "c21-245": {
+  "cost": "{2}",
+  "image": "https://cards.scryfall.io/normal/front/1/c/1ccdb407-ac8f-4736-89d3-ab0d086096ea.jpg?1783927513",
+  "keywords": [],
+  "name": "Ichor Wellspring",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "When this artifact enters or is put into a graveyard from the battlefield, draw a card.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "cmm-131": {
+  "cost": "{2}{U}",
+  "image": "https://cards.scryfall.io/normal/front/a/9/a9aef509-50f0-4848-87d5-3c169453186f.jpg?1783915687",
+  "keywords": [],
+  "name": "Vizier of Tumbling Sands",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Cleric"
+  ],
+  "supertypes": [],
+  "text": "{T}: Untap another target permanent.\nCycling {1}{U} ({1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, untap target permanent.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "dsk-263": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/6/0/6098d8be-4e3f-455d-8799-91435bf45a1c.jpg?1783909427",
+  "keywords": [],
+  "name": "Murky Sewer",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {U} or {B}.",
+  "types": [
+   "Land"
+  ]
+ },
+ "dsk-268": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/1/c1ce9250-bdbe-4c77-9243-6db9ffffe69b.jpg?1783909426",
+  "keywords": [],
+  "name": "Strangled Cemetery",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {B} or {G}.",
+  "types": [
+   "Land"
+  ]
+ },
+ "dsk-99": {
+  "cost": "{B}",
+  "image": "https://cards.scryfall.io/normal/front/6/4/648da934-71f6-4945-a08f-09698414417b.jpg?1783909482",
+  "keywords": [],
+  "name": "Final Vengeance",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "As an additional cost to cast this spell, sacrifice a creature or enchantment.\nExile target creature.",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ "eoe-156": {
+  "cost": "{1}{R}",
+  "image": "https://cards.scryfall.io/normal/front/3/e/3edd0515-dcc4-4cb5-8b54-9c00173d8a6d.jpg?1783905947",
+  "keywords": [],
+  "name": "Rig for War",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Target creature gets +3/+0 and gains reach and first strike until end of turn.",
+  "types": [
+   "Instant"
+  ]
+ },
+ "fdn-181": {
+  "cost": "{1}{B}",
+  "image": "https://cards.scryfall.io/normal/front/8/c/8c7c88b5-6d09-453b-b9c1-7dcbba8f1080.jpg?1783909072",
+  "keywords": [],
+  "name": "Pilfer",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ "fdn-252": {
+  "cost": "{2}",
+  "image": "https://cards.scryfall.io/normal/front/1/b/1b49b009-e6f2-494a-9235-f5c25c2d70a9.jpg?1783909047",
+  "keywords": [
+   "defender"
+  ],
+  "name": "Gleaming Barrier",
+  "power": 0,
+  "subtypes": [
+   "Wall"
+  ],
+  "supertypes": [],
+  "text": "Defender\nWhen this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+  "toughness": 4,
+  "types": [
+   "Creature",
+   "Artifact"
+  ]
+ },
+ "hob-1": {
+  "cost": "{3}",
+  "image": "https://cards.scryfall.io/normal/front/d/1/d1a1e520-1fe2-4529-8afb-c187bb80da3c.jpg?1785639260",
+  "keywords": [
+   "flash",
+   "reach"
+  ],
+  "name": "Long-Bodied Grey Dog",
+  "power": 2,
+  "subtypes": [
+   "Dog"
+  ],
+  "supertypes": [],
+  "text": "Flash\nReach\nWhen this creature enters, create a tapped Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-100": {
+  "cost": "{1}{R}",
+  "image": "https://cards.scryfall.io/normal/front/c/c/ccff7382-8609-494c-aeee-cd1436456dd0.jpg?1785497117",
+  "keywords": [
+   "haste"
+  ],
+  "name": "Goblin-town Flunkies",
+  "power": 1,
+  "subtypes": [
+   "Goblin",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "Haste\nWhen this creature enters, amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-11": {
+  "cost": "{4}{W}",
+  "image": "https://cards.scryfall.io/normal/front/3/f/3feca644-5f65-4477-bbc8-d505cec6f3a5.jpg?1784797947",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Eagle of the Great Shelf",
+  "power": 2,
+  "subtypes": [
+   "Bird",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "Flying\nWhenever this creature attacks, it gets +1/+1 until end of turn for each other creature you control.",
+  "toughness": 5,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-112": {
+  "cost": "{2}{R}",
+  "image": "https://cards.scryfall.io/normal/front/4/7/47666099-ffb2-4d07-a801-70524dba0837.jpg?1785497147",
+  "keywords": [],
+  "name": "Snowslope Hunter",
+  "power": 2,
+  "subtypes": [
+   "Goblin",
+   "Ranger"
+  ],
+  "supertypes": [],
+  "text": "Sacrifice another creature or artifact: Exile the top card of your library. You may play it until the end of your next turn. Activate only during your turn and only once each turn.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-126": {
+  "cost": "{5}{G}{G}",
+  "image": "https://cards.scryfall.io/normal/front/7/d/7d6ece3d-8e7a-41ad-974f-3c9748de4825.jpg?1785323269",
+  "keywords": [
+   "haste",
+   "hexproof"
+  ],
+  "name": "Gigantic Big Bear",
+  "power": 10,
+  "subtypes": [
+   "Bear"
+  ],
+  "supertypes": [],
+  "text": "This spell can't be countered.\nHexproof, haste",
+  "toughness": 7,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-168": {
+  "cost": "{2}{G}{U}",
+  "image": "https://cards.scryfall.io/normal/front/a/b/abdb9d4e-e6ca-409b-b589-0cf71724340b.jpg?1785412736",
+  "keywords": [],
+  "name": "Thranduil's Company",
+  "power": 3,
+  "subtypes": [
+   "Elf",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "As long as you control another Elf, you may play an additional land on each of your turns.\nLandfall — Whenever a land you control enters, put two +1/+1 counters on target creature you control. It gains vigilance until end of turn.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-172": {
+  "cost": "{2}",
+  "image": "https://cards.scryfall.io/normal/front/9/2/92c6f09d-b525-4e8c-a87c-a74df9dc3b1e.jpg?1785412768",
+  "keywords": [],
+  "name": "Dwarven Mattock",
+  "subtypes": [
+   "Equipment"
+  ],
+  "supertypes": [],
+  "text": "When this Equipment enters, attach it to target Dwarf you control.\nEquipped creature gets +2/+2 and has ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "hob-173": {
+  "cost": "{1}",
+  "image": "https://cards.scryfall.io/normal/front/c/e/ce254758-c928-4b43-a952-13fac1845668.jpg?1785497186",
+  "keywords": [],
+  "name": "Giant's Boulder",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "hob-180": {
+  "cost": "{1}",
+  "image": "https://cards.scryfall.io/normal/front/6/5/659b687f-4068-496f-81b2-7b606bf07ec1.jpg?1785496409",
+  "keywords": [],
+  "name": "Well-Worn Spatula",
+  "subtypes": [
+   "Equipment"
+  ],
+  "supertypes": [],
+  "text": "When this Equipment enters, you gain 2 life.\nEquipped creature gets +1/+1.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "hob-181": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/d/d/dd1fd2ab-2565-4798-a832-fc849df82f74.jpg?1785323319",
+  "keywords": [],
+  "name": "Elven Passage",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)",
+  "types": [
+   "Land"
+  ]
+ },
+ "hob-185": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/7/8/78045c43-5cbe-48ff-837d-e7c6baac2937.jpg?1785323594",
+  "keywords": [],
+  "name": "Iron Hills",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "This land enters tapped.\n{T}: Add {R} or {W}.\n{2}{R}{W}, {T}, Sacrifice this land: Put two +1/+1 counters on target Dwarf you control. Activate only as a sorcery.",
+  "types": [
+   "Land"
+  ]
+ },
+ "hob-20": {
+  "cost": "{4}{W}",
+  "image": "https://cards.scryfall.io/normal/front/4/3/430c8916-1167-400b-9cad-d301f59d5e5d.jpg?1785497008",
+  "keywords": [],
+  "name": "Magnificent End",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "This spell costs {3} less to cast if it targets a tapped creature.\nMagnificent End deals 5 damage to target creature.",
+  "types": [
+   "Instant"
+  ]
+ },
+ "hob-36": {
+  "cost": "{2}{U}",
+  "image": "https://cards.scryfall.io/normal/front/f/b/fbcb310c-be73-46f8-8e65-8632454ccc6e.jpg?1784376948",
+  "keywords": [],
+  "name": "Elrond, Moon-Reader",
+  "power": 3,
+  "subtypes": [
+   "Elf",
+   "Noble"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-39": {
+  "cost": "{2}{U}",
+  "image": "https://cards.scryfall.io/normal/front/a/d/ad40a4b9-9fab-49c1-8e9f-6e0776966833.jpg?1785497045",
+  "keywords": [],
+  "name": "Enchanted River's Grasp",
+  "subtypes": [
+   "Aura"
+  ],
+  "supertypes": [],
+  "text": "Enchant creature\nWhen this Aura enters, tap enchanted creature and remove all counters from it.\nEnchanted creature loses all abilities and doesn't untap during its controller's untap step.",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ "hob-54": {
+  "cost": "{2}{U}",
+  "image": "https://cards.scryfall.io/normal/front/a/2/a2e4099e-86bd-461f-87fa-7f7850ae7eec.jpg?1785152396",
+  "keywords": [],
+  "name": "Roll-Roll-Roll-Roll",
+  "subtypes": [
+   "Saga"
+  ],
+  "supertypes": [],
+  "text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Exile up to one target creature or land you control. If you do, return it to the battlefield under its owner's control at the beginning of the next end step.",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ "hob-55": {
+  "cost": "{1}{U}{U}",
+  "image": "https://cards.scryfall.io/normal/front/d/d/dd32a1dd-3541-4572-a717-1deabc14b827.jpg?1784760160",
+  "keywords": [],
+  "name": "Sound the Trumpets",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Counter target spell. If that spell's mana value was 2 or less, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+  "types": [
+   "Instant"
+  ]
+ },
+ "hob-62": {
+  "cost": "{1}{B}{B}",
+  "image": "https://cards.scryfall.io/normal/front/1/7/17892c93-b9b2-4720-933b-998ed0200492.jpg?1785497075",
+  "keywords": [],
+  "name": "Bilbo's Deadly Slice",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Destroy target creature.",
+  "types": [
+   "Instant"
+  ]
+ },
+ "hob-85": {
+  "cost": "{1}{B}",
+  "image": "https://cards.scryfall.io/normal/front/6/f/6fcc3699-b475-4612-884d-81bd4f21e9c1.jpg?1785497106",
+  "keywords": [],
+  "name": "Stony-Voiced Goblins",
+  "power": 1,
+  "subtypes": [
+   "Goblin",
+   "Bard"
+  ],
+  "supertypes": [],
+  "text": "When this creature enters, each opponent discards a card.",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-88": {
+  "cost": "{2}{R}",
+  "image": "https://cards.scryfall.io/normal/front/6/3/63c317e7-432c-4817-8db4-3670a1d84be3.jpg?1785496185",
+  "keywords": [],
+  "name": "Bombur, Gentle Dreamer",
+  "power": 5,
+  "subtypes": [
+   "Dwarf",
+   "Bard"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nBombur doesn't untap during your untap step unless you have an enduring story.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-90": {
+  "cost": "{3}{R}",
+  "image": "https://cards.scryfall.io/normal/front/f/c/fceb1a2d-121e-49ad-acf2-1bb5aebec116.jpg?1787200962",
+  "keywords": [],
+  "name": "Burn, Burn, Tree and Fern",
+  "subtypes": [
+   "Saga"
+  ],
+  "supertypes": [],
+  "text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — This Saga deals 6 damage to target creature an opponent controls.\nII — Destroy target artifact an opponent controls.\nIII, IV — Add {R}.",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ "hob-92": {
+  "cost": "{4}{R}{R}",
+  "image": "https://cards.scryfall.io/normal/front/f/c/fc12c22a-11ff-4fb0-bc42-dd8490b8efb7.jpg?1784733924",
+  "keywords": [],
+  "name": "Desert Were-Worm",
+  "power": 0,
+  "subtypes": [
+   "Dragon",
+   "Wurm"
+  ],
+  "supertypes": [],
+  "text": "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.",
+  "toughness": 5,
+  "types": [
+   "Creature"
+  ]
+ },
+ "hob-98": {
+  "cost": "{3}{R}",
+  "image": "https://cards.scryfall.io/normal/front/e/4/e4819aa6-5d28-4a37-942d-89523e30c4e1.jpg?1785323241",
+  "keywords": [],
+  "name": "Getaway Barrel",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "iko-136": {
+  "cost": "{1}{R}",
+  "image": "https://cards.scryfall.io/normal/front/8/b/8b10219a-aa72-4431-9a6a-984109a605c8.jpg?1783931044",
+  "keywords": [],
+  "name": "Shredded Sails",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Choose one —\n• Destroy target artifact.\n• Shredded Sails deals 4 damage to target creature with flying.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+  "types": [
+   "Instant"
+  ]
+ },
+ "iko-50": {
+  "cost": "{1}{U}",
+  "image": "https://cards.scryfall.io/normal/front/b/1/b1199596-ae77-4192-ae70-3e2ebd009b64.jpg?1783931075",
+  "keywords": [],
+  "name": "Facet Reader",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Wizard"
+  ],
+  "supertypes": [],
+  "text": "{1}, {T}: Draw a card, then discard a card.",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "iko-77": {
+  "cost": "{3}{B}",
+  "image": "https://cards.scryfall.io/normal/front/c/c/cc01faf4-fabb-40c9-a1d6-359280535f91.jpg?1783931065",
+  "keywords": [],
+  "name": "Bushmeat Poacher",
+  "power": 2,
+  "subtypes": [
+   "Human",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "{1}, {T}, Sacrifice another creature: You gain life equal to the sacrificed creature's toughness. Draw a card.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "iko-8": {
+  "cost": "{3}{W}",
+  "image": "https://cards.scryfall.io/normal/front/1/7/17d566bd-f272-49d1-bffb-588f2a42046a.jpg?1783931091",
+  "keywords": [],
+  "name": "Daysquad Marshal",
+  "power": 3,
+  "subtypes": [
+   "Human",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "When this creature enters, create a 1/1 white Human Soldier creature token.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "iko-86": {
+  "cost": "{2}{B}",
+  "image": "https://cards.scryfall.io/normal/front/f/c/fc38fe5d-6c35-4fff-8f1b-726a0685c6f8.jpg?1783931063",
+  "keywords": [],
+  "name": "Duskfang Mentor",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Cleric"
+  ],
+  "supertypes": [],
+  "text": "When this creature enters, put a lifelink counter on target non-Human creature you control.\n{1}{B}, {T}: Put a +1/+1 counter on each creature you control with lifelink.",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "lci-163": {
+  "cost": "{3}{R}",
+  "image": "https://cards.scryfall.io/normal/front/4/f/4f06b53f-ec82-4d7f-bee3-6ca04583f023.jpg?1783913757",
+  "keywords": [],
+  "name": "Rumbling Rockslide",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Rumbling Rockslide deals damage to target creature equal to the number of lands you control.",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ "msc-774": {
+  "cost": "{1}{W}",
+  "image": "https://cards.scryfall.io/normal/front/1/5/1533363c-d95e-46d9-8dce-37f66192d361.jpg?1783903020",
+  "keywords": [],
+  "name": "Selfless Police Captain",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Detective"
+  ],
+  "supertypes": [],
+  "text": "This creature enters with a +1/+1 counter on it.\nWhen this creature leaves the battlefield, put its +1/+1 counters on target creature you control.",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "msc-783": {
+  "cost": "{4}{U}",
+  "image": "https://cards.scryfall.io/normal/front/3/8/38681802-429a-4465-8c23-f3d8f790431d.jpg?1783903017",
+  "keywords": [],
+  "name": "Doc Ock, Sinister Scientist",
+  "power": 4,
+  "subtypes": [
+   "Human",
+   "Scientist",
+   "Villain"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "As long as there are eight or more cards in your graveyard, Doc Ock has base power and toughness 8/8.\nAs long as you control another Villain, Doc Ock has hexproof. (He can't be the target of spells or abilities your opponents control.)",
+  "toughness": 5,
+  "types": [
+   "Creature"
+  ]
+ },
+ "ncc-444": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/c/9/c9082527-aa88-42f7-b2f2-de21878cb179.jpg?1783923181",
+  "keywords": [],
+  "name": "Vivid Creek",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "This land enters tapped with two charge counters on it.\n{T}: Add {U}.\n{T}, Remove a charge counter from this land: Add one mana of any color.",
+  "types": [
+   "Land"
+  ]
+ },
+ "rtr-99": {
+  "cost": "{2}{R}",
+  "image": "https://cards.scryfall.io/normal/front/b/9/b9d4aa15-a3c2-42a3-a87a-443e7dd20c04.jpg?1783940355",
+  "keywords": [
+   "defender"
+  ],
+  "name": "Lobber Crew",
+  "power": 0,
+  "subtypes": [
+   "Goblin",
+   "Warrior"
+  ],
+  "supertypes": [],
+  "text": "Defender\n{T}: This creature deals 1 damage to each opponent.\nWhenever you cast a multicolored spell, untap this creature.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "spm-137": {
+  "cost": "{2}{U}{B}",
+  "image": "https://cards.scryfall.io/normal/front/b/9/b978d0e2-f5a7-4ade-befc-11b406e84477.jpg?1783905317",
+  "keywords": [
+   "flying",
+   "lifelink",
+   "vigilance"
+  ],
+  "name": "Morbius the Living Vampire",
+  "power": 3,
+  "subtypes": [
+   "Vampire",
+   "Scientist",
+   "Villain"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Flying, vigilance, lifelink\n{U}{B}, Exile this card from your graveyard: Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "spm-179": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/6/6/669bbcb1-0981-40e7-905e-b94e74bc4861.jpg?1783905299",
+  "keywords": [],
+  "name": "Daily Bugle Building",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nSmear Campaign — {1}, {T}: Target legendary creature gains menace until end of turn. Activate only as a sorcery.",
+  "types": [
+   "Land"
+  ]
+ },
+ "spm-62": {
+  "cost": "{2}{B}",
+  "image": "https://cards.scryfall.io/normal/front/1/f/1f8aa705-6177-42e9-95cb-e7f880c186e3.jpg?1783905342",
+  "keywords": [],
+  "name": "Risky Research",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Surveil 2, then draw two cards. You lose 2 life. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ "spm-65": {
+  "cost": "{1}{B}",
+  "image": "https://cards.scryfall.io/normal/front/0/f/0fb03437-32cf-4c97-bf91-ea8b2ad3f964.jpg?1783905342",
+  "keywords": [],
+  "name": "Scorpion's Sting",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "Target creature gets -3/-3 until end of turn.",
+  "types": [
+   "Instant"
+  ]
+ },
+ "tdm-193": {
+  "cost": "{2}{B}{G}",
+  "image": "https://cards.scryfall.io/normal/front/0/f/0f182957-8133-45a7-80a3-1944bead4d43.jpg?1783907313",
+  "keywords": [],
+  "name": "Host of the Hereafter",
+  "power": 2,
+  "subtypes": [
+   "Zombie",
+   "Warlock"
+  ],
+  "supertypes": [],
+  "text": "This creature enters with two +1/+1 counters on it.\nWhenever this creature or another creature you control dies, if it had counters on it, put its counters on up to one target creature you control.",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "tdm-47": {
+  "cost": "{2}{U}",
+  "image": "https://cards.scryfall.io/normal/front/e/7/e75dccf7-2894-4c4a-b516-3eee73acddd3.jpg?1783907394",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Highspire Bell-Ringer",
+  "power": 1,
+  "subtypes": [
+   "Djinn",
+   "Monk"
+  ],
+  "supertypes": [],
+  "text": "Flying\nThe second spell you cast each turn costs {1} less to cast.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "tdm-85": {
+  "cost": "{2}{B}",
+  "image": "https://cards.scryfall.io/normal/front/6/4/648debd9-d4cf-4788-8882-f1601a3d87f5.jpg?1783907375",
+  "keywords": [
+   "deathtouch"
+  ],
+  "name": "Nightblade Brigade",
+  "power": 1,
+  "subtypes": [
+   "Goblin",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "Deathtouch\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "woe-249": {
+  "cost": "{2}",
+  "image": "https://cards.scryfall.io/normal/front/1/f/1fae351c-b918-4648-a361-d5239ae63156.jpg?1783915058",
+  "keywords": [],
+  "name": "Prophetic Prism",
+  "subtypes": [],
+  "supertypes": [],
+  "text": "When this artifact enters, draw a card.\n{1}, {T}: Add one mana of any color.",
+  "types": [
+   "Artifact"
+  ]
+ }
+}

@@ -1,22 +1,22 @@
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
-import type { Ctx, TargetSpec } from './def';
-import { dealDamage, discard, draw } from './effects';
+import type { CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
+import { addCounters, counterItem, dealDamage, discard, draw } from './effects';
 import { emptyPool, parseCost, payFrom, totalCost, type ManaCost } from './mana';
-import { getDef } from './registry';
+import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
   chars, createObject, emit, exists, hasKw, isCreature, log, moveObject, nameOf, newPlayer, obj, opponent,
   snapshot, summoningSick,
 } from './state';
 import type {
-  Decision, GameObject, GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target, Task,
+  Decision, GameObject, GameState, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task,
 } from './types';
 
 export type Action =
   | { type: 'pass' }
   | { type: 'playLand'; card: ObjId }
-  | { type: 'cast'; card: ObjId; targets?: Target[][] }
+  | { type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[] }
   | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[] }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
@@ -40,7 +40,7 @@ export function newGame(opts: NewGameOpts): GameState {
     players: [newPlayer(0, names[0]), newPlayer(1, names[1])],
     objects: {}, battlefield: [], stack: [], effects: [], triggerQueue: [], combat: null,
     priority: 0, passes: 0, flow: 'beginStep', pending: null, task: null, turnLog: [], log: [],
-    over: false, winner: null,
+    over: false, winner: null, turnFlags: {}, delayed: [], mayPlay: [], extraCombats: 0,
   };
   for (const p of [0, 1] as PlayerId[]) {
     for (const key of opts.decks[p]) createObject(s, key, p, 'library');
@@ -180,22 +180,57 @@ function mulliganTask(s: GameState, ask: Ask): void {
   s.turnLog = [];
 }
 
+const triggerKey = (t: PendingTrigger) => (t.special ? `special:${t.special.name}` : `${t.def}:${t.ability}`);
+function triggerText(t: PendingTrigger): string {
+  if (t.special) return getSpecial(t.special.name).text(t.special.data);
+  return `${getDef(t.def).name}: ${getDef(t.def).triggers![t.ability].text}`;
+}
+
 function putTriggersTask(s: GameState, ask: Ask): void {
   const q = s.triggerQueue;
   s.triggerQueue = [];
-  // APNAP: active player's triggers go on the stack first (so resolve last).
-  const ordered = [...q.filter((t) => t.controller === s.active), ...q.filter((t) => t.controller !== s.active)];
-  for (const t of ordered) {
-    const td = getDef(t.def).triggers![t.ability];
-    const targets = chooseTargets(s, ask, td.targets ?? [], t.controller, t.sourceId);
-    if (!targets) continue; // no legal targets: removed from the stack
-    s.stack.push({
-      id: s.nextId++, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
-      controller: t.controller, targets, source: t.source, event: t.event,
-    });
-    log(s, `${getDef(t.def).name} triggers`);
+  // APNAP: the active player's triggers go on the stack first (so they resolve last).
+  // Each player orders their own triggers when they differ.
+  for (const p of [s.active, opponent(s.active)]) {
+    const mine = q.filter((t) => t.controller === p);
+    while (mine.length) {
+      let i = 0;
+      if (mine.length > 1 && new Set(mine.map(triggerKey)).size > 1) {
+        i = ask<number>(p, {
+          kind: 'option', prompt: 'Put which trigger on the stack next? (The last one put on resolves first.)',
+          options: mine.map(triggerText),
+        });
+      }
+      const t = mine.splice(i, 1)[0];
+      const specs = t.special ? [] : getDef(t.def).triggers![t.ability].targets ?? [];
+      const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId);
+      if (!targets) continue; // no legal targets: removed from the stack
+      const id = s.nextId++;
+      s.stack.push({
+        id, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
+        controller: t.controller, targets, source: t.source, event: t.event, special: t.special,
+      });
+      log(s, `${triggerText(t)} (triggered)`);
+      emitTargeted(s, id, t.controller, targets);
+    }
   }
 }
+
+function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targets: Target[][]): void {
+  const ids = targets.flat().filter((t) => t.kind === 'object').map((t) => t.id);
+  if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
+}
+
+registerSpecial('ward', {
+  text: (d) => `Ward {${d.amount}}`,
+  resolve: (ctx, d) => {
+    const it = ctx.s.stack.find((i) => i.id === d.stackId);
+    if (!it) return;
+    const pay = ctx.ask<boolean>(it.controller, { kind: 'yesno', prompt: `Ward: pay {${d.amount}}, or ${getDef(it.def).name} is countered` });
+    if (pay && payMana(ctx.s, it.controller, parseCost(`{${d.amount}}`))) return;
+    counterItem(ctx.s, it.id);
+  },
+});
 
 /** Ask the controller to choose targets for each spec. Null if some spec can't be satisfied. */
 function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: PlayerId, sourceId: ObjId): Target[][] | null {
@@ -221,9 +256,14 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   let specs: TargetSpec[] = [];
   let fn: ((ctx: Ctx) => void) | undefined;
   let optional: string | undefined;
-  if (item.kind === 'spell') {
-    specs = d.spell?.targets ?? [];
-    fn = d.spell?.resolve;
+  if (item.special) {
+    const sp = getSpecial(item.special.name);
+    const data = item.special.data;
+    fn = (ctx) => sp.resolve(ctx, data);
+  } else if (item.kind === 'spell') {
+    const mode = d.spell?.modes ? d.spell.modes[item.mode ?? 0] : undefined;
+    specs = (mode ?? d.spell)?.targets ?? [];
+    fn = (mode ?? d.spell)?.resolve;
   } else if (item.abilityKind === 'triggered') {
     const t = d.triggers![item.ability!];
     specs = t.targets ?? [];
@@ -252,7 +292,9 @@ function resolveTopTask(s: GameState, ask: Ask): void {
       moveObject(s, item.obj, 'graveyard');
     } else if (d.types.some((t) => t !== 'Instant' && t !== 'Sorcery' && t !== 'Kindred')) {
       log(s, `${d.name} resolves`);
-      moveObject(s, item.obj, 'battlefield', { controller: item.controller });
+      const host = legal[0]?.[0];
+      const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller });
+      if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object') s.objects[n].attachedTo = host.id;
     } else {
       log(s, `${d.name} resolves`);
       fn?.(ctx);
@@ -324,8 +366,26 @@ function beginStep(s: GameState): void {
   const a = s.active;
   switch (s.step) {
     case 'untap':
-      for (const id of s.battlefield) if (s.objects[id].controller === a) s.objects[id].tapped = false;
+      for (const id of s.battlefield) {
+        const o = s.objects[id];
+        if (o.controller === a && !chars(s, o).noUntap) o.tapped = false;
+      }
       nextStep(s);
+      return;
+    case 'main1':
+      // After the draw step, each Saga you control gets a lore counter.
+      for (const id of [...s.battlefield]) {
+        const o = s.objects[id];
+        if (o && o.controller === a && getDef(o.def).saga) addCounters(s, id, 'lore', 1);
+      }
+      givePriority(s);
+      return;
+    case 'end':
+      for (const d of s.delayed.filter((x) => x.at === 'end')) {
+        s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
+      }
+      s.delayed = s.delayed.filter((x) => x.at !== 'end');
+      givePriority(s);
       return;
     case 'draw':
       if (s.turn !== 1) draw(s, a, 1);
@@ -366,11 +426,17 @@ function beginStep(s: GameState): void {
 function nextStep(s: GameState): void {
   for (const p of s.players) p.manaPool = emptyPool();
   if (s.step === 'endCombat') s.combat = null;
-  if (s.step === 'cleanup') {
+  if (s.step === 'endCombat' && s.extraCombats > 0) {
+    s.extraCombats--;
+    s.step = 'beginCombat';
+  } else if (s.step === 'cleanup') {
     s.turn++;
     s.active = opponent(s.active);
     s.step = 'untap';
     s.turnLog = [];
+    s.turnFlags = {};
+    s.extraCombats = 0;
+    s.mayPlay = s.mayPlay.filter((m) => m.untilTurn >= s.turn && s.objects[m.id]?.zone === 'exile');
     for (const p of s.players) p.landsPlayed = 0;
   } else {
     let next = ORDER[ORDER.indexOf(s.step) + 1];
@@ -443,65 +509,120 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
   }
 }
 
+function landLimit(s: GameState, p: PlayerId): number {
+  let n = 1;
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    const f = getDef(o.def).extraLands;
+    if (f && o.controller === p && !chars(s, o).noAbilities) n += f(s, o);
+  }
+  return n;
+}
+
+/** Can p play/cast this card from where it is (hand, or exile with permission)? */
+function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
+  if (o.zone === 'hand') return o.owner === p;
+  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn);
+}
+
 function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
   const o = s.objects[id];
-  if (!o || o.zone !== 'hand' || o.owner !== p) return 'not in your hand';
+  if (!o || !playableZone(s, p, o)) return "you can't play that card";
   if (!getDef(o.def).types.includes('Land')) return 'not a land';
   if (!sorcerySpeed(s, p)) return 'can only play lands in your main phase with an empty stack';
-  if (s.players[p].landsPlayed >= 1) return 'already played a land this turn';
+  if (s.players[p].landsPlayed >= landLimit(s, p)) return 'already played a land this turn';
   s.players[p].landsPlayed++;
   log(s, `${s.players[p].name} plays ${nameOf(s, id)}`);
   moveObject(s, id, 'battlefield', { controller: p });
   return;
 }
 
+function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | undefined, ids: ObjId[], sourceId: ObjId): string | undefined {
+  if (!spec) return ids.length ? 'there is no sacrifice cost' : undefined;
+  if (ids.length !== spec.count || new Set(ids).size !== ids.length) return spec.prompt;
+  for (const id of ids) {
+    const so = s.objects[id];
+    if (!so || so.zone !== 'battlefield' || so.controller !== p || id === sourceId || !spec.filter(s, so, sourceId)) return spec.prompt;
+  }
+  return;
+}
+
+/** Total generic reduction for a spell from the card itself and from permanents (e.g. Highspire Bell-Ringer). */
+function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[][]): number {
+  let n = d.costReduction?.(s, p, targets) ?? 0;
+  for (const id of s.battlefield) {
+    const src = s.objects[id];
+    const f = getDef(src.def).spellCostReduction;
+    if (f && !chars(s, src).noAbilities) n += f(s, src, p, d);
+  }
+  return n;
+}
+
 function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): string | undefined {
   const o = s.objects[a.card];
-  if (!o || o.zone !== 'hand' || o.owner !== p) return 'not in your hand';
+  if (!o || !playableZone(s, p, o)) return "you can't cast that card";
   const d = getDef(o.def);
   if (d.types.includes('Land')) return 'lands are played, not cast';
   const instantSpeed = d.types.includes('Instant') || (d.keywords ?? []).includes('flash');
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
-  const specs = d.spell?.targets ?? [];
+  let specs: TargetSpec[];
+  if (d.spell?.modes) {
+    if (a.mode === undefined || !d.spell.modes[a.mode]) return 'choose a mode';
+    specs = d.spell.modes[a.mode].targets ?? [];
+  } else specs = d.spell?.targets ?? [];
   const targets = a.targets ?? specs.map(() => []);
   const terr = validateTargets(s, specs, targets, p, o.id);
   if (terr) return terr;
 
-  const cost = parseCost(d.cost);
-  if (d.costReduction) cost.generic = Math.max(0, cost.generic - d.costReduction(s, p, targets));
+  let costStr = d.cost;
+  if (a.alt) {
+    const alt = d.altCosts?.find((x) => x.name === a.alt);
+    if (!alt) return `no ${a.alt} cost`;
+    if (!alt.condition(s, p)) return `can't use ${a.alt} now`;
+    costStr = alt.cost;
+  }
+  const cost = parseCost(costStr);
+  cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets));
+  const sac = a.sacrifice ?? [];
+  const serr = validateSacrifice(s, p, d.additionalCost?.sacrifice, sac, o.id);
+  if (serr) return serr;
 
+  s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id);
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
-  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets };
+  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode };
   s.stack.push(item);
   if (!payMana(s, p, cost)) return "can't pay the mana cost";
-  log(s, `${s.players[p].name} casts ${d.name}`);
-  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors });
+  for (const id of sac) moveObject(s, id, 'graveyard');
+  log(s, `${s.players[p].name} casts ${d.name}${a.alt ? ` (${a.alt})` : ''}`);
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
+  emitTargeted(s, item.id, p, targets);
   return;
 }
 
 function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activate' }>): string | undefined {
   const o = s.objects[a.source];
-  if (!o || o.zone !== 'battlefield' || o.controller !== p) return "you don't control that permanent";
+  if (!o) return 'no such card';
   const d = getDef(o.def);
   const ab = d.activated?.[a.ability];
   if (!ab) return 'no such ability';
-  if (chars(s, o).noAbilities) return 'it has no abilities';
+  const zone = ab.zone ?? 'battlefield';
+  if (o.zone !== zone) return "that ability can't be activated from there";
+  if (zone === 'battlefield' ? o.controller !== p : o.owner !== p) return "that isn't yours";
+  if (zone === 'battlefield' && chars(s, o).noAbilities) return 'it has no abilities';
   if (ab.sorcery && !sorcerySpeed(s, p)) return 'sorcery speed only';
   if (ab.condition && !ab.condition(s, o)) return "can't activate that now";
+  const onceKey = `act:${o.id}:${a.ability}`;
+  if (ab.oncePerTurn && s.turnFlags[onceKey]) return 'only once each turn';
   const c = ab.cost;
   if (c.tap) {
     if (o.tapped) return 'already tapped';
     if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return 'summoning sick';
   }
+  if (c.removeCounter && (o.counters[c.removeCounter.counter] ?? 0) < c.removeCounter.count) return `needs a ${c.removeCounter.counter} counter`;
   const sac = a.sacrifice ?? [];
-  if (c.sacrifice) {
-    if (sac.length !== c.sacrifice.count || new Set(sac).size !== sac.length) return c.sacrifice.prompt;
-    for (const id of sac) {
-      const so = s.objects[id];
-      if (!so || so.zone !== 'battlefield' || so.controller !== p || id === o.id || !c.sacrifice.filter(s, so, o.id)) return c.sacrifice.prompt;
-    }
-  } else if (sac.length) return 'this ability has no sacrifice cost';
+  const serr = validateSacrifice(s, p, c.sacrifice, sac, o.id);
+  if (serr) return serr;
   if (c.payLife && s.players[p].life < c.payLife) return 'not enough life';
 
   const specs = ab.targets ?? [];
@@ -517,28 +638,41 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   }
 
   const source = snapshot(s, o);
+  const creature = zone === 'battlefield' && isCreature(s, o);
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
   if (c.mana && !payMana(s, p, parseCost(c.mana))) return "can't pay the mana cost";
   if (c.payLife) s.players[p].life -= c.payLife;
+  if (c.removeCounter) o.counters[c.removeCounter.counter] -= c.removeCounter.count;
   for (const id of sac) {
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
     extra.sacrificedPower = chars(s, obj(s, id)).power;
     moveObject(s, id, 'graveyard');
   }
   if (c.sacrificeSelf) moveObject(s, o.id, 'graveyard');
+  let cycled: ObjId | null = null;
+  if (c.discardSelf) {
+    log(s, `${s.players[p].name} discards ${d.name}`);
+    cycled = moveObject(s, o.id, 'graveyard');
+    emit(s, { kind: 'discard', player: p, card: source });
+  }
+  if (c.exileSelf) moveObject(s, o.id, 'exile');
+  if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
   if (ab.mana) {
     s.players[p].manaPool[color!] += ab.mana.amount ?? 1;
-    emit(s, { kind: 'activated', source: o.id, controller: p, mana: true });
+    emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
+  const id = s.nextId++;
   s.stack.push({
-    id: s.nextId++, kind: 'ability', abilityKind: 'activated', ability: a.ability, obj: o.id, def: o.def,
+    id, kind: 'ability', abilityKind: 'activated', ability: a.ability, obj: o.id, def: o.def,
     controller: p, targets, source, extra,
   });
-  log(s, `${s.players[p].name} activates ${d.name}`);
-  emit(s, { kind: 'activated', source: o.id, controller: p, mana: false });
+  log(s, `${s.players[p].name} ${ab.cycling ? 'cycles' : 'activates'} ${d.name}`);
+  emit(s, { kind: 'activated', source: o.id, controller: p, mana: false, creature });
+  if (ab.cycling && cycled !== null) emit(s, { kind: 'cycle', player: p, def: o.def, card: cycled });
+  emitTargeted(s, id, p, targets);
   return;
 }
 
@@ -690,6 +824,10 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string 
   }
   if (ids.length) log(s, `${s.players[s.active].name} attacks with ${ids.map((i) => nameOf(s, i)).join(', ')}`);
   for (const id of ids) emit(s, { kind: 'attacks', attacker: id, controller: s.active });
+  if (ids.length) {
+    const totalPower = ids.reduce((n, id) => n + chars(s, obj(s, id)).power, 0);
+    emit(s, { kind: 'attackersDeclared', controller: s.active, attackers: [...ids], totalPower });
+  }
   return;
 }
 
@@ -793,6 +931,21 @@ function checkSBA(s: GameState): boolean {
     return true;
   }
   let acted = false;
+  // Storied: an enduring story lasts the rest of the game once you control 3+ artifacts, legendaries and/or Sagas.
+  for (const pl of s.players) {
+    if (pl.enduringStory) continue;
+    const mine = s.battlefield.map((id) => s.objects[id]).filter((o) => o.controller === pl.id);
+    if (!mine.some((o) => getDef(o.def).storied && !chars(s, o).noAbilities)) continue;
+    const count = mine.filter((o) => {
+      const c = chars(s, o);
+      return c.types.includes('Artifact') || c.supertypes.includes('Legendary') || c.subtypes.includes('Saga');
+    }).length;
+    if (count >= 3) {
+      pl.enduringStory = true;
+      log(s, `${pl.name} has an enduring story`);
+      acted = true;
+    }
+  }
   const toGy = new Set<ObjId>();
   const legends = new Map<string, ObjId[]>();
   for (const id of s.battlefield) {
@@ -818,6 +971,10 @@ function checkSBA(s: GameState): boolean {
         acted = true;
       }
     }
+    const d = getDef(o.def);
+    if (d.saga && (o.counters.lore ?? 0) >= sagaFinal(d)
+      && !s.stack.some((it) => it.obj === id && it.abilityKind === 'triggered')
+      && !s.triggerQueue.some((t) => t.sourceId === id)) toGy.add(id);
     if (c.supertypes.includes('Legendary')) {
       const k = `${o.controller}:${c.name}`;
       legends.set(k, [...(legends.get(k) ?? []), id]);
