@@ -598,7 +598,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
-        <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} /></div>
+        <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer}
+          pool={paying ? splitPool(costOf(s, paying), s.players[viewer].manaPool).free : undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           <div class="midline" />
@@ -876,8 +877,9 @@ function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
   return d?.image ? <img class="card pile" src={d.image} alt={d.name} /> : <div class="card back pile" />;
 }
 
-function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void }) {
+function PlayerBadge({ s, p, cardProps, onPlayer, pool }: { s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void; pool?: Record<ManaType, number> }) {
   const pl = s.players[p];
+  const shown = pool ?? pl.manaPool; // while paying, mana committed to the spell isn't shown as free
   const targetable = !!cardProps.playerTargets?.has(p);
   return (
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
@@ -886,7 +888,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId;
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
-            <span key={k} class={`mana-sym ${k.toLowerCase()} ${pl.manaPool[k] ? '' : 'zero'}`}><i />{pl.manaPool[k]}</span>
+            <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'}`}><i />{shown[k]}</span>
           ))}
         </div>
       </div>
@@ -966,7 +968,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={paying.label} /></div>
-        {!payReady && <div>Pay <SymText text={remainingCost(costOf(s, paying), s.players[viewer].manaPool)} />: click your lands to tap them.</div>}
+        {!payReady && <div>Pay <SymText text={splitPool(costOf(s, paying), s.players[viewer].manaPool).remaining} />: click your lands to tap them.</div>}
         <div class="row">
           {payReady && <button class="primary" onClick={onConfirmPay}>Confirm</button>}
           <button onClick={onCancelPay}>Cancel</button>
@@ -1260,22 +1262,27 @@ function SymText({ text }: { text: string }) {
   );
 }
 
-/** What's left to pay once the floating mana is used (colored first, then generic from the rest). */
-function remainingCost(cost: string, pool: Record<ManaType, number>): string {
+/**
+ * Split the floating mana against a cost: what's still to pay, and what floats free (mana that
+ * covers the cost is committed to it). Colored first, then generic from the rest (colorless first).
+ */
+function splitPool(cost: string, pool: Record<ManaType, number>): { remaining: string; free: Record<ManaType, number> } {
   let c;
-  try { c = parseCost(cost); } catch { return cost; }
-  const left = { ...pool };
-  let out = '';
+  try { c = parseCost(cost); } catch { return { remaining: cost, free: pool }; }
+  const free = { ...pool };
   const colored: string[] = [];
   for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as ManaType[]) {
-    const use = Math.min(left[k], c.colored[k]);
-    left[k] -= use;
+    const use = Math.min(free[k], c.colored[k]);
+    free[k] -= use;
     for (let i = 0; i < c.colored[k] - use; i++) colored.push(`{${k}}`);
   }
-  const spare = Object.values(left).reduce((a, b) => a + b, 0);
-  const generic = Math.max(0, c.generic - spare);
-  if (generic) out += `{${generic}}`;
-  return out + colored.join('') || '{0}';
+  let g = c.generic;
+  for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as ManaType[]) {
+    const use = Math.min(free[k], g);
+    free[k] -= use;
+    g -= use;
+  }
+  return { remaining: (g ? `{${g}}` : '') + colored.join('') || '{0}', free };
 }
 
 /** The mana cost of what's being paid for, as printed (e.g. "{2}{R}"). */
