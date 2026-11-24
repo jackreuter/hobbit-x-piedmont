@@ -179,7 +179,8 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
 
 interface UIState {
   build: Build | null;
-  menu: { id: ObjId; x: number; y: number } | null;
+  /** The card picked up to look at / play, shown at the staging spot beside the stack. */
+  menu: { id: ObjId; x: number; y: number; from?: { left: number; top: number; width: number; height: number } } | null;
   stackMenu: { id: number; x: number; y: number } | null;
   attackers: ObjId[];
   blocks: { blocker: ObjId; attacker: ObjId }[];
@@ -231,7 +232,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
       if (e.key === 'Escape') { setUi(EMPTY_UI); return; }
       if (e.key === ' ' || e.key === 'Enter') {
-        const open = document.querySelector('.card-view');
+        const open = document.querySelector('.staging, .card-view');
         const b = open ? open.querySelector<HTMLButtonElement>('button.primary:not(:disabled)') : document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
         if (b) { e.preventDefault(); b.click(); }
       }
@@ -274,11 +275,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
 
   // When a spell leaves the stack, fly its card to wherever it went (battlefield, graveyard, exile, hand).
   const prevState = useRef(s);
+  const staged = useRef<{ id: ObjId; def: string; rect: DOMRect } | null>(null);
   const stackRects = useRef(new Map<number, DOMRect>());
   useLayoutEffect(() => {
     const prev = prevState.current;
     prevState.current = s;
     if (prev === s) return;
+    // The card waiting at the staging spot was played: slide it onto the stack (or battlefield, for a land).
+    const st = staged.current;
+    if (st && !s.objects[st.id]) {
+      staged.current = null;
+      const onStack = [...s.stack].reverse().find((x) => x.kind === 'spell' && x.def === st.def && !prev.stack.some((y) => y.id === x.id));
+      const newPerm = Object.keys(s.objects).map(Number).find((k) => !prev.objects[k] && s.objects[k].def === st.def && s.objects[k].zone === 'battlefield');
+      const sel = onStack ? `.stack-card[data-stack-id="${onStack.id}"]` : newPerm !== undefined ? `[data-id="${newPerm}"]` : null;
+      const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+      if (el) flyCard(getDef(st.def).image, st.rect, el, true);
+    }
     for (const it of prev.stack) {
       if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
       const from = stackRects.current.get(it.id);
@@ -296,7 +308,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     let next = b;
     const need = buildNeed(next);
     if (need === 'ready') {
-      setUi({ ...ui, build: null, menu: null });
+      setUi({ ...ui, build: null });
       act(viewer, finishBuild(next));
       return;
     }
@@ -305,7 +317,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       next = { ...next, step: next.step + 1 };
       return advanceBuild(next);
     }
-    setUi({ ...ui, build: next, menu: null });
+    setUi({ ...ui, build: next });
   };
 
   const clickTarget = (t: Target) => {
@@ -362,7 +374,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
-    setUi({ ...ui, menu: { id, x: e.clientX, y: e.clientY } });
+    const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    setUi({ ...ui, build: null, menu: { id, x: e.clientX, y: e.clientY, from: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined } });
   };
 
 
@@ -416,7 +429,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
-    <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile, .stack-card')) return; if (ui.menu || ui.stackMenu) setUi({ ...ui, menu: null, stackMenu: null }); }}>
+    <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
+      // Clicking empty table puts a picked-up card back (but not while choosing its targets).
+      if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile, .stack-card, .staging, .prompt, .banner, .side, .card-view, .panel-toggle')) return;
+      if (ui.stackMenu || (ui.menu && !build)) { staged.current = null; setUi({ ...ui, menu: null, stackMenu: null }); }
+    }}>
       <div class="tablewrap">
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
@@ -424,6 +441,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
         </div>
         <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
+        <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
+        <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           <div class="band">
@@ -438,6 +457,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
+        {ui.menu && s.objects[ui.menu.id] && (
+          <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build}
+            onRect={(rect) => { staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
+            onChoose={chooseMenu} onClose={() => { staged.current = null; setUi({ ...ui, menu: null, build: null }); }} />
+        )}
       </div>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <aside class="side">
@@ -473,7 +497,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           );
         })}</div>
       </aside>
-      {ui.menu && <Menu s={s} viewer={viewer} id={ui.menu.id} x={ui.menu.x} y={ui.menu.y} onChoose={chooseMenu} onClose={() => setUi({ ...ui, menu: null })} />}
+
       {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y}
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
@@ -680,12 +704,12 @@ function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId;
   const mana = manaAvailable(s, p);
   return (
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
-      <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}</div>
-      <div class="life">{pl.life}</div>
-      <div class="small">Hand {pl.hand.length}</div>
-      <div class="small mana-line" title="Untapped mana you can make">{mana.length ? `Mana ${mana.length}: ${mana.join(' ')}` : 'No untapped mana'}</div>
-      {pool.length > 0 && <div class="pool">Pool: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
-      {pl.enduringStory && <div class="small">Enduring story</div>}
+      <div class="life" title="Life">{pl.life}</div>
+      <div class="badge-info">
+        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
+        <div class="small mana-line" title="Untapped mana they can make">{mana.length ? `Mana ${mana.length}: ${mana.join(' ')}` : 'No untapped mana'}</div>
+        {pool.length > 0 && <div class="pool">Pool: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
+      </div>
     </div>
   );
 }
@@ -696,7 +720,6 @@ function Half({ s, p, side, cardProps, onPlayer, onZone }: {
 }) {
   return (
     <div class={`half ${side}`}>
-      <PlayerBadge s={s} p={p} cardProps={cardProps} onPlayer={onPlayer} />
       <Field s={s} p={p} side={side} cardProps={cardProps} />
       <Piles s={s} p={p} cardProps={cardProps} onZone={onZone} />
     </div>
@@ -723,12 +746,14 @@ function Hand({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardP
 
 function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: boolean; cardProps: CardProps }) {
   const ids = s.players[p].hand;
-  const mid = (ids.length - 1) / 2;
+  const n = ids.length;
+  const mid = (n - 1) / 2;
+  const spread = Math.min(5, 34 / Math.max(1, n));
   return (
     <div class="opp-fan" data-pile={`${p}-hand`}>
       {ids.map((id, i) => (
-        <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * 3}deg) translateY(${-(Math.abs(i - mid) ** 2)}px)` }}>
-          {show ? <Card id={id} p={cardProps} size="land" /> : <div class="card back land" />}
+        <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * spread}deg) translateY(${-(Math.abs(i - mid) ** 2) * 1.6}px)`, zIndex: i }}>
+          {show ? <Card id={id} p={cardProps} size="hand" /> : <div class="card back hand" />}
         </div>
       ))}
     </div>
@@ -864,35 +889,59 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   }
 }
 
-/** Clicking a card opens it front and center: large and readable, with what you can do beside it. */
-function Menu({ s, viewer, id, onChoose, onClose }: { s: GameState; viewer: PlayerId; id: ObjId; x: number; y: number; onChoose: (m: MenuItem) => void; onClose: () => void }) {
+/**
+ * A picked-up card waits at the staging spot beside the stack, large and readable, with what you can
+ * do with it. Playing it (after any targets) slides it onto the stack; ✕ puts it back.
+ */
+function Staging({ s, viewer, id, from, choosing, onRect, onChoose, onClose }: {
+  s: GameState; viewer: PlayerId; id: ObjId; from?: { left: number; top: number; width: number; height: number }; choosing: boolean;
+  onRect: (r: DOMRect) => void; onChoose: (m: MenuItem) => void; onClose: () => void;
+}) {
   const [manual, setManual] = useState(false);
+  const img = useRef<HTMLDivElement>(null);
   const o = s.objects[id];
-  if (!o) return null;
-  const items = menuFor(s, viewer, id);
   const d = getDef(o.def);
+  // Lift the card from where it was to the staging spot.
+  useLayoutEffect(() => {
+    const el = img.current;
+    if (!el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = el.getBoundingClientRect();
+    const anim = el.animate(
+      [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }],
+      { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' },
+    );
+    anim.onfinish = () => onRect(el.getBoundingClientRect());
+  }, [id]);
+  // Remember where the card rests (not mid-lift), so playing it slides from here onto the stack.
+  useLayoutEffect(() => {
+    const el = img.current;
+    if (el && !el.getAnimations().length) onRect(el.getBoundingClientRect());
+  });
+  const items = menuFor(s, viewer, id);
   const casts = items.filter((i) => i.group === 'cast');
   const abilities = items.filter((i) => i.group === 'ability');
-  const zone = o.zone === 'battlefield' ? (o.tapped ? 'On the battlefield (tapped)' : 'On the battlefield') : o.zone === 'hand' ? 'In hand' : `In the ${o.zone}`;
+  const playLabel = (m: MenuItem) => (m.label === 'Cast' ? 'Play' : m.label.replace(/^Cast — /, 'Play: ').replace(/^Cast for /, 'Play for '));
   return (
-    <div class="card-view" onClick={onClose}>
-      <div class="card-view-body" onClick={(e) => e.stopPropagation()}>
-        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
-        <div class="card-view-img">{d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p>{d.text}</p></div>}</div>
-        <div class="card-view-side">
-          <h3>{d.name}</h3>
-          <div class="muted small">{zone}{o.zone === 'battlefield' && o.controller !== o.owner ? ` · owned by ${s.players[o.owner].name}` : ''}</div>
-          {d.partial && <div class="warn small">⚠ {d.partial}</div>}
-          <div class="card-view-actions">
-            {casts.map((m, i) => <button key={`c${i}`} class="primary big" onClick={() => onChoose(m)}>{m.label === 'Cast' ? 'Play' : m.label.replace(/^Cast — /, 'Play: ').replace(/^Cast for /, 'Play for ')}</button>)}
-            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}>{m.label}</button>)}
-            {!casts.length && !abilities.length && <div class="muted small">Nothing to play or use right now.</div>}
-          </div>
-          <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
-          {manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+    <>
+      {!choosing && <div class="staging-backdrop" onClick={onClose} />}
+      <div class={`staging ${choosing ? 'choosing' : ''}`}>
+        <div class="staging-card" ref={img}>
+          {d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p>{d.text}</p></div>}
+          <button class="staging-close" onClick={onClose} title="Put it back (Esc)">✕</button>
         </div>
+        {choosing ? (
+          <div class="staging-note">Choose targets on the table…</div>
+        ) : (
+          <div class="staging-actions">
+            {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}>{playLabel(m)}</button>)}
+            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}>{m.label}</button>)}
+            {d.partial && <div class="staging-note warn">⚠ {d.partial}</div>}
+            <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+            {manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
