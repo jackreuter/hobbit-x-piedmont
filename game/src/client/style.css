@@ -103,18 +103,20 @@ a { color: var(--red); }
 .half.top .row-field { align-items: flex-start; }
 
 /* Band across the middle: phases on one line, the title between Rackham ornaments. */
-.band { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 6px 18px 6px calc(var(--bf-w) * 1.05 + 40px); min-height: 46px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); background: linear-gradient(#7a2219, #5a1710); box-shadow: 0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
+.band { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 18px; min-height: 52px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); background: linear-gradient(#7a2219, #5a1710); box-shadow: 0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
 .band-title { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; overflow: hidden; margin-right: min(330px, 30%); }
 .band-title span { font: 400 22px var(--display); color: var(--red); white-space: nowrap; }
 .band-title img { height: 20px; max-width: 100%; opacity: .7; object-fit: contain; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-title img.flip { transform: scaleX(-1); }
-.phases { display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; white-space: nowrap; font: 12px var(--label); color: rgba(239,230,208,.7); }
-.phases span { padding: 1px 7px; border-radius: 999px; }
+.band-orn { height: 24px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .75; filter: invert(1) sepia(.6) saturate(1.4); }
+.band-orn.flip { transform: scaleX(-1); }
+.phases { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; white-space: nowrap; font: 16px var(--label); letter-spacing: .03em; color: rgba(239,230,208,.72); }
+.phases span { padding: 2px 10px; border-radius: 999px; }
 .phases span.on { background: var(--page); color: var(--red-deep); font-weight: 700; }
 .phases .turn { color: var(--page); font-weight: 700; margin-right: 6px; }
 
 /* ----- the stack: a floating pile of cards at the left of the table ----- */
-.stack-pile { position: absolute; left: 34px; top: calc(50% - var(--hand-w) * .45 + 8px); transform: translateY(-50%); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(var(--bf-w) * 1.05 + 30px); }
+.stack-pile { position: absolute; left: 34px; top: 50%; transform: translateY(-50%); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(var(--bf-w) * 1.05 + 30px); }
 .stack-head { font: 12px var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--page); background: var(--red); border-radius: 999px; padding: 1px 10px; }
 .stack-cards { position: relative; width: calc(var(--bf-w) * 1.05); height: calc(var(--bf-w) * 1.05 * 88 / 63 + (var(--n) - 1) * 22px); }
 .stack-card { position: absolute; left: 0; top: calc(var(--i) * 22px); width: 100%; aspect-ratio: 63 / 88; border-radius: 5%; cursor: pointer; animation: stack-in .25s ease-out; box-shadow: 0 6px 14px rgba(43,36,24,.45); transition: transform .15s; }
@@ -134,7 +136,7 @@ a { color: var(--red); }
 /* ----- player badge & piles ----- */
 /* Life counters live off the table, in the strips beside each hand. */
 .badge-slot { position: absolute; left: 12px; z-index: 6; }
-.badge-slot.top { top: 10px; }
+.badge-slot.top { top: 10px; left: auto; right: 12px; }
 .badge-slot.bottom { bottom: 10px; }
 .player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 10px; padding: 4px 12px 4px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 300px; }
 .badge-info { display: flex; flex-direction: column; line-height: 1.2; }
@@ -189,7 +191,8 @@ a { color: var(--red); }
 .opp-fan .fan-card:first-child { margin-left: 0; }
 
 /* ----- prompt ----- */
-.prompt-dock { position: absolute; right: 26px; top: calc(50% - var(--hand-w) * .45); transform: translateY(-50%); width: min(330px, 30%); z-index: 10; }
+/* The prompt sits just above the middle band, at the right. */
+.prompt-dock { position: absolute; right: 26px; top: 50%; transform: translateY(calc(-100% - 34px)); width: min(330px, 30%); z-index: 10; }
 .prompt { background: var(--page); color: var(--ink); border: 2px solid var(--red); border-radius: 8px; padding: 10px 12px; box-shadow: 0 8px 22px rgba(43,36,24,.3); max-height: 60vh; overflow: auto; }
 .prompt.building { border-color: var(--hl); }
 .prompt.waiting { border-color: var(--rule); }
@@ -288,8 +291,9 @@ button.mana { min-width: 34px; }
   .preview img { max-width: 220px; }
   .prompt-dock { position: fixed; right: 8px; left: 8px; width: auto; top: auto; bottom: calc(var(--hand-w) * 1.1); transform: none; }
   .stack-pile { left: 10px; transform: translateY(-50%) scale(.8); transform-origin: left center; }
-  .band-title { padding-right: 0; }
-  .band-title img { display: none; }
+  .band-orn { display: none; }
+  .phases { font-size: 12px; gap: 1px; }
+  .phases span { padding: 1px 6px; }
   .player-badge { flex-basis: 96px; padding: 6px; }
   .life { font-size: 26px; }
   .piles .pile.small { display: none; }
@@ -314,7 +318,7 @@ button.mana { min-width: 34px; }
 
 /* Staging spot: a picked-up card waits beside the stack before it's played */
 .staging-backdrop { position: absolute; inset: 0; z-index: 28; background: rgba(0,0,0,.18); }
-.staging { position: absolute; z-index: 29; left: calc(var(--bf-w) * 1.05 + 80px); top: calc(50% - var(--hand-w) * .45); transform: translateY(-50%); display: flex; align-items: flex-end; gap: 14px; }
+.staging { position: absolute; z-index: 29; left: calc(var(--bf-w) * 1.05 + 80px); top: 50%; transform: translateY(-50%); display: flex; align-items: flex-end; gap: 14px; }
 .staging-card { position: relative; transform-origin: 0 0; }
 .staging-card img, .staging-card .textcard.big { width: clamp(190px, 34vh, 330px); aspect-ratio: 63 / 88; border-radius: 4.5%; display: block; box-shadow: 0 18px 40px rgba(0,0,0,.55), 0 0 0 2px rgba(201,164,58,.6); }
 .staging.choosing .staging-card img { width: clamp(150px, 24vh, 240px); box-shadow: 0 12px 30px rgba(0,0,0,.5), 0 0 0 3px var(--hl); }
@@ -339,3 +343,5 @@ button.mana { min-width: 34px; }
 .mana-sym.zero { opacity: .35; }
 .mana-sym.w i { background-image: var(--sym-w); } .mana-sym.u i { background-image: var(--sym-u); } .mana-sym.b i { background-image: var(--sym-b); }
 .mana-sym.r i { background-image: var(--sym-r); } .mana-sym.g i { background-image: var(--sym-g); } .mana-sym.c i { background-image: var(--sym-c); }
+
+.hand-count { font: 12px var(--label); color: var(--ink-soft); margin-left: 4px; }

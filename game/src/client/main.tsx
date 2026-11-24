@@ -446,8 +446,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           <div class="band">
+            <img class="band-orn" src="/art/band.png" alt="" />
             <Phases s={s} />
-            <div class="band-title"><img src="/art/band.png" alt="" /></div>
+            <img class="band-orn flip" src="/art/band.png" alt="" />
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
@@ -704,7 +705,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId;
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <div class="life" title="Life">{pl.life}</div>
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
+        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${pl.manaPool[k] ? '' : 'zero'}`}><i />{pl.manaPool[k]}</span>
