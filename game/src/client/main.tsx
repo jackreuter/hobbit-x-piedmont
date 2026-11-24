@@ -1031,12 +1031,10 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
           {d.image ? <img src={d.image} alt={d.name} /> : <div class="textcard big"><b>{d.name}</b><p>{d.text}</p></div>}
           <button class="staging-close" onClick={onClose} title="Put it back (Esc)">✕</button>
         </div>
-        {choosing ? (
-          <div class="staging-note">Choose targets on the table…</div>
-        ) : (
+        {choosing ? null : (
           <div class="staging-actions">
             {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}>{playLabel(m)}</button>)}
-            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}>{m.label}</button>)}
+            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>)}
             {d.partial && <div class="staging-note warn">⚠ {d.partial}</div>}
             {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
             {showManual && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
@@ -1059,7 +1057,7 @@ function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id:
         <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
         <div class="card-view-img">{it.kind === 'spell' && d.image ? <img src={d.image} alt={d.name} /> : <div class="stack-face-big"><StackFace s={s} it={it} /></div>}</div>
         <div class="card-view-side">
-          <h3>{stackText(s, it)}</h3>
+          <h3><SymText text={stackText(s, it)} /></h3>
           <p class="small">
             {it.kind === 'spell' ? 'Spell' : 'Ability'} controlled by {s.players[it.controller].name}.
             {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
@@ -1110,7 +1108,7 @@ function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<nu
       </div>
       {top && (
         <div class="stack-caption">
-          <b>{stackText(s, top)}</b>
+          <b><SymText text={stackText(s, top)} /></b>
           <div>{s.players[top.controller].name}{top.targets.flat().length ? ` → ${top.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
         </div>
       )}
@@ -1125,7 +1123,7 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
     <div class="ability-card">
       <div class="ability-art" style={d.image ? { backgroundImage: `url(${d.image})` } : undefined} />
       <div class="ability-label">Ability</div>
-      <div class="ability-text">{stackText(s, it).replace(`${d.name}: `, '')}</div>
+      <div class="ability-text"><SymText text={stackText(s, it).replace(`${d.name}: `, '')} /></div>
       <div class="ability-src">{d.name}</div>
     </div>
   );
@@ -1145,6 +1143,21 @@ function destinationOf(prev: GameState, next: GameState, it: StackItem): { selec
   // Hidden from this player (e.g. returned to an opponent's hand): fly toward that hand.
   if (next.players[owner].hand.length > prev.players[owner].hand.length) return { selector: `[data-pile="${owner}-hand"]`, hide: false };
   return null;
+}
+
+/** Card text with {T}, {2}, {R}… drawn as the official symbols (Scryfall's images, as printed on cards). */
+function SymText({ text }: { text: string }) {
+  const parts = text.split(/(\{[^}]+\})/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = part.match(/^\{([^}]+)\}$/);
+        if (!m) return part;
+        const code = m[1].replace(/\//g, '').toUpperCase();
+        return <img key={i} class="sym" src={`https://svgs.scryfall.io/card-symbols/${encodeURIComponent(code)}.svg`} alt={`{${m[1]}}`} title={`{${m[1]}}`} />;
+      })}
+    </>
+  );
 }
 
 const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
