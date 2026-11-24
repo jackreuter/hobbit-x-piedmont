@@ -383,3 +383,8 @@ button.mana { min-width: 34px; }
 .fan-item:hover { transform: translateX(8px); }
 .pile.graveyard .fan { --fw: var(--bf-w); }
 .pile.exile .fan { --fw: var(--bf-w); }
+
+/* Only the visible card takes clicks: the upright box that holds a tapped (sideways) card must not
+   block the cards around it. */
+.perm, .perm-cards, .slot, .land-pile { pointer-events: none; }
+.perm .card, .perm .tag, .pile-count { pointer-events: auto; }
