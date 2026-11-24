@@ -1,0 +1,173 @@
+// Core data types for the rules engine.
+// Everything in GameState is plain JSON so it can be cloned, stored and sent over the wire.
+// Card behaviour lives in card definitions (code), which state refers to by key.
+
+export type PlayerId = 0 | 1;
+export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
+export type ManaType = Color | 'C';
+export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack';
+export type ObjId = number;
+
+export type CardType =
+  | 'Creature' | 'Artifact' | 'Enchantment' | 'Instant' | 'Sorcery' | 'Land' | 'Kindred';
+
+export type Keyword =
+  | 'flying' | 'reach' | 'haste' | 'vigilance' | 'defender' | 'deathtouch' | 'lifelink'
+  | 'first strike' | 'double strike' | 'trample' | 'menace' | 'hexproof' | 'flash'
+  | 'indestructible' | "can't be countered";
+
+export type Step =
+  | 'untap' | 'upkeep' | 'draw' | 'main1' | 'beginCombat' | 'declareAttackers'
+  | 'declareBlockers' | 'firstStrikeDamage' | 'combatDamage' | 'endCombat' | 'main2'
+  | 'end' | 'cleanup';
+
+export interface GameObject {
+  id: ObjId;
+  def: string;               // card definition key
+  owner: PlayerId;
+  controller: PlayerId;
+  zone: ZoneName;
+  token: boolean;
+  tapped: boolean;
+  damage: number;
+  deathtouchDamage: boolean;
+  counters: Record<string, number>;
+  attachedTo: ObjId | null;
+  controlSince: number;      // turn number it came under its controller's control
+  timestamp: number;
+  extraSubtypes?: string[];  // e.g. amass "It's also a Goblin"
+}
+
+/** Last known information about an object, frozen when it changed zones. */
+export interface Snapshot {
+  id: ObjId;
+  def: string;
+  owner: PlayerId;
+  controller: PlayerId;
+  zone: ZoneName;
+  token: boolean;
+  counters: Record<string, number>;
+  power: number;
+  toughness: number;
+  types: CardType[];
+  subtypes: string[];
+  keywords: Keyword[];
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  name: string;
+  life: number;
+  library: ObjId[];          // index 0 = top
+  hand: ObjId[];
+  graveyard: ObjId[];        // last = top
+  exile: ObjId[];
+  manaPool: Record<ManaType, number>;
+  landsPlayed: number;
+  drewFromEmpty: boolean;
+  mulligans: number;
+}
+
+export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
+
+export interface StackItem {
+  id: number;
+  kind: 'spell' | 'ability';
+  obj: ObjId;                // spell: the card on the stack; ability: its source (may be gone)
+  def: string;
+  controller: PlayerId;
+  abilityKind?: 'triggered' | 'activated';
+  ability?: number;          // index into def.triggers / def.activated
+  targets: Target[][];       // one list per target spec
+  source?: Snapshot;         // source as it last existed
+  event?: GameEvent;         // what triggered it
+  extra?: Record<string, number>; // e.g. sacrificed creature's toughness
+}
+
+export type Duration = 'eot';
+
+export type ContinuousEffect =
+  | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
+  | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number };
+
+export type GameEvent =
+  | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
+  | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[] }
+  | { kind: 'attacks'; attacker: ObjId; controller: PlayerId }
+  | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
+  | { kind: 'draw'; player: PlayerId; card: ObjId }
+  | { kind: 'discard'; player: PlayerId; card: Snapshot }
+  | { kind: 'lifeGain'; player: PlayerId; amount: number }
+  | { kind: 'lifeLoss'; player: PlayerId; amount: number }
+  | { kind: 'counters'; obj: ObjId; counter: string; amount: number }
+  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean };
+
+export interface PendingTrigger {
+  def: string;
+  ability: number;
+  controller: PlayerId;
+  sourceId: ObjId;
+  source: Snapshot;
+  event: GameEvent;
+}
+
+export interface Combat {
+  attackers: ObjId[];
+  blocks: { blocker: ObjId; attacker: ObjId }[];
+  blocked: ObjId[];          // attackers that became blocked (stay blocked if blockers leave)
+  firstStrikeDone: boolean;
+  dealtFirstStrike: ObjId[];
+}
+
+/** A question an effect asks a player in the middle of resolving. */
+export type Question =
+  | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[] }
+  | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number } // answer: indices
+  | { kind: 'yesno'; prompt: string }
+  | { kind: 'option'; prompt: string; options: string[] };
+
+export type Decision =
+  | { kind: 'priority'; player: PlayerId }
+  | { kind: 'attackers'; player: PlayerId; options: ObjId[] }
+  | { kind: 'blockers'; player: PlayerId; options: ObjId[] }
+  | { kind: 'question'; player: PlayerId; question: Question }
+  | { kind: 'gameOver'; winner: PlayerId | null };
+
+/**
+ * Work the engine is in the middle of. Tasks are re-run from the start with the answers
+ * recorded so far, which keeps state serializable even when an effect stops to ask a question.
+ */
+export interface Task {
+  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard';
+  answers: unknown[];
+  /** State as it was when the task started; the task re-runs from here with the answers so far. */
+  base?: GameState;
+}
+
+export type Flow = 'beginStep' | 'priority';
+
+export interface GameState {
+  seed: number;
+  rng: number;
+  nextId: number;
+  timestamp: number;
+  turn: number;
+  active: PlayerId;
+  step: Step;
+  players: [PlayerState, PlayerState];
+  objects: Record<number, GameObject>;
+  battlefield: ObjId[];
+  stack: StackItem[];
+  effects: ContinuousEffect[];
+  triggerQueue: PendingTrigger[];
+  combat: Combat | null;
+  priority: PlayerId;
+  passes: number;
+  flow: Flow;
+  pending: Decision | null;
+  task: Task | null;
+  turnLog: GameEvent[];      // events this turn, for "this turn" conditions
+  log: string[];
+  over: boolean;
+  winner: PlayerId | null;
+}

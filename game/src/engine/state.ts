@@ -1,0 +1,242 @@
+// Objects, zones, characteristics and events.
+import type { Chars } from './def';
+import { emptyPool, manaValue } from './mana';
+import { defColors, getDef } from './registry';
+import type {
+  GameEvent, GameObject, GameState, ObjId, PlayerId, PlayerState, Snapshot, ZoneName,
+} from './types';
+
+export const opponent = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
+
+export function newPlayer(id: PlayerId, name: string): PlayerState {
+  return {
+    id, name, life: 20, library: [], hand: [], graveyard: [], exile: [],
+    manaPool: emptyPool(), landsPlayed: 0, drewFromEmpty: false, mulligans: 0,
+  };
+}
+
+export function log(s: GameState, msg: string): void {
+  s.log.push(`T${s.turn} ${s.step}: ${msg}`);
+}
+
+export function obj(s: GameState, id: ObjId): GameObject {
+  const o = s.objects[id];
+  if (!o) throw new Error(`no object ${id}`);
+  return o;
+}
+
+export function exists(s: GameState, id: ObjId, zone?: ZoneName): boolean {
+  const o = s.objects[id];
+  return !!o && (!zone || o.zone === zone);
+}
+
+export function nameOf(s: GameState, id: ObjId): string {
+  const o = s.objects[id];
+  return o ? getDef(o.def).name : `#${id}`;
+}
+
+// ---------- characteristics ----------
+
+let charsDepth = 0;
+
+/** Characteristics of an object after continuous effects (simplified layer system). */
+export function chars(s: GameState, o: GameObject): Chars {
+  const d = getDef(o.def);
+  const c: Chars = {
+    name: d.name,
+    types: [...d.types],
+    subtypes: [...(d.subtypes ?? []), ...(o.extraSubtypes ?? [])],
+    supertypes: [...(d.supertypes ?? [])],
+    colors: defColors(d),
+    power: d.power ?? 0,
+    toughness: d.toughness ?? 0,
+    keywords: new Set(d.keywords ?? []),
+    manaValue: d.token ? 0 : manaValue(d.cost),
+    noAbilities: false,
+  };
+  if (o.zone !== 'battlefield') return c;
+
+  // Static abilities of permanents. Skipped when already computing chars for a static,
+  // to avoid loops; statics should test base characteristics.
+  const statics: { layer: string; run: () => void }[] = [];
+  if (charsDepth === 0) {
+    charsDepth++;
+    try {
+      for (const sid of s.battlefield) {
+        const src = s.objects[sid];
+        const sd = getDef(src.def);
+        for (const st of sd.statics ?? []) {
+          if (st.affects(s, src, o)) statics.push({ layer: String(st.layer), run: () => st.apply(c, s, src, o) });
+        }
+      }
+    } finally {
+      charsDepth--;
+    }
+  }
+  const run = (layer: string) => statics.filter((x) => x.layer === layer).forEach((x) => x.run());
+
+  run('4');
+  run('6');
+  for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));
+  if (c.noAbilities) c.keywords.clear();
+  run('7b');
+  run('7c');
+  for (const e of s.effects) {
+    if (e.kind === 'pt' && e.objs.includes(o.id)) {
+      c.power += e.power;
+      c.toughness += e.toughness;
+    }
+  }
+  const plus = o.counters['+1/+1'] ?? 0;
+  const minus = o.counters['-1/-1'] ?? 0;
+  c.power += plus - minus;
+  c.toughness += plus - minus;
+  return c;
+}
+
+export const isType = (s: GameState, o: GameObject, t: string) => chars(s, o).types.includes(t as never);
+export const isCreature = (s: GameState, o: GameObject) => isType(s, o, 'Creature');
+export const hasKw = (s: GameState, o: GameObject, k: Parameters<Chars['keywords']['has']>[0]) => chars(s, o).keywords.has(k);
+
+export function snapshot(s: GameState, o: GameObject): Snapshot {
+  const c = chars(s, o);
+  return {
+    id: o.id, def: o.def, owner: o.owner, controller: o.controller, zone: o.zone, token: o.token,
+    counters: { ...o.counters }, power: c.power, toughness: c.toughness,
+    types: c.types, subtypes: c.subtypes, keywords: [...c.keywords],
+  };
+}
+
+/** Has this permanent been under its controller's control since their most recent turn began? */
+export function summoningSick(s: GameState, o: GameObject): boolean {
+  const lastOwnTurn = s.active === o.controller ? s.turn : s.turn - 1;
+  return o.controlSince >= lastOwnTurn;
+}
+
+// ---------- zones ----------
+
+function zoneList(s: GameState, o: { zone: ZoneName; owner: PlayerId }): ObjId[] | null {
+  const p = s.players[o.owner];
+  switch (o.zone) {
+    case 'battlefield': return s.battlefield;
+    case 'stack': return null; // stack items hold spell cards
+    default: return p[o.zone];
+  }
+}
+
+export function createObject(
+  s: GameState, def: string, owner: PlayerId, zone: ZoneName, opts: { token?: boolean; controller?: PlayerId } = {},
+): GameObject {
+  const o: GameObject = {
+    id: s.nextId++, def, owner, controller: opts.controller ?? owner, zone, token: !!opts.token,
+    tapped: false, damage: 0, deathtouchDamage: false, counters: {}, attachedTo: null,
+    controlSince: s.turn, timestamp: s.timestamp++,
+  };
+  s.objects[o.id] = o;
+  const list = zoneList(s, o);
+  if (list) list.push(o.id);
+  return o;
+}
+
+export interface MoveOpts {
+  controller?: PlayerId;
+  position?: 'top' | 'bottom';
+  tapped?: boolean;
+}
+
+/**
+ * Move an object to another zone. Per the rules it becomes a new object with a new id.
+ * Returns the new id (null if a token left the battlefield and ceased to exist).
+ */
+export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts = {}): ObjId | null {
+  const o = obj(s, id);
+  const from = o.zone;
+  const snap = snapshot(s, o);
+  const list = zoneList(s, o);
+  if (list) {
+    const i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1);
+  }
+  delete s.objects[id];
+  if (from === 'stack') s.stack = s.stack.filter((it) => !(it.kind === 'spell' && it.obj === id));
+  if (from === 'battlefield' && s.combat) {
+    // A creature that leaves the battlefield is removed from combat (attackers stay "blocked").
+    s.combat.attackers = s.combat.attackers.filter((a) => a !== id);
+    s.combat.blocks = s.combat.blocks.filter((b) => b.blocker !== id && b.attacker !== id);
+  }
+
+  let newId: ObjId | null = null;
+  if (!(o.token && from === 'battlefield')) {
+    const d = getDef(o.def);
+    const n: GameObject = {
+      id: s.nextId++, def: o.def, owner: o.owner,
+      controller: to === 'battlefield' || to === 'stack' ? opts.controller ?? o.controller : o.owner,
+      zone: to, token: o.token, tapped: false, damage: 0, deathtouchDamage: false, counters: {},
+      attachedTo: null, controlSince: s.turn, timestamp: s.timestamp++,
+    };
+    if (to === 'battlefield') {
+      n.tapped = !!(opts.tapped || d.entersTapped);
+      if (d.entersWithCounters) n.counters = { ...d.entersWithCounters };
+    }
+    s.objects[n.id] = n;
+    const nl = zoneList(s, n);
+    if (nl) {
+      if (to === 'library' && opts.position !== 'bottom') nl.unshift(n.id);
+      else nl.push(n.id);
+    }
+    newId = n.id;
+  }
+  emit(s, { kind: 'zoneChange', obj: snap, newId, from, to });
+  return newId;
+}
+
+/** Put a token onto the battlefield. */
+export function createToken(s: GameState, def: string, controller: PlayerId, opts: { tapped?: boolean } = {}): GameObject {
+  const o = createObject(s, def, controller, 'battlefield', { token: true });
+  o.tapped = !!opts.tapped;
+  const d = getDef(def);
+  if (d.entersWithCounters) o.counters = { ...d.entersWithCounters };
+  emit(s, { kind: 'zoneChange', obj: snapshot(s, o), newId: o.id, from: null, to: 'battlefield' });
+  return o;
+}
+
+// ---------- events & triggers ----------
+
+export function emit(s: GameState, e: GameEvent): void {
+  s.turnLog.push(e);
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    const d = getDef(o.def);
+    if (!d.triggers?.length) continue;
+    if (chars(s, o).noAbilities) continue;
+    d.triggers.forEach((t, i) => {
+      if (!t.lookBack && t.on(s, e, o)) {
+        s.triggerQueue.push({ def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e });
+      }
+    });
+  }
+  // Leaves-the-battlefield abilities "look back" at the object as it last existed.
+  if (e.kind === 'zoneChange' && e.from === 'battlefield') {
+    const d = getDef(e.obj.def);
+    d.triggers?.forEach((t, i) => {
+      if (t.lookBack && t.on(s, e, e.obj)) {
+        s.triggerQueue.push({ def: e.obj.def, ability: i, controller: e.obj.controller, sourceId: e.obj.id, source: e.obj, event: e });
+      }
+    });
+  }
+}
+
+/** Common trigger matchers. */
+export const on = {
+  /** "When this enters" */
+  selfEnters: (_s: GameState, e: GameEvent, self: { id: ObjId }) =>
+    e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId === self.id,
+  /** "When this dies" (use with lookBack) */
+  selfDies: (_s: GameState, e: GameEvent, self: { id: ObjId }) =>
+    e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id,
+  /** "When this leaves the battlefield" (use with lookBack) */
+  selfLeaves: (_s: GameState, e: GameEvent, self: { id: ObjId }) =>
+    e.kind === 'zoneChange' && e.from === 'battlefield' && e.obj.id === self.id,
+  /** "Whenever this attacks" */
+  selfAttacks: (_s: GameState, e: GameEvent, self: { id: ObjId }) => e.kind === 'attacks' && e.attacker === self.id,
+};
