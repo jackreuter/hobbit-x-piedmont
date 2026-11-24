@@ -199,6 +199,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(() => { try { return localStorage.getItem('hobbit-panel') !== 'closed'; } catch { return true; } });
+  const togglePanel = () => {
+    const next = !panelOpen;
+    setPanelOpen(next);
+    try { localStorage.setItem('hobbit-panel', next ? 'open' : 'closed'); } catch { /* storage unavailable */ }
+  };
   const isOnline = ctl.kind === 'online';
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
   const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? decider : lock);
@@ -409,7 +415,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
-    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile, .stack-card')) return; if (ui.menu || ui.stackMenu) setUi({ ...ui, menu: null, stackMenu: null }); }}>
+    <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-badge, .pile, .stack-card')) return; if (ui.menu || ui.stackMenu) setUi({ ...ui, menu: null, stackMenu: null }); }}>
       <div class="tablewrap">
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
@@ -432,6 +438,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
       </div>
+      <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <aside class="side">
         <Preview def={hover} />
         <div class="controls">
