@@ -1,6 +1,7 @@
 // A game as its starting options plus the list of actions taken. The state is always derived by
 // replaying, so undo/rewind is "drop actions after N", and a saved game is tiny.
 import { apply, newGame, type Action, type NewGameOpts } from './engine';
+import { getDef } from './registry';
 import type { GameState, PlayerId } from './types';
 
 export interface SessionData {
@@ -66,6 +67,33 @@ export class Session {
     let i = acts.length - 1;
     while (i >= 0 && acts[i].auto) i--;
     return i >= 0 ? i : null;
+  }
+
+  /**
+   * An undo that needs no agreement: `player`'s own last action was a mana ability (tapping a land,
+   * a Treasure...) and it changed nothing hidden (no draw, nothing on the stack). Returns where to go back to.
+   */
+  freeUndoTarget(player: PlayerId): number | null {
+    const n = this.data.actions.length - 1;
+    if (n < 0) return null;
+    const last = this.data.actions[n];
+    if (last.player !== player || last.action.type !== 'activate') return null;
+    const before = this.stateAfter(n);
+    const after = this.state;
+    if (!before) return null;
+    const src = before.objects[last.action.source];
+    const ab = src ? getDef(src.def).activated?.[last.action.ability] : undefined;
+    if (!ab?.mana) return null;
+    const same = (a: number[], b: number[]) => a.length === b.length;
+    if (after.stack.length !== before.stack.length || after.task) return null;
+    if (!before.players.every((p, i) => same(p.library, after.players[i].library) && same(p.hand, after.players[i].hand))) return null;
+    return n;
+  }
+
+  /** The state after the first `n` actions, if it's still cached. */
+  private stateAfter(n: number): GameState | null {
+    const i = n - this.start;
+    return i >= 0 && i < this.states.length ? this.states[i] : null;
   }
 
   undo(): void {

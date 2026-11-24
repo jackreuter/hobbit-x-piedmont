@@ -211,7 +211,8 @@ button.mana { min-width: 34px; }
 .card.hand { width: var(--hand-w); }
 .card.choice { width: 96px; }
 .card img { width: 100%; height: 100%; border-radius: 5%; display: block; box-shadow: 0 2px 5px rgba(43,36,24,.45); pointer-events: none; }
-.card.back { background: center / 62% no-repeat url(/art/ring.png), radial-gradient(circle, #9a3427, var(--red-deep)); border: 3px solid #4a140e; box-shadow: inset 0 0 0 2px var(--gold), 0 2px 5px rgba(43,36,24,.45); cursor: default; }
+/* The standard Magic card back (served by Scryfall, like the card faces). */
+.card.back { background: center / cover no-repeat url(https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg), #1d1b3a; box-shadow: 0 2px 5px rgba(43,36,24,.45); cursor: default; }
 .card.hl { box-shadow: 0 0 0 3px var(--hl), 0 0 14px var(--hl); }
 .card.sel { box-shadow: 0 0 0 3px var(--gold), 0 0 14px var(--gold); }
 .card.playable { box-shadow: 0 0 0 2px var(--green), 0 0 16px rgba(47,90,58,.9); }

@@ -135,3 +135,23 @@ describe('manual mana', () => {
     expect(s.players[0].manaPool.W).toBe(0);
   });
 });
+
+describe('instant undo', () => {
+  it('a mana tap can be undone without asking; a cast cannot', () => {
+    const sess = Session.start({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], seed: 5, first: 0, autoPay: false });
+    sess.act(0, { type: 'answer', value: true });
+    sess.act(1, { type: 'answer', value: true });
+    while (sess.state.step !== 'main1') sess.act((sess.state.pending as { player: 0 | 1 }).player, { type: 'pass' }, true);
+    const land = sess.state.players[0].hand.find((id) => sess.state.objects[id].def.startsWith('basic-'))!;
+    sess.act(0, { type: 'playLand', card: land });
+    expect(sess.freeUndoTarget(0)).toBeNull(); // playing a land shows it to the opponent
+    const onBf = sess.state.battlefield.find((id) => sess.state.objects[id].def.startsWith('basic-'))!;
+    const before = JSON.stringify(sess.state);
+    sess.act(0, { type: 'activate', source: onBf, ability: 0 });
+    expect(Object.values(sess.state.players[0].manaPool).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(sess.freeUndoTarget(1)).toBeNull(); // not the other player's to undo
+    const n = sess.freeUndoTarget(0)!;
+    sess.rewindTo(n);
+    expect(JSON.stringify(sess.state)).toBe(before);
+  });
+});

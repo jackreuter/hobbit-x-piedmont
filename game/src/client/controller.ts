@@ -24,6 +24,10 @@ export interface Controller {
   act(p: PlayerId, a: Action, auto?: boolean): string | undefined;
   /** Ask to go back to just before action `to`. */
   propose(to: number, label: string): void;
+  /** Can `p` undo their last action without asking (e.g. tapping a land for mana)? */
+  canFreeUndo(p: PlayerId): boolean;
+  /** Undo it right away. */
+  freeUndo(p: PlayerId): void;
   reply(ok: boolean): void;
   cancelProposal(): void;
   subscribe(fn: () => void): () => void;
@@ -107,6 +111,16 @@ export class LocalController extends Base implements Controller {
     this.save();
     this.emit();
   }
+  canFreeUndo(p: PlayerId): boolean {
+    return this.sess.freeUndoTarget(p) !== null;
+  }
+  freeUndo(p: PlayerId): void {
+    const n = this.sess.freeUndoTarget(p);
+    if (n === null) return;
+    this.sess.rewindTo(n);
+    this.save();
+    this.emit();
+  }
   reply(): void { /* no-op on a shared screen */ }
   cancelProposal(): void { /* no-op */ }
   close(): void { /* nothing to close */ }
@@ -125,6 +139,7 @@ export class OnlineController extends Base implements Controller {
   seat: PlayerId | null = null;
   state: GameState | null = null;
   undoTo: number | null = null;
+  freeUndoFor: PlayerId | null = null;
   proposal: Proposal | null = null;
   rev = 0;
   online: [boolean, boolean] = [false, false];
@@ -160,6 +175,7 @@ export class OnlineController extends Base implements Controller {
         this.seat = msg.seat as PlayerId;
         this.state = msg.state as GameState;
         this.undoTo = msg.undoTo as number | null;
+        this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
         this.proposal = msg.proposal as Proposal | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
@@ -196,6 +212,12 @@ export class OnlineController extends Base implements Controller {
   }
   propose(to: number, label: string): void {
     this.send({ t: 'rewind', to, label });
+  }
+  canFreeUndo(p: PlayerId): boolean {
+    return this.freeUndoFor === p;
+  }
+  freeUndo(): void {
+    this.send({ t: 'freeUndo' });
   }
   reply(ok: boolean): void {
     this.send({ t: 'rewindReply', ok });

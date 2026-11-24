@@ -30,11 +30,12 @@ export type ClientMsg =
   | { t: 'act'; action: Action; auto?: boolean }
   | { t: 'rewind'; to: number; label?: string }
   | { t: 'rewindReply'; ok: boolean }
-  | { t: 'rewindCancel' };
+  | { t: 'rewindCancel' }
+  | { t: 'freeUndo' };
 
 export type ServerMsg =
   | {
-    t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null;
+    t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null; freeUndo: boolean;
     proposal: Proposal | null; rev: number; online: [boolean, boolean];
   }
   | { t: 'error'; msg: string };
@@ -133,7 +134,7 @@ export class GameRoom extends DurableObject<Env> {
   private sendState(ws: WebSocket, seat: PlayerId): void {
     const s = this.sess!;
     const msg: ServerMsg = {
-      t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(),
+      t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
       proposal: this.proposal, rev: this.rev, online: this.online(),
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
@@ -170,6 +171,13 @@ export class GameRoom extends DurableObject<Env> {
         if (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= s.data.actions.length) return fail('no such point in the game');
         this.proposal = { by: seat, to: msg.to, label: String(msg.label ?? '').slice(0, 200) };
         await this.ctx.storage.put('proposal', this.proposal);
+      } else if (msg.t === 'freeUndo') {
+        // Undoing your own mana tap needs no agreement: it hid nothing and touched nothing else.
+        const n = s.freeUndoTarget(seat);
+        if (n === null) return fail("That can't be undone without asking your opponent.");
+        s.rewindTo(n);
+        await this.ctx.storage.delete(`a:${pad(n)}`);
+        await this.saveState();
       } else if (msg.t === 'rewindCancel') {
         if (this.proposal?.by !== seat) return;
         this.proposal = null;

@@ -224,13 +224,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // A new state clears half-made selections.
   useEffect(() => { setUi(EMPTY_UI); }, [s]);
   // Warm the image cache so cards don't pop in late.
-  useEffect(() => { for (const d of allDefs()) if (d.image) new Image().src = d.image; }, []);
+  useEffect(() => {
+    for (const d of allDefs()) if (d.image) new Image().src = d.image;
+    new Image().src = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
+  }, []);
   // Keyboard: Space/Enter = the prompt's main button, Esc = cancel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() !== 'z') return;
       if (e.key === 'Escape') { setUi(EMPTY_UI); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoRef.current();
+        return;
+      }
       if (e.key === ' ' || e.key === 'Enter') {
         const open = document.querySelector('.staging, .card-view');
         const b = open ? open.querySelector<HTMLButtonElement>('button.primary:not(:disabled)') : document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
@@ -266,6 +275,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     return true;
   };
   const override = (o: Override) => act(viewer, { type: 'override', override: o });
+  // Ctrl/⌘+Z: undo your own mana tap instantly; anything bigger needs the other player's OK.
+  const quickUndo = () => {
+    const me = ctl.seat ?? decider;
+    if (ctl.canFreeUndo(me)) { ctl.freeUndo(me); return; }
+    if (ctl.seat === null && ctl.canFreeUndo(me === 0 ? 1 : 0)) { ctl.freeUndo(me === 0 ? 1 : 0); return; }
+    setError('Only tapping for mana can be undone instantly. Use "Undo last move" to ask.');
+  };
+  const undoRef = useRef(quickUndo);
+  undoRef.current = quickUndo;
   const rewind = (to: number, label: string) => {
     if (isOnline && !confirm(`Ask ${s.players[opp].name} to go back to before:\n\n${label}`)) return;
     ctl.propose(to, label);
@@ -469,7 +487,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <Preview def={hover} />
         <div class="controls">
           <div class="row tight">
-            <button onClick={() => ctl.undoTo !== null && rewind(ctl.undoTo, 'the last move')} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
+            <button title="Ctrl/⌘+Z undoes a mana tap instantly" onClick={() => { const me = ctl.seat ?? decider; if (ctl.canFreeUndo(me)) quickUndo(); else if (ctl.undoTo !== null) rewind(ctl.undoTo, 'the last move'); }} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
             <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
             <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
           </div>
@@ -485,7 +503,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           )}
           <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
-          <div class="muted small">Space = pass / confirm · Esc = cancel · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
+          <div class="muted small">Space = pass / confirm · Esc = cancel · Ctrl/⌘+Z = undo a mana tap · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
         </div>
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
