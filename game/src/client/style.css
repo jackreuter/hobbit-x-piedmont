@@ -165,8 +165,10 @@ a { color: var(--red); }
 .perm-cards { display: flex; align-items: flex-start; }
 .slot { position: relative; }
 /* Tapping turns the card where it stands; nothing around it moves. */
+/* Tapping lays the card on its side to the right, keeping its bottom-left corner where it was
+   (a quarter turn about the bottom-right corner, then one card-width to the left). */
 .slot > .card { transition: transform .22s ease; transform-origin: 100% 100%; }
-.slot.tapped > .card { transform: rotate(90deg); }
+.slot.tapped > .card { transform: translateX(-100%) rotate(90deg); }
 .attached { margin-left: calc(var(--bf-w) * -.62); margin-top: 18px; z-index: 0; }
 .perm-cards > .slot:first-child { z-index: 1; }
 .tag { font: 700 11px var(--label); padding: 0 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; color: var(--page); }
