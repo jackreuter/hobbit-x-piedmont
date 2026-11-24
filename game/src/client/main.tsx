@@ -200,6 +200,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  const [showManual, setShowManual] = useState(() => { try { return localStorage.getItem('hobbit-manual') === 'on'; } catch { return false; } });
+  const toggleManual = () => {
+    const next = !showManual;
+    setShowManual(next);
+    try { localStorage.setItem('hobbit-manual', next ? 'on' : 'off'); } catch { /* storage unavailable */ }
+  };
   const [panelOpen, setPanelOpen] = useState(() => { try { return localStorage.getItem('hobbit-panel') !== 'closed'; } catch { return true; } });
   const togglePanel = () => {
     const next = !panelOpen;
@@ -482,7 +488,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
         {ui.menu && s.objects[ui.menu.id] && (
-          <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build}
+          <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build} showManual={showManual}
             onRect={(rect) => { staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
             onChoose={chooseMenu} onClose={() => { staged.current = null; setUi({ ...ui, menu: null, build: null }); }} />
         )}
@@ -507,6 +513,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             </div>
           )}
           <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
+          <label class="small" title="Show manual fixes (move cards, change life, counters…) for fixing mistakes"><input type="checkbox" checked={showManual} onChange={toggleManual} /> Show manual fixes</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
           <div class="muted small">Space = pass / confirm · Esc = cancel · Ctrl/⌘+Z = undo a mana tap · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
         </div>
@@ -522,7 +529,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         })}</div>
       </aside>
 
-      {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y}
+      {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y} showManual={showManual}
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
       {ui.zoneView && <ZoneView s={s} {...ui.zoneView} onClose={() => setUi({ ...ui, zoneView: null })}
@@ -929,8 +936,8 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
  * A picked-up card waits at the staging spot beside the stack, large and readable, with what you can
  * do with it. Playing it (after any targets) slides it onto the stack; ✕ puts it back.
  */
-function Staging({ s, viewer, id, from, choosing, onRect, onChoose, onClose }: {
-  s: GameState; viewer: PlayerId; id: ObjId; from?: { left: number; top: number; width: number; height: number }; choosing: boolean;
+function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, onClose }: {
+  s: GameState; viewer: PlayerId; id: ObjId; from?: { left: number; top: number; width: number; height: number }; choosing: boolean; showManual: boolean;
   onRect: (r: DOMRect) => void; onChoose: (m: MenuItem) => void; onClose: () => void;
 }) {
   const [manual, setManual] = useState(false);
@@ -972,8 +979,9 @@ function Staging({ s, viewer, id, from, choosing, onRect, onChoose, onClose }: {
             {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}>{playLabel(m)}</button>)}
             {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}>{m.label}</button>)}
             {d.partial && <div class="staging-note warn">⚠ {d.partial}</div>}
-            <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
-            {manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+            {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
+            {showManual && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+            {!casts.length && !abilities.length && !d.partial && <div class="staging-note">Nothing to do with this card right now.</div>}
           </div>
         )}
       </div>
@@ -981,7 +989,7 @@ function Staging({ s, viewer, id, from, choosing, onRect, onChoose, onClose }: {
   );
 }
 
-function StackMenu({ s, id, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; onRemove: (id: number) => void; onClose: () => void }) {
+function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; showManual: boolean; onRemove: (id: number) => void; onClose: () => void }) {
   const [manual, setManual] = useState(false);
   const it = s.stack.find((i) => i.id === id);
   if (!it) return null;
@@ -999,8 +1007,8 @@ function StackMenu({ s, id, onRemove, onClose }: { s: GameState; id: number; x: 
             {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
             {' '}{pos === 1 ? 'It resolves next.' : `It resolves after the ${pos - 1} above it.`}
           </p>
-          <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
-          {manual && <div class="card-view-manual"><button class="tiny" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button></div>}
+          {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
+          {showManual && manual && <div class="card-view-manual"><button class="tiny" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button></div>}
         </div>
       </div>
     </div>
