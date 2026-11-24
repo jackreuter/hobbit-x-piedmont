@@ -10,7 +10,7 @@ import { chars, hasKw, summoningSick } from '../engine/state';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
-  buildCandidates, buildNeed, finishBuild, friendlyError, key, manaAvailable, menuFor, playableCards, ptOf,
+  buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
 } from './logic';
 import './style.css';
@@ -699,16 +699,17 @@ function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
 
 function PlayerBadge({ s, p, cardProps, onPlayer }: { s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void }) {
   const pl = s.players[p];
-  const pool = Object.entries(pl.manaPool).filter(([, n]) => n > 0);
   const targetable = !!cardProps.playerTargets?.has(p);
-  const mana = manaAvailable(s, p);
   return (
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <div class="life" title="Life">{pl.life}</div>
       <div class="badge-info">
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
-        <div class="small mana-line" title="Untapped mana they can make">{mana.length ? `Mana ${mana.length}: ${mana.join(' ')}` : 'No untapped mana'}</div>
-        {pool.length > 0 && <div class="pool">Pool: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
+        <div class="mana-pool" title="Floating mana (empties at the end of each step)">
+          {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
+            <span key={k} class={`mana-sym ${k.toLowerCase()} ${pl.manaPool[k] ? '' : 'zero'}`}><i />{pl.manaPool[k]}</span>
+          ))}
+        </div>
       </div>
     </div>
   );
