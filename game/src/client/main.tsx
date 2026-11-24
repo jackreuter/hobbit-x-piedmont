@@ -395,7 +395,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     const err = ctl.act(viewer, a);
     if (err) { setError(friendlyError(err)); return; }
-    if (paying && a.type === 'activate') payTaps.current.push(a.source);
+    if (paying && a.type === 'activate') {
+      payTaps.current.push(a.source);
+      // Mana tapped while paying goes straight toward the cost (as much of it as the cost still needs).
+      const m = getDef(s.objects[a.source].def).activated?.[a.ability]?.mana;
+      const k = a.color ?? (m && m.produce !== 'any' && m.produce.length === 1 ? m.produce[0] : undefined);
+      if (m && k && payCost) {
+        setCommitted((prev) => {
+          const next = { ...prev };
+          for (let i = 0; i < (m.amount ?? 1); i++) {
+            const left = leftToPay(payCost, next);
+            if (left.colored[k] > 0 || left.generic > 0) next[k]++;
+          }
+          return next;
+        });
+      }
+    }
     setPaused(false);
   };
   // While paying: once the tapped mana covers it, a confirm button appears (nothing plays by itself).
@@ -406,6 +421,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) startPaying(null);
   }, [s, paying]);
   const payCost = paying ? manaCostOf(s, viewer, finishBuild(paying)) : null;
+  // Never count more mana toward the cost than is floating (e.g. after untapping a land).
+  useEffect(() => {
+    const pool = s.players[viewer].manaPool;
+    if ((Object.keys(committed) as ManaType[]).some((k) => committed[k] > pool[k])) {
+      setCommitted((prev) => { const n = { ...prev }; for (const k of Object.keys(n) as ManaType[]) n[k] = Math.min(n[k], pool[k]); return n; });
+    }
+  }, [s, committed]);
   const payLeft = payCost ? leftToPay(payCost, committed) : null;
   const payReady = !!payLeft && totalCost(payLeft) === 0;
   const freePool = (() => {
@@ -1011,7 +1033,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={paying.label} /></div>
-        {!payReady && payLeft && <div>Pay <SymText text={costText(payLeft)} />: tap lands, then click your mana by your name to spend it.</div>}
+        {!payReady && payLeft && <div>Pay <SymText text={costText(payLeft)} />: tap lands, or click floating mana by your name.</div>}
         <div class="row">
           {payReady && <button class="primary" onClick={onConfirmPay}>Confirm</button>}
           <button onClick={onCancelPay}>Cancel</button>
