@@ -3,6 +3,7 @@
 import type { CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw } from './effects';
 import { emptyPool, parseCost, payFrom, totalCost, type ManaCost } from './mana';
+import { applyOverride, type Override } from './manual';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
@@ -21,6 +22,7 @@ export type Action =
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
+  | { type: 'override'; override: Override }
   | { type: 'concede' };
 
 export interface NewGameOpts {
@@ -460,6 +462,17 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
     s.over = true;
     s.winner = opponent(p);
     log(s, `${s.players[p].name} concedes`);
+    return;
+  }
+  if (a.type === 'override') {
+    if (s.over) return 'game is over';
+    const err = applyOverride(s, p, a.override);
+    if (err) return err;
+    // Let state-based actions and triggers react, then priority returns to whoever had it.
+    if (s.pending?.kind === 'priority') {
+      s.pending = null;
+      s.passes = 0;
+    }
     return;
   }
   const pend = s.pending;

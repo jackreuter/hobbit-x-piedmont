@@ -6,8 +6,10 @@ Cloudflare Durable Object.
 
 ```
 npm install
+npm run dev       # play in the browser (two players, one screen) at http://localhost:5173
 npm test          # scenario tests + random-bot fuzz games
 npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
+npm run build     # static client into dist/
 ```
 
 ## How it works
@@ -37,6 +39,9 @@ npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
 | `src/cards/index.ts` | card behaviour (all 51 cards in Tim's and Eric's decks) |
 | `src/cards/data.json` | generated Scryfall data |
 | `src/decks.ts` | v1 deck lists, basic land fill |
+| `src/engine/manual.ts` | manual overrides (move, tap, counters, life, tokens, control, remove from stack) |
+| `src/engine/session.ts` | a game as options + action log; replay, undo (skips auto-passes), save/load |
+| `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`) |
 
 ## Supported so far
 
@@ -49,4 +54,5 @@ cards from exile, extra land plays, storied, keyword counters, "loses all abilit
 
 - Choices the engine makes automatically: legend rule (keeps newest), combat damage assignment
   order, order of cards put on the bottom (Morbius).
-- Manual override panel, UI, server (sessions 3+).
+- Online play (server, hidden hands, join link). Hot-seat only for now; the game saves in the browser.
+- Basic lands and tokens show as text cards (no images).

@@ -1,0 +1,186 @@
+// UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
+import type { SacrificeSpec, TargetSpec } from '../engine/def';
+import { apply, targetCandidates, type Action } from '../engine/engine';
+import type { Override } from '../engine/manual';
+import { getDef, getSpecial } from '../engine/registry';
+import type { Session } from '../engine/session';
+import { chars } from '../engine/state';
+import type { GameState, ManaType, ObjId, PlayerId, StackItem, Step, Target } from '../engine/types';
+
+export interface MenuItem {
+  label: string;
+  /** Start building an action (may need targets etc.), or apply directly. */
+  build?: Build;
+  override?: Override;
+  group: 'play' | 'manual';
+}
+
+/** An action being assembled: color → sacrifice → targets (one spec at a time) → submit. */
+export interface Build {
+  label: string;
+  action: Extract<Action, { type: 'cast' | 'activate' }>;
+  sourceId: ObjId;
+  colors?: ManaType[];          // needs a color choice
+  sac?: SacrificeSpec;
+  sacrifice: ObjId[];
+  specs: TargetSpec[];
+  targets: Target[][];
+  step: number;                 // index of the spec being chosen
+}
+
+const ALL: ManaType[] = ['W', 'U', 'B', 'R', 'G'];
+
+function newBuild(label: string, action: Build['action'], sourceId: ObjId, specs: TargetSpec[], sac?: SacrificeSpec, colors?: ManaType[]): Build {
+  return { label, action, sourceId, specs, sac, sacrifice: [], targets: specs.map(() => []), step: 0, colors };
+}
+
+export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
+  const o = s.objects[id];
+  if (!o) return [];
+  const d = getDef(o.def);
+  const items: MenuItem[] = [];
+  const playable = (o.zone === 'hand' && o.owner === p) || (o.zone === 'exile' && s.mayPlay.some((m) => m.id === id && m.player === p));
+  if (playable) {
+    if (d.types.includes('Land')) {
+      items.push({ group: 'play', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
+    } else if (d.spell?.modes) {
+      d.spell.modes.forEach((m, i) => items.push({ group: 'play', label: `Cast — ${m.text}`, build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id, mode: i }, id, m.targets ?? [], d.additionalCost?.sacrifice) }));
+    } else {
+      items.push({ group: 'play', label: 'Cast', build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
+      for (const alt of d.altCosts ?? []) {
+        items.push({ group: 'play', label: `Cast for ${alt.name} ${alt.cost}`, build: newBuild(`Cast ${d.name} (${alt.name})`, { type: 'cast', card: id, alt: alt.name }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
+      }
+    }
+  }
+  const zoneOk = (z: string) => (z === 'battlefield' ? o.controller === p : o.owner === p);
+  d.activated?.forEach((ab, i) => {
+    if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
+    const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
+    items.push({
+      group: 'play', label: ab.text,
+      build: newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], ab.cost.sacrifice, colors && colors.length > 1 ? colors : undefined),
+    });
+  });
+
+  const move = (to: Extract<Override, { op: 'move' }>['to'], position?: 'top' | 'bottom', label?: string): MenuItem =>
+    ({ group: 'manual', label: label ?? `Move to ${to}`, override: { op: 'move', obj: id, to, position } });
+  if (o.zone === 'battlefield') {
+    items.push({ group: 'manual', label: o.tapped ? 'Untap' : 'Tap', override: { op: 'tap', obj: id, tapped: !o.tapped } });
+    items.push({ group: 'manual', label: 'Add +1/+1 counter', override: { op: 'counter', obj: id, counter: '+1/+1', delta: 1 } });
+    if (o.counters['+1/+1']) items.push({ group: 'manual', label: 'Remove +1/+1 counter', override: { op: 'counter', obj: id, counter: '+1/+1', delta: -1 } });
+    for (const k of Object.keys(o.counters).filter((k) => k !== '+1/+1')) {
+      items.push({ group: 'manual', label: `Remove ${k} counter`, override: { op: 'counter', obj: id, counter: k, delta: -1 } });
+    }
+    if (o.damage) items.push({ group: 'manual', label: 'Remove damage', override: { op: 'damage', obj: id, delta: -o.damage } });
+    if (o.attachedTo !== null) items.push({ group: 'manual', label: 'Unattach', override: { op: 'attach', obj: id, to: null } });
+    items.push({ group: 'manual', label: `Give control to ${s.players[o.controller === 0 ? 1 : 0].name}`, override: { op: 'control', obj: id, player: o.controller === 0 ? 1 : 0 } });
+  }
+  for (const z of ['battlefield', 'hand', 'graveyard', 'exile'] as const) if (o.zone !== z) items.push(move(z));
+  items.push(move('library', 'top', 'Put on top of library'), move('library', 'bottom', 'Put on bottom of library'));
+  return items;
+}
+
+/** What the current build step is waiting for. */
+export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
+  if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
+  if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
+  if (b.step < b.specs.length) return 'targets';
+  return 'ready';
+}
+
+export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
+  const need = buildNeed(b);
+  if (need === 'sacrifice') {
+    return s.battlefield.filter((id) => id !== b.sourceId && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
+      .map((id) => ({ kind: 'object', id }));
+  }
+  if (need === 'targets') {
+    return targetCandidates(s, b.specs[b.step], p, b.sourceId);
+  }
+  return [];
+}
+
+export const key = (t: Target) => `${t.kind}:${t.id}`;
+
+export function finishBuild(b: Build): Action {
+  if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
+  return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
+}
+
+// ---------- display helpers ----------
+
+export function stackText(s: GameState, it: StackItem): string {
+  const d = getDef(it.def);
+  if (it.special) return `${d.name}: ${getSpecial(it.special.name).text(it.special.data)}`;
+  if (it.kind === 'spell') return d.spell?.modes && it.mode !== undefined ? `${d.name} — ${d.spell.modes[it.mode].text}` : d.name;
+  const ab = it.abilityKind === 'triggered' ? d.triggers?.[it.ability!] : d.activated?.[it.ability!];
+  return `${d.name}: ${ab?.text ?? 'ability'}`;
+}
+
+export function targetLabel(s: GameState, t: Target): string {
+  if (t.kind === 'player') return s.players[t.id].name;
+  const o = s.objects[t.id];
+  return o ? getDef(o.def).name : 'a card';
+}
+
+export const STEP_LABEL: Record<Step, string> = {
+  untap: 'Untap', upkeep: 'Upkeep', draw: 'Draw', main1: 'Main 1', beginCombat: 'Combat', declareAttackers: 'Attackers',
+  declareBlockers: 'Blockers', firstStrikeDamage: 'First strike', combatDamage: 'Damage', endCombat: 'End combat',
+  main2: 'Main 2', end: 'End', cleanup: 'Cleanup',
+};
+
+// ---------- auto-pass ----------
+
+/** Could p do something at instant speed right now? (Tries casting instants/flash cards.) */
+export function hasInstantPlay(s: GameState, p: PlayerId): boolean {
+  for (const id of s.players[p].hand) {
+    const d = getDef(s.objects[id].def);
+    if (!(d.types.includes('Instant') || (d.keywords ?? []).includes('flash'))) continue;
+    const mode = d.spell?.modes ? 0 : undefined;
+    const specs = (mode !== undefined ? d.spell!.modes![0] : d.spell)?.targets ?? [];
+    const targets = specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
+    if (targets.some((t, i) => t.length < (specs[i].min ?? 1))) continue;
+    if (!apply(s, p, { type: 'cast', card: id, mode, targets }).error) return true;
+  }
+  return false;
+}
+
+export type Stops = 'smart' | 'all';
+
+/** Pass priority automatically through steps where nothing is likely to happen. */
+export function autoPass(sess: Session, stops: Stops): void {
+  if (stops === 'all') return;
+  for (let i = 0; i < 300; i++) {
+    const s = sess.state;
+    const d = s.pending;
+    if (!d || d.kind !== 'priority' || s.stack.length) return;
+    const p = d.player;
+    const mine = s.active === p;
+    let stop: boolean;
+    if (mine) stop = s.step === 'main1' || s.step === 'main2' || (s.step === 'declareBlockers' && hasInstantPlay(s, p));
+    else stop = (s.step === 'end' || s.step === 'declareAttackers') && hasInstantPlay(s, p);
+    if (stop) return;
+    if (sess.act(p, { type: 'pass' }, true)) return;
+  }
+}
+
+/** Keep passing until the turn changes and its first main phase begins, unless something happens. */
+export function passToNextTurn(sess: Session): void {
+  const turn = sess.state.turn;
+  for (let i = 0; i < 300; i++) {
+    const s = sess.state;
+    const d = s.pending;
+    if (!d || d.kind !== 'priority' || s.stack.length) return;
+    if (s.turn > turn && s.step === 'main1') return;
+    if (sess.act(d.player, { type: 'pass' }, true)) return;
+  }
+}
+
+export function ptOf(s: GameState, id: ObjId): { power: number; toughness: number; base?: [number, number] } | null {
+  const o = s.objects[id];
+  if (!o) return null;
+  const c = chars(s, o);
+  if (!c.types.includes('Creature')) return null;
+  const d = getDef(o.def);
+  return { power: c.power, toughness: c.toughness - o.damage, base: [d.power ?? 0, d.toughness ?? 0] };
+}

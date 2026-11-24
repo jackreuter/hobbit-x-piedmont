@@ -1,0 +1,607 @@
+import { render } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { BASICS } from '../cards';
+import { DECKS, withBasics } from '../decks';
+import { canBlock, possibleBlockers, type Action } from '../engine/engine';
+import type { Override } from '../engine/manual';
+import { getDef } from '../engine/registry';
+import { Session, type SessionData } from '../engine/session';
+import { chars } from '../engine/state';
+import type { GameState, ManaType, ObjId, PlayerId, Question, Target } from '../engine/types';
+import {
+  autoPass, buildCandidates, buildNeed, finishBuild, key, menuFor, passToNextTurn, ptOf, stackText, STEP_LABEL,
+  targetLabel, type Build, type MenuItem, type Stops,
+} from './logic';
+import './style.css';
+
+const SAVE_KEY = 'hobbit-game-v1';
+const load = (): SessionData | null => {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? (JSON.parse(raw) as SessionData) : null;
+  } catch {
+    return null;
+  }
+};
+const save = (d: SessionData | null) => {
+  try {
+    if (d) localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+    else localStorage.removeItem(SAVE_KEY);
+  } catch { /* storage unavailable */ }
+};
+
+// ---------------------------------------------------------------------------
+
+function App() {
+  const [sess, setSess] = useState<Session | null>(() => {
+    const d = load();
+    if (!d) return null;
+    try {
+      return new Session(d);
+    } catch {
+      return null;
+    }
+  });
+  if (!sess) return <Setup onStart={(s) => { save(s.data); setSess(s); }} />;
+  return <Game sess={sess} onQuit={() => { save(null); setSess(null); }} />;
+}
+
+// ---------------------------------------------------------------------------
+
+type DeckKey = keyof typeof DECKS;
+const COLORS: ManaType[] = ['W', 'U', 'B', 'R', 'G'];
+const BASIC_NAME: Record<string, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
+
+function basicCounts(cards: readonly string[]): Record<string, number> {
+  const out: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  for (const k of withBasics(cards).slice(cards.length)) {
+    const c = (Object.keys(BASICS) as (keyof typeof BASICS)[]).find((x) => BASICS[x] === k)!;
+    out[c]++;
+  }
+  return out;
+}
+
+function Setup({ onStart }: { onStart: (s: Session) => void }) {
+  const [picks, setPicks] = useState<[DeckKey, DeckKey]>(['tim', 'eric']);
+  const [basics, setBasics] = useState(() => [basicCounts(DECKS.tim.cards), basicCounts(DECKS.eric.cards)]);
+  const [first, setFirst] = useState<'random' | '0' | '1'>('random');
+
+  const side = (i: 0 | 1) => {
+    const deck = DECKS[picks[i]];
+    const total = deck.cards.length + Object.values(basics[i]).reduce((a, b) => a + b, 0);
+    return (
+      <div class="setup-side">
+        <h2>{deck.pilot}: {deck.name}</h2>
+        <p class="muted">{deck.cards.length} cards from the draft + basics = <b class={total === 40 ? '' : 'warn'}>{total}</b></p>
+        <div class="basics">
+          {COLORS.map((c) => (
+            <label key={c}>
+              {BASIC_NAME[c]}
+              <input type="number" min={0} max={30} value={basics[i][c]} onInput={(e) => {
+                const v = Math.max(0, Math.min(30, Number((e.target as HTMLInputElement).value) || 0));
+                const next = [...basics];
+                next[i] = { ...next[i], [c]: v };
+                setBasics(next);
+              }} />
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const start = () => {
+    const decks = picks.map((k, i) => [
+      ...DECKS[k].cards,
+      ...COLORS.flatMap((c) => Array(basics[i][c]).fill(BASICS[c as keyof typeof BASICS])),
+    ]) as [string[], string[]];
+    onStart(Session.start({
+      decks, names: [DECKS[picks[0]].pilot, DECKS[picks[1]].pilot],
+      first: first === 'random' ? undefined : (Number(first) as PlayerId),
+    }));
+  };
+
+  return (
+    <div class="setup">
+      <h1>Hobbit Cube: Play</h1>
+      <p class="muted">Two players, one screen. The view switches to whoever has to decide.</p>
+      <div class="setup-sides">{side(0)}{side(1)}</div>
+      <label class="first">Who goes first?{' '}
+        <select value={first} onChange={(e) => setFirst((e.target as HTMLSelectElement).value as typeof first)}>
+          <option value="random">Random</option>
+          <option value="0">{DECKS[picks[0]].pilot}</option>
+          <option value="1">{DECKS[picks[1]].pilot}</option>
+        </select>
+      </label>
+      <button class="primary big" onClick={start}>Start game</button>
+      <p class="muted small">Only these two decks are supported so far.
+        {' '}<a href="#" onClick={(e) => { e.preventDefault(); setPicks([picks[1], picks[0]]); setBasics([basics[1], basics[0]]); }}>Swap sides</a></p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+interface UIState {
+  build: Build | null;
+  menu: { id: ObjId; x: number; y: number } | null;
+  attackers: ObjId[];
+  blocks: { blocker: ObjId; attacker: ObjId }[];
+  blocker: ObjId | null;
+  picked: unknown[]; // selections for a question
+  zoneView: { player: PlayerId; zone: 'graveyard' | 'exile' } | null;
+}
+const EMPTY_UI: UIState = { build: null, menu: null, attackers: [], blocks: [], blocker: null, picked: [], zoneView: null };
+
+function Game({ sess, onQuit }: { sess: Session; onQuit: () => void }) {
+  const [, setTick] = useState(0);
+  const [ui, setUi] = useState<UIState>(EMPTY_UI);
+  const [error, setError] = useState<string | null>(null);
+  const [stops, setStops] = useState<Stops>('smart');
+  const [lock, setLock] = useState<'auto' | PlayerId>('auto');
+  const [peek, setPeek] = useState(false);
+  const s = sess.state;
+  const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
+  const viewer: PlayerId = lock === 'auto' ? decider : lock;
+  const opp: PlayerId = viewer === 0 ? 1 : 0;
+
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 3500);
+    return () => clearTimeout(t);
+  }, [error]);
+
+  const refresh = () => {
+    autoPass(sess, stops);
+    save(sess.data);
+    setUi(EMPTY_UI);
+    setTick((t) => t + 1);
+  };
+  const act = (p: PlayerId, a: Action): boolean => {
+    const err = sess.act(p, a);
+    if (err) {
+      setError(err);
+      return false;
+    }
+    refresh();
+    return true;
+  };
+  const override = (o: Override) => act(viewer, { type: 'override', override: o });
+
+  // Run auto-pass once on mount (e.g. resuming a saved game).
+  useEffect(() => { refresh(); }, []);
+  // Dev-only handle for driving the game from the console while testing.
+  if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { sess, refresh: () => { save(sess.data); setUi(EMPTY_UI); setTick((t) => t + 1); } };
+
+  // ----- building multi-step actions -----
+  const build = ui.build;
+  const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
+  const candKeys = new Set(candidates.map(key));
+
+  const advanceBuild = (b: Build) => {
+    let next = b;
+    const need = buildNeed(next);
+    if (need === 'ready') {
+      setUi({ ...ui, build: null, menu: null });
+      act(viewer, finishBuild(next));
+      return;
+    }
+    // Skip target specs with nothing to choose and min 0.
+    if (need === 'targets' && buildCandidates(s, viewer, next).length === 0 && (next.specs[next.step].min ?? 1) === 0) {
+      next = { ...next, step: next.step + 1 };
+      return advanceBuild(next);
+    }
+    setUi({ ...ui, build: next, menu: null });
+  };
+
+  const clickTarget = (t: Target) => {
+    if (!build) return false;
+    const need = buildNeed(build);
+    if (!candKeys.has(key(t))) return false;
+    if (need === 'sacrifice' && t.kind === 'object') {
+      const sac = build.sacrifice.includes(t.id) ? build.sacrifice.filter((x) => x !== t.id) : [...build.sacrifice, t.id];
+      advanceBuild({ ...build, sacrifice: sac });
+      return true;
+    }
+    if (need === 'targets') {
+      const spec = build.specs[build.step];
+      const cur = build.targets[build.step];
+      const has = cur.some((x) => key(x) === key(t));
+      const list = has ? cur.filter((x) => key(x) !== key(t)) : [...cur, t];
+      const targets = build.targets.map((l, i) => (i === build.step ? list : l));
+      const max = spec.max ?? 1;
+      if (list.length >= max) advanceBuild({ ...build, targets, step: build.step + 1 });
+      else setUi({ ...ui, build: { ...build, targets } });
+      return true;
+    }
+    return false;
+  };
+
+  // ----- clicks on cards -----
+  const pend = s.pending;
+  const clickCard = (id: ObjId, e: MouseEvent) => {
+    if (build && clickTarget({ kind: 'object', id })) return;
+    if (pend?.kind === 'attackers' && pend.options.includes(id)) {
+      const a = ui.attackers.includes(id) ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
+      setUi({ ...ui, attackers: a });
+      return;
+    }
+    if (pend?.kind === 'blockers') {
+      const o = s.objects[id];
+      if (pend.options.includes(id) && o.controller === pend.player) {
+        setUi({ ...ui, blocker: ui.blocker === id ? null : id, blocks: ui.blocks.filter((b) => b.blocker !== id) });
+        return;
+      }
+      if (ui.blocker !== null && s.combat?.attackers.includes(id)) {
+        if (!canBlock(s, s.objects[ui.blocker], o)) { setError(`${getDef(s.objects[ui.blocker].def).name} can't block that`); return; }
+        setUi({ ...ui, blocks: [...ui.blocks, { blocker: ui.blocker, attacker: id }], blocker: null });
+        return;
+      }
+    }
+    if (pend?.kind === 'question' && pend.question.kind === 'objects' && pend.question.options.includes(id)) {
+      togglePick(id);
+      return;
+    }
+    if (pend?.kind === 'question' && pend.question.kind === 'targets') {
+      const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === id);
+      if (i >= 0) { togglePick(i); return; }
+    }
+    setUi({ ...ui, menu: { id, x: e.clientX, y: e.clientY } });
+  };
+
+  const togglePick = (v: unknown) => {
+    const picked = ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v];
+    setUi({ ...ui, picked });
+  };
+
+  const clickPlayer = (p: PlayerId) => {
+    if (build) { clickTarget({ kind: 'player', id: p }); return; }
+    if (pend?.kind === 'question' && pend.question.kind === 'targets') {
+      const i = pend.question.options.findIndex((t) => t.kind === 'player' && t.id === p);
+      if (i >= 0) togglePick(i);
+    }
+  };
+
+  const chooseMenu = (m: MenuItem) => {
+    if (m.override) { setUi({ ...ui, menu: null }); override(m.override); return; }
+    if (m.build) advanceBuild(m.build);
+  };
+
+  // highlight sets
+  const highlight = new Set<ObjId>();
+  const selected = new Set<ObjId>();
+  if (build) {
+    candidates.forEach((t) => t.kind === 'object' && highlight.add(t.id));
+    build.sacrifice.forEach((id) => selected.add(id));
+    build.targets.flat().forEach((t) => t.kind === 'object' && selected.add(t.id));
+  } else if (pend?.kind === 'attackers') {
+    pend.options.forEach((id) => highlight.add(id));
+    ui.attackers.forEach((id) => selected.add(id));
+  } else if (pend?.kind === 'blockers') {
+    pend.options.forEach((id) => highlight.add(id));
+    if (ui.blocker !== null) { selected.add(ui.blocker); s.combat?.attackers.forEach((id) => highlight.add(id)); }
+    ui.blocks.forEach((b) => selected.add(b.blocker));
+  } else if (pend?.kind === 'question' && pend.question.kind === 'targets') {
+    const q = pend.question;
+    q.options.forEach((t, i) => { if (t.kind === 'object') (ui.picked.includes(i) ? selected : highlight).add(t.id); });
+  } else if (pend?.kind === 'question' && pend.question.kind === 'objects') {
+    pend.question.options.forEach((id) => (ui.picked.includes(id) ? selected : highlight).add(id));
+  }
+  const attacking = new Set(s.combat?.attackers ?? []);
+  const blockingIds = new Set(s.combat?.blocks.map((b) => b.blocker) ?? []);
+
+  const playerTargets = new Set<PlayerId>();
+  if (build) candidates.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
+  if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
+  const cardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets };
+
+  return (
+    <div class="game" onClick={(e) => { if ((e.target as HTMLElement).closest('.menu, .card, .player-chip')) return; if (ui.menu) setUi({ ...ui, menu: null }); }}>
+      <div class="board">
+        <PlayerArea s={s} p={opp} top viewer={viewer} peek={peek} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
+        <div class="middle">
+          <Phases s={s} />
+          <div class="stack">
+            {s.stack.length === 0 ? <span class="muted">Stack is empty</span> : [...s.stack].reverse().map((it, i) => (
+              <div class={`stack-item ${i === 0 ? 'top' : ''}`} key={it.id}>
+                <MiniCard s={s} def={it.def} />
+                <div>
+                  <div>{stackText(s, it)}</div>
+                  <div class="muted small">{s.players[it.controller].name}{it.targets.flat().length ? ` → ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
+                </div>
+                <button class="tiny" title="Manual: remove from stack" onClick={() => override({ op: 'removeFromStack', stackId: it.id })}>✕</button>
+              </div>
+            ))}
+          </div>
+          <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider}
+            onPassTurn={() => { passToNextTurn(sess); refresh(); }} />
+        </div>
+        <PlayerArea s={s} p={viewer} viewer={viewer} peek cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
+      </div>
+      <aside class="side">
+        <div class="controls">
+          <button onClick={() => { sess.undo(); save(sess.data); setUi(EMPTY_UI); setTick((t) => t + 1); }} disabled={!sess.canUndo}>Undo</button>
+          <select value={String(lock)} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setLock(v === 'auto' ? 'auto' : (Number(v) as PlayerId)); }}>
+            <option value="auto">View: whoever decides</option>
+            <option value="0">View: {s.players[0].name}</option>
+            <option value="1">View: {s.players[1].name}</option>
+          </select>
+          <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Show both hands</label>
+          <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
+          <div class="row">
+            <button onClick={() => act(viewer, { type: 'concede' })} disabled={s.over}>{s.players[viewer].name} concedes</button>
+            <button onClick={() => { if (confirm('End this game and go back to setup?')) onQuit(); }}>New game</button>
+          </div>
+        </div>
+        <div class="log">{[...s.log].reverse().slice(0, 80).map((l, i) => <div key={i} class={l.includes('[manual]') ? 'manual' : ''}>{l.replace(/^T\d+ \w+: /, '')}</div>)}</div>
+      </aside>
+      {ui.menu && <Menu s={s} viewer={viewer} id={ui.menu.id} x={ui.menu.x} y={ui.menu.y} onChoose={chooseMenu} onClose={() => setUi({ ...ui, menu: null })} />}
+      {ui.zoneView && <ZoneView s={s} {...ui.zoneView} cardProps={cardProps} onClose={() => setUi({ ...ui, zoneView: null })} />}
+      {error && <div class="toast">{error}</div>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+interface CardProps {
+  s: GameState;
+  highlight: Set<ObjId>;
+  selected: Set<ObjId>;
+  attacking: Set<ObjId>;
+  blocking: Set<ObjId>;
+  onClick: (id: ObjId, e: MouseEvent) => void;
+  playerTargets?: Set<PlayerId>;
+}
+
+function Card({ id, p, small }: { id: ObjId; p: CardProps; small?: boolean }) {
+  const { s } = p;
+  const o = s.objects[id];
+  if (!o) return <div class={`card back ${small ? 'small' : ''}`} />;
+  const d = getDef(o.def);
+  const pt = o.zone === 'battlefield' ? ptOf(s, id) : null;
+  const cls = [
+    'card', small ? 'small' : '', o.tapped && o.zone === 'battlefield' ? 'tapped' : '',
+    p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
+    p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '',
+  ].join(' ');
+  return (
+    <div class={cls} title={`${d.name}\n${d.text ?? ''}${d.partial ? `\n\n⚠ ${d.partial}` : ''}`} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
+      {d.image ? <img src={d.image} alt={d.name} loading="lazy" draggable={false} /> : (
+        <div class={`textcard ${d.token ? 'token' : ''} c-${(d.subtypes ?? [])[0] ?? ''}`}>
+          <div class="tc-name">{d.name}</div>
+          <div class="tc-type">{d.token ? 'Token ' : ''}{d.types.join(' ')}{d.subtypes?.length ? ` — ${d.subtypes.join(' ')}` : ''}</div>
+          {d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}
+        </div>
+      )}
+      {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
+      {Object.entries(o.counters).filter(([, n]) => n > 0).map(([k, n], i) => <div class="counter" style={{ top: `${4 + i * 18}px` }} key={k}>{k === '+1/+1' ? '+1' : k} ×{n}</div>)}
+      {d.partial && <div class="partial" title={d.partial}>!</div>}
+    </div>
+  );
+}
+
+function MiniCard({ s, def }: { s: GameState; def: string }) {
+  const d = getDef(def);
+  return d.image ? <img class="mini" src={d.image} alt={d.name} /> : <div class="mini textmini">{d.name}</div>;
+}
+
+function Battlefield({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps }) {
+  const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
+  const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
+  const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
+  const isLand = (id: ObjId) => chars(s, s.objects[id]).types.includes('Land') && !chars(s, s.objects[id]).types.includes('Creature');
+  const group = (ids: ObjId[]) => ids.map((id) => (
+    <div class="perm" key={id}>
+      <div class={`slot ${s.objects[id].tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} small /></div>
+      {attached(id).map((a) => <div class={`attached slot ${s.objects[a].tapped ? 'tapped' : ''}`} key={a}><Card id={a} p={cardProps} small /></div>)}
+    </div>
+  ));
+  return (
+    <div class="bf">
+      <div class="bf-row">{group(roots.filter((id) => !isLand(id)))}</div>
+      <div class="bf-row lands">{group(roots.filter(isLand))}</div>
+    </div>
+  );
+}
+
+function PlayerArea({ s, p, top, viewer, peek, cardProps, onPlayer, onZone }: {
+  s: GameState; p: PlayerId; top?: boolean; viewer: PlayerId; peek: boolean; cardProps: CardProps;
+  onPlayer: (p: PlayerId) => void; onZone: (z: 'graveyard' | 'exile') => void;
+}) {
+  const pl = s.players[p];
+  const pool = Object.entries(pl.manaPool).filter(([, n]) => n > 0);
+  const targetable = !!cardProps.playerTargets?.has(p);
+  const chip = (
+    <div class={`player-chip ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)}>
+      <div class="pname">{pl.name}{s.active === p ? ' ★' : ''}</div>
+      <div class="life">{pl.life}</div>
+      <div class="muted small">Library {pl.library.length} · Hand {pl.hand.length}</div>
+      <div class="zones">
+        <button class="tiny" onClick={(e) => { e.stopPropagation(); onZone('graveyard'); }}>Graveyard {pl.graveyard.length}</button>
+        <button class="tiny" onClick={(e) => { e.stopPropagation(); onZone('exile'); }}>Exile {pl.exile.length}</button>
+      </div>
+      {pool.length > 0 && <div class="pool">Mana: {pool.map(([k, n]) => `${k}×${n}`).join(' ')}</div>}
+      {pl.enduringStory && <div class="small">Enduring story</div>}
+      {targetable && <div class="small muted">(click to target)</div>}
+    </div>
+  );
+  const showHand = p === viewer || peek;
+  const hand = (
+    <div class={`hand ${top ? 'opp' : ''}`}>
+      {pl.hand.map((id) => (showHand ? <Card id={id} p={cardProps} key={id} /> : <div class="card back" key={id} />))}
+      {s.mayPlay.filter((m) => m.player === p && s.objects[m.id]).map((m) => (
+        <div class="exile-play" key={m.id} title="You may play this from exile"><Card id={m.id} p={cardProps} /></div>
+      ))}
+    </div>
+  );
+  return (
+    <div class={`player-area ${top ? 'top' : 'bottom'}`}>
+      {top && hand}
+      <div class="player-main">
+        {chip}
+        <Battlefield s={s} p={p} cardProps={cardProps} />
+      </div>
+      {!top && hand}
+    </div>
+  );
+}
+
+function Phases({ s }: { s: GameState }) {
+  const steps = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'] as const;
+  return (
+    <div class="phases">
+      <span class="turn">Turn {s.turn} · {s.players[s.active].name}</span>
+      {steps.map((st) => <span key={st} class={s.step === st || (st === 'combatDamage' && s.step === 'firstStrikeDamage') ? 'on' : ''}>{STEP_LABEL[st]}</span>)}
+    </div>
+  );
+}
+
+function Prompt({ s, ui, setUi, build, act, viewer, decider, onPassTurn }: {
+  s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
+  act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; onPassTurn: () => void;
+}) {
+  const pend = s.pending;
+  const name = s.players[decider].name;
+  if (build) {
+    const need = buildNeed(build);
+    const spec = build.specs[build.step];
+    return (
+      <div class="prompt building">
+        <div class="ptitle">{build.label}</div>
+        {need === 'color' && <div>Choose a color: {build.colors!.map((c) => (
+          <button key={c} class={`mana m-${c}`} onClick={() => {
+            const b = { ...build, action: { ...build.action, color: c } } as Build;
+            setUi({ ...ui, build: b });
+            if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); }
+          }}>{c}</button>))}</div>}
+        {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted permanents.</div>}
+        {need === 'targets' && <div>{spec.prompt}{(spec.max ?? 1) > 1 || (spec.min ?? 1) === 0 ? ` (choose ${spec.min ?? 1}–${spec.max ?? 1})` : ''}: click a highlighted card or player.</div>}
+        <div class="row">
+          {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
+            <button class="primary" onClick={() => {
+              const b = { ...build, step: build.step + 1 };
+              if (buildNeed(b) === 'ready') { setUi({ ...ui, build: null }); act(viewer, finishBuild(b)); } else setUi({ ...ui, build: b });
+            }}>Done choosing</button>
+          )}
+          <button onClick={() => setUi({ ...ui, build: null })}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+  if (!pend) return <div class="prompt" />;
+  switch (pend.kind) {
+    case 'gameOver':
+      return <div class="prompt over"><div class="ptitle">{pend.winner === null ? 'Draw!' : `${s.players[pend.winner].name} wins!`}</div></div>;
+    case 'priority':
+      return (
+        <div class="prompt">
+          <div class="ptitle">{name}: {s.stack.length ? 'respond, or pass to resolve the top of the stack' : `your priority (${STEP_LABEL[s.step]})`}</div>
+          <div class="muted small">Click a card to play it or use its abilities. Mana is paid automatically.</div>
+          <div class="row">
+            <button class="primary" onClick={() => act(decider, { type: 'pass' })}>{s.stack.length ? 'Pass (resolve)' : 'Pass'}</button>
+            {!s.stack.length && <button onClick={onPassTurn}>Pass to next turn</button>}
+          </div>
+        </div>
+      );
+    case 'attackers':
+      return (
+        <div class="prompt">
+          <div class="ptitle">{name}: choose attackers</div>
+          <div class="muted small">Click your highlighted creatures to toggle them.</div>
+          <div class="row">
+            <button class="primary" onClick={() => act(decider, { type: 'attack', attackers: ui.attackers })}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
+            {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options] })}>Select all</button>}
+          </div>
+        </div>
+      );
+    case 'blockers':
+      return (
+        <div class="prompt">
+          <div class="ptitle">{name}: declare blockers</div>
+          <div class="muted small">{ui.blocker === null ? 'Click one of your creatures, then the attacker it blocks.' : `Now click the attacker ${getDef(s.objects[ui.blocker].def).name} blocks.`}</div>
+          {ui.blocks.map((b, i) => <div class="small" key={i}>{getDef(s.objects[b.blocker].def).name} blocks {getDef(s.objects[b.attacker].def).name} <a href="#" onClick={(e) => { e.preventDefault(); setUi({ ...ui, blocks: ui.blocks.filter((_, j) => j !== i) }); }}>undo</a></div>)}
+          <div class="row"><button class="primary" onClick={() => act(decider, { type: 'block', blocks: ui.blocks })}>{ui.blocks.length ? 'Done blocking' : 'No blocks'}</button></div>
+        </div>
+      );
+    case 'question':
+      return <QuestionPrompt s={s} q={pend.question} player={pend.player} ui={ui} setUi={setUi} act={act} />;
+  }
+}
+
+function QuestionPrompt({ s, q, player, ui, setUi, act }: {
+  s: GameState; q: Question; player: PlayerId; ui: UIState; setUi: (u: UIState) => void; act: (p: PlayerId, a: Action) => boolean;
+}) {
+  const name = s.players[player].name;
+  const answer = (v: unknown) => act(player, { type: 'answer', value: v });
+  const toggle = (v: unknown) => setUi({ ...ui, picked: ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v] });
+  const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
+  switch (q.kind) {
+    case 'yesno':
+      return <div class="prompt"><div class="ptitle">{name}: {q.prompt}</div><div class="row"><button class="primary" onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button></div></div>;
+    case 'option':
+      return <div class="prompt"><div class="ptitle">{name}: {q.prompt}</div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}>{o}</button>)}</div></div>;
+    case 'objects': {
+      const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
+      return (
+        <div class="prompt">
+          <div class="ptitle">{name}: {q.prompt}{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="choices">
+            {q.options.map((id) => (
+              <div key={id} class={`choice ${ui.picked.includes(id) ? 'picked' : ''}`} onClick={() => toggle(id)}>
+                <Card id={id} p={{ ...noop, onClick: () => toggle(id) }} />
+              </div>
+            ))}
+            {(q.reveal ?? []).filter((id) => !q.options.includes(id)).map((id) => <div key={id} class="choice dim"><Card id={id} p={noop} /></div>)}
+          </div>
+          <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm ({ui.picked.length})</button></div>
+        </div>
+      );
+    }
+    case 'targets': {
+      const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
+      return (
+        <div class="prompt">
+          <div class="ptitle">{name}: {q.prompt}{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="col">{q.options.map((t, i) => <button key={i} class={ui.picked.includes(i) ? 'picked' : ''} onClick={() => toggle(i)}>{targetLabel(s, t)}</button>)}</div>
+          <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
+        </div>
+      );
+    }
+  }
+}
+
+function Menu({ s, viewer, id, x, y, onChoose, onClose }: { s: GameState; viewer: PlayerId; id: ObjId; x: number; y: number; onChoose: (m: MenuItem) => void; onClose: () => void }) {
+  const [manual, setManual] = useState(false);
+  const items = menuFor(s, viewer, id);
+  const d = getDef(s.objects[id].def);
+  const play = items.filter((i) => i.group === 'play');
+  const left = Math.min(x, window.innerWidth - 300);
+  const top = Math.min(y, window.innerHeight - 360);
+  return (
+    <div class="menu" style={{ left: `${Math.max(8, left)}px`, top: `${Math.max(8, top)}px` }}>
+      <div class="menu-head"><b>{d.name}</b><button class="tiny" onClick={onClose}>✕</button></div>
+      {d.text && <div class="menu-text">{d.text}</div>}
+      {d.partial && <div class="menu-text warn">⚠ {d.partial}</div>}
+      {play.map((m, i) => <button key={i} class="menu-item" onClick={() => onChoose(m)}>{m.label}</button>)}
+      {!play.length && <div class="muted small">Nothing to play or activate.</div>}
+      <button class="menu-item manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+      {manual && items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="menu-item manual" onClick={() => onChoose(m)}>{m.label}</button>)}
+    </div>
+  );
+}
+
+function ZoneView({ s, player, zone, cardProps, onClose }: { s: GameState; player: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; onClose: () => void }) {
+  const ids = s.players[player][zone];
+  return (
+    <div class="modal" onClick={onClose}>
+      <div class="modal-body" onClick={(e) => e.stopPropagation()}>
+        <div class="menu-head"><b>{s.players[player].name}'s {zone} ({ids.length})</b><button class="tiny" onClick={onClose}>✕</button></div>
+        <div class="choices">{[...ids].reverse().map((id) => <Card key={id} id={id} p={cardProps} />)}</div>
+        {!ids.length && <p class="muted">Empty.</p>}
+      </div>
+    </div>
+  );
+}
+
+render(<App />, document.getElementById('app')!);
