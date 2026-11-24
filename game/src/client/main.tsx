@@ -578,12 +578,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
+          <div class="midline" />
+          <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
           <div class="band">
             <img class="band-orn" src="/art/band.png" alt="" />
             <Phases s={s} />
             <img class="band-orn flip" src="/art/band.png" alt="" />
           </div>
-          <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } })} />
         <div class="prompt-dock">
