@@ -660,13 +660,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           useful={payLeft ?? undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
-          <div class="midline" />
+          <div class="band"><Phases s={s} /></div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
-          <div class="band">
-            <img class="band-orn" src="/art/band.png" alt="" />
-            <Phases s={s} />
-            <img class="band-orn flip" src="/art/band.png" alt="" />
-          </div>
         </div>
         <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => {
           // A spell on the stack can be a target too: click its card.
