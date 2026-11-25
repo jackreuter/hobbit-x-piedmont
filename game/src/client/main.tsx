@@ -837,6 +837,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         {s.pending?.kind === 'gameOver' && !resultClosed && (
           <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
+        {s.pending?.kind === 'gameOver' && resultClosed && (
+          <div class="over-bar">
+            <div class="over-title">{s.pending.winner === null ? 'Draw!' : `${s.players[s.pending.winner].name} wins!`}</div>
+            <div class="row center">
+              <button class="primary" onClick={() => setResultClosed(false)}>Show result</button>
+              <button onClick={onQuit}>Leave game</button>
+            </div>
+          </div>
+        )}
         {!ui.menu && !ui.stackMenu && pend?.kind === 'question' && <SourceCard s={s} q={pend.question} />}
         {ui.menu && s.objects[ui.menu.id] && (
           <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build} showManual={showManual}
@@ -1421,12 +1430,8 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
   if (!pend) return <div class="prompt" />;
   switch (pend.kind) {
     case 'gameOver':
-      return (
-        <div class="prompt over">
-          <div class="ptitle">{pend.winner === null ? 'Draw!' : `${s.players[pend.winner].name} wins!`}</div>
-          <div class="row"><button class="primary" onClick={onShowResult}>Show result</button></div>
-        </div>
-      );
+      return null; // the game-over panel sits in the middle of the table instead
+
     case 'priority':
       return (
         <div class="prompt">
