@@ -125,7 +125,9 @@ export function chars(s: GameState, o: GameObject): Chars {
   const plus = o.counters['+1/+1'] ?? 0;
   const minus = o.counters['-1/-1'] ?? 0;
   c.power += plus - minus;
-  c.toughness += plus - minus;
+  c.toughness += plus - minus - (o.counters['-0/-1'] ?? 0);
+  // Detained (Inaction Injunction): can't attack or block until its controller's next turn.
+  if (Number(o.memory?.detainedUntil ?? -1) >= s.turn) { c.cantAttack = true; c.cantBlock = true; }
   return c;
 }
 
