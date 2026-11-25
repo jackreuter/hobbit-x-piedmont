@@ -407,3 +407,22 @@ describe('dividing combat damage among blockers', () => {
     expect(findAll(s, 1, 'token-human-soldier')).toHaveLength(0);
   });
 });
+
+describe('Morbius from the graveyard', () => {
+  it('takes one of the top three and puts the other two on the bottom in the chosen order', () => {
+    let s = scenario({ p0: { battlefield: [U, B], graveyard: ['spm-137'], library: ['iko-8', 'hob-100', 'woe-249', W, W] } });
+    s = { ...s, autoPay: true };
+    const m = s.players[0].graveyard.find((id) => obj(s, id).def === 'spm-137')!;
+    s = act(s, 0, { type: 'activate', source: m, ability: 0 });
+    s = passBoth(s);
+    const top3 = (q(s).question.options as number[]);
+    expect(top3.map((id) => obj(s, id).def)).toEqual(['iko-8', 'hob-100', 'woe-249']);
+    s = act(s, 0, { type: 'answer', value: [top3[1]] }); // Flunkies to hand
+    const rest = q(s).question.options as number[];
+    s = act(s, 0, { type: 'answer', value: [rest.find((id) => obj(s, id).def === 'woe-249')] }); // Prism first, Marshal at the very bottom
+    const lib = s.players[0].library.map((id) => obj(s, id).def);
+    expect(s.players[0].hand.map((id) => obj(s, id).def)).toContain('hob-100');
+    expect(lib.slice(-2)).toEqual(['woe-249', 'iko-8']);
+    expect(s.players[0].exile.map((id) => obj(s, id).def)).toContain('spm-137');
+  });
+});

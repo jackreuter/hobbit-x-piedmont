@@ -393,7 +393,6 @@ const eric: CardDef[] = [
     ],
   }),
   card('spm-137', { // Morbius the Living Vampire
-    partial: 'The other two cards go to the bottom in their current order (you can\'t reorder them yet).',
     activated: [{
       text: '{U}{B}, Exile this card from your graveyard: Look at the top three; put one into your hand and the rest on the bottom.',
       zone: 'graveyard', cost: { mana: '{U}{B}', exileSelf: true },
@@ -403,8 +402,16 @@ const eric: CardDef[] = [
         if (!top.length) return;
         const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put one into your hand', options: top, min: 1, max: 1, reveal: top });
         moveObject(c.s, pick, 'hand');
-        const rest = top.filter((id) => id !== pick);
-        lib.splice(0, lib.length, ...lib.filter((id) => !rest.includes(id)), ...rest);
+        // The rest go to the bottom in the order you choose.
+        let rest = top.filter((id) => id !== pick);
+        const order: ObjId[] = [];
+        while (rest.length > 1) {
+          const [next] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Choose the card to put on the bottom next (the last one ends up at the very bottom)', options: rest, min: 1, max: 1, reveal: rest });
+          order.push(next);
+          rest = rest.filter((id) => id !== next);
+        }
+        order.push(...rest);
+        lib.splice(0, lib.length, ...lib.filter((id) => !order.includes(id)), ...order);
       },
     }],
   }),
