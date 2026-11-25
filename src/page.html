@@ -35,14 +35,18 @@ button:focus:not(:focus-visible) { outline: none; }
 * { box-sizing: border-box; }
 :root { --map-ink: rgba(107, 93, 69, .24); }
 .book { position: relative; z-index: 1; }
-body {
+html {
   /* Outside the book: the same green felt as the game table. */
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
     repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
-    #24492f;
+    linear-gradient(#24492f, #24492f),
+    #1b3623;
   background-attachment: fixed;
+}
+body {
+  background: transparent;
   min-height: 100vh;
   color: var(--ink);
   font-family: var(--body); font-size: 17px; line-height: 1.5;
