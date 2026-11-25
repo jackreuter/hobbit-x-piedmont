@@ -165,21 +165,27 @@ export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
   return false;
 }
 
-export type Stops = 'smart' | 'all';
-
 /**
- * Should p's priority be passed automatically? Smart stops: your main phases, after blocks if you
- * have a trick, and the opponent's attack/end step only if you can cast something. Never with
- * something on the stack. `skipTurn`: "pass to next turn" was pressed during that turn.
+ * Phase stops, like MTGO: the steps where you want the game to stop and give you priority, chosen
+ * separately for your own turn and your opponent's. Anywhere else, with nothing on the stack, you pass.
  */
-export function shouldAutoPass(s: GameState, p: PlayerId, stops: Stops, skipTurn: number | null): boolean {
+export interface PhaseStops { mine: Step[]; theirs: Step[] }
+export const DEFAULT_STOPS: PhaseStops = { mine: ['main1', 'main2'], theirs: [] };
+/** Steps shown on the phase bar (where a stop can be set). */
+export const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
+
+export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, skipTurn: number | null): boolean {
   const d = s.pending;
-  if (!d || d.kind !== 'priority' || d.player !== p || s.stack.length) return false;
+  if (!d || d.kind !== 'priority' || d.player !== p) return false;
   if (Object.values(s.players[p].manaPool).some((n) => n > 0)) return false; // mid-payment: wait for them
+  if (s.stack.length) {
+    // Something to respond to: you get a say only if you could actually respond (and not to your own spell).
+    if (s.stack[s.stack.length - 1].controller === p) return true;
+    return !hasInstantPlay(s, p);
+  }
   if (skipTurn !== null && !(s.turn > skipTurn && s.step === 'main1')) return true;
-  if (stops === 'all') return false;
-  if (s.active === p) return !(s.step === 'main1' || s.step === 'main2' || (s.step === 'declareBlockers' && hasInstantPlay(s, p)));
-  return !((s.step === 'end' || s.step === 'declareAttackers') && hasInstantPlay(s, p));
+  const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
+  return !(s.active === p ? stops.mine : stops.theirs).includes(step);
 }
 
 export function ptOf(s: GameState, id: ObjId): { power: number; toughness: number; base?: [number, number] } | null {

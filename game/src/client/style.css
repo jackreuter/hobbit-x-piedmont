@@ -106,7 +106,7 @@ a { color: var(--red); }
 /* The middle of the table is just a gold line between the two sides. */
 
 /* Phases run along the bottom of the table, one line between Rackham ornaments. */
-.band { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; padding: 1px 12px; background: #5f1811; box-shadow: 0 0 6px rgba(0,0,0,.35); }
+.band { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; padding: 6px 12px; background: #5f1811; box-shadow: 0 0 6px rgba(0,0,0,.35); }
 .band-title { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; overflow: hidden; margin-right: min(330px, 30%); }
 .band-title span { font: 400 19px var(--display); color: var(--red); white-space: nowrap; }
 .band-title img { height: 20px; max-width: 100%; opacity: .7; object-fit: contain; filter: invert(1) sepia(.6) saturate(1.4); }
@@ -421,3 +421,12 @@ button.mana { min-width: 34px; }
 /* The player badges are a touch bigger: name, life and floating mana all easy to read. */
 .player-badge .mana-sym { font-size: 15px; gap: 3px; padding: 1px 3px; }
 .player-badge .mana-sym i { width: 20px; height: 20px; }
+/* Phase stops: a small triangle above each step (your turn) and below it (opponent's turn); white = stop. */
+.phases .phase { position: relative; }
+.phases .stop { position: absolute; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; cursor: pointer; opacity: .28; }
+.phases .stop::after { content: ''; position: absolute; left: -9px; top: -6px; width: 18px; height: 12px; } /* bigger click area */
+.phases .stop.mine { top: -6px; border-top: 5px solid #efe6d0; }
+.phases .stop.theirs { bottom: -6px; border-bottom: 5px solid #efe6d0; }
+.phases .stop.set { opacity: 1; }
+.phases .stop:hover { opacity: .75; }
+.phases .stop.set:hover { opacity: .85; }

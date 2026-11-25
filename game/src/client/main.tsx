@@ -8,11 +8,11 @@ import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
 import { totalCost, type ManaCost } from '../engine/mana';
-import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Target } from '../engine/types';
+import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  moveLabel, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type Stops,
+  moveLabel, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
 
@@ -196,7 +196,21 @@ const EMPTY_UI: UIState = { build: null, menu: null, stackMenu: null, attackers:
 function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () => void }) {
   const [ui, setUi] = useState<UIState>(EMPTY_UI);
   const [error, setError] = useState<string | null>(null);
-  const [stops, setStops] = useState<Stops>('smart');
+  // Each player's phase stops (kept on this device).
+  const [allStops, setAllStops] = useState<[PhaseStops, PhaseStops]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('hobbit-stops') ?? 'null');
+      if (Array.isArray(v) && v.length === 2) return v as [PhaseStops, PhaseStops];
+    } catch { /* storage unavailable */ }
+    return [DEFAULT_STOPS, DEFAULT_STOPS];
+  });
+  const toggleStop = (p: PlayerId, side: 'mine' | 'theirs', step: Step) => {
+    const cur = allStops[p][side];
+    const next = [...allStops] as [PhaseStops, PhaseStops];
+    next[p] = { ...allStops[p], [side]: cur.includes(step) ? cur.filter((x) => x !== step) : [...cur, step] };
+    setAllStops(next);
+    try { localStorage.setItem('hobbit-stops', JSON.stringify(next)); } catch { /* storage unavailable */ }
+  };
   const [lock, setLock] = useState<'auto' | PlayerId>('auto');
   const [peek, setPeek] = useState(false);
   const [skipTurn, setSkipTurn] = useState<number | null>(null);
@@ -228,7 +242,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
   const isOnline = ctl.kind === 'online';
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
-  const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? decider : lock);
+  // On a shared screen the view follows whoever decides, but not a player who is about to auto-pass:
+  // otherwise the table flips back and forth for a moment on every pass.
+  const lastViewer = useRef<PlayerId>(decider);
+  const passingThrough = s.pending?.kind === 'priority' && !paused && shouldAutoPass(s, decider, allStops[decider], skipTurn);
+  const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? (passingThrough ? lastViewer.current : decider) : lock);
+  lastViewer.current = viewer;
   const opp: PlayerId = viewer === 0 ? 1 : 0;
   const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
 
@@ -280,10 +299,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (skipTurn !== null && s.turn > skipTurn && s.step === 'main1') { setSkipTurn(null); return; }
     if (paused || s.pending?.kind !== 'priority') return;
     const p = s.pending.player;
-    if (!canAct(p) || !shouldAutoPass(s, p, stops, skipTurn)) return;
+    if (!canAct(p) || !shouldAutoPass(s, p, allStops[p], skipTurn)) return;
     const t = setTimeout(() => ctl.act(p, { type: 'pass' }, true), isOnline ? 150 : 0);
     return () => clearTimeout(t);
-  }, [s, stops, skipTurn, paused, ctl.rev]);
+  }, [s, allStops, skipTurn, paused, ctl.rev]);
 
   const act = (p: PlayerId, a: Action): boolean => {
     const err = ctl.act(p, a);
@@ -660,7 +679,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           useful={payLeft ?? undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
-          <div class="band"><Phases s={s} /></div>
+          <div class="band"><Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} /></div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => {
@@ -707,7 +726,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
               <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Both hands</label>
             </div>
           )}
-          <label class="small"><input type="checkbox" checked={stops === 'all'} onChange={() => setStops(stops === 'all' ? 'smart' : 'all')} /> Stop at every step</label>
+          <div class="muted small">Phase stops: click the marks on the phase bar. ▲ above = stop there on your turn, ▼ below = on {s.players[opp].name}'s turn.</div>
           <label class="small" title="Show manual fixes (move cards, change life, counters…) for fixing mistakes"><input type="checkbox" checked={showManual} onChange={toggleManual} /> Show manual fixes</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
           <div class="muted small">Space = pass / confirm · Esc = cancel · Ctrl/⌘+Z = undo a mana tap · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
@@ -1011,12 +1030,20 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
   );
 }
 
-function Phases({ s }: { s: GameState }) {
-  const steps = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'] as const;
+/** The phase bar. The small marks above / below each step are your stops for your turn / your opponent's. */
+function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onToggle: (side: 'mine' | 'theirs', step: Step) => void }) {
   return (
     <div class="phases">
       <span class="turn">Turn {s.turn} · {s.players[s.active].name}</span>
-      {steps.map((st) => <span key={st} class={s.step === st || (st === 'combatDamage' && s.step === 'firstStrikeDamage') ? 'on' : ''}>{STEP_LABEL[st]}</span>)}
+      {STOP_STEPS.map((st) => (
+        <span key={st} class={`phase ${s.step === st || (st === 'combatDamage' && s.step === 'firstStrikeDamage') ? 'on' : ''}`}>
+          <i class={`stop mine ${stops.mine.includes(st) ? 'set' : ''}`} title={`${stops.mine.includes(st) ? 'Stops' : "Doesn't stop"} here on your turn (click to change)`}
+            onClick={(e) => { e.stopPropagation(); onToggle('mine', st); }} />
+          {STEP_LABEL[st]}
+          <i class={`stop theirs ${stops.theirs.includes(st) ? 'set' : ''}`} title={`${stops.theirs.includes(st) ? 'Stops' : "Doesn't stop"} here on your opponent's turn (click to change)`}
+            onClick={(e) => { e.stopPropagation(); onToggle('theirs', st); }} />
+        </span>
+      ))}
     </div>
   );
 }
