@@ -1,0 +1,28 @@
+/* The lobby uses the same bound parchment page as the cube site. */
+body:has(.lobby-setup) {
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.setup.lobby-setup {
+  position: relative; max-width: 860px; min-height: 0; margin: 40px auto 72px;
+  padding: clamp(28px, 5vw, 48px) clamp(14px, 5vw, 52px);
+  border: 1px solid var(--rule);
+  outline: 3px double color-mix(in srgb, var(--ink-soft) 70%, transparent); outline-offset: 6px;
+  background-color: color-mix(in srgb, var(--page) 45%, var(--bg));
+  background-repeat: repeat-y; background-size: 100% auto;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 17px; line-height: 1.5;
+}
+.lobby-corner { position: absolute; width: clamp(38px, 8vw, 62px); aspect-ratio: 87 / 107; background: url('/art/site-corner.png') center / contain no-repeat; opacity: .9; pointer-events: none; }
+.lobby-corner.tl { top: -14px; left: -14px; }
+.lobby-corner.tr { top: -14px; right: -14px; transform: scaleX(-1); }
+.lobby-corner.bl { bottom: -14px; left: -14px; transform: scaleY(-1); }
+.lobby-corner.br { bottom: -14px; right: -14px; transform: scale(-1, -1); }
+.lobby-plate { margin: 8px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lobby-setup .setup-art { width: clamp(150px, 34vw, 230px); height: auto; max-width: 100%; display: block; border: 6px solid var(--page); border-radius: 0; outline: 1px solid var(--ink-soft); box-shadow: 0 6px 18px rgba(40,26,10,.28); }
+.lobby-plate figcaption { font: italic 15px var(--fell); color: var(--ink-soft); }
+.lobby-setup h1 { font-size: clamp(38px, 7vw, 64px); }
+.lobby-setup .setup-band { width: min(300px, 80%); height: auto; margin-top: 4px; opacity: 1; }
+.lobby-setup .setup-side { max-width: none; margin-top: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.lobby-setup .setup-side h2 { font: 400 28px var(--display); margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.lobby-setup .setup-side h2::first-letter { font-size: 1.5em; line-height: 1; color: var(--red); padding: .02em .12em 0; margin-right: .05em; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 13%, var(--page)); box-shadow: inset 0 0 0 2px var(--page), inset 0 0 0 3px color-mix(in srgb, var(--gold) 55%, transparent); }
+@media (max-width: 640px) { .lobby-setup .lobby-main { flex-wrap: wrap; } .lobby-setup .lobby-acts { max-width: 100%; } }

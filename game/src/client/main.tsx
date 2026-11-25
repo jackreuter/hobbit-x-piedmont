@@ -18,6 +18,8 @@ import {
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
+import './lobby.css';
+import { applyLobbyParchment } from './lobby-parchment';
 
 const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
@@ -136,6 +138,8 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
 }
 
 function Setup() {
+  const parchment = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
   const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && DECKS[store.get(DECK_KEY)!] ? store.get(DECK_KEY)! : 'd1-tim'));
   const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
@@ -200,11 +204,15 @@ function Setup() {
   };
 
   return (
-    <div class="setup">
-      <img class="setup-art" src="/art/hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
+    <div class="setup lobby-setup" ref={parchment}>
+      {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
+      <figure class="lobby-plate">
+        <img class="setup-art" src="/art/site-hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
+        <figcaption>“In dragon’s form he now watches the hoard”</figcaption>
+      </figure>
       <h1>The Hobbit Cube</h1>
       <div class="setup-eyebrow">Play a game</div>
-      <img class="setup-band" src="/art/band.png" alt="" />
+      <img class="setup-band" src="/art/site-band.png" alt="" />
 
       <div class="setup-side new-game">
         <h2>New game</h2>
