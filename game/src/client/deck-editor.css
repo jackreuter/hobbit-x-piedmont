@@ -16,8 +16,8 @@ button.deck-piece + button.deck-piece { margin-top: calc(-140% + 28px); }
 button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1px; }
 .deck-piece img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 .deck-confirm { padding-top: 10px; border-top: 1px solid var(--rule); margin-top: 10px; }
-.deck-actions { display: flex; gap: 8px; }
-.deck-actions button { flex: 1; white-space: nowrap; padding: 5px 8px; }
+.deck-actions { display: flex; gap: 6px; }
+.deck-actions button { flex: 1; white-space: nowrap; padding: 5px 6px; font-size: 12px; }
 .deck-confirm > span { display: block; font-size: 13px; margin-bottom: 8px; }
 .deck-count { font: 24px var(--label); white-space: nowrap; color: var(--red); }
 .deck-count.valid { color: var(--green); }
@@ -39,7 +39,7 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-drag-ghost img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 
 .deck-composition { font-size: 18px; }
-.deck-inspector { width: clamp(250px, 25vw, 340px); flex-shrink: 0; padding: 14px; overflow-y: auto; background: var(--page); border-left: 1px solid var(--rule); }
+.deck-inspector { width: clamp(230px, calc(clamp(150px, calc(100dvh - 485px), 360px) * .72 + 29px), 289px); flex-shrink: 0; padding: 14px; overflow-y: auto; background: var(--page); border-left: 1px solid var(--rule); }
 .deck-card-preview { height: clamp(150px, calc(100dvh - 485px), 360px); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
 .deck-card-preview img { display: block; max-width: 100%; max-height: 100%; border-radius: 4.5%; box-shadow: 0 4px 12px #0003; }
 .deck-card-preview > p { color: var(--ink-soft); font-style: italic; }
