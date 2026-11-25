@@ -1053,7 +1053,6 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
           {otherGroups.map((g) => (
             <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>} title={g.length > 1 ? `${g.length} × ${getDef(s.objects[g[0]].def).name}` : undefined}>
               {g.map((id) => perm(id, 'land'))}
-              {g.length > 1 && <span class="pile-count">{g.length}</span>}
             </div>
           ))}
         </div>

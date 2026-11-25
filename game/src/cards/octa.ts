@@ -78,7 +78,8 @@ export const OCT_TOKENS: CardDef[] = [
   { key: 'token-wolf', name: 'Wolf', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Wolf'], power: 2, toughness: 2 },
   { key: 'token-bird', name: 'Bird', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Bird'], power: 1, toughness: 1, keywords: ['flying'] },
   { key: 'token-fractal', name: 'Fractal', token: true, colors: ['G', 'U'], types: ['Creature'], subtypes: ['Fractal'], power: 0, toughness: 0 },
-  { key: 'token-manifest', name: 'Face-down creature', token: true, colors: [], types: ['Creature'], subtypes: [], power: 2, toughness: 2 },
+  { key: 'token-manifest', name: 'Face-down creature', token: true, colors: [], types: ['Creature'], subtypes: [], power: 2, toughness: 2,
+    image: 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg' }, // shown face down
 ];
 
 export const OCT_A: CardDef[] = [

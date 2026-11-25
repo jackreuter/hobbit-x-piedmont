@@ -8096,6 +8096,22 @@
    "Creature"
   ]
  },
+ "token-ally": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/0/1/01439983-8394-4a0c-9e9e-92a3f1927fe3.jpg?1783904746",
+  "keywords": [],
+  "name": "Ally",
+  "power": 1,
+  "subtypes": [
+   "Ally"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
  "token-army": {
   "cost": "",
   "image": "https://cards.scryfall.io/normal/front/2/e/2e2028b1-34c0-40b6-8f65-79f79a279996.jpg?1785497644",
@@ -8109,6 +8125,300 @@
   "supertypes": [],
   "text": "",
   "toughness": 0,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-assassin": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/1/9/19cb2062-86f0-4ce3-b5fb-d3c310f36ec3.jpg?1783910887",
+  "keywords": [
+   "menace"
+  ],
+  "name": "Assassin",
+  "power": 1,
+  "subtypes": [
+   "Assassin"
+  ],
+  "supertypes": [],
+  "text": "Menace (This creature can't be blocked except by two or more creatures.)",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-axe": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/6/f/6f7a3999-e341-43bb-9b8f-6c1a05b98906.jpg?1785497989",
+  "keywords": [],
+  "name": "Axe",
+  "subtypes": [
+   "Equipment"
+  ],
+  "supertypes": [],
+  "text": "Equipped creature gets +1/+0.\nEquip {2} ({2}: Attach to target creatre you control. Equip only as a sorcery.)",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "token-bear": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/3/1/31661af9-a40a-418c-82e3-b74aa14cc7c4.jpg?1785497718",
+  "keywords": [],
+  "name": "Bear",
+  "power": 2,
+  "subtypes": [
+   "Bear"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-bear4": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/1/d/1dbbdb0f-57a4-4b85-ba5c-1383f0efb3af.jpg?1783904746",
+  "keywords": [],
+  "name": "Bear",
+  "power": 4,
+  "subtypes": [
+   "Bear"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-bird": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/3/8/38476293-627e-44e6-a83e-24aaf3de8e9a.jpg?1783916654",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Bird",
+  "power": 1,
+  "subtypes": [
+   "Bird"
+  ],
+  "supertypes": [],
+  "text": "Flying",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-bird-soldier": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/9/e/9ed2d2f3-e1b0-41e0-a29d-31624e5e9004.jpg?1785524352",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Bird Soldier",
+  "power": 4,
+  "subtypes": [
+   "Bird",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "Flying",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-cadet": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/8/f/8f4534d8-2783-484f-8ebf-a47b1cc4c6df.jpg?1789734318",
+  "keywords": [],
+  "name": "Cadet",
+  "power": 2,
+  "subtypes": [
+   "Wizard",
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-centaur": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/8/8/880d5dc1-ceec-4c5f-93c2-c88b7dbfcac2.jpg?1783940382",
+  "keywords": [],
+  "name": "Centaur",
+  "power": 3,
+  "subtypes": [
+   "Centaur"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-citizen": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/3/9/398fbcd8-fac7-4396-9c69-5c72695121a9.jpg?1783905184",
+  "keywords": [],
+  "name": "Human Citizen",
+  "power": 1,
+  "subtypes": [
+   "Human",
+   "Citizen"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-clue": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/e/f/ef607895-d6d2-44ab-a6b4-84af55fce593.jpg?1783912603",
+  "keywords": [],
+  "name": "Clue",
+  "subtypes": [
+   "Clue"
+  ],
+  "supertypes": [],
+  "text": "{2}, Sacrifice this token: Draw a card.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "token-dragon": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/1/e/1e4408fa-8037-42f1-989e-2da84867f76c.jpg?1785497692",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Dragon",
+  "power": 6,
+  "subtypes": [
+   "Dragon"
+  ],
+  "supertypes": [],
+  "text": "Flying",
+  "toughness": 6,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-dwarf": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/9/f/9fcb3a3f-c0d4-43d4-8549-826a38bfa27d.jpg?1788932088",
+  "keywords": [],
+  "name": "Dwarf",
+  "power": 2,
+  "subtypes": [
+   "Dwarf"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-elf": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/7/6/761c7c31-c6c5-44e2-a845-f590542b6eda.jpg?1785497812",
+  "keywords": [],
+  "name": "Elf",
+  "power": 1,
+  "subtypes": [
+   "Elf"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-food": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/4/a/4a029bdc-92e3-4d85-8af5-e33429a5f017.jpg?1783916042",
+  "keywords": [],
+  "name": "Food",
+  "subtypes": [
+   "Food"
+  ],
+  "supertypes": [],
+  "text": "{2}, {T}, Sacrifice this token: You gain 3 life.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "token-fractal": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/9/1/910f48ab-b04e-4874-b31d-a86a7bc5af14.jpg?1783927192",
+  "keywords": [],
+  "name": "Fractal",
+  "power": 0,
+  "subtypes": [
+   "Fractal"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 0,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-germ": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/7/d/7dfd481c-94ad-4a2e-a396-3d4a10bacc33.jpg?1783923721",
+  "keywords": [],
+  "name": "Phyrexian Germ",
+  "power": 0,
+  "subtypes": [
+   "Phyrexian",
+   "Germ"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 0,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-goat": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/f/a/fa815976-a443-4d8b-acd5-cd3b5202654e.jpg?1783902809",
+  "keywords": [],
+  "name": "Goat",
+  "power": 0,
+  "subtypes": [
+   "Goat"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-goblin": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/f/9/f9b8316a-ec6d-43de-a1c5-6ef3c5c53146.jpg?1783918314",
+  "keywords": [],
+  "name": "Goblin",
+  "power": 1,
+  "subtypes": [
+   "Goblin"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
   "types": [
    "Creature"
   ]
@@ -8130,6 +8440,174 @@
    "Creature"
   ]
  },
+ "token-kithkin": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/2/e/2ed11e1b-2289-48d2-8d96-ee7e590ecfd4.jpg?1783904325",
+  "keywords": [],
+  "name": "Kithkin",
+  "power": 1,
+  "subtypes": [
+   "Kithkin"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-mowu": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/5/8/5868190d-18f6-43b6-af83-9e0ef585687d.jpg?1789735768",
+  "keywords": [],
+  "name": "Mowu",
+  "power": 3,
+  "subtypes": [
+   "Dog"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-mutagen": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/6/5/6559c423-449c-4e8e-8384-3ce78183e317.jpg?1783904002",
+  "keywords": [],
+  "name": "Mutagen",
+  "subtypes": [
+   "Mutagen"
+  ],
+  "supertypes": [],
+  "text": "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+  "types": [
+   "Artifact"
+  ]
+ },
+ "token-pilot": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/8/6/8672d795-04f9-4089-9c92-6d6ff628da12.jpg?1783907682",
+  "keywords": [],
+  "name": "Pilot",
+  "power": 1,
+  "subtypes": [
+   "Pilot"
+  ],
+  "supertypes": [],
+  "text": "This token saddles Mounts and crews Vehicles as though its power were 2 greater.",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-robot": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/0/8/08497fc5-1c0e-4c3c-a356-bf4b34bd4c45.jpg?1783904001",
+  "keywords": [],
+  "name": "Robot",
+  "power": 1,
+  "subtypes": [
+   "Robot"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature",
+   "Artifact"
+  ]
+ },
+ "token-samurai": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/f/6/f68e5337-6e44-4f8f-a102-2f97b433beea.jpg?1783923716",
+  "keywords": [
+   "vigilance"
+  ],
+  "name": "Samurai",
+  "power": 2,
+  "subtypes": [
+   "Samurai"
+  ],
+  "supertypes": [],
+  "text": "Vigilance",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-soldier": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/1/0/10322962-5b45-438f-9d28-225414721c34.jpg?1783915261",
+  "keywords": [],
+  "name": "Soldier",
+  "power": 1,
+  "subtypes": [
+   "Soldier"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-spirit": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/b/5/b53ee2f0-afbd-491f-b3b8-c9997f175199.jpg?1783916045",
+  "keywords": [
+   "flying"
+  ],
+  "name": "Spirit",
+  "power": 1,
+  "subtypes": [
+   "Spirit"
+  ],
+  "supertypes": [],
+  "text": "Flying",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-squirrel": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/a/a/aa846cf5-c618-4304-bb92-5df936ebca9b.jpg?1783930229",
+  "keywords": [],
+  "name": "Squirrel",
+  "power": 1,
+  "subtypes": [
+   "Squirrel"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-stone-boulder": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/3/4/3440e247-a733-4609-9d80-d4a5fc58ae46.jpg?1785502811",
+  "keywords": [
+   "defender"
+  ],
+  "name": "Stone Boulder",
+  "power": 3,
+  "subtypes": [
+   "Wall"
+  ],
+  "supertypes": [],
+  "text": "Defender",
+  "toughness": 1,
+  "types": [
+   "Creature",
+   "Artifact"
+  ]
+ },
  "token-treasure": {
   "cost": "",
   "image": "https://cards.scryfall.io/normal/front/c/6/c6e096bb-ad9e-4a8b-8b42-26852fa32c1d.jpg?1783902770",
@@ -8144,6 +8622,40 @@
    "Artifact"
   ]
  },
+ "token-treefolk": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/b/f/bf661b43-53eb-4e51-8152-420f6d8c925f.jpg?1783916059",
+  "keywords": [],
+  "name": "Treefolk",
+  "power": 0,
+  "subtypes": [
+   "Treefolk"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 0,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-wall": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/e/8/e8ae8c31-70cb-44e1-a105-f4d29f1f9356.jpg?1783933354",
+  "keywords": [
+   "defender"
+  ],
+  "name": "Wall",
+  "power": 0,
+  "subtypes": [
+   "Wall"
+  ],
+  "supertypes": [],
+  "text": "Defender",
+  "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
  "token-warrior": {
   "cost": "",
   "image": "https://cards.scryfall.io/normal/front/7/e/7edc0515-a130-45a7-aa09-0e23bba41587.jpg?1783906783",
@@ -8156,6 +8668,38 @@
   "supertypes": [],
   "text": "",
   "toughness": 1,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-wolf": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/e/0/e07312b9-f3c1-4e36-88fc-b29cde581eb6.jpg?1785497932",
+  "keywords": [],
+  "name": "Wolf",
+  "power": 2,
+  "subtypes": [
+   "Wolf"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "token-zombie": {
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/front/e/2/e29a360b-11fd-42ba-82ba-de8f7e136c20.jpg?1783908588",
+  "keywords": [],
+  "name": "Zombie",
+  "power": 2,
+  "subtypes": [
+   "Zombie"
+  ],
+  "supertypes": [],
+  "text": "",
+  "toughness": 2,
   "types": [
    "Creature"
   ]

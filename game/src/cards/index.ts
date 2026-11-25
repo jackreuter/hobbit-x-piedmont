@@ -7,7 +7,7 @@ import {
   destroy, discard, draw, exile, firstObj, flicker, gainLife, grant, landsOf, loot, loseLife, makeTokens,
   mayPlayFromExile, pump, recruit, removeAllCounters, scry, searchLibrary, stackItemFor, surveil, T, tap, untap,
 } from '../engine/effects';
-import { getDef, register } from '../engine/registry';
+import { allDefs, getDef, register } from '../engine/registry';
 import { randInt, shuffle } from '../engine/rng';
 import { chars, exists, moveObject, obj, on, opponent, snapshot } from '../engine/state';
 import type { GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot } from '../engine/types';
@@ -497,3 +497,6 @@ register(
 
 export const TIM_IDS = tim.map((c) => c.key);
 export const ERIC_IDS = eric.map((c) => c.key);
+
+// Every token shows its printed token's art (scripts/card_data.py maps them), wherever it's defined.
+for (const d of allDefs()) if (d.token && !d.image && DATA[d.key]?.image) d.image = DATA[d.key].image;
