@@ -444,3 +444,21 @@ button.mana { min-width: 34px; }
 /* An exiled card you may play stays in exile, outlined in gold (green glow when you can play it now). */
 .card.pile.may-play { outline: 2px dashed var(--gold); outline-offset: -2px; }
 .fan-item .card.pile.playable { box-shadow: 0 0 0 2px var(--green), 0 0 16px rgba(47,90,58,.9); }
+/* End of the game: a page of the Red Book with Smaug on his hoard, the result and both final life totals. */
+.result-backdrop { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 20px; background: rgba(20,16,12,.62); animation: fade-in .3s ease-out; }
+.result { display: flex; gap: 26px; align-items: stretch; max-width: min(760px, 96vw); background: var(--page); border: 9px solid #5f1811; border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--gold), 0 24px 60px rgba(0,0,0,.6); padding: 22px 26px 22px 22px; animation: result-in .45s cubic-bezier(.2,.9,.3,1.1); }
+@keyframes result-in { from { opacity: 0; transform: translateY(24px) scale(.94); } }
+.result-art { width: min(240px, 34vw); object-fit: cover; border-radius: 6px; border: 1px solid var(--rule); box-shadow: 0 4px 14px rgba(43,36,24,.3); }
+.result-body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; min-width: 0; }
+.result-title { font: 400 44px/1.05 var(--display); color: var(--red); }
+.result-orn { width: min(260px, 100%); opacity: .8; }
+.result-how { font: italic 18px var(--fell); color: var(--ink-soft); }
+.result-lives { display: flex; gap: 28px; margin: 8px 0 2px; }
+.result-life { display: flex; flex-direction: column; align-items: center; opacity: .75; }
+.result-life.won { opacity: 1; }
+.result-num { font: 400 56px/1 var(--display); color: var(--ink); }
+.result-life.won .result-num { color: var(--red); }
+.result-name { font: 15px var(--label); color: var(--ink-soft); }
+.result-turn { font: 13px var(--label); color: var(--ink-soft); margin-bottom: 6px; }
+@media (max-width: 640px) { .result { flex-direction: column; align-items: center; } .result-art { width: 160px; } }

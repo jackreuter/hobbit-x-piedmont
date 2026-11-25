@@ -218,6 +218,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  /** The end-of-game window was closed to look at the table. */
+  const [resultClosed, setResultClosed] = useState(false);
   /** "Turn 7 · Eric", shown across the table for a moment when a turn starts. */
   const [banner, setBanner] = useState<{ turn: number; text: string } | null>(null);
   /** A spell/ability you tried to play without enough mana: tap lands and it goes ahead once paid. */
@@ -714,10 +716,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="prompt-dock">
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
-            payLeft={payLeft}
+            payLeft={payLeft} onShowResult={() => setResultClosed(false)}
             onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
+        {s.pending?.kind === 'gameOver' && !resultClosed && (
+          <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
+        )}
         {ui.menu && s.objects[ui.menu.id] && (
           <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build} showManual={showManual}
             onRect={(rect) => { staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
@@ -1047,6 +1052,47 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
   );
 }
 
+/** The end of the game: who won and how, both players' final life, and what next. */
+function GameResult({ s, winner, you, online, onLook, onQuit }: {
+  s: GameState; winner: PlayerId | null; you: PlayerId | null; online: boolean; onLook: () => void; onQuit: () => void;
+}) {
+  const loser = winner === null ? null : (winner === 0 ? 1 : 0) as PlayerId;
+  const title = winner === null ? 'A draw' : you !== null ? (winner === you ? 'You win!' : `${s.players[winner].name} wins`) : `${s.players[winner].name} wins!`;
+  const how = (() => {
+    if (loser === null) return 'Both players lost at once.';
+    const l = s.players[loser];
+    if (s.log.some((x) => x.endsWith(`${l.name} concedes`))) return `${l.name} conceded.`;
+    if (l.life <= 0) return `${l.name} was brought to ${l.life} life.`;
+    if (l.drewFromEmpty) return `${l.name} had to draw from an empty library.`;
+    return `${l.name} lost the game.`;
+  })();
+  return (
+    <div class="result-backdrop">
+      <div class="result" role="dialog" aria-label={title}>
+        <img class="result-art" src={winner === null ? '/art/ring.png' : '/art/hoard.jpg'} alt="" />
+        <div class="result-body">
+          <div class="result-title">{title}</div>
+          <img class="result-orn" src="/art/band.png" alt="" />
+          <div class="result-how">{how}</div>
+          <div class="result-lives">
+            {s.players.map((pl) => (
+              <div key={pl.id} class={`result-life ${pl.id === winner ? 'won' : ''}`}>
+                <div class="result-num">{pl.life}</div>
+                <div class="result-name">{pl.name}{pl.id === winner ? ' · winner' : ''}</div>
+              </div>
+            ))}
+          </div>
+          <div class="result-turn">After {s.turn} turn{s.turn === 1 ? '' : 's'}</div>
+          <div class="row">
+            <button class="primary" onClick={onQuit}>{online ? 'Leave game' : 'New game'}</button>
+            <button onClick={onLook}>Look at the table</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The phase bar. The small marks above / below each step are your stops for your turn / your opponent's. */
 function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onToggle: (side: 'mine' | 'theirs', step: Step) => void }) {
   return (
@@ -1065,11 +1111,11 @@ function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onTog
   );
 }
 
-function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay, payLeft }: {
+function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay, payLeft, onShowResult }: {
   s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
   act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; canAct: boolean; onPassTurn: () => void;
   submit: (b: Build) => void; paying: Build | null; payReady: boolean; onCancelPay: () => void; onConfirmPay: () => void;
-  payLeft: ManaCost | null;
+  payLeft: ManaCost | null; onShowResult: () => void;
 }) {
   const pend = s.pending;
   const name = s.players[decider].name;
@@ -1127,7 +1173,12 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
   if (!pend) return <div class="prompt" />;
   switch (pend.kind) {
     case 'gameOver':
-      return <div class="prompt over"><div class="ptitle">{pend.winner === null ? 'Draw!' : `${s.players[pend.winner].name} wins!`}</div></div>;
+      return (
+        <div class="prompt over">
+          <div class="ptitle">{pend.winner === null ? 'Draw!' : `${s.players[pend.winner].name} wins!`}</div>
+          <div class="row"><button class="primary" onClick={onShowResult}>Show result</button></div>
+        </div>
+      );
     case 'priority':
       return (
         <div class="prompt">
