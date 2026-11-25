@@ -182,9 +182,9 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   // "Pass until next turn": pass everything (responses too) until the next turn starts.
   if (skipTurn !== null && s.turn <= skipTurn) return true;
   if (s.stack.length) {
-    // Something to respond to: you get a say only if you could actually respond (and not to your own spell).
-    if (s.stack[s.stack.length - 1].controller === p) return true;
-    return !hasInstantPlay(s, p);
+    // Every time your opponent puts something on the stack you get the chance to respond (whatever is in
+    // your hand); after putting something there yourself, you pass so they can.
+    return s.stack[s.stack.length - 1].controller === p;
   }
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);

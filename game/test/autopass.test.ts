@@ -38,3 +38,20 @@ describe('auto-pass runs straight to the next stop', () => {
     expect(sess.state.pending?.kind).not.toBe('priority');
   });
 });
+
+describe('responding on the stack', () => {
+  const both: [AutoPass, AutoPass] = [{ stops: DEFAULT_STOPS, skipTurn: null }, { stops: DEFAULT_STOPS, skipTurn: null }];
+  it('each new spell gives the other player a chance to respond, even with no instant in hand', async () => {
+    const { find, tgt } = await import('./helpers');
+    const sess = sessionAt({ ...scenario({ p0: { battlefield: [R, R, 'woe-249'], hand: ['hob-100'] }, p1: { battlefield: [R, R], hand: ['iko-136'] } }), autoPay: true });
+    // Tim casts a creature: Eric is asked (top of the stack is Tim's).
+    sess.act(0, { type: 'cast', card: find(sess.state, 0, 'hand', 'hob-100') });
+    runAutoPass(sess, both);
+    expect(where(sess.state)).toBe('0:main1:1');
+    // Eric responds with Shredded Sails on Tim's Prism: Eric passes his own spell, and Tim gets to respond.
+    sess.act(1, { type: 'cast', card: find(sess.state, 1, 'hand', 'iko-136'), mode: 0, targets: [[tgt(find(sess.state, 0, 'battlefield', 'woe-249'))]] });
+    runAutoPass(sess, both);
+    expect(sess.state.stack).toHaveLength(2);
+    expect(where(sess.state)).toBe('0:main1:0');
+  });
+});
