@@ -11,7 +11,7 @@ import type { GameState, ObjId } from '../src/engine/types';
 import { scenario } from './helpers';
 import { B, G, R, settle, U, W } from './cardkit';
 
-const LANDS = [W, W, W, W, W, W, U, U, U, U, U, U, B, B, B, B, B, B, R, R, R, R, R, R, G, G, G, G, G, G];
+const LANDS = [W, W, W, W, U, U, U, U, B, B, B, B, R, R, R, R, G, G, G, G];
 
 function board(key: string): GameState {
   const s = scenario({
