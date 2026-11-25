@@ -154,7 +154,13 @@ export interface CardDef {
   /** "As an additional cost to cast this spell, sacrifice ..." */
   additionalCost?: { sacrifice: SacrificeSpec };
   /** Alternative costs, e.g. freerunning. */
-  altCosts?: { name: string; cost: string; condition: (s: GameState, p: PlayerId) => boolean }[];
+  altCosts?: {
+    name: string; cost: string; condition: (s: GameState, p: PlayerId) => boolean;
+    /** Paying this cost replaces the card's additional cost (e.g. "sacrifice ... or pay {4}"). */
+    skipAdditional?: boolean;
+    /** Also return one of your permanents to its owner's hand as part of the cost (web-slinging). */
+    returnPermanent?: SacrificeSpec;
+  }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;
   entersTapped?: boolean | ((s: GameState, controller: PlayerId) => boolean);

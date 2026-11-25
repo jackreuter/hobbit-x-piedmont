@@ -9,17 +9,27 @@ import data from './data.json';
 export interface CardData {
   name: string; cost: string; types: CardDef['types']; subtypes: string[]; supertypes: string[];
   text: string; keywords: string[]; image: string; power?: number; toughness?: number;
+  adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
 }
+
+/** Card behaviour; an Adventure only needs its spell (name, cost and types come from the data). */
+export type Behaviour = Omit<Partial<CardDef>, 'adventure'> & {
+  adventure?: Omit<NonNullable<CardDef['adventure']>, 'name' | 'cost' | 'types'>;
+};
 export const DATA = data as Record<string, CardData>;
 
 /** A card from Scryfall data plus its behaviour. */
-export function card(key: string, behaviour: Partial<CardDef> = {}): CardDef {
+export function card(key: string, behaviour: Behaviour = {}): CardDef {
   const d = DATA[key];
   if (!d) throw new Error(`no Scryfall data for ${key}; add it to scripts/card-ids.txt and rerun card_data.py`);
+  const adventure = behaviour.adventure && d.adventure
+    ? { name: d.adventure.name, cost: d.adventure.cost, types: d.adventure.types, text: d.adventure.text, ...behaviour.adventure }
+    : undefined;
   return {
     key, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
     power: d.power, toughness: d.toughness, text: d.text, image: d.image,
     ...behaviour,
+    adventure,
     keywords: [...(d.keywords as CardDef['keywords'] & object), ...(behaviour.keywords ?? [])],
   };
 }

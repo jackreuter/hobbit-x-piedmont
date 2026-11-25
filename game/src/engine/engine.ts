@@ -2,7 +2,7 @@
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw } from './effects';
-import { emptyPool, parseCost, payFrom, totalCost, type ManaCost } from './mana';
+import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
@@ -17,7 +17,13 @@ import type {
 export type Action =
   | { type: 'pass' }
   | { type: 'playLand'; card: ObjId }
-  | { type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[]; pay?: ManaPay }
+  | {
+    type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[]; pay?: ManaPay;
+    /** Cast the Adventure half. */ adventure?: boolean;
+    /** Times kicked (kicker: 0 or 1; multikicker: any). */ kicked?: number;
+    /** The value chosen for X. */ x?: number;
+    /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
+  }
   | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
@@ -284,9 +290,10 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     const data = item.special.data;
     fn = (ctx) => sp.resolve(ctx, data);
   } else if (item.kind === 'spell') {
-    const mode = d.spell?.modes ? d.spell.modes[item.mode ?? 0] : undefined;
-    specs = (mode ?? d.spell)?.targets ?? [];
-    fn = (mode ?? d.spell)?.resolve;
+    const sp = spellFace(d, !!item.extra?.adventure).spell;
+    const mode = sp?.modes ? sp.modes[item.mode ?? 0] : undefined;
+    specs = (mode ?? sp)?.targets ?? [];
+    fn = (mode ?? sp)?.resolve;
   } else if (item.abilityKind === 'triggered') {
     const t = d.triggers![item.ability!];
     specs = t.targets ?? [];
@@ -310,18 +317,36 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   };
 
   if (item.kind === 'spell') {
-    if (fizzle) {
-      log(s, `${d.name} fizzles (no legal targets)`);
+    const adventure = !!item.extra?.adventure;
+    const name = adventure ? d.adventure!.name : d.name;
+    // Where an instant or sorcery goes afterwards: flashback exiles it; an Adventure waits in exile to be cast.
+    const afterwards = () => {
+      if (!exists(s, item.obj, 'stack')) return;
+      if (item.extra?.flashback) { moveObject(s, item.obj, 'exile'); return; }
+      if (adventure && !fizzle) {
+        const n = moveObject(s, item.obj, 'exile');
+        if (n !== null) s.mayPlay.push({ id: n, player: s.objects[n].owner, untilTurn: 1e9 });
+        return;
+      }
       moveObject(s, item.obj, 'graveyard');
-    } else if (d.types.some((t) => t !== 'Instant' && t !== 'Sorcery' && t !== 'Kindred')) {
+    };
+    if (fizzle) {
+      log(s, `${name} fizzles (no legal targets)`);
+      afterwards();
+    } else if (!adventure && d.types.some((t) => t !== 'Instant' && t !== 'Sorcery' && t !== 'Kindred')) {
       log(s, `${d.name} resolves`);
       const host = legal[0]?.[0];
       const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller });
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object') s.objects[n].attachedTo = host.id;
+      if (n !== null) {
+        const o = s.objects[n];
+        if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
+        d.onResolve?.(s, n, item);
+      }
     } else {
-      log(s, `${d.name} resolves`);
+      log(s, `${name} resolves`);
       fn?.(ctx);
-      if (exists(s, item.obj, 'stack')) moveObject(s, item.obj, 'graveyard');
+      afterwards();
     }
   } else if (!fizzle) {
     if (!optional || ask<boolean>(item.controller, { kind: 'yesno', prompt: optional })) fn?.(ctx);
@@ -403,7 +428,12 @@ function beginStep(s: GameState): void {
       }
       givePriority(s);
       return;
+    case 'upkeep':
+      emit(s, { kind: 'step', step: 'upkeep', active: a });
+      givePriority(s);
+      return;
     case 'end':
+      emit(s, { kind: 'step', step: 'end', active: a });
       for (const d of s.delayed.filter((x) => x.at === 'end')) {
         s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
       }
@@ -416,6 +446,7 @@ function beginStep(s: GameState): void {
       return;
     case 'beginCombat':
       s.combat = { attackers: [], blocks: [], blocked: [], firstStrikeDone: false, dealtFirstStrike: [] };
+      emit(s, { kind: 'step', step: 'beginCombat', active: a });
       givePriority(s);
       return;
     case 'declareAttackers': {
@@ -553,6 +584,7 @@ function landLimit(s: GameState, p: PlayerId): number {
 /** Can p play/cast this card from where it is (hand, or exile with permission)? */
 function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
+  if (o.zone === 'graveyard') return o.owner === p && graveyardCost(s, o) !== undefined;
   return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn);
 }
 
@@ -594,36 +626,52 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (!o || !playableZone(s, p, o)) return "you can't cast that card";
   const d = getDef(o.def);
   if (d.types.includes('Land')) return 'lands are played, not cast';
-  const instantSpeed = d.types.includes('Instant') || (d.keywords ?? []).includes('flash');
+  if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
+  const face = spellFace(d, !!a.adventure);
+  const instantSpeed = face.types.includes('Instant') || (!a.adventure && (d.keywords ?? []).includes('flash'));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
   let specs: TargetSpec[];
-  if (d.spell?.modes) {
-    if (a.mode === undefined || !d.spell.modes[a.mode]) return 'choose a mode';
-    specs = d.spell.modes[a.mode].targets ?? [];
-  } else specs = d.spell?.targets ?? [];
+  if (face.spell?.modes) {
+    if (a.mode === undefined || !face.spell.modes[a.mode]) return 'choose a mode';
+    specs = face.spell.modes[a.mode].targets ?? [];
+  } else specs = face.spell?.targets ?? [];
   const targets = a.targets ?? specs.map(() => []);
   const terr = validateTargets(s, specs, targets, p, o.id);
   if (terr) return terr;
 
+  const alt = a.alt ? d.altCosts?.find((x) => x.name === a.alt) : undefined;
   if (a.alt) {
-    const alt = d.altCosts?.find((x) => x.name === a.alt);
     if (!alt) return `no ${a.alt} cost`;
     if (!alt.condition(s, p)) return `can't use ${a.alt} now`;
   }
-  const cost = castCost(s, p, d, a.alt, targets);
+  if (a.kicked && !d.kicker) return "that spell can't be kicked";
+  if (a.kicked && !d.kicker!.multi && a.kicked > 1) return 'it can only be kicked once';
+  if (a.x !== undefined && (!Number.isInteger(a.x) || a.x < 0 || a.x > 30)) return 'choose a value for X';
+  const cost = castCost(s, p, d, a, targets);
   const sac = a.sacrifice ?? [];
-  const serr = validateSacrifice(s, p, d.additionalCost?.sacrifice, sac, o.id);
+  const serr = validateSacrifice(s, p, alt?.skipAdditional ? undefined : face.additionalCost?.sacrifice, sac, o.id);
   if (serr) return serr;
+  const returned = a.returned ?? [];
+  const rerr = validateSacrifice(s, p, alt?.returnPermanent, returned, o.id);
+  if (rerr) return rerr;
 
+  const fromGraveyard = o.zone === 'graveyard';
   s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id);
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
-  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode };
+  const extra: Record<string, number> = {};
+  if (a.adventure) extra.adventure = 1;
+  if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback) extra.flashback = 1; }
+  if (a.kicked) extra.kicked = a.kicked;
+  if (a.x !== undefined) extra.x = a.x;
+  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode, extra };
   s.stack.push(item);
   const perr = payWith(s, p, cost, a.pay);
   if (perr) return perr;
   for (const id of sac) moveObject(s, id, 'graveyard');
-  log(s, `${s.players[p].name} casts ${d.name}${a.alt ? ` (${a.alt})` : ''}`);
+  for (const id of returned) moveObject(s, id, 'hand');
+  const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
+  log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
   emitTargeted(s, item.id, p, targets);
   return;
@@ -777,8 +825,29 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
 }
 
 /** Pay a cost from the mana pool, tapping free mana sources for the rest. False if impossible. */
-function castCost(s: GameState, p: PlayerId, d: CardDef, alt: string | undefined, targets: Target[][]): ManaCost {
-  const cost = parseCost(alt ? d.altCosts?.find((x) => x.name === alt)?.cost : d.cost);
+/** The half of a card being cast: the card itself, or its Adventure. */
+function spellFace(d: CardDef, adventure: boolean): { types: CardDef['types']; cost?: string; spell?: CardDef['spell']; additionalCost?: CardDef['additionalCost'] } {
+  if (adventure && d.adventure) return { types: d.adventure.types, cost: d.adventure.cost, spell: d.adventure.spell, additionalCost: d.adventure.additionalCost };
+  return { types: d.types, cost: d.cost, spell: d.spell, additionalCost: d.additionalCost };
+}
+
+/** Flashback or mayhem cost if this graveyard card may be cast right now. */
+export function graveyardCost(s: GameState, o: GameObject): string | undefined {
+  const d = getDef(o.def);
+  if (d.flashback) return d.flashback;
+  if (d.mayhem && s.turnFlags[`discarded:${o.id}`]) return d.mayhem;
+  return undefined;
+}
+
+function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][]): ManaCost {
+  const o = s.objects[a.card];
+  const base = a.adventure ? d.adventure?.cost
+    : o?.zone === 'graveyard' ? graveyardCost(s, o)
+    : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
+    : d.cost;
+  let cost = parseCost(base);
+  if (a.x) cost.generic += a.x * xCount(base);
+  if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets));
   return cost;
 }
@@ -789,8 +858,9 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
     const o = s.objects[a.card];
     if (!o) return null;
     const d = getDef(o.def);
-    const specs = (d.spell?.modes ? d.spell.modes[a.mode ?? 0]?.targets : d.spell?.targets) ?? [];
-    return castCost(s, p, d, a.alt, a.targets ?? specs.map(() => []));
+    const sp = spellFace(d, !!a.adventure).spell;
+    const specs = (sp?.modes ? sp.modes[a.mode ?? 0]?.targets : sp?.targets) ?? [];
+    return castCost(s, p, d, a, a.targets ?? specs.map(() => []));
   }
   if (a.type === 'activate') {
     const o = s.objects[a.source];

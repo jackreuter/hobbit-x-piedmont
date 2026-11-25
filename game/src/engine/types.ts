@@ -211,7 +211,7 @@ export interface GameState {
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */
   logAt: number[];
-  turnFlags: Record<string, true>; // "only once each turn" bookkeeping, cleared each turn
+  turnFlags: Record<string, true | number>; // per-turn bookkeeping ("once each turn", draws), cleared each turn
   delayed: DelayedTrigger[];
   mayPlay: MayPlay[];
   extraCombats: number;

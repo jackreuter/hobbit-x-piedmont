@@ -9,15 +9,25 @@ import type { GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapsho
 
 export function draw(s: GameState, p: PlayerId, n = 1): void {
   for (let i = 0; i < n; i++) {
-    const pl = s.players[p];
-    if (pl.library.length === 0) {
-      pl.drewFromEmpty = true;
-      continue;
+    // Bard, King of Dale: every draw except the first in your draw step becomes two.
+    const firstInDrawStep = s.step === 'draw' && s.active === p && !s.turnFlags[`drawStep:${p}`];
+    if (s.step === 'draw' && s.active === p) s.turnFlags[`drawStep:${p}`] = true;
+    const doubled = !firstInDrawStep && s.battlefield.some((id) => s.objects[id].controller === p && getDef(s.objects[id].def).drawsTwo && !chars(s, s.objects[id]).noAbilities);
+    for (let k = 0; k < (doubled ? 2 : 1); k++) {
+      const pl = s.players[p];
+      if (pl.library.length === 0) {
+        pl.drewFromEmpty = true;
+        continue;
+      }
+      const id = moveObject(s, pl.library[0], 'hand')!;
+      s.turnFlags[`draws:${p}`] = (Number(s.turnFlags[`draws:${p}`]) || 0) + 1;
+      emit(s, { kind: 'draw', player: p, card: id });
     }
-    const id = moveObject(s, pl.library[0], 'hand')!;
-    emit(s, { kind: 'draw', player: p, card: id });
   }
 }
+
+/** How many cards p has drawn this turn. */
+export const drawsThisTurn = (s: GameState, p: PlayerId): number => Number(s.turnFlags[`draws:${p}`]) || 0;
 
 export function gainLife(s: GameState, p: PlayerId, n: number): void {
   if (n <= 0) return;
@@ -70,7 +80,8 @@ export function discard(s: GameState, id: ObjId): void {
   const o = obj(s, id);
   const snap = snapshot(s, o);
   log(s, `${s.players[o.owner].name} discards ${nameOf(s, id)}`);
-  moveObject(s, id, 'graveyard');
+  const n = moveObject(s, id, 'graveyard');
+  if (n !== null) s.turnFlags[`discarded:${n}`] = true; // for mayhem
   emit(s, { kind: 'discard', player: o.owner, card: snap });
 }
 
@@ -88,6 +99,12 @@ export function addMana(s: GameState, p: PlayerId, type: ManaType, n = 1): void 
 
 export function makeTokens(s: GameState, def: string, p: PlayerId, n = 1, opts: { tapped?: boolean } = {}): ObjId[] {
   const ids: ObjId[] = [];
+  // Token doublers (Bard, King of Dale).
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    const m = getDef(o.def).tokenMultiplier;
+    if (m && o.controller === p && !chars(s, o).noAbilities) n *= m;
+  }
   for (let i = 0; i < n; i++) ids.push(createToken(s, def, p, opts).id);
   if (n > 0) log(s, `${s.players[p].name} creates ${n} ${getDef(def).name}`);
   return ids;
@@ -212,7 +229,7 @@ export function counterItem(s: GameState, stackId: number): boolean {
     if (card && hasKw(s, card, "can't be countered")) return false;
     s.stack.splice(i, 1);
     log(s, `${getDef(it.def).name} is countered`);
-    if (card) moveObject(s, it.obj, 'graveyard');
+    if (card) moveObject(s, it.obj, it.extra?.flashback ? 'exile' : 'graveyard');
   } else {
     s.stack.splice(i, 1);
     log(s, `${getDef(it.def).name}'s ability is countered`);

@@ -1,6 +1,7 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
-import { apply, freeManaSources, targetCandidates, type Action } from '../engine/engine';
+import { apply, freeManaSources, graveyardCost, targetCandidates, type Action } from '../engine/engine';
+import { xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
 import { chars } from '../engine/state';
@@ -23,6 +24,8 @@ export interface Build {
   colors?: ManaType[];          // needs a color choice
   sac?: SacrificeSpec;
   sacrifice: ObjId[];
+  /** The chosen permanents are returned to hand (web-slinging) rather than sacrificed. */
+  returnInstead?: boolean;
   specs: TargetSpec[];
   targets: Target[][];
   step: number;                 // index of the spec being chosen
@@ -39,16 +42,50 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   if (!o) return [];
   const d = getDef(o.def);
   const items: MenuItem[] = [];
-  const playable = (o.zone === 'hand' && o.owner === p) || (o.zone === 'exile' && s.mayPlay.some((m) => m.id === id && m.player === p));
+  const fromGraveyard = o.zone === 'graveyard' && o.owner === p ? graveyardCost(s, o) : undefined;
+  const playable = (o.zone === 'hand' && o.owner === p) || (o.zone === 'exile' && s.mayPlay.some((m) => m.id === id && m.player === p)) || fromGraveyard !== undefined;
   if (playable) {
     if (d.types.includes('Land')) {
-      items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
-    } else if (d.spell?.modes) {
-      d.spell.modes.forEach((m, i) => items.push({ group: 'cast', label: `Cast — ${m.text}`, build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id, mode: i }, id, m.targets ?? [], d.additionalCost?.sacrifice) }));
+      if (o.zone !== 'graveyard') items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
-      items.push({ group: 'cast', label: 'Cast', build: newBuild(`Cast ${d.name}`, { type: 'cast', card: id }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
-      for (const alt of d.altCosts ?? []) {
-        items.push({ group: 'cast', label: `Cast for ${alt.name} ${alt.cost}`, build: newBuild(`Cast ${d.name} (${alt.name})`, { type: 'cast', card: id, alt: alt.name }, id, d.spell?.targets ?? [], d.additionalCost?.sacrifice) });
+      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : 'mayhem'} ${fromGraveyard})` : '';
+      // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
+      type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
+      const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];
+      const xs = xCount(d.cost) ? Array.from({ length: Math.min(9, manaSources(s, p) + 1) }, (_, i) => i).filter((x) => x > 0) : [undefined];
+      for (const x of xs) {
+        const xl = x !== undefined ? ` with X = ${x}` : '';
+        variants.push({ label: `Cast${how}${xl}`, extra: x !== undefined ? { x } : {}, sac: d.additionalCost?.sacrifice });
+        if (d.kicker && fromGraveyard === undefined) {
+          for (let k = 1; k <= (d.kicker.multi ? 3 : 1); k++) {
+            variants.push({ label: `Cast with kicker ${d.kicker.cost}${d.kicker.multi ? ` ×${k}` : ''}${xl}`, extra: { kicked: k, ...(x !== undefined ? { x } : {}) }, sac: d.additionalCost?.sacrifice });
+          }
+        }
+      }
+      if (fromGraveyard === undefined) {
+        for (const alt of d.altCosts ?? []) {
+          variants.push({ label: `Cast for ${alt.name} ${alt.cost}`, extra: { alt: alt.name }, sac: alt.skipAdditional ? undefined : d.additionalCost?.sacrifice, returnSpec: alt.returnPermanent });
+        }
+      }
+      for (const v of variants) {
+        const base = { type: 'cast' as const, card: id, ...v.extra };
+        const mk = (label: string, mode: number | undefined, specs: TargetSpec[]) => {
+          const b = newBuild(`Cast ${d.name}`, { ...base, ...(mode !== undefined ? { mode } : {}) }, id, specs, v.returnSpec ?? v.sac);
+          if (v.returnSpec) b.returnInstead = true;
+          items.push({ group: 'cast', label, build: b });
+        };
+        if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, m.targets ?? []));
+        else mk(v.label, undefined, d.spell?.targets ?? []);
+      }
+      // The Adventure half (from your hand only).
+      if (d.adventure && o.zone === 'hand') {
+        const a = d.adventure;
+        const add = (label: string, mode: number | undefined, specs: TargetSpec[]) => items.push({
+          group: 'cast', label,
+          build: newBuild(`Cast ${a.name}`, { type: 'cast', card: id, adventure: true, ...(mode !== undefined ? { mode } : {}) }, id, specs, a.additionalCost?.sacrifice),
+        });
+        if (a.spell.modes) a.spell.modes.forEach((m, i) => add(`Cast ${a.name} ${a.cost} — ${m.text}`, i, m.targets ?? []));
+        else add(`Cast ${a.name} ${a.cost}`, undefined, a.spell.targets ?? []);
       }
     }
   }
@@ -104,7 +141,13 @@ export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {
   if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
+  if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
+}
+
+/** Roughly how much mana p could make right now (for offering values of X). */
+function manaSources(s: GameState, p: PlayerId): number {
+  return freeManaSources(s, p).reduce((n, m) => n + m.amount, 0) + Object.values(s.players[p].manaPool).reduce((a, b) => a + b, 0);
 }
 
 // ---------- display helpers ----------
@@ -206,28 +249,25 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   const s = withAutoPay(state);
   const out = new Set<ObjId>();
   if (s.pending?.kind !== 'priority' || s.pending.player !== p) return out;
-  const ids = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id)];
+  const ids = [
+    ...s.players[p].hand,
+    ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
+    ...s.players[p].graveyard.filter((id) => s.objects[id] && graveyardCost(s, s.objects[id]) !== undefined),
+  ];
   for (const id of ids) {
-    const o = s.objects[id];
-    if (!o) continue;
-    const d = getDef(o.def);
-    try {
-      if (d.types.includes('Land')) {
-        if (!apply(s, p, { type: 'playLand', card: id }).error) out.add(id);
-        continue;
-      }
-      const modes = d.spell?.modes ? d.spell.modes.map((_, i) => i) : [undefined];
-      for (const mode of modes) {
-        const specs = (mode !== undefined ? d.spell!.modes![mode] : d.spell)?.targets ?? [];
-        const targets = specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
-        if (targets.some((t, i) => t.length < (specs[i].min ?? 1))) continue;
-        const sacSpec = d.additionalCost?.sacrifice;
-        const sacrifice = sacSpec
-          ? s.battlefield.filter((x) => s.objects[x].controller === p && sacSpec.filter(s, s.objects[x], id)).slice(0, sacSpec.count)
-          : undefined;
-        if (!apply(s, p, { type: 'cast', card: id, mode, targets, sacrifice }).error) { out.add(id); break; }
-      }
-    } catch { /* redacted copy can't simulate this one */ }
+    if (!s.objects[id]) continue;
+    // Try each way of casting it with the first legal choices.
+    for (const m of menuFor(s, p, id)) {
+      if (m.group !== 'cast' || !m.build) continue;
+      const b = m.build;
+      try {
+        const targets = b.specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
+        if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) continue;
+        const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && x !== id && b.sac!.filter(s, s.objects[x], id)).slice(0, b.sac.count) : [];
+        const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
+        if (!apply(s, p, a).error) { out.add(id); break; }
+      } catch { /* redacted copy can't simulate this one */ }
+    }
   }
   return out;
 }
