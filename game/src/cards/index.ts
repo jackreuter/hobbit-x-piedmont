@@ -21,6 +21,7 @@ import './octa';
 import './octb';
 import './cube1';
 import './cube2';
+import './cube3';
 
 // ---------- basics and tokens ----------
 

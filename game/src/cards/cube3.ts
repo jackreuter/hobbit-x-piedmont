@@ -1,0 +1,331 @@
+// The rest of the cube (cards not yet drafted), part 3.
+import type { CardDef, Ctx } from '../engine/def';
+import {
+  amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant, loseLife,
+  makeTokens, pump, sacrifice, scry, T,
+} from '../engine/effects';
+import { getDef, register } from '../engine/registry';
+import { chars, exists, moveObject, obj, opponent } from '../engine/state';
+import type { GameObject, ObjId } from '../engine/types';
+import {
+  allTargets, anotherEnters, atYour, attacks, biteDamage, card, controls, counterOn, counterTargetSpell, dies, drawDiscard,
+  equip, equipped, etb, fetchCard, food, hasSubtype, hasType, isArtifactObj, isBasicLand, isCreatureObj, isInstantOrSorcery,
+  landfall, lookAndTake, mana, manaAny, mill, spellsCastThisTurn, srcSnap, treasure, TT, youCast,
+} from './lib';
+
+const legendary = (s: Parameters<typeof chars>[0], o: GameObject) => chars(s, o).supertypes.includes('Legendary');
+const human = (s: Parameters<typeof chars>[0], o: GameObject) => chars(s, o).subtypes.includes('Human');
+const greatestPower = (s: Parameters<typeof chars>[0]) => Math.max(0, ...s.battlefield.filter((id) => isCreatureObj(s, s.objects[id])).map((id) => chars(s, s.objects[id]).power));
+const exileTopMayPlay = (c: Ctx, n: number, untilTurn: number) => {
+  for (let i = 0; i < n; i++) {
+    const top = c.s.players[c.controller].library[0];
+    if (top === undefined) return;
+    const id = moveObject(c.s, top, 'exile');
+    if (id !== null) c.s.mayPlay.push({ id, player: c.controller, untilTurn });
+  }
+};
+
+export const CUBE3: CardDef[] = [
+  card('iko-180', { spell: { // Channeled Force
+    targets: [T.player(), TT.upTo(T.creature('Up to one target creature'))],
+    resolve: (c) => {
+      // The discard is an additional cost; here it's chosen as the spell resolves.
+      const hand = c.s.players[c.controller].hand;
+      const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Discard X cards (X = how many you choose)', options: [...hand], min: 0, max: hand.length });
+      for (const id of pick) discard(c.s, id);
+      const x = pick.length;
+      const p = firstPlayer(c, 0);
+      if (p !== undefined) draw(c.s, p, x);
+      const t = c.targets[1]?.[0];
+      if (t && x) dealDamage(c.s, srcSnap(c), t, x);
+    },
+  } }),
+  card('iko-45', { spell: { targets: [TT.spell()], resolve: (c) => counterUnless(c, 4) } }), // Convolute
+  card('iko-82', { spell: { resolve: (c) => { // Dark Bargain
+    const top = c.s.players[c.controller].library.slice(0, 3);
+    const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put two into your hand (the other goes to your graveyard)', options: top, min: Math.min(2, top.length), max: Math.min(2, top.length), reveal: top });
+    for (const id of top) moveObject(c.s, id, pick.includes(id) ? 'hand' : 'graveyard');
+    dealDamage(c.s, srcSnap(c), { kind: 'player', id: c.controller }, 2);
+  } } }),
+  card('inr-273', { activated: [{ text: '{1}, Sacrifice: Search for a basic land card and put it into your hand.', cost: { mana: '{1}', sacrificeSelf: true }, resolve: (c) => void fetchCard(c, 'Search for a basic land card', isBasicLand, 'hand') }] }), // Traveler's Amulet
+  card('inr-42', { spell: { targets: [T.creature()], resolve: (c) => { pump(c.s, [firstObj(c)!], 2, 2); if (controls(c.s, c.controller, (o) => hasSubtype(o, 'Equipment')).length) makeTokens(c.s, 'token-human-soldier', c.controller); } } }), // Strength of Arms
+  card('jmp-329', { spell: { resolve: (c) => void makeTokens(c.s, 'token-goblin', c.controller, 4) } }), // Goblin Rally
+  card('ltc-493', { // Legolas's Quick Reflexes
+    partial: 'Split second and the "deals damage when it becomes tapped" ability are not automated.',
+    spell: { targets: [T.creature()], resolve: (c) => { const t = firstObj(c)!; obj(c.s, t).tapped = false; grant(c.s, [t], ['reach', 'hexproof']); } },
+  }),
+  card('ltc-494', { // Gimli's Reckless Might
+    statics: [{ text: 'Creatures you control have haste.', layer: 6, affects: (s, self, o) => o.controller === self.controller && isCreatureObj(s, o), apply: (c) => c.keywords.add('haste') }],
+    triggers: [{
+      text: 'Formidable — whenever you attack, if your creatures have total power 8 or greater, target attacking creature you control fights up to one target creature you don\'t control.',
+      on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && creaturesOf(s, self.controller).reduce((n, id) => n + chars(s, obj(s, id)).power, 0) >= 8,
+      targets: [T.where('Target attacking creature you control', (s, o, ctl) => o.controller === ctl && !!s.combat?.attackers.includes(o.id)), TT.upTo(T.where("Up to one target creature you don't control", (s, o, ctl) => isCreatureObj(s, o) && o.controller !== ctl))],
+      resolve: (c) => { const a = firstObj(c, 0), b = firstObj(c, 1); if (a === undefined || b === undefined) return; biteDamage(c, a, { kind: 'object', id: b }); biteDamage(c, b, { kind: 'object', id: a }); },
+    }],
+  }),
+  card('ltc-495', { flashback: '{4}{R}{R}{R}', spell: { resolve: (c) => { c.s.turnFlags[`triple:${c.controller}`] = true; } } }), // Isengard Unleashed
+  card('ltc-499', { // Rally the Galadhrim
+    partial: 'Conspire (tap two creatures to copy it) is not automated.',
+    spell: { targets: [T.creatureYouControl()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) makeTokens(c.s, c.s.objects[t].def, c.controller); } },
+  }),
+  card('ltc-502', { // Galadhrim Brigade
+    kicker: { cost: '{1}{G}', multi: true, name: 'Squad' },
+    onResolve: (s, id, item) => { if (item.extra?.kicked) makeTokens(s, s.objects[id].def, s.objects[id].controller, item.extra.kicked); },
+    statics: [{ text: 'Other Elves you control get +1/+1.', layer: '7c', affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && isCreatureObj(s, o) && chars(s, o).subtypes.includes('Elf'), apply: (c) => { c.power += 1; c.toughness += 1; } }],
+  }),
+  card('ltc-503', { spell: { resolve: (c) => { // Olórin's Searing Light
+    const opp = opponent(c.controller);
+    const theirs = creaturesOf(c.s, opp);
+    if (!theirs.length) return;
+    const top = Math.max(...theirs.map((id) => chars(c.s, obj(c.s, id)).power));
+    const opts = theirs.filter((id) => chars(c.s, obj(c.s, id)).power === top);
+    const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Exile a creature with the greatest power among your creatures', options: opts, min: 1, max: 1 });
+    moveObject(c.s, pick, 'exile');
+    if (c.s.players[c.controller].graveyard.filter((id) => isInstantOrSorcery(c.s.objects[id])).length >= 2) dealDamage(c.s, srcSnap(c), { kind: 'player', id: opp }, top);
+  } } }),
+  card('ltc-504', { // Sorcerous Squall
+    partial: 'Delve (exile cards from your graveyard to pay) is not automated: exile them with manual fixes and untap that much mana.',
+    spell: { targets: [T.opponent()], resolve: (c) => {
+      const opp = opponent(c.controller);
+      mill(c.s, opp, 9);
+      for (const id of c.s.players[opp].graveyard) if (isInstantOrSorcery(c.s.objects[id])) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, free: true, exileAfter: true });
+    } },
+  }),
+  card('ltc-505', { // Rammas Echor, Ancient Shield
+    partial: 'Exalted for defenders is approximated: a creature attacking alone gets +1/+1 for each defender you control.',
+    triggers: [
+      { text: 'Whenever you cast your second spell each turn, draw a card, then create a 0/3 Wall with defender.', on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && spellsCastThisTurn(s, self.controller) === 2, resolve: (c) => { draw(c.s, c.controller); makeTokens(c.s, 'token-wall', c.controller); } },
+      { text: 'Exalted (defenders): a creature attacking alone gets +1/+1 for each.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length === 1 && controls(s, self.controller, (o) => chars(s, o).keywords.has('defender')).length > 0, resolve: (c) => { if (c.event?.kind !== 'attackersDeclared') return; const n = controls(c.s, c.controller, (o) => chars(c.s, o).keywords.has('defender')).length; pump(c.s, c.event.attackers, n, n); } },
+    ],
+  }),
+  card('ltc-506', { // Courageous Resolve
+    partial: 'Protection from your opponents is approximated as hexproof and unblockable; fateful hour is not automated.',
+    spell: { targets: [TT.upTo(T.creatureYouControl())], resolve: (c) => { const t = firstObj(c); if (t !== undefined) grant(c.s, [t], ['hexproof', 'unblockable' as never]); draw(c.s, c.controller); } },
+  }),
+  card('ltc-508', { partial: 'Goad and splice are not automated: the chosen creature should attack another player if able.', spell: { resolve: (c) => {
+    const opp = opponent(c.controller);
+    const opts = creaturesOf(c.s, opp);
+    const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Choose a creature you control (it is tapped)', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
+    if (pick !== undefined) obj(c.s, pick).tapped = true;
+  } } }), // Fell Beast's Shriek
+  card('ltc-509', { partial: 'Cascade (twice) is not automated: reveal and cast those cards by hand.', spell: { resolve: (c) => { // Call Forth the Tempest
+    const total = c.s.turnLog.filter((e) => e.kind === 'cast' && e.controller === c.controller && e.stackId !== c.item?.id).reduce((n, e) => n + (e.kind === 'cast' ? chars(c.s, { ...(c.s.objects[e.card] ?? { def: e.def, zone: 'hand', counters: {} }) } as GameObject).manaValue : 0), 0);
+    for (const id of creaturesOf(c.s, opponent(c.controller))) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, total);
+  } } }),
+  card('ltc-510', { // Nazgûl Battle-Mace
+    partial: 'Taking sacrificed permanents (unless they pay 3 life) is not automated.',
+    statics: [equipped(0, 0, (c) => { c.keywords.add('menace'); c.keywords.add('deathtouch'); })], activated: [equip('{3}')],
+    triggers: [{ text: 'Annihilator 1 — whenever equipped creature attacks, defending player sacrifices a permanent.', on: (s, e, self) => e.kind === 'attacks' && s.objects[self.id]?.attachedTo === e.attacker, resolve: (c) => {
+      const opp = opponent(c.controller);
+      const opts = c.s.battlefield.filter((id) => c.s.objects[id].controller === opp);
+      const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Sacrifice a permanent', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
+      if (pick !== undefined) sacrifice(c.s, pick);
+    } }],
+  }),
+  card('ltc-511', { // Witch-king, Sky Scourge
+    triggers: [
+      { text: 'Whenever you attack with one or more Wraiths, exile the top X cards (their total power). You may play them this turn.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.some((id) => chars(s, obj(s, id)).subtypes.includes('Wraith')), resolve: (c) => {
+        if (c.event?.kind !== 'attackersDeclared') return;
+        const x = c.event.attackers.filter((id) => exists(c.s, id, 'battlefield') && chars(c.s, obj(c.s, id)).subtypes.includes('Wraith')).reduce((n, id) => n + chars(c.s, obj(c.s, id)).power, 0);
+        exileTopMayPlay(c, x, c.s.turn);
+      } },
+      dies('Undying (if it had no +1/+1 counters, return it with one).', (c) => {
+        if (c.event?.kind !== 'zoneChange' || c.event.newId === null || (c.event.obj.counters['+1/+1'] ?? 0) > 0) return;
+        const n = moveObject(c.s, c.event.newId, 'battlefield', { controller: c.event.obj.owner });
+        counterOn(c.s, n);
+      }),
+    ],
+  }),
+  card('ltc-512', { spell: { resolve: (c) => { // Mordor on the March
+    const copies = 1 + (c.item ? c.s.turnLog.filter((e) => e.kind === 'cast' && e.stackId < c.item!.id).length : 0);
+    for (let i = 0; i < copies; i++) {
+      const opts = c.s.players[c.controller].graveyard.filter((id) => hasType(c.s.objects[id], 'Creature'));
+      if (!opts.length) return;
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Exile a creature card from your graveyard to copy it${copies > 1 ? ` (${i + 1} of ${copies})` : ''}`, options: opts, min: 1, max: 1 });
+      const def = c.s.objects[pick].def;
+      moveObject(c.s, pick, 'exile');
+      const [tok] = makeTokens(c.s, def, c.controller);
+      if (tok === undefined) continue;
+      grant(c.s, [tok], ['haste']);
+      c.s.delayed.push({ at: 'end', controller: c.controller, sourceId: tok, source: srcSnap(c), special: { name: 'exileTokens', data: { ids: [tok] } } });
+    }
+  } } }),
+  card('ltc-513', { // Fell Beast of Mordor
+    triggers: [
+      etb('Devour 1 (as it enters, you may sacrifice any number of creatures; it gets that many +1/+1 counters). Then drain X.', (c) => {
+        const opts = creaturesOf(c.s, c.controller).filter((id) => id !== c.sourceId);
+        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Devour: sacrifice any number of creatures', options: opts, min: 0, max: opts.length });
+        for (const id of pick) sacrifice(c.s, id);
+        counterOn(c.s, c.sourceId, pick.length);
+        drainCounters(c);
+      }, { targets: [T.opponent()] }),
+      attacks('Whenever this attacks, target opponent loses X life and you gain X life (X = its +1/+1 counters).', (c) => drainCounters(c), { targets: [T.opponent()] }),
+    ],
+  }),
+  card('ltc-514', { // Minas Morgul, Dark Fortress
+    partial: 'Shadow (blocks and is blocked only by shadow) is not enforced.',
+    entersTapped: true,
+    activated: [mana('B'), { text: '{3}{B}, {T}: Put a shadow counter on target creature; it\'s a Wraith while it has one.', cost: { mana: '{3}{B}', tap: true }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c), 1, 'shadow') }],
+    statics: [{ text: 'Creatures with shadow counters are Wraiths.', layer: 4, affects: (_s, _self, o) => (o.counters.shadow ?? 0) > 0, apply: (c) => { if (!c.subtypes.includes('Wraith')) c.subtypes.push('Wraith'); } }],
+  }),
+  card('ltr-101', { saga: [ // Oath of the Grey Host
+    { at: [1], text: 'You and target opponent each create a Food.', targets: [T.opponent()], resolve: (c) => { food(c.s, c.controller); food(c.s, opponent(c.controller)); } },
+    { at: [2], text: 'Each opponent loses 3 life. Create a Treasure.', resolve: (c) => { loseLife(c.s, opponent(c.controller), 3); treasure(c.s, c.controller); } },
+    { at: [3], text: 'Create three tapped 1/1 white Spirits with flying.', resolve: (c) => void makeTokens(c.s, 'token-spirit', c.controller, 3, { tapped: true }) },
+  ] }),
+  card('ltr-104', { spell: { targets: [T.creature()], resolve: (c) => { // Orcish Medicine
+    const t = firstObj(c)!;
+    const i = c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose', options: ['Lifelink', 'Indestructible'] });
+    grant(c.s, [t], [i === 0 ? 'lifelink' : 'indestructible']);
+    amass(c, 'Orc', 1);
+  } } }),
+  card('ltr-118', { spell: { modes: [ // Cast into the Fire
+    { text: '1 damage to each of up to two target creatures.', targets: [{ ...T.creature('Up to two target creatures'), min: 0, max: 2 }], resolve: (c) => { for (const t of allTargets(c)) dealDamage(c.s, srcSnap(c), t, 1); } },
+    { text: 'Exile target artifact.', targets: [T.where('Target artifact', (s, o) => isArtifactObj(s, o))], resolve: (c) => { const t = firstObj(c); if (t !== undefined) moveObject(c.s, t, 'exile'); } },
+  ] } }),
+  card('ltr-12', { spell: { targets: [T.creature()], resolve: (c) => { const t = firstObj(c)!; pump(c.s, [t], 1, 3); grant(c.s, [t], ['flying']); obj(c.s, t).tapped = false; } } }), // Escape from Orthanc
+  card('ltr-121', { triggers: [attacks('Whenever Éomer attacks, if you control a creature with the greatest power, create a 1/1 Human Soldier.', (c) => void makeTokens(c.s, 'token-human-soldier', c.controller), { on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && controls(s, self.controller, (o) => isCreatureObj(s, o) && chars(s, o).power === greatestPower(s)).length > 0 })] }), // Éomer
+  card('ltr-123', { triggers: [{ text: 'Whenever Erkenbrand or another Human you control enters, creatures you control get +1/+0 until end of turn.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && (e.newId === self.id || human(s, s.objects[e.newId])), resolve: (c) => pump(c.s, creaturesOf(c.s, c.controller), 1, 0) }] }), // Erkenbrand
+  card('ltr-130', { statics: [{ text: 'Equipped creature gets +3/+0 and has menace if it\'s legendary.', layer: '7c', affects: (_s, self, o) => self.attachedTo === o.id, apply: (c, s, self, o) => { c.power += 3 + (self.counters.hone ?? 0); if (legendary(s, o)) c.keywords.add('menace'); } }], activated: [equip('{2}')] }), // Gimli's Axe
+  card('ltr-131', { spell: { targets: [T.creature()], resolve: (c) => { const t = firstObj(c)!; pump(c.s, [t], 3, 2); if (legendary(c.s, obj(c.s, t))) grant(c.s, [t], ['trample']); } } }), // Gimli's Fury
+  card('ltr-135', { triggers: [atYour('beginCombat', 'At the beginning of combat on your turn, another target creature you control gets +1/+0 until end of turn.', (c) => pump(c.s, [firstObj(c)!], 1, 0), { targets: [T.where('Another target creature you control', (s, o, ctl, src) => o.controller === ctl && isCreatureObj(s, o) && o.id !== src)] })] }), // Haradrim Spearmaster
+  card('ltr-145', { statics: [ // Rising of the Day
+    { text: 'Creatures you control have haste.', layer: 6, affects: (s, self, o) => o.controller === self.controller && isCreatureObj(s, o), apply: (c) => c.keywords.add('haste') },
+    { text: 'Legendary creatures you control get +1/+0.', layer: '7c', affects: (s, self, o) => o.controller === self.controller && isCreatureObj(s, o) && legendary(s, o), apply: (c) => { c.power += 1; } },
+  ] }),
+  card('ltr-152', { triggers: [{ text: 'Whenever this or another creature you control with power 4 or greater dies, amass Orcs 2.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller === self.controller && e.obj.types.includes('Creature') && e.obj.power >= 4, resolve: (c) => void amass(c, 'Orc', 2) }] }), // Warbeast of Gorgoroth
+  card('ltr-167', { // Galadhrim Bow
+    statics: [equipped(1, 2, (c) => c.keywords.add('reach'))], activated: [equip('{2}')],
+    triggers: [etb('When this enters, attach it to target creature you control. Untap that creature.', (c) => { const t = firstObj(c); if (t === undefined) return; attach(c.s, c.sourceId, t); obj(c.s, t).tapped = false; }, { targets: [T.creatureYouControl()] })],
+  }),
+  card('ltr-183', { triggers: [{ text: 'Whenever Quickbeam or another Treefolk you control enters, up to two target creatures each get +2/+2 and gain trample until end of turn.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && (e.newId === self.id || chars(s, s.objects[e.newId]).subtypes.includes('Treefolk')), targets: [{ ...T.creature('Up to two target creatures'), min: 0, max: 2 }], resolve: (c) => { const ids = allTargets(c).filter((t) => t.kind === 'object').map((t) => t.id); pump(c.s, ids, 2, 2); grant(c.s, ids, ['trample']); } }] }), // Quickbeam
+  card('ltr-185', { spell: { targets: [TT.cardInGraveyard('Target permanent card in your graveyard', (_s, o, ctl) => o.owner === ctl && getDef(o.def).types.some((t) => t !== 'Instant' && t !== 'Sorcery'))], resolve: (c) => { const t = firstObj(c); if (t !== undefined) moveObject(c.s, t, 'hand'); food(c.s, c.controller); } } }), // Revive the Shire
+  card('ltr-188', { spell: { targets: [T.where('Target artifact, enchantment, or creature with flying', (s, o) => isArtifactObj(s, o) || hasType(o, 'Enchantment') || (isCreatureObj(s, o) && chars(s, o).keywords.has('flying')))], resolve: (c) => { destroy(c.s, firstObj(c)!); scry(c, 1); } } }), // Shower of Arrows
+  card('ltr-189', { spell: { targets: [T.creatureYouControl(), T.where("Target creature you don't control", (s, o, ctl) => isCreatureObj(s, o) && o.controller !== ctl)], resolve: (c) => { const b = firstObj(c, 1); biteDamage(c, firstObj(c, 0), b !== undefined ? { kind: 'object', id: b } : undefined); food(c.s, c.controller); } } }), // Stew the Coneys
+  card('ltr-190', { activated: [manaAny(), { text: '{6}{G}, {T}: Another target creature gets +3/+3 and gains trample until end of turn.', cost: { mana: '{6}{G}', tap: true }, targets: [T.where('Another target creature', (s, o, _ctl, src) => isCreatureObj(s, o) && o.id !== src)], resolve: (c) => { const t = firstObj(c)!; pump(c.s, [t], 3, 3); grant(c.s, [t], ['trample']); } }] }), // Wose Pathfinder
+  card('ltr-2', { spell: { resolve: (c) => { // The Battle of Bywater
+    for (const id of c.s.battlefield.filter((x) => isCreatureObj(c.s, c.s.objects[x]) && chars(c.s, c.s.objects[x]).power >= 3)) destroy(c.s, id);
+    makeTokens(c.s, 'token-food', c.controller, creaturesOf(c.s, c.controller).length);
+  } } }),
+  card('ltr-204', { spell: { // Friendly Rivalry
+    targets: [T.creatureYouControl(), TT.upTo(T.where('Up to one other target legendary creature you control', (s, o, ctl) => o.controller === ctl && isCreatureObj(s, o) && legendary(s, o))), T.where("Target creature you don't control", (s, o, ctl) => isCreatureObj(s, o) && o.controller !== ctl)],
+    resolve: (c) => { const v = firstObj(c, 2); if (v === undefined) return; const to = { kind: 'object' as const, id: v }; biteDamage(c, firstObj(c, 0), to); const b = firstObj(c, 1); if (b !== undefined && b !== firstObj(c, 0)) biteDamage(c, b, to); },
+  } }),
+  card('ltr-212', { // Legolas, Counter of Kills
+    partial: 'Untapping when you scry is not automated.',
+    triggers: [{ text: 'Whenever a creature an opponent controls dies, put a +1/+1 counter on Legolas.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller !== self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }],
+  }),
+  card('ltr-214', { counterBonus: (s, self, t, counter) => (counter === '+1/+1' && t.controller === self.controller && chars(s, t).subtypes.some((x) => ['Army', 'Goblin', 'Orc'].includes(x)) ? 1 : 0) }), // Mauhúr
+  card('ltr-216', { triggers: [etb('When The Mouth of Sauron enters, target player mills three cards. Then amass Orcs X (instants and sorceries in that graveyard).', (c) => { // The Mouth of Sauron
+    const p = firstPlayer(c);
+    if (p === undefined) return;
+    mill(c.s, p, 3);
+    const x = c.s.players[p].graveyard.filter((id) => isInstantOrSorcery(c.s.objects[id])).length;
+    if (x) amass(c, 'Orc', x);
+  }, { targets: [T.player()] })] }),
+  card('ltr-227', { // Shadowfax, Lord of Horses
+    statics: [{ text: 'Horses you control have haste.', layer: 6, affects: (s, self, o) => o.controller === self.controller && chars(s, o).subtypes.includes('Horse'), apply: (c) => c.keywords.add('haste') }],
+    triggers: [attacks('Whenever Shadowfax attacks, you may put a creature card with lesser power from your hand onto the battlefield tapped and attacking.', (c) => {
+      const me = c.s.objects[c.sourceId];
+      if (!me) return;
+      const p = chars(c.s, me).power;
+      const opts = c.s.players[c.controller].hand.filter((id) => hasType(c.s.objects[id], 'Creature') && (getDef(c.s.objects[id].def).power ?? 0) < p);
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may put a creature card with lesser power onto the battlefield tapped and attacking', options: opts, min: 0, max: Math.min(1, opts.length) });
+      if (pick === undefined) return;
+      const n = moveObject(c.s, pick, 'battlefield', { controller: c.controller, tapped: true });
+      if (n !== null) c.s.combat?.attackers.push(n);
+    })],
+  }),
+  card('ltr-230', { // Shelob, Child of Ungoliant
+    partial: 'Food copies of creatures her Spiders damaged are not automated.',
+    statics: [
+      { text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 2); } },
+      { text: 'Other Spiders you control have deathtouch and ward {2}.', layer: 6, affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && chars(s, o).subtypes.includes('Spider'), apply: (c) => { c.keywords.add('deathtouch'); c.ward = Math.max(c.ward, 2); } },
+    ],
+  }),
+  card('ltr-232', { triggers: [landfall('Landfall — target creature gets +1/+1 until end of turn; then if its power is 4 or greater, it gains first strike.', (c) => { const t = firstObj(c); if (t === undefined) return; pump(c.s, [t], 1, 1); if (chars(c.s, obj(c.s, t)).power >= 4) grant(c.s, [t], ['first strike']); }, { targets: [T.creature()] })] }), // Strider
+  card('ltr-233', { triggers: [{ text: 'Whenever Théoden or another Human you control enters, target creature gains double strike until end of turn.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && (e.newId === self.id || human(s, s.objects[e.newId])), targets: [T.creature()], resolve: (c) => grant(c.s, [firstObj(c)!], ['double strike']) }] }), // Théoden
+  card('ltr-235', { triggers: [{ text: 'Whenever another creature you control dies, put a +1/+1 counter on Uglúk (two if it was a Goblin or Orc).', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => { if (c.event?.kind !== 'zoneChange') return; counterOn(c.s, c.sourceId, c.event.obj.subtypes.some((t) => t === 'Goblin' || t === 'Orc') ? 2 : 1); } }] }), // Uglúk
+  card('ltr-237', { // Barrow-Blade
+    partial: 'The blocking creature losing its abilities is not automated.',
+    statics: [equipped(1, 1)], activated: [equip('{1}')],
+  }),
+  card('ltr-238', { // Ent-Draught Basin
+    partial: 'X is paid as the ability resolves (from floating mana) equal to the target\'s power.',
+    activated: [{ text: '{X}, {T}: Put a +1/+1 counter on target creature with power X. Activate only as a sorcery.', sorcery: true, cost: { tap: true }, targets: [T.creature()], resolve: (c) => {
+      const t = firstObj(c);
+      if (t === undefined) return;
+      const x = chars(c.s, obj(c.s, t)).power;
+      const pool = c.s.players[c.controller].manaPool;
+      const total = Object.values(pool).reduce((a, b) => a + b, 0);
+      if (total < x) return;
+      let left = x;
+      for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as const) { const n = Math.min(left, pool[k]); pool[k] -= n; left -= n; }
+      counterOn(c.s, t);
+    } }],
+  }),
+  card('ltr-240', { // Horn of Gondor
+    triggers: [etb('When Horn of Gondor enters, create a 1/1 Human Soldier.', (c) => void makeTokens(c.s, 'token-human-soldier', c.controller))],
+    activated: [{ text: '{3}, {T}: Create X 1/1 Human Soldiers, where X is the number of Humans you control.', cost: { mana: '{3}', tap: true }, resolve: (c) => void makeTokens(c.s, 'token-human-soldier', c.controller, controls(c.s, c.controller, (o) => human(c.s, o)).length) }],
+  }),
+  card('ltr-27', { // Rosie Cotton of South Lane
+    triggers: [
+      etb('When Rosie Cotton enters, create a Food.', (c) => void food(c.s, c.controller)),
+      { text: 'Whenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton.', on: (s, e, self) => e.kind === 'zoneChange' && e.from === null && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId]?.token && s.objects[e.newId].controller === self.controller, targets: [T.where('Target creature you control other than Rosie Cotton', (s, o, ctl, src) => o.controller === ctl && isCreatureObj(s, o) && o.id !== src)], resolve: (c) => counterOn(c.s, firstObj(c)) },
+    ],
+  }),
+  card('ltr-3', { // Bill the Pony
+    partial: 'Sacrificing a Food to make a creature assign damage by toughness is not automated.',
+    triggers: [etb('When Bill the Pony enters, create two Food tokens.', (c) => void makeTokens(c.s, 'token-food', c.controller, 2))],
+  }),
+  card('ltr-30', { triggers: [ // Shire Shirriff
+    etb('When this enters, you may sacrifice a token. When you do, exile target creature an opponent controls until this leaves.', (c) => {
+      const toks = c.s.battlefield.filter((id) => c.s.objects[id].token && c.s.objects[id].controller === c.controller);
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may sacrifice a token', options: toks, min: 0, max: Math.min(1, toks.length) });
+      if (pick === undefined) return;
+      sacrifice(c.s, pick);
+      const opts = creaturesOf(c.s, opponent(c.controller));
+      const [v] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Exile a creature an opponent controls until Shire Shirriff leaves', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
+      if (v === undefined) return;
+      const owner = obj(c.s, v).owner;
+      const n = moveObject(c.s, v, 'exile');
+      const src = c.s.objects[c.sourceId];
+      if (n !== null && src) src.memory = { ...(src.memory ?? {}), held: `${n}:${owner},` };
+    }),
+    { text: 'When this leaves the battlefield, the exiled card returns.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.obj.id === self.id, resolve: (c) => {
+      const held = String((c.source as { memory?: Record<string, string | number> }).memory?.held ?? '');
+      for (const part of held.split(',').filter(Boolean)) { const [id, owner] = part.split(':').map(Number); if (exists(c.s, id, 'exile')) moveObject(c.s, id, 'battlefield', { controller: owner as 0 | 1 }); }
+    } },
+  ] }),
+  card('ltr-42', { // Bill Ferny, Bree Swindler
+    partial: 'The Horse mode (giving control of a Horse) is not automated.',
+    triggers: [{ text: 'Whenever Bill Ferny becomes blocked, create a Treasure.', on: (_s, e, self) => e.kind === 'blocked' && e.attacker === self.id, resolve: (c) => void treasure(c.s, c.controller) }],
+  }),
+  card('ltr-44', { spell: { resolve: (c) => { c.s.turnFlags[`flashAll:${c.controller}`] = true; draw(c.s, c.controller); } } }), // Borne Upon a Wind
+  card('ltr-47', { spell: { targets: [T.creature()], resolve: (c) => { pump(c.s, [firstObj(c)!], -3, 0); amass(c, 'Orc', 1); } } }), // Deceive the Messenger
+];
+
+function counterUnless(c: Ctx, n: number): void {
+  const id = firstObj(c);
+  const it = id !== undefined ? c.s.stack.find((x) => x.kind === 'spell' && x.obj === id) : undefined;
+  if (!it) return;
+  const pays = c.ask<boolean>(it.controller, { kind: 'yesno', prompt: `Pay {${n}} so your spell isn't countered? (have the mana floating)` });
+  if (pays) {
+    const pool = c.s.players[it.controller].manaPool;
+    const total = Object.values(pool).reduce((a, b) => a + b, 0);
+    if (total >= n) { let left = n; for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as const) { const m = Math.min(left, pool[k]); pool[k] -= m; left -= m; } return; }
+  }
+  counterTargetSpell(c);
+}
+
+function drainCounters(c: Ctx): void {
+  const me = c.s.objects[c.sourceId];
+  const x = me?.counters['+1/+1'] ?? 0;
+  if (!x) return;
+  loseLife(c.s, opponent(c.controller), x);
+  gainLife(c.s, c.controller, x);
+}
+
+register(...CUBE3);
+
+void [anotherEnters, drawDiscard, equip, lookAndTake, youCast];

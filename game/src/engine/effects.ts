@@ -316,6 +316,11 @@ registerSpecial('eagles', {
   resolve: (ctx, data) => void makeTokens(ctx.s, 'token-bird-soldier', ctx.controller, Number(data.n)),
 });
 
+registerSpecial('exileTokens', {
+  text: () => 'Exile the token at the end step',
+  resolve: (ctx, data) => { for (const id of data.ids as ObjId[]) if (exists(ctx.s, id, 'battlefield')) moveObject(ctx.s, id, 'exile'); },
+});
+
 registerSpecial('warpExile', {
   text: () => 'Warp: exile it (it can be cast from exile on a later turn)',
   resolve: (ctx, data) => {
