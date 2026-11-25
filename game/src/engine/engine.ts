@@ -191,13 +191,12 @@ export function validAnswer(q: Question, v: unknown): boolean {
 }
 
 function mulliganTask(s: GameState, ask: Ask): void {
-  // Rule 103.4: the starting player declares keep or mulligan, then the other player; everyone who
-  // chose to mulligan then does so at the same time, and that repeats until both players have kept.
-  // (As on Arena, the cards a player owes go on the bottom right after they keep.)
+  // Casual play: redraw immediately after each mulligan so the player can inspect the new hand
+  // while the opponent decides. Decisions still alternate in starting-player order; cards owed
+  // go on the bottom after keeping. This intentionally differs from simultaneous redraws.
   const order = [s.active, opponent(s.active)];
   for (const p of order) s.players[p].kept = false;
   while (order.some((p) => !s.players[p].kept)) {
-    const redraw: PlayerId[] = [];
     for (const p of order) {
       const pl = s.players[p];
       if (pl.kept) continue;
@@ -206,20 +205,19 @@ function mulliganTask(s: GameState, ask: Ask): void {
         prompt: pl.mulligans ? `Keep this hand? (you'll put ${pl.mulligans} on the bottom)` : 'Keep this hand?',
         mulligan: pl.mulligans,
       });
-      if (!keep) { redraw.push(p); continue; }
+      if (!keep) {
+        for (const id of [...pl.hand]) moveObject(s, id, 'library');
+        shuffle(s, pl.library);
+        draw(s, p, 7);
+        pl.mulligans++;
+        continue;
+      }
       if (pl.mulligans > 0 && pl.hand.length) {
         const k = Math.min(pl.mulligans, pl.hand.length);
         const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Put ${k} on the bottom of your library`, options: [...pl.hand], min: k, max: k, mulligan: pl.mulligans });
         for (const id of ids) moveObject(s, id, 'library', { position: 'bottom' });
       }
       pl.kept = true;
-    }
-    for (const p of redraw) {
-      const pl = s.players[p];
-      for (const id of [...pl.hand]) moveObject(s, id, 'library');
-      shuffle(s, pl.library);
-      draw(s, p, 7);
-      pl.mulligans++;
     }
   }
   s.turnLog = [];

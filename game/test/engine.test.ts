@@ -1,6 +1,7 @@
 import { BASICS } from '../src/cards';
 import { newGame } from '../src/engine/engine';
 import { chars, obj } from '../src/engine/state';
+import { redact } from '../src/engine/view';
 import type { GameState } from '../src/engine/types';
 import { act, fails, find, findAll, passBoth, passUntil, player, scenario, tgt } from './helpers';
 
@@ -27,12 +28,15 @@ describe('turn structure', () => {
     let s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 3, first: 0 });
     const first = [...s.players[0].hand];
     s = act(s, 0, { type: 'answer', value: false });
-    // Rule 103.4: the other player declares before anyone redraws.
+    // The replacement hand is visible while the other player is still deciding.
     expect(s.pending).toMatchObject({ kind: 'question', player: 1, question: { kind: 'yesno' } });
-    expect(s.players[0].hand).toEqual(first);
+    expect(s.players[0].hand).not.toEqual(first);
+    expect(s.players[0].hand).toHaveLength(7);
+    expect(s.players[0].mulligans).toBe(1);
+    const replacement = [...s.players[0].hand];
     s = act(s, 1, { type: 'answer', value: true });
     expect(s.players[1].kept).toBe(true);
-    expect(s.players[0].hand).not.toEqual(first); // now P0's new seven
+    expect(s.players[0].hand).toEqual(replacement); // replaying the task doesn't redeal again
     s = act(s, 0, { type: 'answer', value: true });
     expect(s.pending).toMatchObject({ kind: 'question', player: 0, question: { kind: 'objects', min: 1 } });
     // While deciding, the player sees the new hand (the options are its cards).
@@ -42,9 +46,10 @@ describe('turn structure', () => {
     expect(s.players[0].library).toHaveLength(34);
   });
 
-  it('mulligans are declared in turn order and taken together', () => {
+  it('mulligans redraw immediately while decisions continue in turn order', () => {
     let s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 3, first: 0 });
     s = act(s, 0, { type: 'answer', value: false });
+    expect([s.players[0].mulligans, s.players[1].mulligans]).toEqual([1, 0]);
     s = act(s, 1, { type: 'answer', value: false });
     expect([s.players[0].mulligans, s.players[1].mulligans]).toEqual([1, 1]);
     expect(s.pending).toMatchObject({ kind: 'question', player: 0, question: { kind: 'yesno', mulligan: 1 } });
@@ -57,6 +62,27 @@ describe('turn structure', () => {
     s = act(s, 1, { type: 'answer', value: s.players[1].hand.slice(0, 2) });
     expect([s.players[0].hand.length, s.players[1].hand.length]).toEqual([6, 5]);
     expect(s.pending?.kind).toBe('priority');
+  });
+
+  it.each([0, 1] as const)('shows player %i their redraw before the opponent decides, without revealing it', (first) => {
+    const other = first === 0 ? 1 : 0;
+    let s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 3, first });
+    const oldHand = [...s.players[first].hand];
+    const opponentHand = [...s.players[other].hand];
+    s = act(s, first, { type: 'answer', value: false });
+    expect(s.pending).toMatchObject({ kind: 'question', player: other });
+    expect(s.players[first].hand).not.toEqual(oldHand);
+    expect(s.players[other].hand).toEqual(opponentHand);
+    const mine = redact(s, first), theirs = redact(s, other);
+    for (const id of s.players[first].hand) {
+      expect(mine.objects[id].def).toBe(s.objects[id].def);
+      expect(theirs.objects[id]?.def).not.toBe(s.objects[id].def);
+    }
+    const replacement = [...s.players[first].hand];
+    s = act(s, other, { type: 'answer', value: false });
+    expect(s.players[first].hand).toEqual(replacement);
+    expect(s.players[other].hand).not.toEqual(opponentHand);
+    expect(s.pending).toMatchObject({ kind: 'question', player: first });
   });
 
   it('decks out: drawing from an empty library loses', () => {
