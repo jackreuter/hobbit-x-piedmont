@@ -89,6 +89,13 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     const card = [...pieces].reverse().find(x => x.def === def && x.zone === 'deck');
     if (card) setPieces(old => old.filter(x => x.id !== card.id));
   };
+  const sortByManaValue = () => {
+    if (disabled) return;
+    setPieces(old => old.map(card => ({ ...card, column: columnFor(card.def) })).sort((a, b) => {
+      const da = getDef(a.def), db = getDef(b.def);
+      return a.column - b.column || manaValue(da.cost) - manaValue(db.cost) || da.name.localeCompare(db.name);
+    }));
+  };
   const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.(deck.map(x => x.def), value); };
   const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Deck' : 'Your sideboard'}>
     <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2></div>
@@ -149,6 +156,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         </tbody></table></div>
         <div class="deck-confirm">
           {ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}
+          <button class="deck-sort" disabled={disabled} onClick={sortByManaValue}>Sort by mana value</button>
           <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
         </div>
       </aside>
