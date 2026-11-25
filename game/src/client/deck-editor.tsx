@@ -10,7 +10,7 @@ import { insertionSlot } from './deck-drag';
 
 type Zone = 'deck' | 'sideboard';
 interface Piece { id: number; def: string; zone: Zone; column: number }
-const COLUMNS = Array.from({ length: 8 }, (_, i) => i);
+const COLUMNS = [7, 0, 1, 2, 3, 4, 5, 6]; // Lands, then mana values 0 through 6+.
 const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
 const columnFor = (key: string) => {
   const d = getDef(key);
