@@ -4,7 +4,7 @@ import {
   addCounters, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
   loseLife, makeTokens, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
-import { payMana } from '../engine/engine';
+import { copySpell, payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { getDef, register } from '../engine/registry';
 import { shuffle } from '../engine/rng';
@@ -282,7 +282,18 @@ export const NOV1_B: CardDef[] = [
       },
     },
   }),
-  card('ltr-119', { partial: 'Copying spells is not automated: resolve the copies by hand with manual fixes.', spell: { targets: [TT.spell('Target instant or sorcery spell', (_s, o) => isInstantOrSorcery(o))] } }), // Display of Power
+  card('ltr-119', { // Display of Power
+    uncopyable: true,
+    spell: {
+      targets: [{ ...TT.spell('Any number of target instant and/or sorcery spells', (_s, o) => isInstantOrSorcery(o)), min: 0, max: 99 }],
+      resolve: (c) => {
+        for (const t of c.targets[0] ?? []) {
+          const it = t.kind === 'object' ? c.s.stack.find((x) => x.kind === 'spell' && x.obj === t.id) : undefined;
+          if (it) copySpell(c, it.id, c.controller);
+        }
+      },
+    },
+  }),
   card('ltr-128', { // Foray of Orcs
     spell: {
       targets: [T.creatureOpponentControls()],

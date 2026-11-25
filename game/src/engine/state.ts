@@ -216,7 +216,8 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   }
 
   let newId: ObjId | null = null;
-  if (!(o.token && from === 'battlefield')) {
+  // Tokens leaving the battlefield, and copies of spells leaving the stack, cease to exist.
+  if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy)))) {
     const d = getDef(o.def);
     const n: GameObject = {
       id: s.nextId++, def: o.def, owner: o.owner,

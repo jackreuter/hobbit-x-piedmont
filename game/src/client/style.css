@@ -255,7 +255,9 @@ body:has(.setup) {
 /* Side by side with no overlap: as big as fits (up to a comfortable reading size), wrapping before they get too small. */
 .hand-fan.raised .fan-card { margin-left: 0; transition: none; flex: 0 1 calc((100% - (var(--n) - 1) * 10px) / var(--n)); max-width: clamp(130px, 27vh, 250px); min-width: 120px; }
 .hand-fan.raised .fan-card .card.hand { width: 100%; }
-.hand-fan.raised .fan-card:hover .card { transform: translateY(-3%) scale(1.03); transform-origin: 50% 100%; }
+/* Raised hand: hovering doesn't lift a card; selecting one (to discard, or to put on the bottom) lifts it as usual. */
+.hand-fan.raised .fan-card:hover .card { transform: none; }
+.hand-fan.raised .fan-card .card.sel, .hand-fan.raised .fan-card:hover .card.sel { transform: translateY(-18%); }
 .hand-fan.animating { z-index: 10; }
 .hand-fan.animating .fan-card .card { transform: none !important; transition: none; }
 .hand-toggle { position: absolute; right: 14px; bottom: 12px; z-index: 28; font-size: 13px; padding: 6px 12px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }

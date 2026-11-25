@@ -139,6 +139,8 @@ export interface SagaChapter {
 }
 
 export interface CardDef {
+  /** "This spell can't be copied." */
+  uncopyable?: boolean;
   key: string;
   name: string;
   cost?: string;

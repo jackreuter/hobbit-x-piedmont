@@ -335,6 +335,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     // Where an instant or sorcery goes afterwards: flashback exiles it; an Adventure waits in exile to be cast.
     const afterwards = () => {
       if (!exists(s, item.obj, 'stack')) return;
+      if (item.extra?.copy) { moveObject(s, item.obj, 'graveyard'); return; } // a copy just ceases to exist
       if (item.extra?.flashback) { moveObject(s, item.obj, 'exile'); return; }
       if (adventure && !fizzle && d.adventureShuffles) {
         const owner = s.objects[item.obj].owner;
@@ -829,6 +830,37 @@ export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controlle
     if (o.zone === 'battlefield' && o.controller !== controller && hasKw(s, o, 'hexproof')) return false;
   }
   return spec.filter(s, t, controller, sourceId);
+}
+
+/**
+ * Copy a spell on the stack (rule 707.10): the copy goes on top under `controller`, keeps the original's
+ * choices (mode, X, kicker), and its controller may choose new targets. A copy isn't cast and isn't a card:
+ * when it resolves or is countered it ceases to exist.
+ */
+export function copySpell(c: Ctx, stackId: number, controller: PlayerId): number | null {
+  const s = c.s;
+  const it = s.stack.find((x) => x.id === stackId && x.kind === 'spell');
+  if (!it || getDef(it.def).uncopyable) return null;
+  const o = createObject(s, it.def, controller, 'stack', { token: true });
+  o.memory = { copy: 1 };
+  const { flashback: _f, fromGraveyard: _g, ...keep } = it.extra ?? {};
+  const copy: StackItem = { ...it, id: s.nextId++, obj: o.id, controller, targets: it.targets.map((l) => [...l]), extra: { ...keep, copy: 1 }, alt: undefined };
+  const d = getDef(it.def);
+  const sp = spellFace(d, !!it.extra?.adventure).spell;
+  const specs = (sp?.modes ? sp.modes[it.mode ?? 0]?.targets : sp?.targets) ?? [];
+  const name = it.extra?.adventure ? d.adventure!.name : d.name;
+  if (specs.length && c.ask<boolean>(controller, { kind: 'yesno', prompt: `Choose new targets for the copy of ${name}?` })) {
+    copy.targets = specs.map((spec, i) => {
+      const cands = targetCandidates(s, spec, controller, o.id);
+      const min = Math.min(spec.min ?? 1, cands.length), max = Math.min(spec.max ?? 1, cands.length);
+      if (!cands.length) return [];
+      const idx = c.ask<number[]>(controller, { kind: 'targets', prompt: `Copy of ${name}: ${spec.prompt}`, options: cands, min, max });
+      return idx.length ? idx.map((k) => cands[k]) : copy.targets[i] ?? [];
+    });
+  }
+  s.stack.push(copy);
+  log(s, `${s.players[controller].name} copies ${name}`);
+  return copy.id;
 }
 
 export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId): Target[] {

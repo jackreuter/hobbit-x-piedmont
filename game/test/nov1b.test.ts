@@ -415,4 +415,32 @@ describe('Nov 1 cards (part 2)', () => {
     expect(s.players[1].hand.length).toBe(2);
     void question;
   });
+
+  it('Display of Power copies a spell; the copy may take a new target and then ceases to exist', () => {
+    let s = scenario({ p0: { battlefield: [...Array(6).fill(R)], hand: ['thb-133', 'ltr-119'], library: [W, W] }, p1: { battlefield: ['hob-18'] } });
+    s = cast(s, 0, 'thb-133', { targets: [[{ kind: 'player', id: 1 }]] });
+    const burn = s.stack[0].obj;
+    s = cast(s, 0, 'ltr-119', { targets: [[tgt(burn)]] });
+    // Resolve Display: copy, choose a new target (the Lookout), then the copy and the original resolve.
+    s = settle(s, [true, pick(on(s, 1, 'hob-18'))]);
+    expect(count(s, 1, 'hob-18')).toBe(0);
+    expect(s.players[1].life).toBe(17);
+    expect(s.players[0].graveyard.map((id) => obj(s, id).def).sort()).toEqual(['ltr-119', 'thb-133']);
+    expect(Object.values(s.objects).some((o) => o.memory?.copy)).toBe(false);
+  });
+
+  it('a countered copy of a spell ceases to exist too', () => {
+    let s = scenario({ p0: { battlefield: [...Array(6).fill(R)], hand: ['thb-133', 'ltr-119'], library: [W, W] }, p1: { battlefield: [...Array(3).fill(U)], hand: ['ltr-68'] } });
+    s = cast(s, 0, 'thb-133', { targets: [[{ kind: 'player', id: 1 }]] });
+    s = cast(s, 0, 'ltr-119', { targets: [[tgt(s.stack[0].obj)]] });
+    s = act(s, 0, { type: 'pass' });
+    s = act(s, 1, { type: 'pass' }); // Display resolves
+    s = act(s, 0, { type: 'answer', value: false }); // keep the copy's target
+    const copy = s.stack[s.stack.length - 1];
+    expect(copy.extra?.copy).toBe(1);
+    s = act(s, 0, { type: 'pass' });
+    s = settle(act(s, 1, { type: 'cast', card: find(s, 1, 'hand', 'ltr-68'), targets: [[tgt(copy.obj)]] }));
+    expect(s.players[1].life).toBe(17); // only the original hit
+    expect(s.players[0].graveyard.filter((id) => obj(s, id).def === 'thb-133')).toHaveLength(1);
+  });
 });
