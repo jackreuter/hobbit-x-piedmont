@@ -190,6 +190,7 @@ function mulliganTask(s: GameState, ask: Ask): void {
       const keep = ask<boolean>(p, {
         kind: 'yesno',
         prompt: pl.mulligans ? `Keep this hand? (you'll put ${pl.mulligans} on the bottom)` : 'Keep this hand?',
+        mulligan: pl.mulligans,
       });
       if (keep) break;
       for (const id of [...pl.hand]) moveObject(s, id, 'library');
@@ -199,7 +200,7 @@ function mulliganTask(s: GameState, ask: Ask): void {
     }
     if (pl.mulligans > 0 && pl.hand.length) {
       const k = Math.min(pl.mulligans, pl.hand.length);
-      const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Put ${k} on the bottom of your library`, options: [...pl.hand], min: k, max: k });
+      const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Put ${k} on the bottom of your library`, options: [...pl.hand], min: k, max: k, mulligan: pl.mulligans });
       for (const id of ids) moveObject(s, id, 'library', { position: 'bottom' });
     }
   }

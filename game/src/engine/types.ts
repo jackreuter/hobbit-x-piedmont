@@ -169,9 +169,9 @@ export interface Combat {
 
 /** A question an effect asks a player in the middle of resolving. */
 export type Question =
-  | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[] }
+  | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[]; /** Part of the mulligan (cards to the bottom). */ mulligan?: number }
   | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number } // answer: indices
-  | { kind: 'yesno'; prompt: string }
+  | { kind: 'yesno'; prompt: string; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
   | { kind: 'option'; prompt: string; options: string[] }
   /**
    * Split `total` among `options` (answer: one number per option, summing to total). Each option's

@@ -12,7 +12,7 @@ import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, T
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
+  menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
 
@@ -418,6 +418,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // pair each card that disappeared with the new card of the same name, and fly it across.
     const gone = Object.keys(prev.objects).map(Number).filter((k) => !s.objects[k] && prev.objects[k].zone !== 'stack' && k !== playedFromStaging);
     const used = new Set<number>();
+    // Several cards drawn at once (an opening hand, a mulligan, draw two) are dealt one after another;
+    // after a mulligan, the new hand comes once the old one has gone back into the library.
+    const redeal = s.players.some((pl, i) => pl.mulligans > prev.players[i].mulligans);
+    let dealt = 0;
     for (const k of Object.keys(s.objects).map(Number)) {
       if (prev.objects[k]) continue;
       const now = s.objects[k];
@@ -434,7 +438,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const el = document.querySelector<HTMLElement>(`[data-id="${k}"]`) ?? document.querySelector<HTMLElement>(`[data-pile="${now.owner}-${now.zone}"]`);
       if (!from || !el) continue;
       const hidden = now.zone === 'library' || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
-      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`), fromLibrary && now.zone === 'hand' ? drawDelay : 0);
+      const deal = fromLibrary && now.zone === 'hand' ? drawDelay + (redeal ? 520 : 0) + 110 * dealt++ : 0;
+      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`), deal);
     }
     for (const it of prev.stack) {
       if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
@@ -460,6 +465,21 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   }, []);
   const measureRef = useRef(measure);
   measureRef.current = measure;
+  // A brand-new game: deal both opening hands from the libraries, one card at a time.
+  useEffect(() => {
+    const fresh = s.turn === 1 && s.players.every((pl) => pl.mulligans === 0) && pend?.kind === 'question' && pend.question.kind === 'yesno' && pend.question.mulligan === 0;
+    if (!fresh) return;
+    let n = 0;
+    for (const p of [viewer, opp]) {
+      const from = pileRects.current.get(`${p}-library`);
+      if (!from) continue;
+      for (const id of s.players[p].hand) {
+        const card = document.querySelector<HTMLElement>(`[data-id="${id}"]`);
+        const el = card ?? document.querySelector<HTMLElement>(`[data-pile="${p}-hand"]`);
+        if (el) flyCard(card ? getDef(s.objects[id].def).image : CARD_BACK, from, el, !!card, 250 + 110 * n++);
+      }
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // ----- building multi-step actions -----
   const build = ui.build;
   const candidates = useMemo(() => (build ? buildCandidates(s, viewer, build) : []), [build, s, viewer]);
@@ -764,7 +784,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             payLeft={payLeft} onShowResult={() => setResultClosed(false)}
             onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
         </div>
-        <Hand s={s} p={viewer} cardProps={cardProps} />
+        <Hand s={s} p={viewer} cardProps={cardProps} mulligan={pend?.kind === 'question' && pend.player === viewer && (pend.question.kind === 'yesno' || pend.question.kind === 'objects') && pend.question.mulligan !== undefined} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
           <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
@@ -1068,21 +1088,59 @@ function Half({ s, p, side, cardProps, onPlayer, onZone }: {
   );
 }
 
-/** Your hand, fanned along the bottom edge of the table. */
-function Hand({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps }) {
+/** Your hand: fanned along the bottom edge, or raised (straight, bigger, all in view). The cards glide between the two. */
+function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardProps: CardProps; mulligan: boolean }) {
   const ids = s.players[p].hand; // exiled cards you may play stay in exile, outlined there
   const n = ids.length;
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
+  const [raised, setRaised] = useState(mulligan); // deciding whether to keep: the hand starts raised
+  const fan = useRef<HTMLDivElement>(null);
+  const before = useRef<Map<string, DOMRect> | null>(null);
+  const toggle = (to = !raised) => {
+    // Remember where every card is, so after the switch each one can slide from there to its new spot.
+    const m = new Map<string, DOMRect>();
+    fan.current?.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => m.set(el.dataset.key!, el.getBoundingClientRect()));
+    before.current = m;
+    setRaised(to);
+  };
+  // Raise for the keep-or-mulligan decision; lower once the hand is kept.
+  const wasMulligan = useRef(mulligan);
+  useLayoutEffect(() => {
+    if (wasMulligan.current === mulligan) return;
+    wasMulligan.current = mulligan;
+    toggle(mulligan);
+  }, [mulligan]);
+  useLayoutEffect(() => {
+    const m = before.current;
+    before.current = null;
+    if (!m || !fan.current) return;
+    fan.current.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => {
+      const a = m.get(el.dataset.key!);
+      if (!a) return;
+      const b = el.getBoundingClientRect();
+      if (!b.width) return;
+      const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2);
+      el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})` }, { transform: el.style.transform || 'none' }],
+        { duration: 280, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    });
+  }, [raised]);
   return (
-    <div class="hand-fan" data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
-      {ids.map((id, i) => (
-        <div class="fan-card" key={id}
-          style={{ transform: `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
-          <Card id={id} p={cardProps} size="hand" />
-        </div>
-      ))}
-    </div>
+    <>
+      <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
+        {ids.map((id, i) => (
+          <div class="fan-card" key={id} data-key={id}
+            style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
+            <Card id={id} p={cardProps} size="hand" />
+          </div>
+        ))}
+      </div>
+      {n > 0 && (
+        <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand back to the edge' : 'Raise your hand so every card is in view'}>
+          {raised ? 'Lower hand' : 'Raise hand'}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -1329,7 +1387,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button></div></div>;
+      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option':
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
     case 'objects': {
@@ -1397,7 +1455,7 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
     const el = img.current;
     if (el && !el.getAnimations().length) onRect(el.getBoundingClientRect());
   });
-  const items = menuFor(s, viewer, id);
+  const items = menuFor(s, viewer, id).filter((m) => menuItemOk(s, viewer, m)); // only what you could do right now
   const casts = items.filter((i) => i.group === 'cast');
   // Hide abilities that would do nothing useful here: anything needing {T} on a tapped card, and the
   // single mana ability of a plain land (clicking the land on the table taps it).

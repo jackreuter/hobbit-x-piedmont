@@ -287,6 +287,36 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   return out;
 }
 
+/** Errors that mean "not now" whatever you'd choose (as opposed to "pick different targets/crew/cards"). */
+const HARD = [
+  /answer the question/, /not your decision/, /not your turn/, /sorcery speed/, /can't pay/, /already played a land/,
+  /can only play lands/, /only once each turn/, /summoning sickness/, /already tapped/, /can't activate/, /can't cast/,
+  /needs a .* counter/, /not enough life/, /no .* cost/, /can't use/, /isn't yours/, /no abilities/, /can't be activated from there/,
+  /lands are played/, /mode/,
+];
+
+/**
+ * Could this menu item (a way to cast, play or activate) be done right now? Tried with the first legal
+ * choices and lands tapped for you; choice-dependent failures (targets, crew, discards) still count as yes.
+ */
+export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem): boolean {
+  if (m.group === 'manual' || !m.build) return true;
+  if (state.pending?.kind !== 'priority' || state.pending.player !== p) return false;
+  const s = withAutoPay(state);
+  const b = m.build;
+  try {
+    const targets = b.specs.map((sp) => targetCandidates(s, sp, p, b.sourceId).slice(0, sp.min ?? 1));
+    if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
+    const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && x !== b.sourceId && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
+    const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
+    const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0] } : a;
+    const err = apply(s, p, withColor).error;
+    return !err || !HARD.some((re) => re.test(err));
+  } catch {
+    return true; // a redacted copy (online) can't simulate it: let the server decide
+  }
+}
+
 /** Untapped mana p could make without sacrificing anything, e.g. "R R R/W". */
 export function manaAvailable(s: GameState, p: PlayerId): string[] {
   return freeManaSources(s, p).map((m) => (m.produce.length === 5 ? 'any' : m.produce.join('/')).repeat(1) + (m.amount > 1 ? `×${m.amount}` : ''));
