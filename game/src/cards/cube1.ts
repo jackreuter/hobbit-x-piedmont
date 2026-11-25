@@ -211,7 +211,18 @@ export const CUBE1: CardDef[] = [
     activated: [{ text: '{2}{B}, Sacrifice: Target opponent loses X life, where X is the life you gained this turn.', cost: { mana: '{2}{B}', sacrificeSelf: true }, targets: [T.opponent()], resolve: (c) => loseLife(c.s, opponent(c.controller), c.s.turnLog.filter((e) => e.kind === 'lifeGain' && e.player === c.controller).reduce((n, e) => n + (e.kind === 'lifeGain' ? e.amount : 0), 0)) }],
   }),
   card('fra-1', { // Emrakul, the Exigent Doom
-    partial: 'Ward—sacrifice three permanents and the exile-from-hand land ability are not automated.',
+    statics: [{ text: 'Ward—Sacrifice three permanents.', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardSac = 3; } }],
+    activated: [{
+      text: '{3}, Exile this card from your hand: Target land gains "{T}: Add {C}{C}" until this card is cast from exile. You may cast this card for as long as it remains exiled.',
+      zone: 'hand', cost: { mana: '{3}', exileSelf: true }, targets: [T.where('Target land', (_s, o) => hasType(o, 'Land'))],
+      resolve: (c) => {
+        const ex = c.item?.extra?.exiledAs;
+        if (ex === undefined || !exists(c.s, ex, 'exile')) return;
+        c.s.mayPlay.push({ id: ex, player: c.controller, untilTurn: 1e9 });
+        const t = firstObj(c);
+        if (t !== undefined && exists(c.s, t, 'battlefield')) { const o = c.s.objects[t]; o.memory = { ...(o.memory ?? {}), grantCC: ex }; }
+      },
+    }],
     triggers: [{ text: 'When you cast this spell, untap all lands you control.', onCast: true, on: () => false, resolve: (c) => { for (const id of c.s.battlefield) { const o = c.s.objects[id]; if (o.controller === c.controller && hasType(o, 'Land')) o.tapped = false; } } }],
   }),
   card('fra-144', { triggers: [etb('When this enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped.', (c) => {

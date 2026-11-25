@@ -266,10 +266,18 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
 }
 
 registerSpecial('ward', {
-  text: (d) => `Ward {${d.amount}}`,
+  text: (d) => (d.sac ? `Ward—sacrifice ${d.sac} permanents` : `Ward {${d.amount}}`),
   resolve: (ctx, d) => {
     const it = ctx.s.stack.find((i) => i.id === d.stackId);
     if (!it) return;
+    if (d.sac) {
+      const need = Number(d.sac);
+      const mine = ctx.s.battlefield.filter((id) => ctx.s.objects[id].controller === it.controller);
+      const pick = mine.length >= need ? ctx.ask<ObjId[]>(it.controller, { kind: 'objects', prompt: `Ward: sacrifice ${need} permanents, or ${getDef(it.def).name} is countered`, options: mine, min: 0, max: need }) : [];
+      if (pick.length === need) { for (const id of pick) sacrificeQuiet(ctx.s, id); return; }
+      counterItem(ctx.s, it.id);
+      return;
+    }
     const pay = ctx.ask<boolean>(it.controller, { kind: 'yesno', prompt: `Ward: pay {${d.amount}}, or ${getDef(it.def).name} is countered` });
     if (pay && payMana(ctx.s, it.controller, parseCost(`{${d.amount}}`))) return;
     counterItem(ctx.s, it.id);
@@ -813,7 +821,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     cycled = moveObject(s, o.id, 'graveyard');
     emit(s, { kind: 'discard', player: p, card: source });
   }
-  if (c.exileSelf) moveObject(s, o.id, 'exile');
+  if (c.exileSelf) { const n = moveObject(s, o.id, 'exile'); if (n !== null) extra.exiledAs = n; }
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
   if (ab.mana?.fixed) {

@@ -117,7 +117,7 @@ export const CUBE2: CardDef[] = [
     } } },
   }),
   card('hob-167', { // Thranduil, the Elvenking
-    partial: 'Having the activated abilities of Elf cards in your graveyard is not automated.',
+    borrowsElfAbilities: true,
     triggers: [{ text: 'Whenever another legendary Elf you control enters, draw two cards, then discard a card.', on: anotherEnters((s, o) => isElf(s, o) && chars(s, o).supertypes.includes('Legendary')), resolve: (c) => drawDiscard(c, 2, 1) }],
   }),
   card('hob-169', { // Tom, Bert, and William
@@ -236,7 +236,14 @@ export const CUBE2: CardDef[] = [
       { text: 'Whenever you sacrifice a token, target opponent loses 1 life.', on: (_s, e, self) => e.kind === 'sacrifice' && e.controller === self.controller && e.obj.token, targets: [T.opponent()], resolve: (c) => loseLife(c.s, opponent(c.controller), 1) },
     ],
   }),
-  card('hob-86', { partial: 'Not automated: put the creature cards that died this turn from opposing graveyards onto the battlefield under your control as Food artifacts with manual fixes.' }), // Supper for Spiders
+  card('hob-86', { spell: { resolve: (c) => { // Supper for Spiders: creature cards that went to opponents' graveyards from the battlefield this turn come over as Food
+    const died = new Set(c.s.turnLog.filter((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.newId !== null && e.obj.owner !== c.controller && getDef(e.obj.def).types.includes('Creature')).map((e) => (e.kind === 'zoneChange' ? e.newId : null)));
+    for (const id of [...died]) {
+      if (id === null || !exists(c.s, id, 'graveyard')) continue;
+      const n = moveObject(c.s, id, 'battlefield', { controller: c.controller });
+      if (n !== null) c.s.objects[n].memory = { ...(c.s.objects[n].memory ?? {}), food: 1, foodCopy: 1 };
+    }
+  } } }), // Supper for Spiders
   card('hob-9', { activated: [{ text: '{3}{W}: Creatures you control get +1/+1 until end of turn.', cost: { mana: '{3}{W}' }, resolve: (c) => pump(c.s, creaturesOf(c.s, c.controller), 1, 1) }] }), // Dwarven Provisioner
   card('hob-97', { triggers: [etb('When Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.', (c) => { // Gandalf, Spark Starter
     const ts = allTargets(c);

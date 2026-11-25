@@ -51,6 +51,11 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
     const victim = target.kind === 'player' ? target.id : s.objects[target.id]?.controller;
     if (victim !== undefined && victim !== source.controller) amount *= 3;
   }
+  // Shelob: remember creatures a Spider damaged this turn (and whose Spider it was).
+  if (target.kind === 'object' && s.objects[target.id] && (live ? chars(s, live).subtypes : source.subtypes ?? []).includes('Spider')) {
+    const t = s.objects[target.id];
+    t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
+  }
   if (target.kind === 'player') {
     s.players[target.id].life -= amount;
     log(s, `${getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);

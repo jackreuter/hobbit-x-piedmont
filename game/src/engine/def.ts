@@ -115,6 +115,8 @@ export interface Chars {
   noAbilities: boolean;
   noUntap: boolean;
   ward: number;
+  /** Ward—sacrifice N permanents (Emrakul). */
+  wardSac?: number;
   cantAttack: boolean;
   cantBlock: boolean;
   cantBeBlocked: boolean;

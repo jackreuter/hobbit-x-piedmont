@@ -106,6 +106,7 @@ export function chars(s: GameState, o: GameObject): Chars {
   };
 
   run('4');
+  if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
   if (o.memory?.nonlegendary) c.supertypes = c.supertypes.filter((x) => x !== 'Legendary'); // a copy "except it isn't legendary"
   // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).
   if ((o.counters.shadow ?? 0) > 0 && !c.subtypes.includes('Wraith')) c.subtypes.push('Wraith');
@@ -319,10 +320,11 @@ export function emit(s: GameState, e: GameEvent): void {
       const o = s.objects[id];
       if (!o || o.zone !== 'battlefield' || o.controller === e.controller) continue;
       const ward = chars(s, o).ward;
-      if (ward > 0) {
+      const wardSac = chars(s, o).wardSac ?? 0;
+      if (ward > 0 || wardSac > 0) {
         s.triggerQueue.push({
           def: o.def, ability: -1, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e,
-          special: { name: 'ward', data: { stackId: e.stackId, amount: ward } },
+          special: { name: 'ward', data: { stackId: e.stackId, amount: ward, sac: wardSac } },
         });
       }
     }

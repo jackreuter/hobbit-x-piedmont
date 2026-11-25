@@ -130,3 +130,43 @@ describe('restricted and any-type mana', () => {
     expect(fails(s, 0, { type: 'cast', card: ex[1] })).toBeTruthy(); // only one of them
   });
 });
+
+describe('gained abilities', () => {
+  it('Supper for Spiders: creatures that died this turn come over as Food artifacts', () => {
+    let s = scenario({ p0: { battlefield: lands(B, 5), hand: ['dsk-110', 'hob-86'] }, p1: { battlefield: ['hob-133'] } });
+    s = settle(cast(s, 0, 'dsk-110', { targets: [[tgt(on(s, 1, 'hob-133'))]] }));
+    s = settle(cast(s, 0, 'hob-86'));
+    const food = on(s, 0, 'hob-133');
+    expect(chars(s, obj(s, food)).types).toEqual(['Artifact']);
+    expect(chars(s, obj(s, food)).subtypes).toEqual(['Food']);
+    s = scenario({ p0: { battlefield: [W, W, 'hob-133'] } });
+    obj(s, on(s, 0, 'hob-133')).memory = { food: 1, foodCopy: 1 };
+    s = settle(act(s, 0, { type: 'activate', source: on(s, 0, 'hob-133'), ability: 0 }));
+    expect(s.players[0].life).toBe(23);
+  });
+
+  it('Shelob: a creature a Spider damaged this turn dies and comes back as a Food copy', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-230'] }, p1: { battlefield: ['hob-18', ...lands(B, 3)], hand: ['dsk-110'] }, active: 1 });
+    obj(s, on(s, 1, 'hob-18')).memory = { spiderTurn: s.turn, spiderBy: 0 };
+    s = settle(cast(s, 1, 'dsk-110', { targets: [[tgt(on(s, 1, 'hob-18'))]] }));
+    const tok = on(s, 0, 'hob-18');
+    expect(obj(s, tok).token).toBe(true);
+    expect(chars(s, obj(s, tok)).types).toEqual(['Artifact']);
+  });
+
+  it("Thranduil, the Elvenking has the activated abilities of Elf cards in your graveyard", () => {
+    let s = scenario({ p0: { battlefield: ['hob-167'], graveyard: ['fdn-227'] } });
+    obj(s, on(s, 0, 'hob-167')).controlSince = 0;
+    s = act(s, 0, { type: 'activate', source: on(s, 0, 'hob-167'), ability: 0, color: 'G' });
+    expect(s.players[0].manaPool.G).toBe(1);
+  });
+
+  it('Emrakul: exiled from hand, a land taps for {C}{C} until Emrakul is cast from exile', () => {
+    let s = scenario({ p0: { battlefield: [R, R, R, 'basic-mountain'], hand: ['fra-1'] } });
+    const land = s.battlefield.filter((id) => obj(s, id).def === R)[3] ?? s.battlefield[3];
+    s = settle(act(s, 0, { type: 'activate', source: find(s, 0, 'hand', 'fra-1'), ability: 0, targets: [[tgt(land)]] }));
+    expect(inZone(s, 0, 'exile', 'fra-1')).toBe(true);
+    s = act(s, 0, { type: 'activate', source: land, ability: 1 });
+    expect(s.players[0].manaPool.C).toBe(2);
+  });
+});

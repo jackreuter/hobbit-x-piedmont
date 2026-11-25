@@ -257,7 +257,15 @@ export const CUBE3: CardDef[] = [
     })],
   }),
   card('ltr-230', { // Shelob, Child of Ungoliant
-    partial: 'Food copies of creatures her Spiders damaged are not automated.',
+    triggers: [{
+      text: "Whenever another creature dealt damage this turn by a Spider you controlled dies, create a token that's a copy of that creature, except it's a Food artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life,\" and it loses all other card types.",
+      on: (s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && getDef(e.obj.def).types.includes('Creature')
+        && Number(e.obj.memory?.spiderTurn) === s.turn && Number(e.obj.memory?.spiderBy) === self.controller,
+      resolve: (c) => {
+        if (c.event?.kind !== 'zoneChange') return;
+        for (const id of makeTokens(c.s, c.event.obj.def, c.controller)) c.s.objects[id].memory = { ...(c.s.objects[id].memory ?? {}), food: 1, foodCopy: 1 };
+      },
+    }],
     statics: [
       { text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 2); } },
       { text: 'Other Spiders you control have deathtouch and ward {2}.', layer: 6, affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && chars(s, o).subtypes.includes('Spider'), apply: (c) => { c.keywords.add('deathtouch'); c.ward = Math.max(c.ward, 2); } },
