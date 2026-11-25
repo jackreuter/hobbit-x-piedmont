@@ -1,7 +1,6 @@
 /* The lobby uses the same bound parchment page as the cube site. */
 html:has(.lobby-setup) {
-  /* Native rubber-banding cannot reproduce the layered felt background. */
-  overscroll-behavior-y: none;
+  /* Rubber-banding uses the solid backing color; match the dark edge of the felt. */
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
