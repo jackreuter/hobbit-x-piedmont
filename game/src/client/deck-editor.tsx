@@ -90,8 +90,8 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     if (card) setPieces(old => old.filter(x => x.id !== card.id));
   };
   const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.(deck.map(x => x.def), value); };
-  const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Your deck' : 'Your sideboard'}>
-    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Your deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span></div>
+  const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Deck' : 'Your sideboard'}>
+    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span></div>
     <div class="deck-columns">{COLUMNS.map(column => {
       const cards = pieces.filter(x => x.zone === zone && x.column === column);
       return <div class="deck-column-slot" key={column}>
