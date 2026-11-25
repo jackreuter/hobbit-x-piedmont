@@ -250,7 +250,7 @@ export const CUBE4: CardDef[] = [
   card('trc-543', { ...tapped(), activated: [mana('U', 'R', 'W')] }), // Mystic Monastery
   card('vow-106', { triggers: [dies('When this creature dies, create a 2/2 black Zombie.', (c) => void makeTokens(c.s, 'token-zombie', c.controller))] }), // Doomed Dissenter
   card('wwk-86', { // Quest for the Goblin Lord
-    triggers: [{ text: 'Whenever a Goblin you control enters, you may put a quest counter on this enchantment.', on: anotherEnters((s, o) => chars(s, o).subtypes.includes('Goblin')), resolve: (c) => counterOn(c.s, c.sourceId, 1, 'quest') }],
+    triggers: [{ text: 'Whenever a Goblin you control enters, you may put a quest counter on this enchantment.', optional: 'Put a quest counter on Quest for the Goblin Lord?', on: anotherEnters((s, o) => chars(s, o).subtypes.includes('Goblin')), resolve: (c) => counterOn(c.s, c.sourceId, 1, 'quest') }],
     statics: [{ text: 'With five or more quest counters, creatures you control get +2/+0.', layer: '7c', affects: (s, self, o) => (self.counters.quest ?? 0) >= 5 && o.controller === self.controller && isCreatureObj(s, o), apply: (c) => { c.power += 2; } }],
   }),
 ];

@@ -242,7 +242,7 @@ function putTriggersTask(s: GameState, ask: Ask): void {
       }
       const t = mine.splice(i, 1)[0];
       const specs = t.special ? [] : getDef(t.def).triggers![t.ability].targets ?? [];
-      const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId);
+      const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId, { def: t.def, text: triggerText(t) });
       if (!targets) {
         log(s, `${triggerText(t).replace(/\.$/, '')}: no legal targets, so it does nothing`);
         continue;
@@ -275,7 +275,7 @@ registerSpecial('ward', {
 });
 
 /** Ask the controller to choose targets for each spec. Null if some spec can't be satisfied. */
-function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: PlayerId, sourceId: ObjId): Target[][] | null {
+function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: PlayerId, sourceId: ObjId, from?: { def: string; text: string }): Target[][] | null {
   const out: Target[][] = [];
   for (const spec of specs) {
     const cands = targetCandidates(s, spec, controller, sourceId);
@@ -286,7 +286,7 @@ function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: 
       out.push([]);
       continue;
     }
-    const idx = ask<number[]>(controller, { kind: 'targets', prompt: spec.prompt, options: cands, min, max: Math.min(max, cands.length) });
+    const idx = ask<number[]>(controller, { kind: 'targets', prompt: spec.prompt, options: cands, min, max: Math.min(max, cands.length), ...(from ? { from } : {}) });
     out.push(idx.map((i) => cands[i]));
   }
   return out;

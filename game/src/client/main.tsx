@@ -799,6 +799,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         {s.pending?.kind === 'gameOver' && !resultClosed && (
           <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
+        {!ui.menu && !ui.stackMenu && pend?.kind === 'question' && <SourceCard s={s} q={pend.question} />}
         {ui.menu && s.objects[ui.menu.id] && (
           <Staging s={s} viewer={viewer} id={ui.menu.id} from={ui.menu.from} choosing={!!build} showManual={showManual}
             onRect={(rect) => { staged.current = { id: ui.menu!.id, def: s.objects[ui.menu!.id].def, rect }; }}
@@ -937,11 +938,11 @@ function Counters({ counters }: { counters: Record<string, number> }) {
     <div class="counters">
       {list.map(([k, n]) => {
         const kind = k === '+1/+1' ? 'plus' : k === '-1/-1' ? 'minus' : k === 'lore' ? 'lore' : k === 'charge' ? 'charge' : KEYWORD_COUNTERS.has(k) ? 'keyword' : 'other';
-        const face = kind === 'plus' ? '+1' : kind === 'minus' ? '−1' : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? k.slice(0, 4) : kind === 'charge' ? '⚡' : k.slice(0, 3);
+        const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? k.slice(0, 4) : kind === 'charge' ? '⚡' : k.slice(0, 3);
         return (
           <div class="coin-stack" key={k} title={`${n} ${k} counter${n > 1 ? 's' : ''}`}>
             <div class={`coin k-${kind}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
-            {n > 1 && kind !== 'lore' && <div class="coin-n">×{n}</div>}
+            {n > 1 && kind !== 'lore' && kind !== 'plus' && kind !== 'minus' && <div class="coin-n">×{n}</div>}
           </div>
         );
       })}
@@ -1585,6 +1586,33 @@ function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: Gam
       )}
     </div>
   );
+}
+
+/**
+ * While a question is about a triggered ability being put on the stack (its targets), or about the spell
+ * or ability that's resolving, show that card in the staging spot so it's clear what's asking.
+ */
+function SourceCard({ s, q }: { s: GameState; q: Question }) {
+  let face: preact.JSX.Element | null = null;
+  if (q.kind === 'targets' && q.from) {
+    const d = getDef(q.from.def);
+    face = (
+      <div class="stack-face-staging">
+        <div class="ability-card triggered">
+          <div class="ability-name">{d.name}</div>
+          <div class="ability-art" style={d.image ? { backgroundImage: `url(${d.image})` } : undefined} />
+          <div class="ability-type">Triggered Ability</div>
+          <div class="ability-text"><SymText text={q.from.text.replace(`${d.name}: `, '')} /></div>
+        </div>
+      </div>
+    );
+  } else if (s.task?.kind === 'resolve' && s.stack.length) {
+    const it = s.stack[s.stack.length - 1];
+    const d = getDef(it.def);
+    face = it.kind === 'spell' && d.image ? <img src={d.image} alt={d.name} /> : <div class="stack-face-staging"><StackFace s={s} it={it} /></div>;
+  }
+  if (!face) return null;
+  return <div class="staging choosing source-card"><div class="staging-card">{face}</div></div>;
 }
 
 function StackFace({ s, it }: { s: GameState; it: StackItem }) {

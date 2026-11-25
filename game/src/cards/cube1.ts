@@ -124,7 +124,7 @@ export const CUBE1: CardDef[] = [
   card('dgm-117', { spell: { targets: [T.creature()], resolve: (c) => { const x = c.s.players[c.controller].hand.length; pump(c.s, [firstObj(c)!], x, -x); } } }), // Warped Physique
   card('dgm-76', { statics: [{ text: 'Creatures your opponents control get -1/-0.', layer: '7c', affects: (s, self, o) => o.controller !== self.controller && isCreatureObj(s, o), apply: (c) => { c.power -= 1; } }] }), // Haunter of Nightveil
   card('dmr-196', { // Radha, Heir to Keld
-    triggers: [attacks('Whenever Radha attacks, you may add {R}{R}.', (c) => { c.s.players[c.controller].manaPool.R += 2; })],
+    triggers: [attacks('Whenever Radha attacks, you may add {R}{R}.', (c) => { c.s.players[c.controller].manaPool.R += 2; }, { optional: 'Add {R}{R}?' })],
     activated: [mana('G')],
   }),
   card('dmu-118', { partial: 'Enlist (tap a nonattacking creature as it attacks to add its power) is not automated.' }), // Coalition Warbrute

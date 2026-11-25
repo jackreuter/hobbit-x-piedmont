@@ -44,6 +44,18 @@ describe('October cards (part 1)', () => {
     let s = scenario({ p0: { battlefield: [G, G], hand: ['cmr-252'] } });
     s = settle(cast(s, 0, 'cmr-252'));
     expect(pt(s, on(s, 0, 'cmr-252'))).toEqual([2, 2]);
+    // At upkeep the target is optional ("may"): choosing none moves nothing.
+    let u = scenario({ p0: { battlefield: ['cmr-252', 'hob-130'], library: [W, W] }, p1: { library: [B, B] }, active: 1 });
+    obj(u, on(u, 0, 'cmr-252')).counters['+1/+1'] = 2;
+    u = passUntil(u, (x) => x.pending?.kind === 'question', 80, true);
+    expect(u.pending).toMatchObject({ player: 0, question: { kind: 'targets', min: 0, from: { def: 'cmr-252' } } });
+    u = settle(act(u, 0, { type: 'answer', value: [] }));
+    expect(obj(u, on(u, 0, 'cmr-252')).counters['+1/+1']).toBe(2);
+    // With no counters it doesn't trigger at all.
+    let v = scenario({ p0: { battlefield: ['cmr-252', 'hob-130'], library: [W, W] }, p1: { library: [B, B] }, active: 1 });
+    obj(v, on(v, 0, 'cmr-252')).counters['+1/+1'] = 0;
+    v = passUntil(v, (x) => x.active === 0 && x.step === 'main1', 80, true);
+    expect(v.log.some((l) => l.includes('Scrounging Bandar') && l.includes('(triggered)'))).toBe(false); // (a 0/0 Bandar dies, but never triggers)
   });
 
   it('Transguild Promenade: sacrificed unless you pay {1}', () => {

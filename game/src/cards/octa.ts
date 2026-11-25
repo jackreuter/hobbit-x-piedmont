@@ -109,7 +109,11 @@ export const OCT_A: CardDef[] = [
       if (!n) return;
       me.counters['+1/+1'] = have - n;
       addCounters(c.s, t, '+1/+1', n);
-    }, { targets: [T.where('Another target creature', (s, o, _ctl, src) => isCreatureObj(s, o) && o.id !== src)] })],
+    }, {
+      // "May": the target is optional (moving none is the same as not choosing one), and with no counters there's nothing to do.
+      targets: [TT.upTo(T.where('Up to one other target creature', (s, o, _ctl, src) => isCreatureObj(s, o) && o.id !== src))],
+      on: (s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller && (s.objects[self.id]?.counters['+1/+1'] ?? 0) > 0,
+    })],
   }),
   card('cmr-499', { // Transguild Promenade
     entersTapped: true, activated: [manaAny()],

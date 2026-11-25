@@ -172,7 +172,7 @@ export interface Combat {
 /** A question an effect asks a player in the middle of resolving. */
 export type Question =
   | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[]; /** Part of the mulligan (cards to the bottom). */ mulligan?: number }
-  | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number } // answer: indices
+  | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number; /** The triggered ability being put on the stack. */ from?: { def: string; text: string } } // answer: indices
   | { kind: 'yesno'; prompt: string; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
   | { kind: 'option'; prompt: string; options: string[] }
   /**
