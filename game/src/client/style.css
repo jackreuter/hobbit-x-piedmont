@@ -119,7 +119,7 @@ body:has(.setup) {
     repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
     #24492f;
   /* The frame is the same dark red as the phase strip, with its shadow (no lighter red outside it). */
-  border: 9px solid #5f1811; border-radius: 0; /* the whole window */
+  border: 9px solid #5f1811; border-radius: 18px;
   box-shadow: inset 0 0 0 1px rgba(166,124,30,.55), inset 0 2px 8px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.45);
 }
 .table::before, .table::after { content: ''; position: absolute; width: 200px; height: 220px; background: center / contain no-repeat; opacity: .12; pointer-events: none; filter: invert(1) sepia(.4); }
@@ -127,6 +127,10 @@ body:has(.setup) {
 .table::after { background-image: url(/art/dwarf.png); left: 18%; bottom: 6%; }
 .half { position: relative; z-index: 1; flex: 1; display: flex; gap: 12px; align-items: stretch; padding: 12px 18px; min-height: 0; }
 .half.top { flex-direction: row-reverse; }
+/* The table is full height; keep play clear of the hands tucked over its top and bottom edges. */
+/* (Only the play area: the library, graveyard and exile stay out at the board's edge.) */
+.half.top > .field { padding-top: calc(var(--hand-w) * .78 - 12px); }
+.half.bottom > .field { padding-bottom: calc(var(--hand-w) * .78 - 12px); }
 /* Each player's badge and piles sit at their own edge of the table. */
 .half.top > .piles { align-self: flex-start; }
 .half.bottom > .piles { align-self: flex-end; }
@@ -183,8 +187,8 @@ body:has(.setup) {
 /* ----- player badge & piles ----- */
 /* Life counters live off the table, in the strips beside each hand. */
 .badge-slot { position: absolute; left: 12px; z-index: 9; } /* above the hand fan: on narrow screens the hand reaches under it, and its mana must stay clickable */
-.badge-slot.top { top: 10px; left: auto; right: 12px; }
-.badge-slot.bottom { bottom: 10px; }
+.badge-slot.top { top: 22px; left: auto; right: 26px; }
+.badge-slot.bottom { bottom: 22px; left: 26px; }
 .player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 5px 12px 5px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 300px; }
 .badge-info { display: flex; flex-direction: column; line-height: 1.2; }
 .player-badge.active { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), 0 2px 8px rgba(43,36,24,.15); }
@@ -249,16 +253,16 @@ body:has(.setup) {
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
-.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 64%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
+.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 45%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
 /* Only the cards take clicks: the fan's own box reaches over the bottom row of the battlefield. */
 .hand-fan { pointer-events: none; }
 .hand-fan .fan-card { pointer-events: auto; }
 .hand-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% 120%; transition: transform .15s; touch-action: none; }
 .hand-fan .fan-card:first-child { margin-left: 0; }
 .hand-fan .fan-card:hover { z-index: 50 !important; }
-.hand-fan .fan-card:hover .card { transform: translateY(-72%) scale(1.12); transform-origin: 50% 100%; } /* lift fully into view */
+.hand-fan .fan-card:hover .card { transform: translateY(-54%) scale(1.12); transform-origin: 50% 100%; } /* lift fully into view */
 /* Raised hand: every card straight, bigger and fully on screen. */
-.hand-fan.raised { left: 16px; right: 16px; bottom: 88px; /* clear of the player badge */ transform: none; z-index: 9; padding: 0; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.hand-fan.raised { left: 16px; right: 16px; bottom: 100px; /* clear of the player badge */ transform: none; z-index: 9; padding: 0; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
 /* Side by side with no overlap: as big as fits (up to a comfortable reading size), wrapping before they get too small. */
 .hand-fan.raised .fan-card { margin-left: 0; transition: none; flex: 0 1 calc((100% - (var(--n) - 1) * 10px) / var(--n)); max-width: clamp(130px, 27vh, 250px); min-width: 120px; }
 .hand-fan.raised .fan-card .card.hand { width: 100%; }
@@ -270,7 +274,7 @@ body:has(.setup) {
 .hand-toggle { position: absolute; right: 14px; bottom: 12px; z-index: 28; font-size: 13px; padding: 6px 12px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
-.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -64%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
+.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
 .opp-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% -20%; }
 .opp-fan .fan-card:first-child { margin-left: 0; }
 
@@ -496,7 +500,7 @@ button.mana { min-width: 34px; }
 .phases .stop:hover { opacity: .75; }
 .phases .stop.set:hover { opacity: .85; }
 /* A card picked from your hand (e.g. to discard) rises a little out of the fan. */
-.hand-fan .fan-card .card.sel { transform: translateY(-46%); } /* lowered hand: lift a selected card into view */
+.hand-fan .fan-card .card.sel { transform: translateY(-18%); } /* lowered hand: lift a selected card into view */
 /* Start of a turn: the turn's name swells across the middle of the table, then fades. */
 .turn-banner { position: absolute; left: 50%; top: 50%; z-index: 30; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
   font: 400 34px var(--display); color: var(--page); background: #5f1811; border: 1px solid var(--gold); border-radius: 999px; padding: 6px 34px;
