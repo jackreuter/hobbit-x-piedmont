@@ -122,9 +122,10 @@ body:has(.setup) {
   border: 9px solid #5f1811; border-radius: 18px;
   box-shadow: inset 0 0 0 1px rgba(166,124,30,.55), inset 0 2px 8px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.45);
 }
-.table::before, .table::after { content: ''; position: absolute; width: 200px; height: 220px; background: center / contain no-repeat; opacity: .12; pointer-events: none; filter: invert(1) sepia(.4); }
-.table::before { background-image: url(/art/goblin.png); right: 18%; top: 6%; }
-.table::after { background-image: url(/art/dwarf.png); left: 18%; bottom: 6%; }
+.table::before, .table::after { content: ''; position: absolute; width: 240px; height: 130px; background: center / contain no-repeat; opacity: .14; pointer-events: none; filter: invert(1) sepia(.4); }
+/* Rackham vignettes tucked against the life badges: under the opponent's, above yours. */
+.table::before { background-image: url(/art/wizard.png); right: 14px; top: 84px; background-position: right center; }
+.table::after { background-image: url(/art/dragon.png); left: 14px; bottom: 84px; background-position: left center; }
 .half { position: relative; z-index: 1; flex: 1; display: flex; gap: 12px; align-items: stretch; padding: 12px 18px; min-height: 0; }
 .half.top { flex-direction: row-reverse; }
 /* The table is full height; keep play clear of the hands tucked over its top and bottom edges. */
@@ -147,7 +148,7 @@ body:has(.setup) {
 .band-title span { font: 400 19px var(--display); color: var(--red); white-space: nowrap; }
 .band-title img { height: 20px; max-width: 100%; opacity: .7; object-fit: contain; filter: invert(1) sepia(.6) saturate(1.4); }
 .band-title img.flip { transform: scaleX(-1); }
-.band-orn { height: 18px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .75; filter: invert(1) sepia(.6) saturate(1.4); }
+.band-orn { height: 16px; flex: 0 1 auto; min-width: 0; object-fit: contain; opacity: .8; margin: 0 16px; filter: invert(1) sepia(.6) saturate(1.4) brightness(1.1); }
 .band-orn.flip { transform: scaleX(-1); }
 /* The phases run across the middle of the table on a slim red bar, the same red as the frame. */
 .phases { display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; white-space: nowrap; font: 13px/1.25 var(--label); letter-spacing: .03em; color: rgba(239,230,208,.72); }
@@ -271,8 +272,7 @@ body:has(.setup) {
 .hand-fan.raised .fan-card .card.sel, .hand-fan.raised .fan-card:hover .card.sel { transform: translateY(-18%); }
 .hand-fan.animating { z-index: 10; }
 .hand-fan.animating .fan-card .card { transform: none !important; transition: none; }
-.hand-toggle { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); z-index: 60; pointer-events: auto; font-size: 12px; padding: 3px 12px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
-.hand-fan.raised .hand-toggle { top: -34px; }
+.hand-toggle { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 60; width: 34px; height: 24px; padding: 0; font-size: 12px; line-height: 1; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
 .opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }

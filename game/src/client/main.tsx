@@ -849,7 +849,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           {banner && <div class="turn-banner" key={banner.turn}>{banner.text}</div>}
-          <div class="band"><Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} /></div>
+          <div class="band">
+            <img class="band-orn" src="/art/knotband.png" alt="" />
+            <Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} />
+            <img class="band-orn flip" src="/art/knotband.png" alt="" />
+          </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onClick={(id, e) => {
@@ -1261,12 +1265,12 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
   }, [raised]);
   return (
     <>
+      {n > 0 && !mulligan && (
+        <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand' : 'Raise your hand so every card is in view'} aria-label={raised ? 'Lower hand' : 'Raise hand'}>
+          {raised ? '▼' : '▲'}
+        </button>
+      )}
       <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
-        {n > 0 && !mulligan && (
-          <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand back to the edge' : 'Raise your hand so every card is in view'}>
-            {raised ? 'Lower' : 'Raise'}
-          </button>
-        )}
         {ids.map((id, i) => (
           <div class="fan-card" key={id} data-key={id}
             style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
