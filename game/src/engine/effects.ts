@@ -43,6 +43,8 @@ export function loseLife(s: GameState, p: PlayerId, n: number): void {
 
 export function dealDamage(s: GameState, source: Snapshot, target: Target, amount: number, combat = false): void {
   if (amount <= 0) return;
+  const live = s.objects[source.id];
+  if (live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return; // prevented
   if (target.kind === 'player') {
     s.players[target.id].life -= amount;
     log(s, `${getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
@@ -149,13 +151,14 @@ export function surveil(ctx: Ctx, n: number): void {
 }
 
 /** Amass [type] N. */
-export function amass(ctx: Ctx, subtype: string, n: number): void {
+export function amass(ctx: Ctx, subtype: string, n: number): ObjId {
   const { s, controller: p } = ctx;
   let army = s.battlefield.find((id) => s.objects[id].controller === p && chars(s, s.objects[id]).subtypes.includes('Army'));
   if (army === undefined) army = createToken(s, 'token-army', p).id;
   const o = obj(s, army);
   if (!chars(s, o).subtypes.includes(subtype)) o.extraSubtypes = [...(o.extraSubtypes ?? []), subtype];
   addCounters(s, army, '+1/+1', n);
+  return army;
 }
 
 /** Choose cards from a player's hand to discard (that player chooses). */

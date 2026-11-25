@@ -1737,24 +1737,20 @@
     "Sorcery"
    ]
   },
-  "cost": "{5}{R}{R} // {4}{R}",
+  "cost": "{5}{R}{R}",
   "image": "https://cards.scryfall.io/normal/front/4/1/419ca9e5-8413-4378-a4ef-eda5a1024218.jpg?1785497136",
   "keywords": [
    "flying"
   ],
-  "name": "Smaug, the Great Calamity // Spew Flame",
+  "name": "Smaug, the Great Calamity",
   "power": 5,
   "subtypes": [
-   "Dragon",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Dragon"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Flying",
   "toughness": 5,
   "types": [
    "Creature"
@@ -1888,26 +1884,22 @@
     "Sorcery"
    ]
   },
-  "cost": "{4}{G} // {1}{G}",
+  "cost": "{4}{G}",
   "image": "https://cards.scryfall.io/normal/front/8/0/804589b7-3ef9-473d-97cc-c61a2d41f70d.jpg?1785323267",
   "keywords": [
    "trample"
   ],
-  "name": "Beorn, Reluctant Host // Till and Tend",
+  "name": "Beorn, Reluctant Host",
   "power": 5,
   "subtypes": [
    "Human",
    "Bear",
-   "Shapeshifter",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Shapeshifter"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Trample",
   "toughness": 5,
   "types": [
    "Creature"
@@ -2770,23 +2762,19 @@
     "Sorcery"
    ]
   },
-  "cost": "{2}{G/U}{G/U} // {1}{G/U}{G/U}",
+  "cost": "{2}{G/U}{G/U}",
   "image": "https://cards.scryfall.io/normal/front/4/8/481870ee-d1f7-421b-86e1-570ea933bbbc.jpg?1785412747",
   "keywords": [],
-  "name": "Thranduil, Sindarin Liege // Silvan Rally",
+  "name": "Thranduil, Sindarin Liege",
   "power": 2,
   "subtypes": [
    "Elf",
-   "Noble",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Noble"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Other Elves you control get +1/+1.\nLandfall — Whenever a land you control enters, create a 1/1 green Elf creature token.",
   "toughness": 3,
   "types": [
    "Creature"
@@ -2921,21 +2909,17 @@
     "Instant"
    ]
   },
-  "cost": "{3} // {1}{B}",
+  "cost": "{3}",
   "image": "https://cards.scryfall.io/normal/front/1/5/15ae4d50-be2f-412c-bb6b-b0a06b60474a.jpg?1783902783",
   "keywords": [],
-  "name": "My Precious // Allure of Power",
+  "name": "My Precious",
   "subtypes": [
-   "Equipment",
-   "//",
-   "Instant",
-   "—",
-   "Adventure"
+   "Equipment"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Equipped creature has hexproof and can't be blocked.\nEquip—{2}, Pay 2 life.",
   "types": [
    "Artifact"
   ]
@@ -3257,18 +3241,15 @@
     "Sorcery"
    ]
   },
-  "cost": "{2}{W}{W} // {X}{2}{W}",
+  "cost": "{2}{W}{W}",
   "image": "https://cards.scryfall.io/normal/front/3/a/3aa29fe8-1687-486f-b4df-c04977869ab1.jpg?1783902787",
   "keywords": [],
-  "name": "An Unexpected Party // At the Door",
-  "subtypes": [
-   "Adventure"
-  ],
+  "name": "An Unexpected Party",
+  "subtypes": [],
   "supertypes": [],
-  "text": "",
+  "text": "As this enchantment enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2.",
   "types": [
-   "Enchantment",
-   "Sorcery"
+   "Enchantment"
   ]
  },
  "hob-3": {
@@ -3299,22 +3280,18 @@
     "Instant"
    ]
   },
-  "cost": "{2}{W} // {1}{W}",
+  "cost": "{2}{W}",
   "image": "https://cards.scryfall.io/normal/front/5/c/5cc0f994-5048-4898-926e-b56cbc97e0ca.jpg?1785497031",
   "keywords": [
    "flying"
   ],
-  "name": "Velvetwing Butterflies // Gaze in Wonder",
+  "name": "Velvetwing Butterflies",
   "power": 2,
   "subtypes": [
-   "Insect",
-   "//",
-   "Instant",
-   "—",
-   "Adventure"
+   "Insect"
   ],
   "supertypes": [],
-  "text": "",
+  "text": "Flying",
   "toughness": 2,
   "types": [
    "Creature"
@@ -3344,23 +3321,19 @@
     "Sorcery"
    ]
   },
-  "cost": "{1}{U} // {4}{U}",
+  "cost": "{1}{U}",
   "image": "https://cards.scryfall.io/normal/front/8/b/8bff0aa6-16d9-4c83-b598-ef00a3b33d2c.jpg?1783902786",
   "keywords": [],
-  "name": "Bilbo, Luckwearer // Burglar's Plot",
+  "name": "Bilbo, Luckwearer",
   "power": 1,
   "subtypes": [
    "Halfling",
-   "Rogue",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Rogue"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Bilbo can't be blocked.\nWhenever Bilbo deals combat damage to a player, draw a card, then discard a card.",
   "toughness": 1,
   "types": [
    "Creature"
@@ -3397,23 +3370,19 @@
     "Sorcery"
    ]
   },
-  "cost": "{2}{U} // {U}",
+  "cost": "{2}{U}",
   "image": "https://cards.scryfall.io/normal/front/6/a/6a109b3e-9f5b-4625-abb7-6b992c10530b.jpg?1785323194",
   "keywords": [],
-  "name": "Bilbo Baggins, Burglar // Take a Glance",
+  "name": "Bilbo Baggins, Burglar",
   "power": 2,
   "subtypes": [
    "Halfling",
-   "Rogue",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Rogue"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "When Bilbo Baggins enters, draw a card.",
   "toughness": 1,
   "types": [
    "Creature"
@@ -3595,23 +3564,19 @@
     "Instant"
    ]
   },
-  "cost": "{4}{U}{U} // {3}{U}",
+  "cost": "{4}{U}{U}",
   "image": "https://cards.scryfall.io/normal/front/4/2/4202a678-a5f4-47f9-9c18-e88ab9ad20a4.jpg?1785237929",
   "keywords": [
    "vigilance"
   ],
-  "name": "Lake-town Mariners // Gone Fishing",
+  "name": "Lake-town Mariners",
   "power": 6,
   "subtypes": [
    "Human",
-   "Citizen",
-   "//",
-   "Instant",
-   "—",
-   "Adventure"
+   "Citizen"
   ],
   "supertypes": [],
-  "text": "",
+  "text": "Vigilance\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)",
   "toughness": 5,
   "types": [
    "Creature"
@@ -3705,22 +3670,18 @@
     "Sorcery"
    ]
   },
-  "cost": "{U} // {1}{U}",
+  "cost": "{U}",
   "image": "https://cards.scryfall.io/normal/front/2/d/2d838feb-89f2-4cdb-a5ab-ec880f28d873.jpg?1785236659",
   "keywords": [
    "flying"
   ],
-  "name": "Most Decrepit Old Bird // Speak Secrets",
+  "name": "Most Decrepit Old Bird",
   "power": 1,
   "subtypes": [
-   "Bird",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Bird"
   ],
   "supertypes": [],
-  "text": "",
+  "text": "Flying\nThreshold — This creature gets +1/+1 as long as there are seven or more cards in your graveyard.",
   "toughness": 1,
   "types": [
    "Creature"
@@ -3856,25 +3817,21 @@
     "Instant"
    ]
   },
-  "cost": "{W} // {1}{W}",
+  "cost": "{W}",
   "image": "https://cards.scryfall.io/normal/front/6/b/6b8e6435-7de4-41d5-bc7d-8e24c11897d0.jpg?1785496981",
   "keywords": [
    "lifelink"
   ],
-  "name": "Bofur, Reliable Guardian // Concerted Care",
+  "name": "Bofur, Reliable Guardian",
   "power": 1,
   "subtypes": [
    "Dwarf",
-   "Scout",
-   "//",
-   "Instant",
-   "—",
-   "Adventure"
+   "Scout"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Lifelink",
   "toughness": 1,
   "types": [
    "Creature"
@@ -4070,25 +4027,21 @@
     "Sorcery"
    ]
   },
-  "cost": "{3}{B} // {B}",
+  "cost": "{3}{B}",
   "image": "https://cards.scryfall.io/normal/front/6/c/6cfaa182-3fec-4907-8814-b4d29c33cec3.jpg?1785323234",
   "keywords": [
    "menace"
   ],
-  "name": "Gollum, Silent Slinker // Meager Meal",
+  "name": "Gollum, Silent Slinker",
   "power": 4,
   "subtypes": [
    "Halfling",
-   "Horror",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Horror"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "Menace (This creature can't be blocked except by two or more creatures.)",
   "toughness": 3,
   "types": [
    "Creature"
@@ -4143,21 +4096,17 @@
     "Sorcery"
    ]
   },
-  "cost": "{5}{B} // {1}{B}",
+  "cost": "{5}{B}",
   "image": "https://cards.scryfall.io/normal/front/c/8/c87f6004-e1cf-42b2-9647-322bc4939339.jpg?1785237962",
   "keywords": [],
-  "name": "Great Ugly-Looking Goblin // Clap! Snap!",
+  "name": "Great Ugly-Looking Goblin",
   "power": 4,
   "subtypes": [
    "Goblin",
-   "Soldier",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Soldier"
   ],
   "supertypes": [],
-  "text": "",
+  "text": "Each creature you control with a +1/+1 counter on it has menace. (It can't be blocked except by two or more creatures.)",
   "toughness": 4,
   "types": [
    "Creature"
@@ -4548,23 +4497,19 @@
     "Sorcery"
    ]
   },
-  "cost": "{3}{R} // {2}{R}",
+  "cost": "{3}{R}",
   "image": "https://cards.scryfall.io/normal/front/5/7/5793b8eb-2fc5-454d-8fa2-20346fef167a.jpg?1785324545",
   "keywords": [],
-  "name": "Glóin the Mighty // Easy Pickings",
+  "name": "Glóin the Mighty",
   "power": 4,
   "subtypes": [
    "Dwarf",
-   "Warrior",
-   "//",
-   "Sorcery",
-   "—",
-   "Adventure"
+   "Warrior"
   ],
   "supertypes": [
    "Legendary"
   ],
-  "text": "",
+  "text": "At the beginning of your first main phase, add {R}{R}.",
   "toughness": 3,
   "types": [
    "Creature"
@@ -7627,23 +7572,19 @@
     "Sorcery"
    ]
   },
-  "cost": "{4}{U} // {2}{G}",
+  "cost": "{4}{U}",
   "image": "https://cards.scryfall.io/normal/front/5/6/56a25eb1-bdb8-4f86-8d9a-3055ad1b2a13.jpg?1783907291",
   "keywords": [
    "flash",
    "flying"
   ],
-  "name": "Whirlwing Stormbrood // Dynamic Soar",
+  "name": "Whirlwing Stormbrood",
   "power": 4,
   "subtypes": [
-   "Dragon",
-   "//",
-   "Sorcery",
-   "—",
-   "Omen"
+   "Dragon"
   ],
   "supertypes": [],
-  "text": "",
+  "text": "Flash\nFlying\nYou may cast sorcery spells and Dragon spells as though they had flash.",
   "toughness": 3,
   "types": [
    "Creature"

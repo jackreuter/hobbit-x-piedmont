@@ -24,7 +24,7 @@ export type Action =
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
   }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[] }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
@@ -701,6 +701,11 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const serr = validateSacrifice(s, p, c.sacrifice, sac, o.id);
   if (serr) return serr;
   if (c.payLife && s.players[p].life < c.payLife) return 'not enough life';
+  const toDiscard = a.discard ?? [];
+  if (c.discard) {
+    if (toDiscard.length !== c.discard || new Set(toDiscard).size !== toDiscard.length) return `discard ${c.discard} card${c.discard > 1 ? 's' : ''}`;
+    for (const id of toDiscard) if (s.objects[id]?.zone !== 'hand' || s.objects[id].owner !== p || id === o.id) return 'discard a card from your hand';
+  } else if (toDiscard.length) return 'there is no discard cost';
 
   const specs = ab.targets ?? [];
   const targets = a.targets ?? specs.map(() => []);
@@ -723,6 +728,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     if (perr) return perr;
   }
   if (c.payLife) s.players[p].life -= c.payLife;
+  for (const id of toDiscard) discard(s, id);
   if (c.removeCounter) o.counters[c.removeCounter.counter] -= c.removeCounter.count;
   for (const id of sac) {
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
@@ -981,6 +987,7 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string 
 export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject): boolean {
   const a = chars(s, attacker);
   const b = chars(s, blocker);
+  if (a.cantBeBlocked) return false;
   if (a.keywords.has('flying') && !b.keywords.has('flying') && !b.keywords.has('reach')) return false;
   return true;
 }

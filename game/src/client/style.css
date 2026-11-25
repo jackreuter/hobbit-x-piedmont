@@ -404,7 +404,6 @@ button.mana { min-width: 34px; }
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
 .fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }
-.fan-item:hover { transform: translateX(8px); }
 .pile.graveyard .fan { --fw: var(--bf-w); }
 .pile.exile .fan { --fw: var(--bf-w); }
 
@@ -480,3 +479,10 @@ button.mana { min-width: 34px; }
 .divide-n { min-width: 1.6em; text-align: center; font-size: 18px; }
 /* Mana symbols sit in the line of ability text. */
 .ability-text .sym, .ability-text img { display: inline-block; vertical-align: -.15em; }
+/* Life changes float up from the life total: red −N for damage or loss, green +N for gains. */
+.life { position: relative; }
+.life-pop { position: absolute; left: 50%; top: 0; transform: translateX(-50%); pointer-events: none; font: 700 26px/1 var(--display); white-space: nowrap;
+  text-shadow: 0 1px 0 var(--page), 0 0 6px rgba(255,255,255,.8); animation: life-pop 1.4s ease-out forwards; z-index: 5; }
+.life-pop.down { color: var(--red); }
+.life-pop.up { color: var(--green); }
+@keyframes life-pop { 0% { opacity: 0; transform: translate(-50%, 4px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, -10px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -46px) scale(1); } }

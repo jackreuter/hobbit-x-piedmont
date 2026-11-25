@@ -33,6 +33,8 @@ export interface TargetSpec {
 export interface SacrificeSpec {
   count: number;
   prompt: string;
+  /** Choose from your hand instead of the battlefield (a discard cost). */
+  zone?: 'hand';
   filter: (s: GameState, o: GameObject, sourceId: ObjId) => boolean;
 }
 
@@ -46,6 +48,8 @@ export interface CostSpec {
   removeCounter?: { counter: string; count: number };
   /** Sacrifice other permanents as a cost; chosen in the activate action. */
   sacrifice?: SacrificeSpec;
+  /** Discard this many cards as a cost; chosen in the activate action. */
+  discard?: number;
 }
 
 export interface ActivatedDef {
@@ -97,6 +101,9 @@ export interface Chars {
   ward: number;
   cantAttack: boolean;
   cantBlock: boolean;
+  cantBeBlocked: boolean;
+  /** Damage this would deal is prevented. */
+  preventDamageDealt: boolean;
 }
 
 export interface StaticDef {

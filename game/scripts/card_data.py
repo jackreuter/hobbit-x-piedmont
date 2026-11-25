@@ -35,7 +35,8 @@ for k in range(0, len(ids), 75):
         print('not found:', res['not_found'])
     for c in res['data']:
         key = f"{c['set']}-{c['collector_number'].lower()}"
-        face = c['card_faces'][0] if 'card_faces' in c and 'mana_cost' not in c else c
+        # Two-part cards (adventures, transforming cards): the main face is the first half.
+        face = c['card_faces'][0] if 'card_faces' in c and (c.get('layout') in ('adventure', 'transform', 'modal_dfc', 'flip') or 'mana_cost' not in c) else c
         tl = face.get('type_line', c['type_line'])
         left, _, right = tl.partition(' — ')
         d = {

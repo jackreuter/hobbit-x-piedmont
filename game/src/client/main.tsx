@@ -1027,7 +1027,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
   const targetable = !!cardProps.playerTargets?.has(p);
   return (
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
-      <div class="life" title="Life">{pl.life}</div>
+      <div class="life" title="Life">{pl.life}<LifePop life={pl.life} /></div>
       <div class="badge-info">
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
@@ -1124,6 +1124,21 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
       <div class="row"><button class="primary" disabled={!ok} onClick={() => onAnswer(split)}>Confirm</button></div>
     </div>
   );
+}
+
+/** A floating −N / +N each time a life total changes. */
+function LifePop({ life }: { life: number }) {
+  const last = useRef(life);
+  const [pops, setPops] = useState<{ key: number; d: number }[]>([]);
+  useEffect(() => {
+    const d = life - last.current;
+    last.current = life;
+    if (!d) return;
+    const key = Date.now() + Math.random();
+    setPops((p) => [...p, { key, d }]);
+    setTimeout(() => setPops((p) => p.filter((x) => x.key !== key)), 1500);
+  }, [life]);
+  return <>{pops.map((p) => <span key={p.key} class={`life-pop ${p.d < 0 ? 'down' : 'up'}`}>{p.d < 0 ? `−${-p.d}` : `+${p.d}`}</span>)}</>;
 }
 
 /** The end of the game: who won and how, both players' final life, and what next. */
@@ -1230,7 +1245,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
-        {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted permanents.</div>}
+        {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted {build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}.</div>}
         {need === 'targets' && <div>{chooseTargets(spec.min ?? 1, spec.max ?? 1)}</div>}
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (

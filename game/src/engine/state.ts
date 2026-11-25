@@ -75,6 +75,8 @@ export function chars(s: GameState, o: GameObject): Chars {
     ward: 0,
     cantAttack: false,
     cantBlock: false,
+    cantBeBlocked: false,
+    preventDamageDealt: false,
   };
   if (o.zone !== 'battlefield') return c;
   c.noAbilities = lostAbilities(s, o);
@@ -100,6 +102,7 @@ export function chars(s: GameState, o: GameObject): Chars {
   const run = (layer: string) => statics.filter((x) => x.layer === layer).forEach((x) => x.run());
 
   run('4');
+  for (const e of s.effects) if (e.kind === 'types' && e.objs.includes(o.id)) for (const t of e.addTypes) if (!c.types.includes(t)) c.types.push(t);
   if (c.noAbilities) c.keywords.clear();
   run('6');
   for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));

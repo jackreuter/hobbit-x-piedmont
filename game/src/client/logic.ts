@@ -26,6 +26,8 @@ export interface Build {
   sacrifice: ObjId[];
   /** The chosen permanents are returned to hand (web-slinging) rather than sacrificed. */
   returnInstead?: boolean;
+  /** The chosen cards are discarded from hand (a discard cost) rather than sacrificed. */
+  discardInstead?: boolean;
   specs: TargetSpec[];
   targets: Target[][];
   step: number;                 // index of the spec being chosen
@@ -93,10 +95,10 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   d.activated?.forEach((ab, i) => {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
-    items.push({
-      group: 'ability', label: ab.text,
-      build: newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], ab.cost.sacrifice, colors && colors.length > 1 ? colors : undefined),
-    });
+    const discardSpec = ab.cost.discard ? { count: ab.cost.discard, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
+    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], discardSpec ?? ab.cost.sacrifice, colors && colors.length > 1 ? colors : undefined);
+    if (discardSpec) b.discardInstead = true;
+    items.push({ group: 'ability', label: ab.text, build: b });
   });
 
   const move = (to: Extract<Override, { op: 'move' }>['to'], position?: 'top' | 'bottom', label?: string): MenuItem =>
@@ -128,7 +130,8 @@ export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready'
 export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
   const need = buildNeed(b);
   if (need === 'sacrifice') {
-    return s.battlefield.filter((id) => id !== b.sourceId && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
+    const pool = b.sac!.zone === 'hand' ? s.players[p].hand : s.battlefield;
+    return pool.filter((id) => id !== b.sourceId && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
       .map((id) => ({ kind: 'object', id }));
   }
   if (need === 'targets') {
@@ -142,6 +145,7 @@ export const key = (t: Target) => `${t.kind}:${t.id}`;
 export function finishBuild(b: Build): Action {
   if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
+  if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
 }
 
