@@ -48,6 +48,14 @@ for k in range(0, len(ids), 75):
             'keywords': sorted(k.lower() for k in c.get('keywords', []) if k.lower() in ENGINE_KW),
             'image': (c.get('image_uris') or c['card_faces'][0].get('image_uris', {})).get('normal', ''),
         }
+        if c.get('layout') == 'adventure' and len(c.get('card_faces', [])) > 1:
+            adv = c['card_faces'][1]
+            al, _, ar = adv.get('type_line', '').partition(' — ')
+            d['adventure'] = {'name': adv['name'], 'cost': adv.get('mana_cost', ''), 'types': [t for t in TYPES if t in al.split()],
+                              'subtypes': ar.split() if ar else [], 'text': adv.get('oracle_text', '')}
+        elif 'card_faces' in c and len(c['card_faces']) > 1:
+            d['layout'] = c.get('layout')
+            d['faces'] = [{'name': f['name'], 'cost': f.get('mana_cost', ''), 'type': f.get('type_line', ''), 'text': f.get('oracle_text', '')} for f in c['card_faces']]
         if 'power' in face:
             d['power'] = int(face['power']) if face['power'].lstrip('-').isdigit() else 0
             d['toughness'] = int(face['toughness']) if face['toughness'].lstrip('-').isdigit() else 0
