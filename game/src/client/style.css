@@ -281,7 +281,9 @@ body:has(.setup) {
 .hand-fan.animating { z-index: 10; }
 .hand-fan.animating .fan-card .card { transform: none !important; transition: none; }
 .badge-slot.bottom { display: flex; align-items: center; gap: 10px; }
-.hand-toggle { flex: none; width: 34px; height: 30px; padding: 0; font-size: 13px; line-height: 1; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.hand-toggle { flex: none; display: grid; place-items: center; width: 34px; height: 30px; padding: 0; font-size: 13px; line-height: 1; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.hand-toggle-caret { width: 11px; height: 10px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.hand-toggle.on .hand-toggle-caret { transform: rotate(180deg); }
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
 .opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }

@@ -1320,7 +1320,7 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
     <>
       {n > 0 && !mulligan && slot && createPortal(
         <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand (↓)' : 'Raise your hand so every card is in view (↑)'} aria-label={raised ? 'Lower hand' : 'Raise hand'}>
-          {raised ? '▼' : '▲'}
+          <span class="hand-toggle-caret" aria-hidden="true" />
         </button>,
         slot,
       )}
