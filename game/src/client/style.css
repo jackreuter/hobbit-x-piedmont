@@ -360,7 +360,7 @@ button.mana { min-width: 34px; }
 }
 .coin-n { position: absolute; right: -9px; top: -6px; background: #493323; color: #fff0d0; border: 1px solid #806044; box-shadow: 0 1px 2px rgba(0,0,0,.25); font: 700 10px var(--label); border-radius: 6px; padding: 0 4px; }
 .coin.k-plus, .coin.k-minus, .coin.k-lore { font-size: clamp(14px, calc(var(--bf-w) * .19), 20px); font-variant-numeric: lining-nums tabular-nums; }
-.coin.k-keyword { font-size: 9px; }
+.coin.k-keyword { font-size: clamp(12px, calc(var(--bf-w) * .16), 16px); }
 .coin.wide { width: auto; max-width: none; aspect-ratio: auto; height: clamp(22px, calc(var(--bf-w) * .36), 38px); padding: 0 7px; border-radius: 48% 50% 46% 49% / 47% 48% 51% 52%; }
 
 /* ----- side panel ----- */
