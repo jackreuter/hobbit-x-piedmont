@@ -158,6 +158,13 @@ export function scry(ctx: Ctx, n: number): void {
     lib.splice(lib.indexOf(id), 1);
     lib.push(id);
   }
+  scried(s, p, false);
+}
+
+/** Note that p scried or surveilled (for "whenever you scry" and "if you've scried this turn"). */
+function scried(s: GameState, p: PlayerId, surveil: boolean): void {
+  s.turnFlags[`scried:${p}`] = true;
+  emit(s, { kind: 'scry', player: p, surveil });
 }
 
 /** Look at the top n; choose any to put into your graveyard. */
@@ -169,6 +176,7 @@ export function surveil(ctx: Ctx, n: number): void {
     kind: 'objects', prompt: `Surveil ${n}: choose cards to put into your graveyard`, options: top, min: 0, max: top.length, reveal: top,
   });
   for (const id of toGy) moveObject(s, id, 'graveyard');
+  scried(s, p, true);
 }
 
 /** Amass [type] N. */

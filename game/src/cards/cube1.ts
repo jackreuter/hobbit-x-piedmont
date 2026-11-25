@@ -221,9 +221,8 @@ export const CUBE1: CardDef[] = [
     if (pick !== undefined) { const n = moveObject(c.s, pick, 'battlefield', { controller: c.controller }); if (n !== null) c.s.objects[n].tapped = true; }
   })] }), // Primal Witchstalker
   card('fra-145', { // Proctor of Potential
-    partial: 'Returning it from the graveyard requires having scried or surveilled this turn (check that by hand).',
     triggers: [{ text: 'Whenever this or another creature you control enters, surveil 1.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && isCreatureObj(s, s.objects[e.newId]), resolve: (c) => surveil(c, 1) }],
-    activated: [{ text: '{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it.', zone: 'graveyard', cost: { mana: '{W}{U}' }, resolve: (c) => { if (!exists(c.s, c.sourceId, 'graveyard')) return; const n = moveObject(c.s, c.sourceId, 'battlefield', { controller: c.controller }); counterOn(c.s, n, 1, 'finality'); } }],
+    activated: [{ text: '{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you\'ve scried or surveilled this turn.', zone: 'graveyard', cost: { mana: '{W}{U}' }, condition: (s, o) => !!s.turnFlags[`scried:${o.owner}`], resolve: (c) => { if (!exists(c.s, c.sourceId, 'graveyard')) return; const n = moveObject(c.s, c.sourceId, 'battlefield', { controller: c.controller }); counterOn(c.s, n, 1, 'finality'); } }],
   }),
   card('fra-147', { // Recursive Recruitment
     flashback: '{6}{U}{B}',

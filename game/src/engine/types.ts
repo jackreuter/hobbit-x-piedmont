@@ -139,6 +139,7 @@ export type GameEvent =
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
+  | { kind: 'scry'; player: PlayerId; surveil: boolean }
   | { kind: 'discard'; player: PlayerId; card: Snapshot }
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }

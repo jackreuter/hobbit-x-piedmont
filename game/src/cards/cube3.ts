@@ -4,14 +4,16 @@ import {
   amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant, loseLife,
   makeTokens, pump, sacrifice, scry, T,
 } from '../engine/effects';
-import { copySpell } from '../engine/engine';
+import { castWithoutPaying, copySpell } from '../engine/engine';
 import { getDef, register } from '../engine/registry';
+import { shuffle } from '../engine/rng';
 import { chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
 import {
   allTargets, anotherEnters, atYour, attacks, biteDamage, card, controls, counterOn, counterTargetSpell, dies, drawDiscard,
   equip, equipped, etb, fetchCard, food, hasSubtype, hasType, isArtifactObj, isBasicLand, isCreatureObj, isInstantOrSorcery,
   landfall, lookAndTake, mana, manaAny, mill, spellsCastThisTurn, srcSnap, treasure, TT, youCast,
+  mvOf,
 } from './lib';
 
 const legendary = (s: Parameters<typeof chars>[0], o: GameObject) => chars(s, o).supertypes.includes('Legendary');
@@ -99,11 +101,13 @@ export const CUBE3: CardDef[] = [
     if (c.s.players[c.controller].graveyard.filter((id) => isInstantOrSorcery(c.s.objects[id])).length >= 2) dealDamage(c.s, srcSnap(c), { kind: 'player', id: opp }, top);
   } } }),
   card('ltc-504', { // Sorcerous Squall
-    partial: 'Delve (exile cards from your graveyard to pay) is not automated: exile them with manual fixes and untap that much mana.',
+    delve: true,
     spell: { targets: [T.opponent()], resolve: (c) => {
       const opp = opponent(c.controller);
       mill(c.s, opp, 9);
-      for (const id of c.s.players[opp].graveyard) if (isInstantOrSorcery(c.s.objects[id])) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, free: true, exileAfter: true });
+      const opts = c.s.players[opp].graveyard.filter((id) => isInstantOrSorcery(c.s.objects[id]));
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: "You may cast an instant or sorcery from their graveyard without paying its mana cost (it's exiled afterwards)", options: opts, min: 0, max: Math.min(1, opts.length), reveal: opts });
+      if (pick !== undefined) castWithoutPaying(c, pick, { exileAfter: true });
     } },
   }),
   card('ltc-505', { // Rammas Echor, Ancient Shield
@@ -123,7 +127,7 @@ export const CUBE3: CardDef[] = [
     const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Choose a creature you control (it is tapped)', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
     if (pick !== undefined) obj(c.s, pick).tapped = true;
   } } }), // Fell Beast's Shriek
-  card('ltc-509', { partial: 'Cascade (twice) is not automated: reveal and cast those cards by hand.', spell: { resolve: (c) => { // Call Forth the Tempest
+  card('ltc-509', { triggers: [cascadeTrigger(), cascadeTrigger()], spell: { resolve: (c) => { // Call Forth the Tempest
     const total = c.s.turnLog.filter((e) => e.kind === 'cast' && e.controller === c.controller && e.stackId !== c.item?.id).reduce((n, e) => n + (e.kind === 'cast' ? chars(c.s, { ...(c.s.objects[e.card] ?? { def: e.def, zone: 'hand', counters: {} }) } as GameObject).manaValue : 0), 0);
     for (const id of creaturesOf(c.s, opponent(c.controller))) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, total);
   } } }),
@@ -225,8 +229,11 @@ export const CUBE3: CardDef[] = [
     resolve: (c) => { const v = firstObj(c, 2); if (v === undefined) return; const to = { kind: 'object' as const, id: v }; biteDamage(c, firstObj(c, 0), to); const b = firstObj(c, 1); if (b !== undefined && b !== firstObj(c, 0)) biteDamage(c, b, to); },
   } }),
   card('ltr-212', { // Legolas, Counter of Kills
-    partial: 'Untapping when you scry is not automated.',
-    triggers: [{ text: 'Whenever a creature an opponent controls dies, put a +1/+1 counter on Legolas.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller !== self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }],
+    triggers: [
+      { text: 'Whenever you scry, if Legolas is tapped, you may untap it. Do this only once each turn.', optional: 'Untap Legolas?', oncePerTurn: true,
+        on: (s, e, self) => e.kind === 'scry' && !e.surveil && e.player === self.controller && !!s.objects[self.id]?.tapped,
+        resolve: (c) => { const o = c.s.objects[c.sourceId]; if (o) o.tapped = false; } },
+{ text: 'Whenever a creature an opponent controls dies, put a +1/+1 counter on Legolas.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller !== self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }],
   }),
   card('ltr-214', { counterBonus: (s, self, t, counter) => (counter === '+1/+1' && t.controller === self.controller && chars(s, t).subtypes.some((x) => ['Army', 'Goblin', 'Orc'].includes(x)) ? 1 : 0) }), // Mauhúr
   card('ltr-216', { triggers: [etb('When The Mouth of Sauron enters, target player mills three cards. Then amass Orcs X (instants and sorceries in that graveyard).', (c) => { // The Mouth of Sauron
@@ -337,6 +344,47 @@ function drainCounters(c: Ctx): void {
   if (!x) return;
   loseLife(c.s, opponent(c.controller), x);
   gainLife(c.s, c.controller, x);
+}
+
+/**
+ * Cascade: when you cast it, exile cards from the top of your library until a nonland card with lower mana
+ * value; you may cast that card without paying its mana cost. The rest go on the bottom in a random order.
+ */
+export function cascadeTrigger(): NonNullable<CardDef['triggers']>[number] {
+  return {
+    text: 'Cascade — exile from the top until a nonland card that costs less; you may cast it free. The rest go to the bottom in a random order.', onCast: true, on: () => false,
+    resolve: (c) => {
+      if (c.event?.kind !== 'cast') return;
+      const mv = mvOf(c.event.def);
+      const lib = c.s.players[c.controller].library;
+      const exiled: ObjId[] = [];
+      let hit: ObjId | undefined;
+      while (lib.length) {
+        const n = moveObject(c.s, lib[0], 'exile');
+        if (n === null) break;
+        exiled.push(n);
+        const d = getDef(c.s.objects[n].def);
+        if (!d.types.includes('Land') && mvOf(d.key) < mv) { hit = n; break; }
+      }
+      if (hit !== undefined) {
+        const name = getDef(c.s.objects[hit].def).name;
+        const cast = c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Cascade: cast ${name} without paying its mana cost?` });
+        if (cast && castWithoutPaying(c, hit)) exiled.splice(exiled.indexOf(hit), 1);
+      }
+      const rest = exiled.filter((id) => exists(c.s, id, 'exile'));
+      for (const id of rest) moveObject(c.s, id, 'library', { position: 'bottom' });
+      shuffleBottom(c.s, c.controller, rest.length);
+    },
+  };
+}
+
+/** Put the bottom n cards of p's library in a random order. */
+function shuffleBottom(s: Parameters<typeof chars>[0], p: 0 | 1, n: number): void {
+  if (n < 2) return;
+  const lib = s.players[p].library;
+  const tail = lib.splice(lib.length - n, n);
+  shuffle(s, tail);
+  lib.push(...tail);
 }
 
 /** Storm: when you cast it, copy it once for each spell cast before it this turn. */

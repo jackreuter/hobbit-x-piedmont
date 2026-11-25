@@ -4,7 +4,7 @@ import {
   addCounters, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
   loseLife, makeTokens, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
-import { copySpell, payMana } from '../engine/engine';
+import { castWithoutPaying, copySpell, payMana } from '../engine/engine';
 import { stormTrigger } from './cube3';
 import { parseCost } from '../engine/mana';
 import { getDef, register } from '../engine/registry';
@@ -505,8 +505,19 @@ export const NOV1_B: CardDef[] = [
     statics: [{ text: 'Enchanted creature gets -5/-0 and loses all abilities.', layer: '7c', affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => { c.power -= 5; } }],
   }),
   card('tla-259', { // Planetarium of Wan Shi Tong
-    partial: 'Casting the top card for free after you scry or surveil is not automated (use a manual fix).',
     activated: [{ text: '{1}, {T}: Scry 2.', cost: { mana: '{1}', tap: true }, resolve: (c) => scry(c, 2) }],
+    triggers: [{
+      text: 'Whenever you scry or surveil, look at the top card of your library. You may cast that card without paying its mana cost. Do this only once each turn.',
+      on: (s, e, self) => e.kind === 'scry' && e.player === self.controller && !s.turnFlags[`planetarium:${self.id}`],
+      resolve: (c) => {
+        const top = c.s.players[c.controller].library[0];
+        if (top === undefined) return;
+        const d = getDef(c.s.objects[top].def);
+        if (d.types.includes('Land')) { c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `The top card is ${d.name} (a land: it can't be cast)`, options: [], min: 0, max: 0, reveal: [top] }); return; }
+        const yes = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `You may cast ${d.name} without paying its mana cost`, options: [top], min: 0, max: 1, reveal: [top] });
+        if (yes.length && castWithoutPaying(c, top)) c.s.turnFlags[`planetarium:${c.sourceId}`] = true;
+      },
+    }],
   }),
   card('tmc-82', { // Vibrant Cityscape
     activated: [{ text: '{T}, Sacrifice this land: Search for a basic land and put it onto the battlefield tapped.', cost: { tap: true, sacrificeSelf: true }, resolve: (c) => fetchToBattlefield(c, 'Search for a basic land card', isBasicLand, true) }],

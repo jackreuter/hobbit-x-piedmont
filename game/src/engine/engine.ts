@@ -219,7 +219,8 @@ function mulliganTask(s: GameState, ask: Ask): void {
   s.turnFlags = {}; // opening hands and mulligans aren't draws "this turn"
 }
 
-const triggerKey = (t: PendingTrigger) => (t.special ? `special:${t.special.name}` : `${t.def}:${t.ability}`);
+// Triggers that read the same (e.g. a card's two cascade instances) don't need ordering.
+const triggerKey = (t: PendingTrigger) => (t.special ? `special:${t.special.name}` : `${t.def}:${getDef(t.def).triggers?.[t.ability]?.text ?? t.ability}`);
 function triggerText(t: PendingTrigger): string {
   if (t.special) return getSpecial(t.special.name).text(t.special.data);
   return `${getDef(t.def).name}: ${getDef(t.def).triggers![t.ability].text}`;
@@ -706,6 +707,11 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   s.stack.push(item);
   const perr = payWith(s, p, cost, a.pay);
   if (perr) return perr;
+  if (d.delve) {
+    const n = castCost(s, p, d, a, targets, true).generic - cost.generic;
+    for (const id of s.players[p].graveyard.slice(0, Math.max(0, n))) moveObject(s, id, 'exile');
+    if (n > 0) log(s, `${s.players[p].name} delves ${n} card${n === 1 ? '' : 's'}`);
+  }
   for (const id of sac) {
     extra.sacrificedPower = chars(s, obj(s, id)).power;
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
@@ -864,6 +870,35 @@ export function copySpell(c: Ctx, stackId: number, controller: PlayerId, opts: {
   return copy.id;
 }
 
+/**
+ * Cast a card right now without paying its mana cost (cascade, "you may cast that card without paying",
+ * Sorcerous Squall). Ignores timing; chooses a mode and targets by asking. Returns false if it can't be
+ * cast (a land, or no legal targets). `exileAfter`: an instant/sorcery cast this way is exiled afterwards.
+ */
+export function castWithoutPaying(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boolean {
+  const s = c.s;
+  const o = s.objects[id];
+  if (!o) return false;
+  const d = getDef(o.def);
+  if (d.types.includes('Land')) return false;
+  const p = c.controller;
+  const sp = d.spell;
+  let mode: number | undefined;
+  if (sp?.modes) mode = c.ask<number>(p, { kind: 'option', prompt: `${d.name}: choose a mode`, options: sp.modes.map((m) => m.text) });
+  const specs = (sp?.modes ? sp.modes[mode ?? 0].targets : sp?.targets) ?? [];
+  const targets = chooseTargets(s, c.ask, specs, p, id, undefined);
+  if (!targets) { log(s, `${d.name} has no legal targets, so it can't be cast`); return false; }
+  const card = moveObject(s, id, 'stack', { controller: p })!;
+  const extra: Record<string, number> = { free: 1, ...(d.cost?.includes('{X}') ? { x: 0 } : {}) };
+  if (opts.exileAfter) extra.flashback = 1; // "if it would be put into a graveyard, exile it instead"
+  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode, extra };
+  s.stack.push(item);
+  log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost`);
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
+  emitTargeted(s, item.id, p, targets);
+  return true;
+}
+
 export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId): Target[] {
   const out: Target[] = [];
   for (const p of [0, 1] as PlayerId[]) {
@@ -934,7 +969,7 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   return undefined;
 }
 
-function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][]): ManaCost {
+function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][], noDelve = false): ManaCost {
   const o = s.objects[a.card];
   const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
   const base = a.adventure ? d.adventure?.cost
@@ -946,6 +981,8 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
+  // Delve: each card exiled from your graveyard pays {1} (as many as help; the oldest cards go first).
+  if (d.delve && !noDelve) cost.generic -= Math.min(cost.generic, s.players[p].graveyard.filter((id) => id !== a.card).length);
   return cost;
 }
 
