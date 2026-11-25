@@ -166,7 +166,6 @@ export const CUBE3: CardDef[] = [
     partial: 'Shadow (blocks and is blocked only by shadow) is not enforced.',
     entersTapped: true,
     activated: [mana('B'), { text: '{3}{B}, {T}: Put a shadow counter on target creature; it\'s a Wraith while it has one.', cost: { mana: '{3}{B}', tap: true }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c), 1, 'shadow') }],
-    statics: [{ text: 'Creatures with shadow counters are Wraiths.', layer: 4, affects: (_s, _self, o) => (o.counters.shadow ?? 0) > 0, apply: (c) => { if (!c.subtypes.includes('Wraith')) c.subtypes.push('Wraith'); } }],
   }),
   card('ltr-101', { saga: [ // Oath of the Grey Host
     { at: [1], text: 'You and target opponent each create a Food.', targets: [T.opponent()], resolve: (c) => { food(c.s, c.controller); food(c.s, opponent(c.controller)); } },

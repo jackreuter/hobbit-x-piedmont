@@ -106,6 +106,8 @@ export function chars(s: GameState, o: GameObject): Chars {
   };
 
   run('4');
+  // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).
+  if ((o.counters.shadow ?? 0) > 0 && !c.subtypes.includes('Wraith')) c.subtypes.push('Wraith');
   for (const e of s.effects) if (e.kind === 'types' && e.objs.includes(o.id)) for (const t of e.addTypes) if (!c.types.includes(t)) c.types.push(t);
   for (const e of s.effects) if (e.kind === 'basept' && e.objs.includes(o.id)) { c.power = e.power; c.toughness = e.toughness; }
   if (c.noAbilities) c.keywords.clear();
