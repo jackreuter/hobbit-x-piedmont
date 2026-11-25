@@ -267,8 +267,26 @@ export function createToken(s: GameState, def: string, controller: PlayerId, opt
 
 // ---------- events & triggers ----------
 
+/**
+ * Permanents leaving the battlefield together (creatures dying to the same combat damage). While they
+ * go, those already gone still "see" the others leave: rule 603.10a (e.g. Gimli trading in combat still
+ * deals his damage for the creature he traded with).
+ */
+let simultaneous: Snapshot[] = [];
+export function leavingTogether(snaps: Snapshot[]): void { simultaneous = snaps; }
+
 export function emit(s: GameState, e: GameEvent): void {
   s.turnLog.push(e);
+  if (e.kind === 'zoneChange' && e.from === 'battlefield' && simultaneous.length) {
+    for (const snap of simultaneous) {
+      if (snap.id === e.obj.id || s.objects[snap.id]?.zone === 'battlefield') continue; // itself, or not gone yet (it'll see it the normal way)
+      getDef(snap.def).triggers?.forEach((t, i) => {
+        if (t.lookBack || t.onCycle || t.onCast || t.zone === 'graveyard') return;
+        if (!t.on(s, e, snap as unknown as GameObject)) return;
+        s.triggerQueue.push({ def: snap.def, ability: i, controller: snap.controller, sourceId: snap.id, source: snap, event: e });
+      });
+    }
+  }
   for (const id of s.battlefield) {
     const o = s.objects[id];
     const d = getDef(o.def);

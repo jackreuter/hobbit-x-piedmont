@@ -236,3 +236,18 @@ describe('combat and cost hooks', () => {
     expect(chars(s, obj(s, on(s, 0, 'hob-32'))).cantBeBlocked).toBe(true);
   });
 });
+
+describe('simultaneous deaths', () => {
+  it('Gimli trading with a blocker still deals 1 damage to its controller', () => {
+    // Gimli 4/3 trample vs a 5/4 Warbeast: exactly lethal both ways, nothing tramples over.
+    let s = scenario({ p0: { battlefield: ['ltr-129'] }, p1: { battlefield: ['ltr-152'] } });
+    const gimli = on(s, 0, 'ltr-129');
+    s = act(passUntil(s, (x) => x.pending?.kind === 'attackers'), 0, { type: 'attack', attackers: [gimli] });
+    s = passUntil(s, (x) => x.pending?.kind === 'blockers');
+    s = act(s, 1, { type: 'block', blocks: [{ blocker: on(s, 1, 'ltr-152'), attacker: gimli }] });
+    s = passUntil(s, (x) => x.step === 'end' || x.pending?.kind === 'gameOver', 60);
+    expect(count(s, 0, 'ltr-129')).toBe(0);
+    expect(count(s, 1, 'ltr-152')).toBe(0);
+    expect(s.players[1].life).toBe(19);
+  });
+});

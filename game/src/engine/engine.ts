@@ -8,7 +8,7 @@ import { abilityByRef, activatedOf } from './abilities';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
-  chars, createObject, emit, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
+  chars, createObject, emit, leavingTogether, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
   snapshot, summoningSick,
 } from './state';
 import type {
@@ -1379,12 +1379,15 @@ function checkSBA(s: GameState): boolean {
     const keep = ids.reduce((a, b) => (s.objects[a].timestamp > s.objects[b].timestamp ? a : b));
     for (const id of ids) if (id !== keep) toGy.add(id);
   }
+  leavingTogether([...toGy].filter((id) => exists(s, id, 'battlefield')).map((id) => snapshot(s, s.objects[id])));
   for (const id of toGy) {
     if (!exists(s, id, 'battlefield')) continue;
     log(s, `${nameOf(s, id)} is put into the graveyard`);
     moveObject(s, id, 'graveyard');
     acted = true;
   }
+  leavingTogether([]);
+
   return acted;
 }
 
