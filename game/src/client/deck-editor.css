@@ -75,6 +75,6 @@ button.deck-piece.lifted { opacity: 0; pointer-events: none; }
 .deck-inspector > * { flex-shrink: 0; }
 
 /* A quiet ink vignette fills spare parchment without displacing the controls. */
-.deck-inspector > .deck-sidebar-art { flex: 1 1 0; min-height: 0; max-height: 195px; margin: auto 8px; background: url('/art/rackham-hop-o-my-thumb.jpg') center / contain no-repeat; opacity: .3; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.15) sepia(.7); pointer-events: none; }
+.deck-inspector > .deck-sidebar-art { flex: 1 1 0; min-height: 0; max-height: 195px; margin: auto 8px; background: url('/art/rackham-hop-o-my-thumb.jpg') center / contain no-repeat; opacity: .5; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.15) sepia(.7); pointer-events: none; }
 
 .deck-card-preview .preview-placeholder { height: 100%; width: auto; max-width: 100%; }
