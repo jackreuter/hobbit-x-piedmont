@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { getDef, hasDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
-import { isBasic, remainingPool, type WaitingRoom } from '../preparation';
+import { isBasic, preparationStatus, remainingPool, type WaitingRoom } from '../preparation';
 import type { Controller } from './controller';
 import './deck-editor.css';
 import { deckStats, DECK_MANA } from './deck-stats';
@@ -159,7 +159,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       <div class="deck-divider" aria-hidden="true" />
       {section('deck')}</div>
       <div class="deck-scroll-frame"><aside class="deck-inspector" aria-label="Card preview and mana information">
-    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
+    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{preparationStatus(opponent)}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
         <div class={`deck-card-preview ${showColorless ? 'with-colorless' : ''}`}>{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <p>Hover over a card to see it here.</p>}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
@@ -171,7 +171,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
           <button class="deck-sort" disabled={disabled} onClick={sortByManaValue}>Sort by mana value</button>
           <button class="deck-sort" aria-pressed={groupCreatures} disabled={disabled} onClick={() => setGroupCreatures(value => !value)}>Group creatures separately</button>
         </div>
-          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+          <div class="deck-actions"><button onClick={() => { ctl.returnToLobby?.(); onQuit(); }}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
       </aside></div>
     </div>
 

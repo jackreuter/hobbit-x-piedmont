@@ -3,7 +3,7 @@ import { BASICS } from '../src/cards';
 import { DECKS, withBasics } from '../src/decks';
 import sideboards from '../src/sideboards.json';
 import { hasDef } from '../src/engine/registry';
-import { bothReady, remainingPool, validateDeck } from '../src/preparation';
+import { bothReady, preparationStatus, remainingPool, validateDeck } from '../src/preparation';
 
 describe('deck preparation', () => {
   const main = DECKS['kmvuixtqu'].cards;
@@ -32,4 +32,13 @@ describe('deck preparation', () => {
     expect(bothReady([player, { ...player, deck: deck.slice(1) }])).toBe(false);
     expect(bothReady([player, player])).toBe(true);
   });
+});
+
+it('shows preparation status for empty, joined, lobby and confirmed seats', () => {
+  const eric = { name: 'Eric', deckName: 'Elves', ready: false };
+  expect(preparationStatus(null)).toBe('Waiting for opponent');
+  expect(preparationStatus(eric)).toBe('Eric: joined');
+  expect(preparationStatus({ ...eric, inLobby: true })).toBe('Eric: in lobby');
+  expect(preparationStatus({ ...eric, ready: true })).toBe('Eric: deck confirmed');
+  expect(preparationStatus({ ...eric, ready: true, inLobby: true })).toBe('Eric: in lobby');
 });

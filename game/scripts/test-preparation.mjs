@@ -14,9 +14,9 @@ const b=await post(`/api/games/${a.id}/join`,{name:'Preparation test B',deckName
 const y=connect(a.id,b.seat);const second=await y.wait(m=>m.t==='waiting');assert.equal(second.players[0].ready,false);assert(!('deck' in second.players[0]));assert(!y.messages.some(m=>m.t==='state'));
 x.send({t:'deck',deck:first.deck.slice(1),ready:true});await x.wait(m=>m.t==='error'&&m.msg.includes('40'));
 x.send({t:'deck',deck:Array(40).fill(first.deck[0]),ready:true});await x.wait(m=>m.t==='error'&&m.msg.includes('pool'));
-x.clear();x.send({t:'deck',deck:first.deck,ready:true});await x.wait(m=>m.t==='waiting'&&m.players[0].ready);assert(!x.messages.some(m=>m.t==='state'));x.ws.close();
-const z=connect(a.id,a.seat);await z.wait(m=>m.t==='waiting'&&m.players[0].ready);z.clear();z.send({t:'deck',deck:[],ready:false});await z.wait(m=>m.t==='waiting'&&!m.players[0].ready);
+x.clear();x.send({t:'deck',deck:first.deck,ready:true});await x.wait(m=>m.t==='waiting'&&m.players[0].ready);assert(!x.messages.some(m=>m.t==='state'));y.clear();x.send({t:'lobby'});await y.wait(m=>m.t==='waiting'&&m.players[0].inLobby);x.ws.close();
+const z=connect(a.id,a.seat);await z.wait(m=>m.t==='waiting'&&m.players[0].ready&&!m.players[0].inLobby);z.clear();z.send({t:'deck',deck:[],ready:false});await z.wait(m=>m.t==='waiting'&&!m.players[0].ready);
 y.clear();y.send({t:'deck',deck:second.deck,ready:true});await y.wait(m=>m.t==='waiting'&&m.players[1].ready);assert(!y.messages.some(m=>m.t==='state'));
 z.send({t:'deck',deck:first.deck,ready:true});const state=await z.wait(m=>m.t==='state');await y.wait(m=>m.t==='state');assert.equal(state.state.players[0].library.length+state.state.players[0].hand.length,40);
 z.clear();z.send({t:'deck',deck:first.deck,ready:false});await z.wait(m=>m.t==='error'&&m.msg.includes('already started'));
-z.ws.close();y.ws.close();console.log('PASS: private pools, exact size/copy validation, both-ready start, edit/unready, reconnect, and post-start lock.');
+z.ws.close();y.ws.close();console.log('PASS: private pools, exact size/copy validation, both-ready start, edit/unready, lobby status, reconnect, and post-start lock.');

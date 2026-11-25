@@ -2,10 +2,10 @@ import { BASICS } from './cards';
 import { getDef, hasDef } from './engine/registry';
 import type { PlayerId } from './engine/types';
 
-export interface PreparedSeat { name: string; deckName: string; deck: string[]; pool?: string[]; ready?: boolean }
+export interface PreparedSeat { name: string; deckName: string; deck: string[]; pool?: string[]; ready?: boolean; inLobby?: boolean }
 export interface WaitingRoom {
   seat: PlayerId;
-  players: ({ name: string; deckName: string; ready: boolean } | null)[];
+  players: ({ name: string; deckName: string; ready: boolean; inLobby?: boolean } | null)[];
   deck: string[];
   pool: string[];
 }
@@ -30,4 +30,9 @@ export function validateDeck(deck: unknown, pool: readonly string[]): string | n
 }
 export function bothReady(players: (PreparedSeat | null)[]): boolean {
   return players.length === 2 && players.every(p => p && p.ready && !validateDeck(p.deck, p.pool ?? p.deck));
+}
+
+export function preparationStatus(player: WaitingRoom['players'][number]): string {
+  if (!player) return 'Waiting for opponent';
+  return `${player.name}: ${player.inLobby ? 'in lobby' : player.ready ? 'deck confirmed' : 'joined'}`;
 }
