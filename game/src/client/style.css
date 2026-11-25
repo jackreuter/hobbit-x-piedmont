@@ -244,6 +244,11 @@ body:has(.setup) {
 .perm-cards { padding-top: calc(var(--att, 0) * 18px); }
 .attached:nth-of-type(n) { z-index: calc(-1 * var(--i)); }
 .perm-cards > .slot:first-child { z-index: 1; }
+/* In the top half rows hang from their top edge, so the reserved room would push an equipped card down
+   toward the phase bar. Instead the row reserves room above for its most-equipped permanent, and each
+   permanent rises by its own share so every card lines up. */
+.half.top .row-field { padding-top: calc(var(--maxatt, 0) * 18px); }
+.half.top .perm { margin-top: calc(var(--att, 0) * -18px); }
 .tag { font: 700 11px var(--label); padding: 0 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; color: var(--page); }
 .tag.atk { background: var(--attack); }
 .tag.blk { background: var(--block); }

@@ -923,10 +923,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
               <label class="small"><input type="checkbox" checked={peek} onChange={() => setPeek(!peek)} /> Both hands</label>
             </div>
           )}
-          <div class="muted small">Phase stops: click the marks on the phase bar. ▲ above = stop there on your turn, ▼ below = on {s.players[opp].name}'s turn.</div>
           <label class="small" title="Show manual fixes (move cards, change life, counters…) for fixing mistakes"><input type="checkbox" checked={showManual} onChange={toggleManual} /> Show manual fixes</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
-          <div class="muted small">Space = pass / confirm · Esc = cancel · Ctrl/⌘+Z = undo a mana tap · click a log line to go back to that moment{isOnline ? ' (opponent must agree)' : ''}</div>
         </div>
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
@@ -966,17 +964,10 @@ function ProposalBanner({ s, ctl, viewer }: { s: GameState; ctl: Controller; vie
 }
 
 function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; viewer: PlayerId }) {
-  const [copied, setCopied] = useState('');
   const opp: PlayerId = viewer === 0 ? 1 : 0;
-  const copy = (text: string, what: string) => {
-    navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(''), 2000); }, () => prompt('Copy this link', text));
-  };
   return (
     <div class="online-info small">
       <div>You are <b>{s.players[viewer].name}</b>. {s.players[opp].name} is {ctl.online[opp] ? <span class="ok">online</span> : <span class="muted">not connected</span>}.</div>
-      <div class="row">
-        <button class="tiny" onClick={() => copy(location.href, 'mine')}>{copied === 'mine' ? 'Copied!' : 'Copy my link (other device)'}</button>
-      </div>
     </div>
   );
 }
@@ -1075,7 +1066,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const atk = cardProps.attacking.has(id);
     const blk = blocks.find((b) => b.blocker === id);
     return (
-      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id}>
+      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id} style={{ '--att': attached(id).length } as Record<string, number>}>
         <div class="perm-cards" style={{ '--att': attached(id).length } as Record<string, number>}>
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
           {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
@@ -1105,9 +1096,12 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const g = plainToken(id) && otherGroups.find((x) => plainToken(x[0]) && s.objects[x[0]].def === s.objects[id].def);
     if (g) g.push(id); else otherGroups.push([id]);
   }
-  const creatures = <div class="row-field creatures">{nonlands.filter(isCreature).map((id) => perm(id, 'bf'))}</div>;
+  // The most equipment/auras on any one permanent in a row: the top half reserves that much room above the row.
+  const maxAtt = (ids: ObjId[]) => Math.max(0, ...ids.map((id) => attached(id).length));
+  const creatureIds = nonlands.filter(isCreature);
+  const creatures = <div class="row-field creatures" style={{ '--maxatt': maxAtt(creatureIds) } as Record<string, number>}>{creatureIds.map((id) => perm(id, 'bf'))}</div>;
   const landRow = (
-    <div class="row-field lands">
+    <div class="row-field lands" style={{ '--maxatt': maxAtt(roots.filter((id) => !isCreature(id))) } as Record<string, number>}>
       {otherGroups.length > 0 && (
         <div class="bf-group others">
           {otherGroups.map((g) => (
