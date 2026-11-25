@@ -72,6 +72,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     const tray = document.elementFromPoint(x, y)?.closest<HTMLElement>('.deck-column');
     if (!tray) return null;
     const rect = tray.getBoundingClientRect();
+    const viewport = tray.closest('.deck-zone')!.getBoundingClientRect();
     const dragged = pieces.find(card => card.id === id);
     const kind = dragged && getDef(dragged.def).types.includes('Creature') ? 'creature' : 'other';
     const pile = (groupCreatures ? tray.querySelector<HTMLElement>(`[data-pile="${kind}"]`) : tray.querySelector<HTMLElement>('.deck-column-cards'))!;
@@ -80,7 +81,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       return { id: Number(el.dataset.piece), top: r.top, bottom: r.bottom };
     });
     const slot = insertionSlot(cards, y, pile.getBoundingClientRect().top);
-    return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(rect.top + 5, Math.min(rect.bottom - 5, slot.top)), width: rect.width - 10 };
+    return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(Math.max(rect.top, viewport.top) + 5, Math.min(Math.min(rect.bottom, viewport.bottom) - 5, slot.top)), width: rect.width - 10 };
   };
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { drag.current = null; setGhost(null); setDrop(null); } };
@@ -129,7 +130,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
               if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
               if (!start.moved) return;
               setGhost({ id: card.id, def: card.def, x: e.clientX - start.offsetX, y: e.clientY - start.offsetY, width: start.width, height: start.height });
-              const tray = document.elementFromPoint(e.clientX, e.clientY)?.closest('.deck-column');
+              const tray = document.elementFromPoint(e.clientX, e.clientY)?.closest('.deck-zone');
               if (tray) { const r = tray.getBoundingClientRect(); if (e.clientY > r.bottom - 35) tray.scrollTop += 12; else if (e.clientY < r.top + 35) tray.scrollTop -= 12; }
               setDrop(dropAt(e.clientX, e.clientY, card.id));
             }}
