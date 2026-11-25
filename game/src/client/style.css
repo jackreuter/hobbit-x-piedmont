@@ -327,7 +327,7 @@ button.mana { min-width: 34px; }
 .mini { width: 30px; border-radius: 3px; }
 .textmini { font-size: 9px; height: 42px; background: var(--page); padding: 2px; overflow: hidden; }
 
-/* Painted wooden gaming pieces: quiet grain, worn rims, and stamped labels. */
+/* Walnut gaming pieces: one material, with stamped labels identifying each counter. */
 .counters { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 2; }
 .coin-stack { position: relative; display: flex; align-items: center; justify-content: center; }
 .coin {
@@ -335,36 +335,31 @@ button.mana { min-width: 34px; }
   width: calc(var(--bf-w) * .36); min-width: 22px; max-width: 38px; aspect-ratio: 1;
   border-radius: 48% 52% 49% 51% / 51% 48% 52% 49%;
   display: grid; place-items: center; font: 800 11px/1 var(--label); letter-spacing: -.02em;
-  background: radial-gradient(ellipse at 35% 25%, rgba(255,239,197,.12), transparent 65%), var(--coin, #58683f);
-  color: var(--coin-ink, #fff3d7); text-shadow: 0 -1px 1px rgba(29,22,12,.55);
-  border: 1px solid var(--coin-edge, #364027);
+  background: radial-gradient(ellipse at 35% 25%, rgba(255,239,197,.12), transparent 65%), #59402d;
+  color: #fff0d0; text-shadow: 0 -1px 1px rgba(29,22,12,.55);
+  border: 1px solid #35251b;
   /* A pale worn lip and darker lower edge; extra counters remain a shallow stack. */
   box-shadow:
     inset 0 1px 0 rgba(255,235,184,.28),
     inset 0 -1px 1px rgba(32,23,12,.22),
-    0 calc(min(var(--n), 2) * 2px - 2px) 0 -1px var(--coin-edge, #364027),
-    0 calc(min(var(--n), 3) * 2px - 2px) 0 -1px var(--coin-edge, #364027),
-    0 calc(min(var(--n), 4) * 2px - 2px) 0 -1px var(--coin-edge, #364027),
+    0 calc(min(var(--n), 2) * 2px - 2px) 0 -1px #35251b,
+    0 calc(min(var(--n), 3) * 2px - 2px) 0 -1px #35251b,
+    0 calc(min(var(--n), 4) * 2px - 2px) 0 -1px #35251b,
     0 calc(min(var(--n), 4) * 2px) 3px rgba(19,16,10,.38);
 }
 .coin::before {
   content: ""; position: absolute; inset: 1px; z-index: -1; border-radius: inherit; pointer-events: none;
   /* Uneven, curving grain, softened in the center so the label stays clear. */
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='40' viewBox='0 0 48 40'%3E%3Cg fill='none' stroke='%232b2317' stroke-opacity='.22' stroke-width='.65'%3E%3Cpath d='M-4 4Q9 0 22 5T52 3M-4 9Q13 5 28 10T52 8M-4 15Q9 11 23 15T52 14M-4 20Q14 16 29 21T52 19M-4 27Q9 21 25 27T52 25M-4 33Q12 29 27 34T52 32M-4 39Q12 35 28 39T52 38'/%3E%3C/g%3E%3C/svg%3E") center / 48px 40px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='40' viewBox='0 0 48 40'%3E%3Cg fill='none' stroke='%231d130c' stroke-opacity='.36' stroke-width='.65'%3E%3Cpath d='M-4 4Q9 0 22 5T52 3M-4 9Q13 5 28 10T52 8M-4 15Q9 11 23 15T52 14M-4 20Q14 16 29 21T52 19M-4 27Q9 21 25 27T52 25M-4 33Q12 29 27 34T52 32M-4 39Q12 35 28 39T52 38'/%3E%3C/g%3E%3C/svg%3E") center / 48px 40px;
   mask-image: radial-gradient(ellipse, rgba(0,0,0,.15) 15%, #000 85%);
 }
 .coin::after {
   content: ""; position: absolute; inset: 2px; border: 1px solid rgba(255,228,174,.16);
   border-bottom-color: rgba(30,22,12,.16); border-radius: inherit; pointer-events: none;
 }
-.coin-n { position: absolute; right: -9px; top: -6px; background: #40392c; color: #f6e8c9; border: 1px solid #756449; box-shadow: 0 1px 2px rgba(0,0,0,.25); font: 700 10px var(--label); border-radius: 6px; padding: 0 4px; }
-.coin.k-plus { --coin: #58683f; --coin-edge: #364027; }
-.coin.k-minus { --coin: #514a41; --coin-edge: #332e27; }
-.coin.k-lore { --coin: #b69a60; --coin-edge: #75613b; --coin-ink: #302819; text-shadow: 0 1px 0 rgba(255,239,200,.3); }
-.coin.k-charge { --coin: #536e76; --coin-edge: #34474c; }
-.coin.k-keyword { --coin: #d5c49b; --coin-edge: #8a7651; --coin-ink: #342c1e; text-shadow: 0 1px 0 rgba(255,245,215,.45); font-size: 9px; }
+.coin-n { position: absolute; right: -9px; top: -6px; background: #493323; color: #fff0d0; border: 1px solid #806044; box-shadow: 0 1px 2px rgba(0,0,0,.25); font: 700 10px var(--label); border-radius: 6px; padding: 0 4px; }
+.coin.k-keyword { font-size: 9px; }
 .coin.wide { width: auto; max-width: none; aspect-ratio: auto; height: clamp(22px, calc(var(--bf-w) * .36), 38px); padding: 0 7px; border-radius: 48% 50% 46% 49% / 47% 48% 51% 52%; }
-.coin.k-other { --coin: #92583f; --coin-edge: #5c382b; }
 
 /* ----- side panel ----- */
 .side { display: flex; flex-direction: column; background: var(--page); min-height: 0; border-left: 1px solid var(--rule); }
