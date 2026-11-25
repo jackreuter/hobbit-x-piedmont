@@ -1,5 +1,5 @@
 // The drafted decks, copied from the sheet (main decks; the sheet doesn't store basic lands).
-// Later the setup screen can read them from the sheet directly and adjust basics and sideboards.
+// Sideboards are snapshotted in sideboards.json; the preparation table adjusts cards and basics.
 import { BASICS } from './cards';
 import { getDef, hasDef } from './engine/registry';
 import type { Color } from './engine/types';

@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { BASICS } from '../src/cards';
+import { DECKS, withBasics } from '../src/decks';
+import sideboards from '../src/sideboards.json';
+import { hasDef } from '../src/engine/registry';
+import { bothReady, remainingPool, validateDeck } from '../src/preparation';
+
+describe('deck preparation', () => {
+  const main = DECKS['kmvuixtqu'].cards;
+  const side = sideboards.kmvuixtqu;
+  const pool = [...main, ...side];
+  const deck = withBasics(main);
+  it('imports playable sideboards for every saved deck', () => {
+    for (const key of Object.keys(DECKS)) for (const card of (sideboards as Record<string, string[]>)[key]) expect(hasDef(card), `${key}: ${card}`).toBe(true);
+  });
+  it('accepts forty cards, sideboard swaps, and different basic land choices', () => {
+    expect(validateDeck(deck, pool)).toBeNull();
+    expect(validateDeck([side[0], ...deck.slice(1)], pool)).toBeNull();
+    expect(validateDeck(Array(40).fill(BASICS.G), pool)).toBeNull();
+  });
+  it('rejects incorrect sizes, unknown cards, tokens, and extra drafted copies', () => {
+    for (const cards of [deck.slice(1), [...deck, BASICS.W], ['not-a-card', ...deck.slice(1)], ['token-treasure', ...deck.slice(1)], Array(40).fill(main[0])]) expect(validateDeck(cards, pool)).not.toBeNull();
+  });
+  it('preserves copies when finding cards left in the sideboard', () => {
+    expect(remainingPool(['a', 'a', 'b'], ['a'])).toEqual(['a', 'b']);
+    expect(remainingPool(pool, deck)).toEqual(side);
+  });
+  it('starts only when both players have confirmed valid decks', () => {
+    const player = { name: 'Player', deckName: 'Deck', deck, pool, ready: true };
+    expect(bothReady([player, null])).toBe(false);
+    expect(bothReady([player, { ...player, ready: false }])).toBe(false);
+    expect(bothReady([player, { ...player, deck: deck.slice(1) }])).toBe(false);
+    expect(bothReady([player, player])).toBe(true);
+  });
+});

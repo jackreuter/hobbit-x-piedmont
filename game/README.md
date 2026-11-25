@@ -101,3 +101,21 @@ continuous effect shared by targeting, blocking, damage and attachment checks. S
 `test/protection-splice.test.ts` for interaction tests. Existing saves use no rules version:
 changing decision order can invalidate old action histories, so finish live games before deploying
 this change. Versioned saves/replay fixtures are a worthwhile next improvement.
+
+### Preparing an online deck
+
+Creating or joining a room opens the preparation table immediately. Sideboard is above the deck;
+players drag cards into columns or select a card and use Move. The initial columns use mana value.
+Basic lands have +/− controls. Confirmation requires exactly 40 cards, validated on the Worker
+against the seat’s original pool and unlimited basics. Both seats must confirm before the game starts.
+A confirmed player can choose Edit deck until the other player confirms. Ongoing games are unchanged.
+
+`src/client/deck-editor.tsx` and its CSS contain this screen; `src/preparation.ts` contains shared
+validation and protocol types. Unconfirmed arrangements are saved per room/seat in local storage;
+confirmed decks and readiness are saved in the Durable Object and survive reconnects.
+`src/sideboards.json` is a snapshot of the existing cube Google Sheet, read November 25, 2026,
+keyed to `DECKS` (like main decks, it is not live-synced). Opponents never receive your pool.
+
+Run `npx vitest run test/preparation.test.ts` for validation tests. For two-client protocol coverage,
+start `npx wrangler dev --port 8788 --persist-to /tmp/hobbit-editor-test` after building, then run
+`node --experimental-websocket scripts/test-preparation.mjs`. This creates disposable local rooms only.

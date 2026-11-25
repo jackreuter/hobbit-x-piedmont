@@ -1,3 +1,4 @@
+import type { WaitingRoom } from '../preparation';
 // Where a game lives: on this screen (LocalController) or in a server room (OnlineController).
 // The UI talks only to this interface.
 import { apply, type Action, type NewGameOpts } from '../engine/engine';
@@ -18,7 +19,8 @@ export interface Controller {
   readonly seat: PlayerId | null;
   state: GameState | null;
   /** Online, before the game starts: our seat and who has sat down. */
-  waiting?: { seat: PlayerId; players: ({ name: string; deckName: string } | null)[] } | null;
+  waiting?: WaitingRoom | null;
+  prepareDeck?(deck: string[], ready: boolean): void;
   undoTo: number | null;
   proposal: Proposal | null;
   /** Bumps on each rewind; the UI pauses auto-pass once when it changes. */
@@ -146,7 +148,7 @@ export class LocalController extends Base implements Controller {
 
 /** Create an online game; returns its id and the two seat tokens. */
 /** A player taking a seat: who they are and the deck they bring. */
-export interface SeatRequest { name: string; deckName: string; deck: string[] }
+export interface SeatRequest { name: string; deckName: string; deck: string[]; deckKey?: string }
 export interface LobbyGame {
   id: string;
   created: string;
@@ -163,7 +165,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return out as T;
 }
 
-/** Create an online game, taking its first seat. It starts when someone joins the second. */
+/** Create an online game, taking its first seat. It starts after both players confirm their decks. */
 export const createOnlineGame = (me: SeatRequest) => post<{ id: string; seat: string }>('/api/games', me);
 /** Join an open game's second seat. */
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
@@ -188,7 +190,7 @@ export class OnlineController extends Base implements Controller {
   online: [boolean, boolean] = [false, false];
   status: 'connecting' | 'open' | 'closed' = 'connecting';
   /** Before the game starts: our seat and who has sat down so far. */
-  waiting: { seat: PlayerId; players: ({ name: string; deckName: string } | null)[] } | null = null;
+  waiting: WaitingRoom | null = null;
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
@@ -219,7 +221,7 @@ export class OnlineController extends Base implements Controller {
       }
       if (msg.t === 'waiting') {
         this.seat = msg.seat as PlayerId;
-        this.waiting = { seat: msg.seat as PlayerId, players: msg.players as ({ name: string; deckName: string } | null)[] };
+        this.waiting = { seat: msg.seat, players: msg.players, deck: msg.deck, pool: msg.pool } as WaitingRoom;
         this.emit();
       } else if (msg.t === 'state') {
         this.waiting = null;
@@ -250,6 +252,8 @@ export class OnlineController extends Base implements Controller {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
     else this.onError?.('Not connected — reconnecting…');
   }
+
+  prepareDeck(deck: string[], ready: boolean): void { this.send({ t: 'deck', deck, ready }); }
 
   act(p: PlayerId, a: Action, auto = false): string | undefined {
     if (p !== this.seat && a.type !== 'override') return "it's not your decision";

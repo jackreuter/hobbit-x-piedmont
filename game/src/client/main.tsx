@@ -1,3 +1,4 @@
+import { DeckEditor } from './deck-editor';
 import { render } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -65,15 +66,7 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
     return off;
   }, [ctl]);
   if (!ctl.state && ctl.waiting) {
-    const me = ctl.waiting.players[ctl.waiting.seat];
-    return (
-      <div class="setup">
-        <img class="setup-art" src="/art/hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
-        <h2>Waiting for an opponent…</h2>
-        <p class="muted">{me ? `${me.name} with ${me.deckName}. ` : ''}Your game is listed under Open games on the home page; it starts as soon as someone joins.</p>
-        <button onClick={onQuit}>Back to the lobby</button>
-      </div>
-    );
+    return <DeckEditor ctl={ctl} room={ctl.waiting} onQuit={onQuit} />;
   }
   if (!ctl.state) {
     return <div class="setup"><h2>Connecting…</h2><p class="muted">{ctl.status === 'closed' ? 'Connection lost, retrying.' : 'Joining the game.'}</p><button onClick={onQuit}>Back</button></div>;
@@ -106,8 +99,8 @@ function rememberPlayer(name: string): void {
   store.set(PLAYERS_KEY, JSON.stringify([...new Set([name, ...extra])].slice(0, 20)));
 }
 const deckLabel = (k: DeckKey) => `${DECKS[k].name} (${DECKS[k].pilot})`;
-/** The deck as played: its draft cards plus the default basic lands (land setup comes later). */
-const seatFor = (deck: DeckKey, name: string) => ({ name, deckName: deckLabel(deck), deck: withBasics(DECKS[deck].cards) });
+/** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
+const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: deckLabel(deck), deck: withBasics(DECKS[deck].cards) });
 
 function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey) => void }) {
   return (

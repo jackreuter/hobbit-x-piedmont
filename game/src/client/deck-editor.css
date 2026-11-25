@@ -1,0 +1,45 @@
+.deck-workshop { height: 100dvh; display: flex; flex-direction: column; background: var(--page); }
+.deck-workshop-header { display: flex; align-items: center; gap: 24px; padding: 12px 22px; border-bottom: 1px solid var(--rule); }
+.deck-workshop-header h1 { font: 28px var(--display); margin: 0; }
+.deck-workshop-header button { margin-left: auto; }
+.deck-readiness { color: var(--ink-soft); font-style: italic; }
+.deck-workshop-body { display: flex; flex: 1; min-height: 0; }
+.deck-table { flex: 1; min-width: 0; overflow: auto; background: radial-gradient(ellipse at center, #f7f0dd, #e8ddc3); }
+.deck-zone { min-height: 240px; padding: 14px 20px 24px; }
+.deck-zone-title { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
+.deck-zone-title h2 { font: 22px var(--display); margin: 0; }
+.deck-zone-title .muted { font-size: 13px; }
+.deck-columns { display: grid; grid-template-columns: repeat(8, minmax(72px, 1fr)); gap: 12px; }
+.deck-column { min-height: 175px; border: 1px dashed rgba(107,93,69,.2); border-radius: 7px; padding: 5px; }
+.deck-column-title { display: flex; justify-content: space-between; color: var(--ink-soft); font: 15px var(--label); margin-bottom: 8px; }
+.deck-column-title small { opacity: .65; }
+.deck-column-cards { display: flex; flex-direction: column; padding-bottom: 3px; }
+button.deck-piece { padding: 0; border: 0; border-radius: 5px; width: 100%; aspect-ratio: 5 / 7; flex-shrink: 0; position: relative; background: #ded2b7; box-shadow: 0 2px 4px #0005; cursor: grab; }
+button.deck-piece + button.deck-piece { margin-top: calc(-140% + 28px); }
+button.deck-piece:hover, button.deck-piece.selected { outline: 3px solid var(--gold); outline-offset: 1px; }
+.deck-piece img { width: 100%; height: 100%; display: block; border-radius: inherit; }
+.deck-drop-hint { display: block; text-align: center; color: #97886a; font: italic 13px var(--body); padding-top: 35px; }
+.deck-land-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px 20px; background: #e0d1ae; border-block: 1px solid var(--rule); }
+.deck-land-control { display: flex; align-items: center; gap: 5px; font-family: var(--label); }
+.deck-land-control button { padding: 1px 7px; min-width: 26px; }
+.deck-land-control b { display: inline-block; min-width: 13px; text-align: center; }
+.deck-inspector { width: 230px; padding: 18px; border-left: 1px solid var(--rule); overflow: auto; flex-shrink: 0; }
+.deck-inspector h2 { margin: 0 0 12px; font: 20px var(--display); }
+.deck-inspector img { width: 100%; border-radius: 10px; margin-bottom: 14px; }
+.deck-confirm { display: flex; align-items: center; gap: 20px; padding: 13px 22px; border-top: 1px solid var(--rule); box-shadow: 0 -3px 12px #0001; }
+.deck-confirm button { margin-left: auto; white-space: nowrap; }
+.deck-count { font: 24px var(--label); white-space: nowrap; color: var(--red); }
+.deck-count.valid { color: var(--green); }
+@media (max-width: 1100px) { .deck-inspector { width: 185px; padding: 12px; } .deck-columns { gap: 7px; } .deck-zone-title .muted { display: none; } .deck-land-bar { gap: 8px; } }
+@media (max-width: 800px) { .deck-inspector { width: 150px; } .deck-workshop-header { gap: 10px; padding: 8px 12px; } .deck-readiness { font-size: 12px; } .deck-confirm { gap: 10px; padding: 10px; } .deck-confirm span { font-size: 12px; } .deck-columns { min-width: 660px; } }
+/* Keep both halves visible; crowded columns scroll independently like card trays. */
+.deck-table { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1.15fr); overflow: hidden; }
+.deck-zone { min-height: 0; display: flex; flex-direction: column; padding-block: 10px; }
+.deck-zone-title { flex-shrink: 0; margin-bottom: 8px; }
+.deck-columns { flex: 1; min-height: 0; overflow-x: auto; }
+.deck-column { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.deck-column-title { position: sticky; top: -5px; background: #eee5cf; padding-block: 3px; z-index: 1; }
+
+.deck-piece { touch-action: none; user-select: none; }
+.deck-drag-ghost { position: fixed; width: 110px; z-index: 100; pointer-events: none; transform: rotate(4deg); box-shadow: 0 8px 20px #0006; border-radius: 6px; }
+.deck-drag-ghost img { width: 100%; display: block; border-radius: inherit; }

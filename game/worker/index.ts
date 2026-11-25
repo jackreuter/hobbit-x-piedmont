@@ -2,6 +2,9 @@
 // The room is the only place that runs the real game; each player gets a redacted copy.
 import { DurableObject } from 'cloudflare:workers';
 import '../src/cards';
+import { DECKS, withBasics } from '../src/decks';
+import sideboards from '../src/sideboards.json';
+import { bothReady, isBasic, validateDeck, type PreparedSeat, type WaitingRoom } from '../src/preparation';
 import type { Action } from '../src/engine/engine';
 import { getDef, hasDef } from '../src/engine/registry';
 import { Session, type SessionData } from '../src/engine/session';
@@ -16,7 +19,7 @@ interface Env {
 }
 
 /** A player who has taken a seat: who they are and the deck they brought. */
-interface Seated { name: string; deckName: string; deck: string[] }
+type Seated = PreparedSeat;
 
 interface Meta {
   /** Set once both seats are taken and the game has started. */
@@ -48,6 +51,7 @@ export interface Proposal {
 }
 
 export type ClientMsg =
+  | { t: 'deck'; deck: string[]; ready: boolean }
   | { t: 'act'; action: Action; auto?: boolean }
   | { t: 'rewind'; to: number; label?: string }
   | { t: 'rewindReply'; ok: boolean }
@@ -61,7 +65,7 @@ export type ServerMsg =
     t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null; freeUndo: boolean;
     proposal: Proposal | null; rev: number; online: [boolean, boolean];
   }
-  | { t: 'waiting'; seat: PlayerId; players: ({ name: string; deckName: string } | null)[] }
+  | ({ t: 'waiting' } & WaitingRoom)
   | { t: 'error'; msg: string };
 
 const json = (data: unknown, status = 200) =>
@@ -81,14 +85,18 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
 
 /** Validate a player taking a seat: their name and their deck. */
 function parseSeat(body: unknown): { error: string } | Seated {
-  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown };
-  const d = b?.deck;
+  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown };
+  const preset = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? DECKS[b.deckKey] : null;
+  if (b?.deckKey !== undefined && !preset) return { error: 'unknown deck' };
+  const d = preset ? withBasics(preset.cards) : b?.deck;
   if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
   for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
   const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
   if (!name) return { error: 'enter your name' };
   const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
-  return { name, deckName, deck: d as string[] };
+  const pool = preset ? [...preset.cards, ...((sideboards as Record<string, string[]>)[b.deckKey as string] ?? [])] : d as string[];
+  if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
+  return { name, deckName, deck: d as string[], pool, ready: false };
 }
 
 const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyEntry => ({
@@ -113,7 +121,18 @@ export class GameRoom extends DurableObject<Env> {
     const meta = await this.ctx.storage.get<Meta>('meta');
     if (!meta) return false;
     this.meta = meta;
-    if (!meta.opts) return true; // still waiting for a second player
+    if (!meta.opts) {
+      // Upgrade waiting rooms made before preparation, without touching ongoing games.
+      for (const player of meta.players ?? []) {
+        if (!player || player.pool) continue;
+        const spells = player.deck.filter(k => !isBasic(k)).sort().join(',');
+        const preset = Object.entries(DECKS).find(([, d]) => `${d.name} (${d.pilot})` === player.deckName && [...d.cards].filter(k => !isBasic(k)).sort().join(',') === spells);
+        player.pool = [...player.deck, ...(preset ? (sideboards as Record<string, string[]>)[preset[0]] ?? [] : [])];
+        player.ready = false;
+      }
+      await this.ctx.storage.put('meta', meta);
+      return true;
+    }
     const rows = await this.ctx.storage.list<SessionData['actions'][number]>({ prefix: 'a:' });
     const actions = [...rows.values()];
     const snap = await this.ctx.storage.get<ArrayBuffer>('state');
@@ -132,7 +151,7 @@ export class GameRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
-      // A new game: the creator takes seat 1; it starts when someone joins seat 2.
+      // A new game: the creator takes seat 1; both players prepare before it starts.
       if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
       const p = parseSeat(await req.json().catch(() => null));
       if ('error' in p) return json(p, 400);
@@ -159,14 +178,9 @@ export class GameRoom extends DurableObject<Env> {
       const p = parseSeat(await req.json().catch(() => null));
       if ('error' in p) return json(p, 400);
       m.players = [m.players[0], p];
-      const [a, b] = m.players as [Seated, Seated];
-      const rnd = crypto.getRandomValues(new Uint32Array(2));
-      m.opts = { decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false };
-      this.sess = new Session({ opts: m.opts, actions: [] });
       await this.ctx.storage.put('meta', m);
-      await this.saveState();
       await this.tellLobby();
-      this.broadcast(); // the creator, waiting, sees the game begin
+      this.broadcast(); // Both players now prepare their decks.
       return json({ seat: m.seats[1] });
     }
 
@@ -195,8 +209,9 @@ export class GameRoom extends DurableObject<Env> {
   private sendState(ws: WebSocket, seat: PlayerId): void {
     const s = this.sess;
     if (!s) {
-      const players = (this.meta?.players ?? [null, null]).map((p) => (p ? { name: p.name, deckName: p.deckName } : null));
-      try { ws.send(JSON.stringify({ t: 'waiting', seat, players } satisfies ServerMsg)); } catch { /* socket closing */ }
+      const players = (this.meta?.players ?? [null, null]).map((p) => (p ? { name: p.name, deckName: p.deckName, ready: !!p.ready } : null));
+      const me = this.meta?.players?.[seat];
+      try { ws.send(JSON.stringify({ t: 'waiting', seat, players, deck: me?.deck ?? [], pool: me?.pool ?? me?.deck ?? [] } satisfies ServerMsg)); } catch { /* socket closing */ }
       return;
     }
     const msg: ServerMsg = {
@@ -216,13 +231,38 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const seat = this.seatOf(ws);
     if (seat === null || typeof raw !== 'string' || raw.length > 20000) return;
-    if (!(await this.load()) || !this.sess) return;
+    if (!(await this.load())) return;
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw) as ClientMsg;
     } catch {
       return;
     }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'deck') {
+      const fail = (error: string) => ws.send(JSON.stringify({ t: 'error', msg: error }));
+      if (this.sess || this.meta?.opts) return fail('The game has already started.');
+      const me = this.meta?.players?.[seat];
+      if (!me || typeof msg.ready !== 'boolean') return fail('Invalid deck request.');
+      if (msg.ready) {
+        const error = validateDeck(msg.deck, me.pool ?? me.deck);
+        if (error) return fail(error);
+        me.deck = [...msg.deck];
+      }
+      me.ready = msg.ready;
+      if (bothReady(this.meta!.players!)) {
+        const [a, b] = this.meta!.players as [Seated, Seated];
+        const rnd = crypto.getRandomValues(new Uint32Array(2));
+        this.meta!.opts = { decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false };
+        this.sess = new Session({ opts: this.meta!.opts, actions: [] });
+        await this.saveState();
+      }
+      await this.ctx.storage.put('meta', this.meta!);
+      this.broadcast();
+      await this.tellLobby();
+      return;
+    }
+    if (!this.sess) return;
     const s = this.sess!;
     this.lastLog = s.data.actions.map((a) => ({ ...a }));
     const fail = (m: string) => ws.send(JSON.stringify({ t: 'error', msg: m } satisfies ServerMsg));
