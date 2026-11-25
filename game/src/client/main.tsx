@@ -211,7 +211,6 @@ function Setup() {
         <figcaption>“They clambered up a narrow gully”</figcaption>
       </figure>
       <h1>Lobby</h1>
-      <div class="setup-eyebrow">Play a game</div>
       <img class="setup-band" src="/art/site-band.png" alt="" />
 
       <div class="setup-side new-game">
