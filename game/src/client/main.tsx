@@ -975,7 +975,7 @@ function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; v
     <div class="online-info small">
       <div>You are <b>{s.players[viewer].name}</b>. {s.players[opp].name} is {ctl.online[opp] ? <span class="ok">online</span> : <span class="muted">not connected</span>}.</div>
       {!s.over && ctl.cancelBy !== null && <div class="cancel-game-request" role="status">
-        {ctl.cancelBy === viewer ? <><p>Waiting for {s.players[opp].name} to agree to cancel.</p><button disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('withdraw')}>Withdraw request</button></> : <><p>{s.players[opp].name} wants to cancel this game. No result will be recorded.</p><div class="row tight"><button class="primary" disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('accept')}>Agree to cancel</button><button disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('decline')}>Keep playing</button></div></>}
+        {ctl.cancelBy === viewer ? <><p>Waiting for {s.players[opp].name} to agree to cancel.</p><button class="primary" disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('withdraw')}>Withdraw request</button></> : <><p>{s.players[opp].name} wants to cancel this game. No result will be recorded.</p><div class="row tight"><button class="primary" disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('accept')}>Agree to cancel</button><button disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('decline')}>Keep playing</button></div></>}
       </div>}
     </div>
   );
