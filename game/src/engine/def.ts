@@ -1,6 +1,6 @@
 // Card definition types. A card is data (from Scryfall, see cards/data.json) plus small functions
 // written with the effect helpers.
-import type {
+import type { ManaRestriction,
   CardType, Color, GameEvent, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId,
   Question, Snapshot, StackItem, Target,
 } from './types';
@@ -62,7 +62,11 @@ export interface ActivatedDef {
   /** Zone the ability works from (default battlefield). */
   zone?: 'battlefield' | 'hand' | 'graveyard';
   /** Present for mana abilities, which resolve immediately without using the stack. */
-  mana?: { produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>> };
+  mana?: {
+    produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>>;
+    /** Spend this mana only on... */ restrict?: ManaRestriction;
+    /** Two mana in any combination of colors (the action names both). */ pair?: boolean;
+  };
   targets?: TargetSpec[];
   resolve?: (ctx: Ctx) => void;
   sorcery?: boolean;

@@ -149,6 +149,7 @@ export class GameRoom extends DurableObject<Env> {
       if (seat !== 0 && seat !== 1) return json({ error: 'which seat?' }, 400);
       const taken = this.meta!.players ? this.meta!.players[seat] : this.meta!.opts;
       if (!taken) return json({ error: 'nobody has that seat yet' }, 409);
+      if (this.online()[seat]) return json({ error: 'that player is already in the game' }, 409);
       return json({ seat: this.meta!.seats[seat] });
     }
     if (url.pathname === '/join' && req.method === 'POST') {

@@ -139,7 +139,6 @@ export const NOV1_B: CardDef[] = [
     },
   }),
   card('hoc-190', { // Shadow of the Enemy
-    partial: 'Mana of any type can be spent on the exiled cards: tap for the colors you need (or use a manual fix).',
     spell: {
       targets: [T.player()],
       resolve: (c) => {
@@ -148,7 +147,7 @@ export const NOV1_B: CardDef[] = [
         for (const id of [...c.s.players[p].graveyard]) {
           if (!getDef(c.s.objects[id].def).types.includes('Creature')) continue;
           const n = moveObject(c.s, id, 'exile');
-          if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: 1e9 });
+          if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: 1e9, anyType: true });
         }
       },
     },
@@ -163,8 +162,7 @@ export const NOV1_B: CardDef[] = [
     activated: [{ text: '{2}{R}, {T}: Put a +1/+1 counter on each creature you control with menace.', cost: { mana: '{2}{R}', tap: true }, resolve: (c) => { for (const id of creaturesOf(c.s, c.controller)) if (chars(c.s, obj(c.s, id)).keywords.has('menace')) counterOn(c.s, id); } }],
   }),
   card('iko-160', { // Humble Naturalist
-    partial: 'Its mana should only be spent on creature spells (not enforced).',
-    activated: [manaAny('{T}: Add one mana of any color. Spend this mana only to cast a creature spell.')],
+    activated: [{ text: '{T}: Add one mana of any color. Spend this mana only to cast a creature spell.', cost: { tap: true }, mana: { produce: 'any', restrict: 'creature' } }],
   }),
   card('iko-56', { // Keep Safe
     spell: {
@@ -356,8 +354,7 @@ export const NOV1_B: CardDef[] = [
   card('ltr-249', { activated: [{ text: '{1}: Add one mana of any color. Activate only once each turn.', cost: { mana: '{1}' }, mana: { produce: 'any' }, oncePerTurn: true }] }), // Shire Scarecrow
   card('ltr-25', { triggers: [etb('When this creature enters, create a 1/1 Human Soldier.', (c) => void makeTokens(c.s, 'token-human-soldier', c.controller))] }), // Protector of Gondor
   card('ltr-254', { // Great Hall of the Citadel
-    partial: 'The two mana should be spent only on legendary spells and can be any combination of colors (here: two of one color).',
-    activated: [mana('C'), { text: '{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.', cost: { mana: '{1}', tap: true }, mana: { produce: 'any', amount: 2 } }],
+    activated: [mana('C'), { text: '{1}, {T}: Add two mana in any combination of colors. Spend this mana only to cast legendary spells.', cost: { mana: '{1}', tap: true }, mana: { produce: 'any', pair: true, restrict: 'legendary' } }],
   }),
   card('ltr-26', { // Reprieve
     spell: {

@@ -59,9 +59,8 @@ export const CUBE2: CardDef[] = [
   card('hob-140', { triggers: [attacks('Ferocious — whenever this attacks while you control power 4+, it gets +1/+0 and your creatures gain trample until end of turn.', (c) => { if (exists(c.s, c.sourceId, 'battlefield')) pump(c.s, [c.sourceId], 1, 0); grant(c.s, creaturesOf(c.s, c.controller), ['trample']); }, { on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && ferocious(s, self.controller) })] }), // Wargling
   card('hob-141', { triggers: [attacks('Ferocious — whenever this attacks while you control power 4+, put a +1/+1 counter on each creature you control.', (c) => { for (const id of creaturesOf(c.s, c.controller)) counterOn(c.s, id); }, { on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && ferocious(s, self.controller) })] }), // Wilderland Scrounger
   card('hob-143', { // Woodland Weavemaster
-    partial: 'Its mana should be spent only on Elf spells and abilities (not enforced).',
     triggers: [{ text: 'Whenever another Elf you control enters, this creature gets +1/+1 until end of turn.', on: anotherEnters((s, o) => isElf(s, o)), resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) pump(c.s, [c.sourceId], 1, 1); } }],
-    activated: [{ text: "{T}: Add X mana of any one color, where X is this creature's power.", cost: { tap: true }, mana: { produce: 'any', amount: (s, self) => Math.max(0, chars(s, self).power) } }],
+    activated: [{ text: "{T}: Add X mana of any one color, where X is this creature's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.", cost: { tap: true }, mana: { produce: 'any', amount: (s, self) => Math.max(0, chars(s, self).power), restrict: 'elf' } }],
   }),
   card('hob-148', { // Bolg of the North
     triggers: [etb('When Bolg enters, you may sacrifice another creature. When you do, Bolg deals that much damage to another target creature; excess amasses Goblins.', (c) => {

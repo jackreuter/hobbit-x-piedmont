@@ -22,6 +22,7 @@ export interface Build {
   action: Extract<Action, { type: 'cast' | 'activate' }>;
   sourceId: ObjId;
   colors?: ManaType[];          // needs a color choice
+  pair?: boolean;               // two colors (Great Hall: two mana in any combination)
   sac?: SacrificeSpec;
   sacrifice: ObjId[];
   /** The chosen permanents are returned to hand (web-slinging) rather than sacrificed. */
@@ -106,6 +107,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     const discardSpec = ab.cost.discard ? { count: ab.cost.discard, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
     const crewSpec = ab.cost.tapPower ? { count: 99, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
     const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
+    if (ab.mana?.pair) b.pair = true;
     if (discardSpec) b.discardInstead = true;
     if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
     items.push({ group: 'ability', label: ab.text, build: b });
@@ -132,6 +134,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
 /** What the current build step is waiting for. */
 export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
   if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
+  if (b.pair && b.action.type === 'activate' && !b.action.color2) return 'color';
   if (b.crew !== undefined) { if ((b.crewSum ?? 0) < b.crew) return 'sacrifice'; } else if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
   if (b.step < b.specs.length) return 'targets';
   return 'ready';
@@ -314,7 +317,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem): boolean 
     if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
     const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && x !== b.sourceId && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
-    const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0] } : a;
+    const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}) } : a;
     const err = apply(s, p, withColor).error;
     return !err || !HARD.some((re) => re.test(err));
   } catch {

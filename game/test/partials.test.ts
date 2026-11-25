@@ -79,3 +79,54 @@ describe('sneak', () => {
   });
 });
 const chars2 = (s: import('../src/engine/types').GameState, id: number) => chars(s, s.objects[id]).power;
+
+describe('restricted and any-type mana', () => {
+  it('Humble Naturalist mana pays for creature spells only', () => {
+    let s = scenario({ p0: { battlefield: ['iko-160', R, R], hand: ['thb-133', 'hob-100'] } });
+    s.autoPay = false;
+    s = act(s, 0, { type: 'activate', source: on(s, 0, 'iko-160'), ability: 0, color: 'R' });
+    s = act(s, 0, { type: 'activate', source: on(s, 0, R), ability: 0, color: 'R' });
+    // Fateful End ({2}{R}) can't use the Naturalist's R even with enough mana floating... (only 2 here anyway)
+    expect(fails(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'thb-133'), targets: [[player(1)]], pay: { R: 2 } })).toBeTruthy();
+    // ...but a creature spell ({1}{R}) can.
+    s = act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'hob-100'), pay: { R: 2 } });
+    expect(s.players[0].restricted ?? []).toEqual([]);
+  });
+
+  it("Humble Naturalist's mana can't be spent on a noncreature spell", () => {
+    let s = scenario({ p0: { battlefield: ['iko-160', R, R, R], hand: ['thb-133'] } });
+    s.autoPay = false;
+    s = act(s, 0, { type: 'activate', source: on(s, 0, 'iko-160'), ability: 0, color: 'R' });
+    for (const id of s.battlefield.filter((x) => obj(s, x).def === R).slice(0, 2)) s = act(s, 0, { type: 'activate', source: id, ability: 0, color: 'R' });
+    expect(fails(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'thb-133'), targets: [[player(1)]], pay: { R: 3 } })).toBeTruthy();
+  });
+
+  it('Great Hall of the Citadel: two mana in any combination, legendary spells only', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-254', W, R, R, R, R], hand: ['ltr-121'] } });
+    s.autoPay = false;
+    s = act(s, 0, { type: 'activate', source: on(s, 0, W), ability: 0, color: 'W' });
+    s = act(s, 0, { type: 'activate', source: on(s, 0, 'ltr-254'), ability: 1, color: 'R', color2: 'G', pay: { W: 1 } });
+    expect([s.players[0].manaPool.R, s.players[0].manaPool.G]).toEqual([1, 1]);
+    for (const id of s.battlefield.filter((x) => obj(s, x).def === R).slice(0, 3)) s = act(s, 0, { type: 'activate', source: id, ability: 0, color: 'R' });
+    s = settle(act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'ltr-121'), pay: { R: 4, G: 1 } })); // Éomer is legendary
+    expect(count(s, 0, 'ltr-121')).toBe(1);
+  });
+
+  it('Shadow of the Enemy: exiled creature cards can be cast with any type of mana', () => {
+    let s = scenario({ p0: { battlefield: lands(B, 10), hand: ['hoc-190'] }, p1: { graveyard: ['hob-133'] } });
+    s = settle(cast(s, 0, 'hoc-190', { targets: [[player(1)]] }));
+    const bear = s.players[1].exile.find((id) => obj(s, id).def === 'hob-133')!;
+    s = settle(act(s, 0, { type: 'cast', card: bear })); // {3}{G}, paid with Swamps
+    expect(count(s, 0, 'hob-133')).toBe(1);
+  });
+
+  it('Kotose exiles every copy of a card and lets you play one with any mana', () => {
+    let s = scenario({ p0: { battlefield: [...lands(U, 3), ...lands(B, 6)], hand: ['neo-228'] }, p1: { graveyard: ['hob-133'], hand: ['hob-133'], library: ['hob-133', B, B] } });
+    s = settle(cast(s, 0, 'neo-228'), [(q: { kind: string; options: { kind: string; id: number }[] }) => [0]]);
+    expect(s.players[1].exile.filter((id) => obj(s, id).def === 'hob-133')).toHaveLength(3);
+    const ex = s.players[1].exile.filter((id) => obj(s, id).def === 'hob-133');
+    s = settle(act(s, 0, { type: 'cast', card: ex[0] })); // {3}{G} paid with Swamps
+    expect(count(s, 0, 'hob-133')).toBe(1);
+    expect(fails(s, 0, { type: 'cast', card: ex[1] })).toBeTruthy(); // only one of them
+  });
+});

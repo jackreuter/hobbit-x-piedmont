@@ -6,6 +6,7 @@ import {
 } from '../engine/effects';
 import { copySpell } from '../engine/engine';
 import { getDef, register } from '../engine/registry';
+import { shuffle } from '../engine/rng';
 import { chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
 import {
@@ -107,7 +108,21 @@ export const CUBE4: CardDef[] = [
     statics: [{ text: 'Modified creatures you control have haste.', layer: 6, affects: (s, self, o) => o.controller === self.controller && isCreatureObj(s, o) && modified(s, o), apply: (c) => c.keywords.add('haste') }],
     activated: [{ text: 'Remove a +1/+1 counter: Put a +1/+1 counter on target creature you control. Sorcery speed, once each turn.', sorcery: true, oncePerTurn: true, cost: { removeCounter: { counter: '+1/+1', count: 1 } }, targets: [T.creatureYouControl()], resolve: (c) => counterOn(c.s, firstObj(c)) }],
   }),
-  card('neo-228', { partial: 'Not automated: exile the card and its copies, and cast one with manual fixes.' }), // Kotose, the Silent Spider
+  card('neo-228', { // Kotose, the Silent Spider
+    triggers: [etb("When Kotose enters, exile target card other than a basic land card from an opponent's graveyard, and every card with the same name from that player's graveyard, hand and library. While you control Kotose, you may play one of them, spending mana as though it were any color.", (c) => {
+      const t = firstObj(c);
+      if (t === undefined) return;
+      const opp = c.s.objects[t].owner;
+      const name = getDef(c.s.objects[t].def).name;
+      const pl = c.s.players[opp];
+      const same = [...pl.graveyard, ...pl.hand, ...pl.library].filter((id) => getDef(c.s.objects[id].def).name === name);
+      for (const id of same) {
+        const n = moveObject(c.s, id, 'exile');
+        if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: 1e9, anyType: true, whileControls: c.sourceId, group: `kotose:${c.sourceId}` });
+      }
+      shuffle(c.s, pl.library);
+    }, { targets: [TT.cardInGraveyard("Target card other than a basic land card from an opponent's graveyard", (_s, o, ctl) => o.owner !== ctl && !isBasicLand(o))] })],
+  }),
   card('neo-229', { triggers: ['enters', 'attacks'].map((when) => ({ // Naomi, Pillar of Order
     text: 'Whenever Naomi enters or attacks, if you control an artifact and an enchantment, create a 2/2 white Samurai with vigilance.',
     on: (s: Parameters<typeof chars>[0], e: Parameters<NonNullable<CardDef['triggers']>[number]['on']>[1], self: { id: ObjId; controller: 0 | 1 }) =>

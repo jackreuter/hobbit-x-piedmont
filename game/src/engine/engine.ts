@@ -11,7 +11,7 @@ import {
   snapshot, summoningSick,
 } from './state';
 import type {
-  Decision, GameObject, GameState, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task, ZoneName,
+  Decision, GameObject, GameState, ManaRestriction, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task, ZoneName,
 } from './types';
 
 export type Action =
@@ -24,7 +24,7 @@ export type Action =
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
   }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; crew?: ObjId[] }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; crew?: ObjId[] }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
@@ -516,7 +516,7 @@ function beginStep(s: GameState): void {
 }
 
 function nextStep(s: GameState): void {
-  for (const p of s.players) p.manaPool = emptyPool();
+  for (const p of s.players) { p.manaPool = emptyPool(); p.restricted = undefined; }
   if (s.step === 'endCombat') s.combat = null;
   if (s.step === 'endCombat' && s.extraCombats > 0) {
     s.extraCombats--;
@@ -627,7 +627,8 @@ function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
   if (o.zone === 'graveyard') return o.owner === p && graveyardCost(s, o) !== undefined;
-  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn);
+  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn
+    && (m.whileControls === undefined || (s.objects[m.whileControls]?.zone === 'battlefield' && s.objects[m.whileControls].controller === p)));
 }
 
 function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
@@ -703,17 +704,17 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (rerr) return rerr;
 
   const fromGraveyard = o.zone === 'graveyard';
-  s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id);
+  const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p); // (read before it's used up)
+  s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id && !(permit?.group && m.group === permit.group));
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = {};
   if (a.adventure) extra.adventure = 1;
-  const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p);
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
-  const perr = payWith(s, p, cost, a.pay);
+  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
   if (d.delve) {
     const n = castCost(s, p, d, a, targets, true).generic - cost.generic;
@@ -781,6 +782,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     const opts = ab.mana.produce === 'any' ? (['W', 'U', 'B', 'R', 'G'] as ManaType[]) : ab.mana.produce;
     color = a.color ?? (opts.length === 1 ? opts[0] : undefined);
     if (!ab.mana.fixed && (!color || !opts.includes(color))) return 'choose a mana color';
+    if (ab.mana.pair && (!a.color2 || !opts.includes(a.color2))) return 'choose a mana color';
   }
 
   const source = snapshot(s, o);
@@ -788,7 +790,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
   if (c.mana) {
-    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay);
+    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => r === 'elf' && chars(s, o).subtypes.includes('Elf'));
     if (perr) return perr;
   }
   if (c.payLife) s.players[p].life -= c.payLife;
@@ -818,7 +820,12 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     return;
   }
   if (ab.mana) {
-    s.players[p].manaPool[color!] += manaAmount(s, ab, o);
+    const pl = s.players[p];
+    const add = (k: ManaType, n: number) => {
+      pl.manaPool[k] += n;
+      if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
+    };
+    if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -986,6 +993,11 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
     : d.cost;
   if (o?.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.free)) return parseCost(''); // without paying its mana cost
   let cost = parseCost(base);
+  // "Mana of any type can be spent to cast it": its colored symbols act as generic.
+  if (o && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.anyType)) {
+    const colored = Object.values(cost.colored).reduce((a2, b2) => a2 + b2, 0) + (cost.hybrid?.length ?? 0);
+    cost = { generic: cost.generic + colored, colored: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, hybrid: [] };
+  }
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
@@ -1025,7 +1037,34 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
 }
 
 /** Pay a cost, from exactly the chosen floating mana if the player picked it. */
-function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined): string | undefined {
+/**
+ * Pay a cost from p's pool. Restricted mana that this payment doesn't qualify for (`ok`) is held back;
+ * restricted mana it does qualify for is used first.
+ */
+function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, ok: (r: ManaRestriction) => boolean = () => false): string | undefined {
+  const pl = s.players[p];
+  const held: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+  for (const r of pl.restricted ?? []) if (!ok(r.only)) held[r.k] += r.n;
+  for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] -= held[k];
+  const err = payWithPool(s, p, cost, pay);
+  for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] += held[k];
+  // Whatever restricted mana is no longer in the pool was spent (qualifying entries first).
+  if (pl.restricted?.length) {
+    for (const k of Object.keys(held) as ManaType[]) {
+      let excess = pl.restricted.filter((r) => r.k === k).reduce((n, r) => n + r.n, 0) - pl.manaPool[k];
+      for (const r of [...pl.restricted.filter((x) => x.k === k && ok(x.only)), ...pl.restricted.filter((x) => x.k === k && !ok(x.only))]) {
+        if (excess <= 0) break;
+        const take = Math.min(r.n, excess);
+        r.n -= take;
+        excess -= take;
+      }
+    }
+    pl.restricted = pl.restricted.filter((r) => r.n > 0);
+  }
+  return err;
+}
+
+function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined): string | undefined {
   if (!pay) return payMana(s, p, cost) ? undefined : "can't pay the mana cost";
   const pool = s.players[p].manaPool;
   const use = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, ...pay } as Record<ManaType, number>;

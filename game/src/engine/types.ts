@@ -70,12 +70,17 @@ export interface PlayerState {
   landsPlayed: number;
   drewFromEmpty: boolean;
   mulligans: number;
+  /** Mana in the pool that can only be spent on some things (Woodland Weavemaster, Humble Naturalist, Great Hall). */
+  restricted?: { only: ManaRestriction; k: ManaType; n: number }[];
   /** False while this player is still deciding on their opening hand (undefined in old saves). */
   kept?: boolean;
   enduringStory: boolean;
 }
 
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
+
+/** What restricted mana may be spent on. */
+export type ManaRestriction = 'elf' | 'creature' | 'legendary';
 
 export interface StackItem {
   id: number;
@@ -120,6 +125,12 @@ export interface MayPlay {
   exileAfter?: boolean;
   /** Only from this turn on (warp: "on a later turn"). */
   fromTurn?: number;
+  /** Mana of any type can be spent to cast it (Shadow of the Enemy, Kotose). */
+  anyType?: boolean;
+  /** Only while this player controls that permanent (Kotose). */
+  whileControls?: ObjId;
+  /** Playing one card of the group ends the others' permissions ("you may play one of them"). */
+  group?: string;
 }
 
 export type Duration = 'eot';

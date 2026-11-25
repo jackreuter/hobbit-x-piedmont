@@ -231,7 +231,7 @@ function Setup() {
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
-                  {g.players.map((p, i) => p && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.players.map((p, i) => p && !g.online?.[i] && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
               </div>
@@ -1433,13 +1433,14 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     const spec = build.specs[build.step];
     if (need === 'color') {
       // Just the mana symbols to pick from.
+      const second = !!build.pair && build.action.type === 'activate' && !!build.action.color;
       const pick = (c: ManaType) => {
-        const b = { ...build, action: { ...build.action, color: c } } as Build;
+        const b = { ...build, action: { ...build.action, ...(second ? { color2: c } : { color: c }) } } as Build;
         if (buildNeed(b) === 'ready') submit(b); else setUi({ ...ui, build: b });
       };
       return (
         <div class="prompt building color-pick">
-          <span class="color-label">Choose:</span>
+          <span class="color-label">{build.pair ? (second ? 'Second mana:' : 'First mana:') : 'Choose:'}</span>
           {build.colors!.map((c) => <button key={c} class={`mana-btn mana-sym ${c.toLowerCase()}`} onClick={() => pick(c)} title={c}><i /></button>)}
           <button class="tiny color-cancel" onClick={() => setUi({ ...ui, build: null })} title="Cancel">✕</button>
         </div>
