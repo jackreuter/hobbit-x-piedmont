@@ -42,8 +42,8 @@ button.deck-piece:hover, button.deck-piece.selected { outline: 3px solid var(--g
 .deck-column-title { position: sticky; top: -5px; background: #24492f; padding-block: 3px; z-index: 1; }
 
 .deck-piece { touch-action: none; user-select: none; }
-.deck-drag-ghost { position: fixed; width: 110px; z-index: 100; pointer-events: none; transform: rotate(4deg); box-shadow: 0 8px 20px #0006; border-radius: 6px; }
-.deck-drag-ghost img { width: 100%; display: block; border-radius: inherit; }
+.deck-drag-ghost { position: fixed; z-index: 100; pointer-events: none; box-shadow: 0 8px 20px #0006; border-radius: 6px; }
+.deck-drag-ghost img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 
 .deck-zone-title .muted { color: #c4cdb8; }
 .deck-composition { font-size: 18px; }
@@ -64,3 +64,6 @@ button.deck-piece:hover, button.deck-piece.selected { outline: 3px solid var(--g
 
 .land-caret { display: block; width: 8px; height: 5px; background: repeating-linear-gradient(15deg, #fff8e533 0 1px, transparent 1px 2px), linear-gradient(#fff5d7, #c2a679); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .land-caret.down { transform: rotate(180deg); }
+
+button.deck-piece.lifted { opacity: 0; pointer-events: none; }
+.deck-insertion-marker { position: fixed; height: 3px; margin-top: -2px; background: #f5d675; border-radius: 2px; box-shadow: 0 0 0 1px #372610, 0 0 7px #f5d67588; z-index: 101; pointer-events: none; }

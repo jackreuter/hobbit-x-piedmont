@@ -6,6 +6,7 @@ import { isBasic, remainingPool, type WaitingRoom } from '../preparation';
 import type { Controller } from './controller';
 import './deck-editor.css';
 import { deckStats, DECK_COLORS } from './deck-stats';
+import { insertionSlot } from './deck-drag';
 
 type Zone = 'deck' | 'sideboard';
 interface Piece { id: number; def: string; zone: Zone; column: number }
@@ -36,8 +37,9 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ def: string; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; offsetX: number; offsetY: number; width: number; height: number; moved: boolean } | null>(null);
+  const [ghost, setGhost] = useState<{ id: number; def: string; x: number; y: number; width: number; height: number } | null>(null);
+  const [drop, setDrop] = useState<{ zone: Zone; column: number; before?: number; left: number; top: number; width: number } | null>(null);
   const suppressClick = useRef(false);
   const me = room.players[room.seat], opponent = room.players[1 - room.seat];
   const ready = !!me?.ready, disabled = ready || pending || ctl.status !== 'open';
@@ -62,6 +64,22 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       return rest;
     });
   };
+  const dropAt = (x: number, y: number, id: number) => {
+    const tray = document.elementFromPoint(x, y)?.closest<HTMLElement>('.deck-column');
+    if (!tray) return null;
+    const rect = tray.getBoundingClientRect();
+    const cards = Array.from(tray.querySelectorAll<HTMLElement>('[data-piece]')).filter(el => Number(el.dataset.piece) !== id).map(el => {
+      const r = el.getBoundingClientRect();
+      return { id: Number(el.dataset.piece), top: r.top, bottom: r.bottom };
+    });
+    const slot = insertionSlot(cards, y, tray.querySelector('.deck-column-cards')!.getBoundingClientRect().top);
+    return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(rect.top + 28, Math.min(rect.bottom - 5, slot.top)), width: rect.width - 10 };
+  };
+  useEffect(() => {
+    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { drag.current = null; setGhost(null); setDrop(null); } };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, []);
   const addBasic = (def: string) => {
     if (disabled || pieces.length >= 150) return;
     setPieces(old => [...old, { id: Math.max(-1, ...old.map(x => x.id)) + 1, def, zone: 'deck', column: 7 }]);
@@ -80,11 +98,12 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <div class="deck-column-title" aria-label={`${cards.length} cards in column`}>{cards.length}</div>
         <div class="deck-column-cards">{cards.map(card => {
           const d = getDef(card.def);
-          return <button key={card.id} type="button" class={`deck-piece ${selected === card.id ? 'selected' : ''}`} aria-label={`${d.name}, ${zone}`} title={`${d.name} — double-click to move ${zone === 'deck' ? 'to sideboard' : 'to deck'}`} data-piece={card.id} draggable={false}
+          return <button key={card.id} type="button" class={`deck-piece ${selected === card.id ? 'selected' : ''} ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={`${d.name} — double-click to move ${zone === 'deck' ? 'to sideboard' : 'to deck'}`} data-piece={card.id} draggable={false}
             onPointerDown={e => {
               if (disabled || e.button !== 0) return;
               suppressClick.current = false;
-              drag.current = { id: card.id, x: e.clientX, y: e.clientY, moved: false };
+              const rect = e.currentTarget.getBoundingClientRect();
+              drag.current = { id: card.id, x: e.clientX, y: e.clientY, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, width: rect.width, height: rect.height, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={e => {
@@ -92,24 +111,23 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
               if (!start || start.id !== card.id) return;
               if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
               if (!start.moved) return;
-              setGhost({ def: card.def, x: e.clientX, y: e.clientY });
+              setGhost({ id: card.id, def: card.def, x: e.clientX - start.offsetX, y: e.clientY - start.offsetY, width: start.width, height: start.height });
               const tray = document.elementFromPoint(e.clientX, e.clientY)?.closest('.deck-column');
               if (tray) { const r = tray.getBoundingClientRect(); if (e.clientY > r.bottom - 35) tray.scrollTop += 12; else if (e.clientY < r.top + 35) tray.scrollTop -= 12; }
+              setDrop(dropAt(e.clientX, e.clientY, card.id));
             }}
             onPointerUp={e => {
               const start = drag.current;
               if (start?.moved) {
                 suppressClick.current = true;
-                const target = document.elementFromPoint(e.clientX, e.clientY);
-                const tray = target?.closest<HTMLElement>('.deck-column');
-                const before = target?.closest<HTMLElement>('[data-piece]');
-                if (tray) move(card.id, tray.dataset.zone as Zone, Number(tray.dataset.column), before ? Number(before.dataset.piece) : undefined);
+                const target = dropAt(e.clientX, e.clientY, card.id);
+                if (target) move(card.id, target.zone, target.column, target.before);
                 setSelected(card.id);
               }
-              drag.current = null; setGhost(null);
+              drag.current = null; setGhost(null); setDrop(null);
               if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
             }}
-            onPointerCancel={() => { drag.current = null; setGhost(null); }}
+            onPointerCancel={() => { drag.current = null; setGhost(null); setDrop(null); }}
             onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setSelected(card.id); }} onDblClick={() => move(card.id, zone === 'deck' ? 'sideboard' : 'deck', card.column)}>
             {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <span>{d.name}</span>}
           </button>;
@@ -118,7 +136,8 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     })}</div>
   </section>;
   return <main class="deck-workshop">
-    {ghost && <div class="deck-drag-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>{getDef(ghost.def).image ? <img src={getDef(ghost.def).image} alt="" /> : getDef(ghost.def).name}</div>}
+    {drop && <div class="deck-insertion-marker" style={{ left: drop.left, top: drop.top, width: drop.width }} />}
+    {ghost && <div class="deck-drag-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }}>{getDef(ghost.def).image ? <img src={getDef(ghost.def).image} alt="" /> : getDef(ghost.def).name}</div>}
 
     <div class="deck-workshop-body"><div class="deck-table">{section('sideboard')}
       <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /></span><div class="deck-land-ticker"><button aria-label={`Add ${getDef(def).name}`} title={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}><span class="land-caret up" aria-hidden="true" /></button><b>{deck.filter(x => x.def === def).length}</b><button aria-label={`Remove ${getDef(def).name}`} title={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}><span class="land-caret down" aria-hidden="true" /></button></div></div>; })}</div>
