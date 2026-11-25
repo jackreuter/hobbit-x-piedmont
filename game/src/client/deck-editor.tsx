@@ -139,7 +139,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       <div class="deck-divider" aria-hidden="true" />
       {section('deck')}</div>
       <aside class="deck-inspector" aria-label="Card preview and mana information">
-    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
+    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
         <div class="deck-card-preview">{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <p>Hover over a card to see it here.</p>}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
