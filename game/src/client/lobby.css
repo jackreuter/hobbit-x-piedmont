@@ -1,5 +1,14 @@
 /* The lobby uses the same bound parchment page as the cube site. */
+html:has(.lobby-setup) {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
+    repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
+    #24492f;
+  background-attachment: fixed;
+}
 body:has(.lobby-setup) {
+  background: transparent;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
