@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
-import { DECKS, unbuilt, withBasics } from '../decks';
+import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
@@ -98,9 +98,8 @@ function rememberPlayer(name: string): void {
   try { extra = JSON.parse(store.get(PLAYERS_KEY) ?? '[]') as string[]; } catch { /* ignore */ }
   store.set(PLAYERS_KEY, JSON.stringify([...new Set([name, ...extra])].slice(0, 20)));
 }
-const deckLabel = (k: DeckKey) => `${DECKS[k].name} (${DECKS[k].pilot})`;
 /** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
-const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: deckLabel(deck), deck: withBasics(DECKS[deck].cards) });
+const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) });
 
 function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey) => void }) {
   return (
@@ -220,7 +219,7 @@ function Setup() {
                 <span class="lobby-players">
                   {g.players.map((p, i) => (
                     <span key={i} class={p ? 'who' : 'who open'}>
-                      {p ? <><span class={`dot ${g.online?.[i] ? 'on' : ''}`} title={g.online?.[i] ? 'In the game' : 'Not connected'} /><b>{p.name}</b>{p.deckName && <span class="muted small"> · {p.deckName}</span>}</> : 'open seat'}
+                      {p ? <><span class={`dot ${g.online?.[i] ? 'on' : ''}`} title={g.online?.[i] ? 'In the game' : 'Not connected'} /><b>{p.name}</b>{p.deckName && <span class="muted small"> · {deckDisplayName(p.deckName)}</span>}</> : 'open seat'}
                     </span>
                   ))}
                 </span>
@@ -253,7 +252,7 @@ function Setup() {
                 <div class="lobby-main">
                   <span class="lobby-players">
                     <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
-                    <span class="muted small">{g.players.map((p) => p?.deckName).filter(Boolean).join(' vs ')}</span>
+                    <span class="muted small">{g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}</span>
                   </span>
                   {r && <span class="final-life" title="Final life">{names[0]} {r.life[0]} – {r.life[1]} {names[1]}</span>}
                   <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>

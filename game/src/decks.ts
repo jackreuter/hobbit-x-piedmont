@@ -48,3 +48,8 @@ export function withBasics(cards: readonly string[], size = 40): string[] {
 export function unbuilt(cards: readonly string[]): string[] {
   return [...new Set(cards.filter((k) => !hasDef(k)))];
 }
+
+/** Hide legacy owner suffixes outside the deck picker, including saved rooms/results. */
+export function deckDisplayName(label: string): string {
+  return Object.values(DECKS).find(d => `${d.name} (${d.pilot})` === label)?.name ?? label;
+}
