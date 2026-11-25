@@ -9,7 +9,7 @@ import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
 import { totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
-import { createOnlineGame, fetchLobby, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
+import { createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
@@ -147,14 +147,14 @@ function Setup() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [games, setGames] = useState<LobbyGame[] | null>(null);
+  const [past, setPast] = useState<LobbyGame[]>([]);
   const [joining, setJoining] = useState<string | null>(null);
   const [joinDeck, setJoinDeck] = useState<DeckKey>(deck);
   const [joinMe, setJoinMe] = useState(me);
-  const mine = new Map(savedOnline().map((g) => [g.id, g.token]));
 
   useEffect(() => {
     let live = true;
-    const load = () => fetchLobby().then((g) => { if (live) setGames(g); }).catch(() => { if (live) setGames((x) => x ?? []); });
+    const load = () => fetchLobby().then((l) => { if (live) { setGames(l.games); setPast(l.past); } }).catch(() => { if (live) setGames((x) => x ?? []); });
     load();
     const t = setInterval(load, 4000);
     return () => { live = false; clearInterval(t); };
@@ -174,6 +174,16 @@ function Setup() {
     try {
       const { id, seat } = await createOnlineGame(seatFor(deck, me.trim()));
       enter(id, seat, me.trim(), deck);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  /** Join as a player who already sat down (on another device, or after leaving). */
+  const joinAs = async (g: LobbyGame, seat: PlayerId) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const { seat: token } = await joinAsSeat(g.id, seat);
+      rememberOnline({ id: g.id, token, created: new Date().toISOString() });
+      location.hash = `g=${g.id}&s=${token}`;
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const join = async (id: string) => {
@@ -206,21 +216,24 @@ function Setup() {
         {games === null && <p class="muted">Loading…</p>}
         {games?.length === 0 && <p class="muted">No games yet. Create one above.</p>}
         {games?.map((g) => {
-          const seated = g.players.filter(Boolean).length;
-          const token = mine.get(g.id);
+          const here = (g.online ?? [false, false]).filter(Boolean).length;
+          const open = g.players.findIndex((p) => !p);
           return (
             <div class="lobby-row" key={g.id}>
               <div class="lobby-main">
-                <span class={`seats s${seated}`} title={`${seated} of 2 players`}>{seated}/2</span>
+                <span class={`seats s${here}`} title={`${here} of 2 players in the game right now`}>{here}/2</span>
                 <span class="lobby-players">
                   {g.players.map((p, i) => (
-                    <span key={i} class={p ? 'who' : 'who open'}>{p ? <><b>{p.name}</b>{p.deckName && <span class="muted small"> · {p.deckName}</span>}</> : 'open seat'}</span>
+                    <span key={i} class={p ? 'who' : 'who open'}>
+                      {p ? <><span class={`dot ${g.online?.[i] ? 'on' : ''}`} title={g.online?.[i] ? 'In the game' : 'Not connected'} /><b>{p.name}</b>{p.deckName && <span class="muted small"> · {p.deckName}</span>}</> : 'open seat'}
+                    </span>
                   ))}
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                {token ? <a class="lobby-act" href={`#g=${g.id}&s=${token}`}>Rejoin</a>
-                  : seated < 2 ? <button class="lobby-act" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>
-                    : <span class="muted small lobby-act">In progress</span>}
+                <span class="lobby-acts">
+                  {g.players.map((p, i) => p && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
+                </span>
               </div>
               {joining === g.id && (
                 <div class="join-form">
@@ -233,6 +246,28 @@ function Setup() {
           );
         })}
       </div>
+
+      {past.length > 0 && (
+        <div class="setup-side lobby past">
+          <h2>Past games</h2>
+          {past.map((g) => {
+            const r = g.result;
+            const names = g.players.map((p, i) => p?.name ?? `Player ${i + 1}`);
+            return (
+              <div class="lobby-row" key={g.id}>
+                <div class="lobby-main">
+                  <span class="lobby-players">
+                    <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
+                    <span class="muted small">{g.players.map((p) => p?.deckName).filter(Boolean).join(' vs ')}</span>
+                  </span>
+                  {r && <span class="final-life" title="Final life">{names[0]} {r.life[0]} – {r.life[1]} {names[1]}</span>}
+                  <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

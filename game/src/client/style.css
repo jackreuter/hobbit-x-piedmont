@@ -554,3 +554,9 @@ button.mana { min-width: 34px; }
   box-shadow: inset 0 0 0 2px var(--page), inset 0 0 0 3px color-mix(in srgb, var(--gold) 45%, transparent), 0 10px 28px rgba(0,0,0,.5); }
 .over-title { font: 400 22px/1.1 var(--display); color: var(--red); }
 .over-bar button { font-size: 14px; padding: 6px 14px; }
+
+/* Lobby: who's connected, join-as buttons, past games */
+.lobby-acts { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 46%; }
+.lobby-players .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); margin-right: 6px; vertical-align: middle; }
+.lobby-players .dot.on { background: var(--green); box-shadow: 0 0 0 2px rgba(47,90,58,.2); }
+.final-life { flex: 0 0 auto; font: 700 13px var(--label); color: var(--ink); }

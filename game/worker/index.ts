@@ -25,6 +25,7 @@ interface Meta {
   created: string;
   players?: [Seated | null, Seated | null]; // missing in games made before the lobby
   over?: boolean;
+  ended?: string;
 }
 
 /** What the lobby lists about a game. */
@@ -33,6 +34,10 @@ export interface LobbyEntry {
   created: string;
   players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
   status: 'open' | 'playing' | 'over';
+  /** Who is connected right now. */
+  online?: [boolean, boolean];
+  /** When it's over: the winner (null = draw) and final life totals. */
+  result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
 
 /** A request to go back to the state just before action `to`; the other player must agree. */
@@ -86,7 +91,8 @@ function parseSeat(body: unknown): { error: string } | Seated {
   return { name, deckName, deck: d as string[] };
 }
 
-const lobbyView = (id: string, m: Meta): LobbyEntry => ({
+const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyEntry => ({
+  ...extra,
   id, created: m.created,
   players: (m.players ?? [null, null]).map((p, i) => (p ? { name: p.name, deckName: p.deckName } : m.opts ? { name: m.opts.names?.[i] ?? `Player ${i + 1}`, deckName: '' } : null)) as LobbyEntry['players'],
   status: m.over ? 'over' : m.opts ? 'playing' : 'open',
@@ -136,6 +142,15 @@ export class GameRoom extends DurableObject<Env> {
       await this.tellLobby();
       return json({ seat: meta.seats[0] });
     }
+    if (url.pathname === '/seat' && req.method === 'POST') {
+      // "Join as <player>": the link for a seat someone has already taken (friends trust each other).
+      if (!(await this.load())) return json({ error: 'no such game' }, 404);
+      const { seat } = (await req.json().catch(() => ({}))) as { seat?: unknown };
+      if (seat !== 0 && seat !== 1) return json({ error: 'which seat?' }, 400);
+      const taken = this.meta!.players ? this.meta!.players[seat] : this.meta!.opts;
+      if (!taken) return json({ error: 'nobody has that seat yet' }, 409);
+      return json({ seat: this.meta!.seats[seat] });
+    }
     if (url.pathname === '/join' && req.method === 'POST') {
       if (!(await this.load())) return json({ error: 'no such game' }, 404);
       const m = this.meta!;
@@ -162,6 +177,7 @@ export class GameRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
     this.sendState(pair[1], seat);
     this.broadcast();
+    await this.tellLobby(); // who's connected changed
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -171,7 +187,7 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private online(): [boolean, boolean] {
-    const seats = this.ctx.getWebSockets().map((ws) => this.seatOf(ws));
+    const seats = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.seatOf(ws));
     return [seats.includes(0), seats.includes(1)];
   }
 
@@ -281,6 +297,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (s.state.over && !this.meta!.over) {
       this.meta!.over = true;
+      this.meta!.ended = new Date().toISOString();
       await this.ctx.storage.put('meta', this.meta);
       await this.tellLobby();
     }
@@ -291,13 +308,17 @@ export class GameRoom extends DurableObject<Env> {
   private async tellLobby(): Promise<void> {
     try {
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
-      await lobby.fetch('https://lobby/put', { method: 'POST', body: JSON.stringify(lobbyView(this.ctx.id.toString(), this.meta!)) });
+      const st = this.sess?.state;
+      const result = this.meta!.over && st
+        ? { winner: st.pending?.kind === 'gameOver' ? st.pending.winner : null, life: [st.players[0].life, st.players[1].life] as [number, number], ended: this.meta!.ended ?? new Date().toISOString() }
+        : undefined;
+      await lobby.fetch('https://lobby/put', { method: 'POST', body: JSON.stringify(lobbyView(this.ctx.id.toString(), this.meta!, { online: this.online(), ...(result ? { result } : {}) })) });
     } catch { /* the listing is a convenience; the game works without it */ }
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     try { ws.close(code === 1005 ? 1000 : code); } catch { /* already closed */ }
-    if (await this.load()) this.broadcast();
+    if (await this.load()) { this.broadcast(); await this.tellLobby(); }
   }
 }
 
@@ -310,13 +331,16 @@ export class Lobby extends DurableObject<Env> {
       await this.ctx.storage.put(`g:${e.id}`, e);
       return json({ ok: true });
     }
-    // Games still open or being played, newest first; finished or week-old ones drop off.
-    const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+    // Open or ongoing games (newest first), and finished ones (most recent first). Unfinished games drop
+    // off after a week, finished ones after a month.
+    const day = 24 * 3600 * 1000;
     const all = [...(await this.ctx.storage.list<LobbyEntry>({ prefix: 'g:' })).values()];
-    const stale = all.filter((e) => e.status === 'over' || Date.parse(e.created) < cutoff);
+    const stale = all.filter((e) => Date.parse(e.result?.ended ?? e.created) < Date.now() - (e.status === 'over' ? 30 : 7) * day);
     if (stale.length) await this.ctx.storage.delete(stale.map((e) => `g:${e.id}`).slice(0, 128));
-    const live = all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created));
-    return json({ games: live });
+    const keep = all.filter((e) => !stale.includes(e));
+    const live = keep.filter((e) => e.status !== 'over').sort((a, b) => b.created.localeCompare(a.created));
+    const past = keep.filter((e) => e.status === 'over').sort((a, b) => (b.result?.ended ?? b.created).localeCompare(a.result?.ended ?? a.created)).slice(0, 25);
+    return json({ games: live, past });
   }
 }
 
@@ -337,11 +361,11 @@ export default {
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
     }
-    const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/join$/);
+    const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/(join|seat)$/);
     if (j && req.method === 'POST') {
       const room = roomFor(env, j[1]);
       if (!room) return json({ error: 'no such game' }, 404);
-      return room.fetch('https://room/join', { method: 'POST', body: await req.text() });
+      return room.fetch(`https://room/${j[2]}`, { method: 'POST', body: await req.text() });
     }
     const m = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/ws$/);
     if (m) {

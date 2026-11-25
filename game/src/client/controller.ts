@@ -152,6 +152,8 @@ export interface LobbyGame {
   created: string;
   players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
   status: 'open' | 'playing' | 'over';
+  online?: [boolean, boolean];
+  result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -165,11 +167,14 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 export const createOnlineGame = (me: SeatRequest) => post<{ id: string; seat: string }>('/api/games', me);
 /** Join an open game's second seat. */
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
-/** Games that are open or being played. */
-export async function fetchLobby(): Promise<LobbyGame[]> {
+/** Rejoin a game as a player who already has a seat. */
+export const joinAsSeat = (id: string, seat: PlayerId) => post<{ seat: string }>(`/api/games/${id}/seat`, { seat });
+/** Games that are open or being played, and recently finished ones. */
+export async function fetchLobby(): Promise<{ games: LobbyGame[]; past: LobbyGame[] }> {
   const res = await fetch('/api/lobby');
   if (!res.ok) throw new Error(`server error ${res.status}`);
-  return ((await res.json()) as { games: LobbyGame[] }).games;
+  const body = (await res.json()) as { games: LobbyGame[]; past?: LobbyGame[] };
+  return { games: body.games, past: body.past ?? [] };
 }
 
 export class OnlineController extends Base implements Controller {
