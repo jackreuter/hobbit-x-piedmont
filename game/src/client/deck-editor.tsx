@@ -169,12 +169,15 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
           {DECK_COLORS.map(c => { const def = BASICS[c], name = getDef(def).name; return <tr key={c}><th scope="row"><div class="deck-land-adjust">{def && <button aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button>}<span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span>{def && <button aria-label={`Add ${name}`} title={`Add ${name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button>}</div></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} sources`}>{stats.sources[c] + stats.conditional[c]}</td></tr>; })}
         </tbody></table></div>
         <div class="deck-confirm">
-          {ready && <span>Deck confirmed, waiting for opponent</span>}{error && <span class="warn" role="alert">{error}</span>}
+          {error && <span class="warn" role="alert">{error}</span>}
           <button class="deck-sort" disabled={disabled} onClick={sortByManaValue}>Sort by mana value</button>
           <button class="deck-sort" aria-pressed={groupCreatures} disabled={disabled} onClick={() => setGroupCreatures(value => !value)}>Group creatures separately</button>
         </div>
         <div class="deck-sidebar-art" aria-hidden="true" />
+        <div class="deck-footer">
+          {ready && <div class="deck-ready-message">Deck confirmed, waiting for opponent</div>}
           <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+        </div>
       </aside></div>
     </div>
 
