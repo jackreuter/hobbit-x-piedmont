@@ -124,8 +124,9 @@ body:has(.setup) {
 }
 .table::before, .table::after { content: ''; position: absolute; width: 240px; height: 130px; background: center / contain no-repeat; opacity: .14; pointer-events: none; filter: invert(1) sepia(.4); }
 /* Rackham vignettes tucked against the life badges: under the opponent's, above yours. */
-.table::before { background-image: url(/art/wizard.png); right: 14px; top: 84px; background-position: right center; }
-.table::after { background-image: url(/art/dragon.png); left: 14px; bottom: 84px; background-position: left center; }
+/* Centered on the 300px badges (26px in from the window edge; the table's 9px frame offsets its own edge). */
+.table::before { background-image: url(/art/wizard.png); right: calc(26px + 150px - 120px - 9px); top: 84px; }
+.table::after { background-image: url(/art/dragon.png); left: calc(26px + 150px - 120px - 9px); bottom: 84px; }
 .half { position: relative; z-index: 1; flex: 1; display: flex; gap: 12px; align-items: stretch; padding: 12px 18px; min-height: 0; }
 .half.top { flex-direction: row-reverse; }
 /* The table is full height; keep play clear of the hands tucked over its top and bottom edges. */
@@ -190,7 +191,7 @@ body:has(.setup) {
 .badge-slot { position: absolute; left: 12px; z-index: 9; } /* above the hand fan: on narrow screens the hand reaches under it, and its mana must stay clickable */
 .badge-slot.top { top: 22px; left: auto; right: 26px; }
 .badge-slot.bottom { bottom: 22px; left: 26px; }
-.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 5px 12px 5px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 300px; }
+.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 5px 12px 5px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); width: 300px; box-sizing: border-box; }
 .badge-info { display: flex; flex-direction: column; line-height: 1.2; }
 .player-badge.active { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), 0 2px 8px rgba(43,36,24,.15); }
 .player-badge.hl { box-shadow: 0 0 0 3px var(--hl); }
@@ -272,7 +273,8 @@ body:has(.setup) {
 .hand-fan.raised .fan-card .card.sel, .hand-fan.raised .fan-card:hover .card.sel { transform: translateY(-18%); }
 .hand-fan.animating { z-index: 10; }
 .hand-fan.animating .fan-card .card { transform: none !important; transition: none; }
-.hand-toggle { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 60; width: 34px; height: 24px; padding: 0; font-size: 12px; line-height: 1; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.badge-slot.bottom { display: flex; align-items: center; gap: 10px; }
+.hand-toggle { flex: none; width: 34px; height: 30px; padding: 0; font-size: 13px; line-height: 1; border-radius: 999px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
 .opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }

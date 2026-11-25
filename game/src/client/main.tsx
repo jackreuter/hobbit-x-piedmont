@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, unbuilt, withBasics } from '../decks';
@@ -1231,6 +1232,20 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
     before.current = m;
     setRaised(to);
   };
+  // The button sits beside your life badge; ↑ / ↓ raise and lower the hand too.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.querySelector<HTMLElement>('.badge-slot.bottom')); }, []);
+  useEffect(() => {
+    if (mulligan || !n) return;
+    const f = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.key === 'ArrowUp' && !raised) { e.preventDefault(); toggle(true); }
+      if (e.key === 'ArrowDown' && raised) { e.preventDefault(); toggle(false); }
+    };
+    addEventListener('keydown', f);
+    return () => removeEventListener('keydown', f);
+  });
   // Raise for the keep-or-mulligan decision; lower once the hand is kept.
   const wasMulligan = useRef(mulligan);
   useLayoutEffect(() => {
@@ -1265,10 +1280,11 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
   }, [raised]);
   return (
     <>
-      {n > 0 && !mulligan && (
-        <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand' : 'Raise your hand so every card is in view'} aria-label={raised ? 'Lower hand' : 'Raise hand'}>
+      {n > 0 && !mulligan && slot && createPortal(
+        <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand (↓)' : 'Raise your hand so every card is in view (↑)'} aria-label={raised ? 'Lower hand' : 'Raise hand'}>
           {raised ? '▼' : '▲'}
-        </button>
+        </button>,
+        slot,
       )}
       <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
         {ids.map((id, i) => (
