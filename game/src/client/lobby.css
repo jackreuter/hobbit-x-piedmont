@@ -52,5 +52,5 @@ body:has(.lobby-setup) {
 .lobby-gully-art img { position: absolute; width: 191.388%; max-width: none; height: auto; left: -45.455%; top: -31.615%; }
 .lobby-new-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 14px; padding-bottom: 10px; }
 .lobby-setup .lobby-new-heading h2 { margin: 0; padding: 0; border: 0; }
-.lobby-back { flex: none; font: 600 13px var(--label); letter-spacing: .03em; color: var(--ink-soft); text-decoration: none; }
+.lobby-back { flex: none; font: 400 16px var(--display); color: var(--ink-soft); text-decoration: none; }
 .lobby-back:hover { color: var(--red); text-decoration: underline; }
