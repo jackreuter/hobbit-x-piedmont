@@ -1016,6 +1016,8 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
 
 const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'reach', 'menace', 'hexproof', 'indestructible', 'haste']);
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+/** Keyword counters that show their whole name (on a pill-shaped coin) instead of the first four letters. */
+const FULL_NAME_COUNTERS = new Set(['menace', 'lifelink']);
 
 /** Counters as physical tokens: a coin per kind, stacked to show how many. */
 function Counters({ counters }: { counters: Record<string, number> }) {
@@ -1025,10 +1027,10 @@ function Counters({ counters }: { counters: Record<string, number> }) {
     <div class="counters">
       {list.map(([k, n]) => {
         const kind = k === '+1/+1' ? 'plus' : k === '-1/-1' ? 'minus' : k === 'lore' ? 'lore' : k === 'charge' ? 'charge' : KEYWORD_COUNTERS.has(k) ? 'keyword' : 'other';
-        const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? k.slice(0, 4) : kind === 'charge' ? '⚡' : k.slice(0, 3);
+        const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? (FULL_NAME_COUNTERS.has(k) ? k : k.slice(0, 4)) : kind === 'charge' ? '⚡' : k.slice(0, 3);
         return (
           <div class="coin-stack" key={k} title={`${n} ${k} counter${n > 1 ? 's' : ''}`}>
-            <div class={`coin k-${kind}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
+            <div class={`coin k-${kind} ${FULL_NAME_COUNTERS.has(k) ? 'wide' : ''}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
             {n > 1 && kind !== 'lore' && kind !== 'plus' && kind !== 'minus' && <div class="coin-n">×{n}</div>}
           </div>
         );

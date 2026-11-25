@@ -349,6 +349,7 @@ button.mana { min-width: 34px; }
 .coin.k-lore { --coin: #b88a2a; --coin-edge: #6e5114; --coin-ink: #2b2418; text-shadow: none; }
 .coin.k-charge { --coin: #2a6ca8; --coin-edge: #173f63; }
 .coin.k-keyword { --coin: #efe6d0; --coin-edge: #9d8d6a; --coin-ink: #2b2418; text-shadow: none; font-size: 9px; }
+.coin.wide { width: auto; max-width: none; aspect-ratio: auto; height: clamp(22px, calc(var(--bf-w) * .36), 38px); padding: 0 7px; border-radius: 999px; }
 .coin.k-other { --coin: #8e2a1f; --coin-edge: #4f1610; }
 
 /* ----- side panel ----- */
