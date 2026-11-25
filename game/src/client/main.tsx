@@ -917,7 +917,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <div class="row tight">
             {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}
             <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
-            <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
+            <button class={isOnline ? 'primary' : undefined} onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
           </div>
           {!isOnline && (
             <div class="row tight">
