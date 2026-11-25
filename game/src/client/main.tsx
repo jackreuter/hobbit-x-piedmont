@@ -199,7 +199,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // Each player's phase stops (kept on this device).
   const [allStops, setAllStops] = useState<[PhaseStops, PhaseStops]>(() => {
     try {
-      const v = JSON.parse(localStorage.getItem('hobbit-stops') ?? 'null');
+      const v = JSON.parse(localStorage.getItem('hobbit-stops-v2') ?? 'null');
       if (Array.isArray(v) && v.length === 2) return v as [PhaseStops, PhaseStops];
     } catch { /* storage unavailable */ }
     return [DEFAULT_STOPS, DEFAULT_STOPS];
@@ -209,11 +209,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const next = [...allStops] as [PhaseStops, PhaseStops];
     next[p] = { ...allStops[p], [side]: cur.includes(step) ? cur.filter((x) => x !== step) : [...cur, step] };
     setAllStops(next);
-    try { localStorage.setItem('hobbit-stops', JSON.stringify(next)); } catch { /* storage unavailable */ }
+    try { localStorage.setItem('hobbit-stops-v2', JSON.stringify(next)); } catch { /* storage unavailable */ }
   };
   const [lock, setLock] = useState<'auto' | PlayerId>('auto');
   const [peek, setPeek] = useState(false);
   const [skipTurn, setSkipTurn] = useState<number | null>(null);
+  const [skipBy, setSkipBy] = useState<PlayerId | null>(null); // who asked to skip to their next turn
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -245,7 +246,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // On a shared screen the view follows whoever decides, but not a player who is about to auto-pass:
   // otherwise the table flips back and forth for a moment on every pass.
   const lastViewer = useRef<PlayerId>(decider);
-  const passingThrough = s.pending?.kind === 'priority' && !paused && shouldAutoPass(s, decider, allStops[decider], skipTurn);
+  const passingThrough = s.pending?.kind === 'priority' && !paused && shouldAutoPass(s, decider, allStops[decider], decider === skipBy ? skipTurn : null);
   const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? (passingThrough ? lastViewer.current : decider) : lock);
   lastViewer.current = viewer;
   const opp: PlayerId = viewer === 0 ? 1 : 0;
@@ -289,20 +290,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  // Auto-pass: for whoever decides on a shared screen, or for your own seat online.
+  // Auto-pass runs inside the game (this screen's controller, or the server online): after each move it
+  // passes for everyone until someone reaches one of their stops, so the table jumps straight there.
+  // This keeps it told each player's stops; "Skip to my turn" counts until that player's next turn.
   useEffect(() => {
-    if (ctl.rev !== seenRev) {
-      setSeenRev(ctl.rev);
-      setPaused(true); // just rewound: let players look before anything moves
-      return;
-    }
-    if (skipTurn !== null && s.turn > skipTurn && s.step === 'main1') { setSkipTurn(null); return; }
-    if (paused || s.pending?.kind !== 'priority') return;
-    const p = s.pending.player;
-    if (!canAct(p) || !shouldAutoPass(s, p, allStops[p], skipTurn)) return;
-    const t = setTimeout(() => ctl.act(p, { type: 'pass' }, true), isOnline ? 150 : 0);
-    return () => clearTimeout(t);
-  }, [s, allStops, skipTurn, paused, ctl.rev]);
+    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); }
+    if (skipTurn !== null && s.turn > skipTurn && s.step === 'main1') setSkipTurn(null);
+  }, [s, ctl.rev]);
+  for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
 
   const act = (p: PlayerId, a: Action): boolean => {
     const err = ctl.act(p, a);
@@ -698,7 +693,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
             payLeft={payLeft}
-            onPassTurn={() => { setSkipTurn(s.turn); setPaused(false); act(decider, { type: 'pass' }); }} />
+            onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} />
         {ui.menu && s.objects[ui.menu.id] && (

@@ -7,6 +7,7 @@ import { getDef, hasDef } from '../src/engine/registry';
 import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
+import { runAutoPass, type AutoPass } from '../src/client/autopass';
 
 interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
@@ -32,7 +33,8 @@ export type ClientMsg =
   | { t: 'rewindReply'; ok: boolean }
   | { t: 'rewindCancel' }
   | { t: 'freeUndo' }
-  | { t: 'freeUntap'; obj: number };
+  | { t: 'freeUntap'; obj: number }
+  | { t: 'auto'; cfg: AutoPass };
 
 export type ServerMsg =
   | {
@@ -77,6 +79,8 @@ export class GameRoom extends DurableObject<Env> {
   private proposal: Proposal | null = null;
   private rev = 0; // bumps on every rewind so clients pause auto-pass once
   private lastLog: SessionData['actions'] = [];
+  /** Each seat's auto-pass settings (phase stops, skip to next turn), sent by that player's client. */
+  private auto: [AutoPass | null, AutoPass | null] = [null, null];
 
   /** Load the game into memory (after creation, or when the room wakes from hibernation). */
   private async load(): Promise<boolean> {
@@ -91,6 +95,7 @@ export class GameRoom extends DurableObject<Env> {
     this.sess = new Session({ opts: meta.opts, actions }, state);
     this.proposal = (await this.ctx.storage.get<Proposal | null>('proposal')) ?? null;
     this.rev = (await this.ctx.storage.get<number>('rev')) ?? 0;
+    this.auto = [(await this.ctx.storage.get<AutoPass>('auto0')) ?? null, (await this.ctx.storage.get<AutoPass>('auto1')) ?? null];
     return true;
   }
 
@@ -168,8 +173,19 @@ export class GameRoom extends DurableObject<Env> {
         const err = s.act(seat, msg.action, !!msg.auto);
         if (err) return fail(err);
         this.proposal = null; // playing on cancels a pending rewind request
-        await this.ctx.storage.put({ [`a:${pad(n)}`]: s.data.actions[n], proposal: null });
+        // Then pass for whoever has priority until someone reaches one of their stops.
+        runAutoPass(s, this.auto);
+        const rows: Record<string, unknown> = { proposal: null };
+        for (let i = n; i < s.data.actions.length; i++) rows[`a:${pad(i)}`] = s.data.actions[i];
+        await this.ctx.storage.put(rows);
         await this.saveState();
+      } else if (msg.t === 'auto') {
+        const c = msg.cfg as AutoPass | undefined;
+        const ok = (a: unknown) => Array.isArray(a) && a.length <= 20 && a.every((x) => typeof x === 'string');
+        if (!c || !c.stops || !ok(c.stops.mine) || !ok(c.stops.theirs) || !(c.skipTurn === null || Number.isInteger(c.skipTurn))) return;
+        this.auto[seat] = { stops: { mine: c.stops.mine, theirs: c.stops.theirs }, skipTurn: c.skipTurn };
+        await this.ctx.storage.put(`auto${seat}`, this.auto[seat]);
+        return; // nothing visible changed
       } else if (msg.t === 'rewind') {
         if (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= s.data.actions.length) return fail('no such point in the game');
         this.proposal = { by: seat, to: msg.to, label: String(msg.label ?? '').slice(0, 200) };

@@ -170,7 +170,8 @@ export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
  * separately for your own turn and your opponent's. Anywhere else, with nothing on the stack, you pass.
  */
 export interface PhaseStops { mine: Step[]; theirs: Step[] }
-export const DEFAULT_STOPS: PhaseStops = { mine: ['main1', 'main2'], theirs: [] };
+/** By default you click through your own turn's main phases, combat and end step yourself. */
+export const DEFAULT_STOPS: PhaseStops = { mine: ['main1', 'beginCombat', 'main2', 'end'], theirs: [] };
 /** Steps shown on the phase bar (where a stop can be set). */
 export const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
 

@@ -3,6 +3,8 @@
 import { apply, type Action, type NewGameOpts } from '../engine/engine';
 import { Session, type SessionData } from '../engine/session';
 import type { GameState, PlayerId } from '../engine/types';
+import { runAutoPass, type AutoPass } from './autopass';
+export type { AutoPass } from './autopass';
 
 export interface Proposal {
   by: PlayerId;
@@ -30,6 +32,8 @@ export interface Controller {
   freeUndo(p: PlayerId): void;
   /** Untap a land you just tapped for mana (no agreement needed). Returns an error if it can't. */
   freeUntap(p: PlayerId, obj: number): string | undefined;
+  /** Tell the game how player p auto-passes (their stops, and skip-to-next-turn). */
+  setAutoPass(p: PlayerId, cfg: AutoPass): void;
   reply(ok: boolean): void;
   cancelProposal(): void;
   subscribe(fn: () => void): () => void;
@@ -97,9 +101,14 @@ export class LocalController extends Base implements Controller {
   private save(): void {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.sess.data)); } catch { /* storage unavailable */ }
   }
+  private auto: [AutoPass | null, AutoPass | null] = [null, null];
+  setAutoPass(p: PlayerId, cfg: AutoPass): void {
+    this.auto[p] = { stops: cfg.stops, skipTurn: cfg.skipTurn };
+  }
   act(p: PlayerId, a: Action, auto = false): string | undefined {
     const err = this.sess.act(p, a, auto);
     if (!err) {
+      runAutoPass(this.sess, this.auto); // straight to the next stop
       this.save();
       this.emit();
     }
@@ -169,6 +178,7 @@ export class OnlineController extends Base implements Controller {
     ws.onopen = () => {
       this.retry = 0;
       this.status = 'open';
+      this.autoSent = ''; // the room needs our auto-pass settings again
       this.emit();
     };
     ws.onmessage = (ev) => {
@@ -179,7 +189,9 @@ export class OnlineController extends Base implements Controller {
         return;
       }
       if (msg.t === 'state') {
+        const first = this.seat === null;
         this.seat = msg.seat as PlayerId;
+        if (first || !this.autoSent) { if (this.autoCfg) this.setAutoPass(this.seat, this.autoCfg); }
         this.state = msg.state as GameState;
         this.undoTo = msg.undoTo as number | null;
         this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
@@ -229,6 +241,16 @@ export class OnlineController extends Base implements Controller {
   freeUntap(_p: PlayerId, obj: number): string | undefined {
     this.send({ t: 'freeUntap', obj });
     return;
+  }
+  private autoSent = '';
+  private autoCfg: AutoPass | null = null;
+  setAutoPass(p: PlayerId, cfg: AutoPass): void {
+    if (p !== this.seat) return;
+    this.autoCfg = cfg;
+    const key = JSON.stringify(cfg);
+    if (key === this.autoSent || this.ws?.readyState !== WebSocket.OPEN) return;
+    this.autoSent = key;
+    this.ws.send(JSON.stringify({ t: 'auto', cfg }));
   }
   reply(ok: boolean): void {
     this.send({ t: 'rewindReply', ok });
