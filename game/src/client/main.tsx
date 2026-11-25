@@ -9,7 +9,7 @@ import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
 import { totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
-import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
+import { createOnlineGame, fetchLobby, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
@@ -21,15 +21,14 @@ const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }
 // ---------------------------------------------------------------------------
 // Routing: #g=<game id>&s=<seat token> opens an online game; otherwise setup or the local game.
 
-interface SavedOnline { id: string; token: string; invite: string; names: [string, string]; created: string }
+interface SavedOnline { id: string; token: string; created: string }
 const ONLINE_KEY = 'hobbit-online-games';
 function savedOnline(): SavedOnline[] {
   try { return JSON.parse(localStorage.getItem(ONLINE_KEY) ?? '[]') as SavedOnline[]; } catch { return []; }
 }
 function rememberOnline(g: SavedOnline): void {
-  try { localStorage.setItem(ONLINE_KEY, JSON.stringify([g, ...savedOnline().filter((x) => x.id !== g.id)].slice(0, 10))); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(ONLINE_KEY, JSON.stringify([g, ...savedOnline().filter((x) => x.id !== g.id)].slice(0, 30))); } catch { /* storage unavailable */ }
 }
-const linkFor = (id: string, token: string) => `${location.origin}${location.pathname}#g=${id}&s=${token}`;
 
 function parseHash(): { id: string; token: string } | null {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -40,24 +39,13 @@ function parseHash(): { id: string; token: string } | null {
 
 function App() {
   const [route, setRoute] = useState(parseHash);
-  const [local, setLocal] = useState<LocalController | null>(() => LocalController.resume());
   useEffect(() => {
     const f = () => setRoute(parseHash());
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
   if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
-  if (local) return <GameShell ctl={local} onQuit={() => { if (confirm('End this game and go back to setup?')) { clearLocal(); setLocal(null); } }} />;
-  return (
-    <Setup
-      onLocal={(o) => setLocal(LocalController.start(o))}
-      onOnline={async (o) => {
-        const { id, seats } = await createOnlineGame(o);
-        rememberOnline({ id, token: seats[0], invite: linkFor(id, seats[1]), names: o.names, created: new Date().toISOString() });
-        location.hash = `g=${id}&s=${seats[0]}`;
-      }}
-    />
-  );
+  return <Setup />;
 }
 
 function OnlineGame({ id, token }: { id: string; token: string }) {
@@ -74,6 +62,17 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
     setTick((t) => t + 1); // the first state may have arrived before we started listening
     return off;
   }, [ctl]);
+  if (!ctl.state && ctl.waiting) {
+    const me = ctl.waiting.players[ctl.waiting.seat];
+    return (
+      <div class="setup">
+        <img class="setup-art" src="/art/hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
+        <h2>Waiting for an opponent…</h2>
+        <p class="muted">{me ? `${me.name} with ${me.deckName}. ` : ''}Your game is listed under Open games on the home page; it starts as soon as someone joins.</p>
+        <button onClick={onQuit}>Back to the lobby</button>
+      </div>
+    );
+  }
   if (!ctl.state) {
     return <div class="setup"><h2>Connecting…</h2><p class="muted">{ctl.status === 'closed' ? 'Connection lost, retrying.' : 'Joining the game.'}</p><button onClick={onQuit}>Back</button></div>;
   }
@@ -81,83 +80,110 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
 }
 
 // ---------------------------------------------------------------------------
+// Home page: pick a deck and who you are, then create a game or join an open one.
 
 type DeckKey = string;
-const COLORS: ManaType[] = ['W', 'U', 'B', 'R', 'G'];
-const BASIC_NAME: Record<string, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
+const NEW_PLAYER = '__new__';
+const PLAYERS_KEY = 'hobbit-players';
+const ME_KEY = 'hobbit-me';
+const DECK_KEY = 'hobbit-deck';
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+/** Everyone who has a deck in the cube, plus names typed on this device before. */
+function knownPlayers(): string[] {
+  let extra: string[] = [];
+  try { extra = JSON.parse(store.get(PLAYERS_KEY) ?? '[]') as string[]; } catch { /* ignore */ }
+  return [...new Set([...Object.values(DECKS).map((d) => d.pilot), ...extra])].sort((a, b) => a.localeCompare(b));
+}
+function rememberPlayer(name: string): void {
+  if (Object.values(DECKS).some((d) => d.pilot === name)) return;
+  let extra: string[] = [];
+  try { extra = JSON.parse(store.get(PLAYERS_KEY) ?? '[]') as string[]; } catch { /* ignore */ }
+  store.set(PLAYERS_KEY, JSON.stringify([...new Set([name, ...extra])].slice(0, 20)));
+}
+const deckLabel = (k: DeckKey) => `${DECKS[k].name} (${DECKS[k].pilot})`;
+/** The deck as played: its draft cards plus the default basic lands (land setup comes later). */
+const seatFor = (deck: DeckKey, name: string) => ({ name, deckName: deckLabel(deck), deck: withBasics(DECKS[deck].cards) });
 
-function basicCounts(cards: readonly string[]): Record<string, number> {
-  const out: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
-  for (const k of withBasics(cards).slice(cards.length)) {
-    const c = (Object.keys(BASICS) as (keyof typeof BASICS)[]).find((x) => BASICS[x] === k)!;
-    out[c]++;
-  }
-  return out;
+function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey) => void }) {
+  return (
+    <select class="deck-pick" value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
+      {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
+        <optgroup key={date} label={`Draft of ${date}`}>
+          {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
+            const n = unbuilt(d.cards).length;
+            return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
+          })}
+        </optgroup>
+      ))}
+    </select>
+  );
 }
 
-type StartOpts = { decks: [string[], string[]]; names: [string, string]; first?: PlayerId; autoPay?: boolean };
+/** Pick who you are from the group, or type a new name. */
+function PlayerSelect({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const names = knownPlayers();
+  const [typing, setTyping] = useState(() => !!value && !names.includes(value));
+  return (
+    <div class="player-pick">
+      <select value={typing ? NEW_PLAYER : value} onChange={(e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        if (v === NEW_PLAYER) { setTyping(true); onChange(''); } else { setTyping(false); onChange(v); }
+      }}>
+        <option value="" disabled>Who are you?</option>
+        {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        <option value={NEW_PLAYER}>New player…</option>
+      </select>
+      {typing && <input type="text" maxLength={24} placeholder="Your name" value={value} autoFocus onInput={(e) => onChange((e.target as HTMLInputElement).value)} />}
+    </div>
+  );
+}
 
-function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnline: (o: StartOpts) => Promise<void> }) {
+function Setup() {
+  const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && DECKS[store.get(DECK_KEY)!] ? store.get(DECK_KEY)! : 'd1-tim'));
+  const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [picks, setPicks] = useState<[DeckKey, DeckKey]>(['d1-tim', 'kmvujchlc']);
-  const [basics, setBasics] = useState(() => [basicCounts(DECKS['d1-tim'].cards), basicCounts(DECKS['kmvujchlc'].cards)]);
-  const [first, setFirst] = useState<'random' | '0' | '1'>('random');
+  const [games, setGames] = useState<LobbyGame[] | null>(null);
+  const [joining, setJoining] = useState<string | null>(null);
+  const [joinDeck, setJoinDeck] = useState<DeckKey>(deck);
+  const [joinMe, setJoinMe] = useState(me);
+  const mine = new Map(savedOnline().map((g) => [g.id, g.token]));
 
-  const side = (i: 0 | 1) => {
-    const deck = DECKS[picks[i]];
-    const total = deck.cards.length + Object.values(basics[i]).reduce((a, b) => a + b, 0);
-    return (
-      <div class="setup-side">
-        <select class="deck-pick" value={picks[i]} onChange={(e) => {
-          const k = (e.target as HTMLSelectElement).value;
-          const next = [...picks] as [DeckKey, DeckKey];
-          next[i] = k;
-          setPicks(next);
-          const b = [...basics];
-          b[i] = basicCounts(DECKS[k].cards);
-          setBasics(b);
-        }}>
-          {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
-            <optgroup key={date} label={`Draft of ${date}`}>
-              {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
-                const n = unbuilt(d.cards).length;
-                return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
-              })}
-            </optgroup>
-          ))}
-        </select>
-        <p class="muted">{deck.cards.length} cards from the draft + basics = <b class={total === 40 ? '' : 'warn'}>{total}</b></p>
-        <div class="basics">
-          {COLORS.map((c) => (
-            <label key={c}>
-              {BASIC_NAME[c]}
-              <input type="number" min={0} max={30} value={basics[i][c]} onInput={(e) => {
-                const v = Math.max(0, Math.min(30, Number((e.target as HTMLInputElement).value) || 0));
-                const next = [...basics];
-                next[i] = { ...next[i], [c]: v };
-                setBasics(next);
-              }} />
-            </label>
-          ))}
-        </div>
-      </div>
-    );
+  useEffect(() => {
+    let live = true;
+    const load = () => fetchLobby().then((g) => { if (live) setGames(g); }).catch(() => { if (live) setGames((x) => x ?? []); });
+    load();
+    const t = setInterval(load, 4000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+
+  const enter = (id: string, token: string, name: string, k: DeckKey) => {
+    rememberOnline({ id, token, created: new Date().toISOString() });
+    rememberPlayer(name);
+    store.set(ME_KEY, name);
+    store.set(DECK_KEY, k);
+    location.hash = `g=${id}&s=${token}`;
   };
-
-  const opts = (): StartOpts => ({
-    decks: picks.map((k, i) => [
-      ...DECKS[k].cards,
-      ...COLORS.flatMap((c) => Array(basics[i][c]).fill(BASICS[c as keyof typeof BASICS])),
-    ]) as [string[], string[]],
-    names: [DECKS[picks[0]].pilot, DECKS[picks[1]].pilot],
-    first: first === 'random' ? undefined : (Number(first) as PlayerId),
-    autoPay: false, // players tap their own lands
-  });
-  const online = async () => {
+  const create = async () => {
+    if (!me.trim()) { setErr('Choose who you are first.'); return; }
     setBusy(true);
     setErr(null);
-    try { await onOnline(opts()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try {
+      const { id, seat } = await createOnlineGame(seatFor(deck, me.trim()));
+      enter(id, seat, me.trim(), deck);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const join = async (id: string) => {
+    if (!joinMe.trim()) { setErr('Choose who you are first.'); return; }
+    setBusy(true);
+    setErr(null);
+    try {
+      const { seat } = await joinOnlineGame(id, seatFor(joinDeck, joinMe.trim()));
+      enter(id, seat, joinMe.trim(), joinDeck);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
   return (
@@ -166,35 +192,47 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
       <h1>The Hobbit Cube</h1>
       <div class="setup-eyebrow">Play a game</div>
       <img class="setup-band" src="/art/band.png" alt="" />
-      <p class="muted">Pick the decks, then play online (each on your own device) or together on this screen.</p>
-      <div class="setup-sides">{side(0)}{side(1)}</div>
-      <label class="first">Who goes first?{' '}
-        <select value={first} onChange={(e) => setFirst((e.target as HTMLSelectElement).value as typeof first)}>
-          <option value="random">Random</option>
-          <option value="0">{DECKS[picks[0]].pilot}</option>
-          <option value="1">{DECKS[picks[1]].pilot}</option>
-        </select>
-      </label>
-      <div class="row center">
-        <button class="primary big" disabled={busy} onClick={online}>{busy ? 'Creating…' : 'Create online game'}</button>
-        <button class="big" onClick={() => onLocal(opts())}>Play on this screen</button>
+
+      <div class="setup-side new-game">
+        <h2>New game</h2>
+        <label class="setup-field"><span>Your deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
+        <label class="setup-field"><span>You are</span><PlayerSelect value={me} onChange={setMe} /></label>
+        <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create online game'}</button>
       </div>
       {err && <p class="warn">{err}</p>}
-      <p class="muted small">Online: you get a link to send {DECKS[picks[1]].pilot}. You play {DECKS[picks[0]].pilot}'s deck.</p>
-      {savedOnline().length > 0 && (
-        <div class="setup-side rejoin">
-          <h2>Your online games</h2>
-          {savedOnline().map((g) => (
-            <div class="row tight rejoin-row" key={g.id}>
-              <span>{g.names[0]} vs {g.names[1]}</span>
-              <span class="muted small">{g.created ? new Date(g.created).toLocaleString() : ''}</span>
-              <a href={`#g=${g.id}&s=${g.token}`}>Rejoin</a>
+
+      <div class="setup-side lobby">
+        <h2>Open games</h2>
+        {games === null && <p class="muted">Loading…</p>}
+        {games?.length === 0 && <p class="muted">No games yet. Create one above.</p>}
+        {games?.map((g) => {
+          const seated = g.players.filter(Boolean).length;
+          const token = mine.get(g.id);
+          return (
+            <div class="lobby-row" key={g.id}>
+              <div class="lobby-main">
+                <span class={`seats s${seated}`} title={`${seated} of 2 players`}>{seated}/2</span>
+                <span class="lobby-players">
+                  {g.players.map((p, i) => (
+                    <span key={i} class={p ? 'who' : 'who open'}>{p ? <><b>{p.name}</b>{p.deckName && <span class="muted small"> · {p.deckName}</span>}</> : 'open seat'}</span>
+                  ))}
+                </span>
+                <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                {token ? <a class="lobby-act" href={`#g=${g.id}&s=${token}`}>Rejoin</a>
+                  : seated < 2 ? <button class="lobby-act" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>
+                    : <span class="muted small lobby-act">In progress</span>}
+              </div>
+              {joining === g.id && (
+                <div class="join-form">
+                  <label class="setup-field"><span>Your deck</span><DeckSelect value={joinDeck} onChange={setJoinDeck} /></label>
+                  <label class="setup-field"><span>You are</span><PlayerSelect value={joinMe} onChange={setJoinMe} /></label>
+                  <button class="primary" disabled={busy} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
+                </div>
+              )}
             </div>
-          ))}
-        </div>
-      )}
-      <p class="muted small">Only these two decks are supported so far.
-        {' '}<a href="#" onClick={(e) => { e.preventDefault(); setPicks([picks[1], picks[0]]); setBasics([basics[1], basics[0]]); }}>Swap sides</a></p>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -870,7 +908,6 @@ function ProposalBanner({ s, ctl, viewer }: { s: GameState; ctl: Controller; vie
 function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; viewer: PlayerId }) {
   const [copied, setCopied] = useState('');
   const opp: PlayerId = viewer === 0 ? 1 : 0;
-  const mine = savedOnline().find((g) => g.id === ctl.gameId && g.token === ctl.token);
   const copy = (text: string, what: string) => {
     navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(''), 2000); }, () => prompt('Copy this link', text));
   };
@@ -878,7 +915,6 @@ function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; v
     <div class="online-info small">
       <div>You are <b>{s.players[viewer].name}</b>. {s.players[opp].name} is {ctl.online[opp] ? <span class="ok">online</span> : <span class="muted">not connected</span>}.</div>
       <div class="row">
-        {mine && <button class="tiny" onClick={() => copy(mine.invite, 'invite')}>{copied === 'invite' ? 'Copied!' : `Copy ${s.players[opp].name}'s invite link`}</button>}
         <button class="tiny" onClick={() => copy(location.href, 'mine')}>{copied === 'mine' ? 'Copied!' : 'Copy my link (other device)'}</button>
       </div>
     </div>

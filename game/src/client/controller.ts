@@ -17,6 +17,8 @@ export interface Controller {
   /** Your seat online; null on a shared screen (you act for whoever is deciding). */
   readonly seat: PlayerId | null;
   state: GameState | null;
+  /** Online, before the game starts: our seat and who has sat down. */
+  waiting?: { seat: PlayerId; players: ({ name: string; deckName: string } | null)[] } | null;
   undoTo: number | null;
   proposal: Proposal | null;
   /** Bumps on each rewind; the UI pauses auto-pass once when it changes. */
@@ -143,11 +145,31 @@ export class LocalController extends Base implements Controller {
 }
 
 /** Create an online game; returns its id and the two seat tokens. */
-export async function createOnlineGame(opts: { decks: [string[], string[]]; names: [string, string]; first?: PlayerId }): Promise<{ id: string; seats: [string, string] }> {
-  const res = await fetch('/api/games', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(opts) });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { error?: string }).error ?? `server error ${res.status}`);
-  return body as { id: string; seats: [string, string] };
+/** A player taking a seat: who they are and the deck they bring. */
+export interface SeatRequest { name: string; deckName: string; deck: string[] }
+export interface LobbyGame {
+  id: string;
+  created: string;
+  players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
+  status: 'open' | 'playing' | 'over';
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((out as { error?: string }).error ?? `server error ${res.status}`);
+  return out as T;
+}
+
+/** Create an online game, taking its first seat. It starts when someone joins the second. */
+export const createOnlineGame = (me: SeatRequest) => post<{ id: string; seat: string }>('/api/games', me);
+/** Join an open game's second seat. */
+export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
+/** Games that are open or being played. */
+export async function fetchLobby(): Promise<LobbyGame[]> {
+  const res = await fetch('/api/lobby');
+  if (!res.ok) throw new Error(`server error ${res.status}`);
+  return ((await res.json()) as { games: LobbyGame[] }).games;
 }
 
 export class OnlineController extends Base implements Controller {
@@ -160,6 +182,8 @@ export class OnlineController extends Base implements Controller {
   rev = 0;
   online: [boolean, boolean] = [false, false];
   status: 'connecting' | 'open' | 'closed' = 'connecting';
+  /** Before the game starts: our seat and who has sat down so far. */
+  waiting: { seat: PlayerId; players: ({ name: string; deckName: string } | null)[] } | null = null;
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
@@ -188,8 +212,13 @@ export class OnlineController extends Base implements Controller {
       } catch {
         return;
       }
-      if (msg.t === 'state') {
-        const first = this.seat === null;
+      if (msg.t === 'waiting') {
+        this.seat = msg.seat as PlayerId;
+        this.waiting = { seat: msg.seat as PlayerId, players: msg.players as ({ name: string; deckName: string } | null)[] };
+        this.emit();
+      } else if (msg.t === 'state') {
+        this.waiting = null;
+        const first = this.seat === null || this.state === null;
         this.seat = msg.seat as PlayerId;
         if (first || !this.autoSent) { if (this.autoCfg) this.setAutoPass(this.seat, this.autoCfg); }
         this.state = msg.state as GameState;

@@ -11,13 +11,28 @@ import { runAutoPass, type AutoPass } from '../src/client/autopass';
 
 interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
+  LOBBY: DurableObjectNamespace<Lobby>;
   ASSETS: Fetcher;
 }
 
+/** A player who has taken a seat: who they are and the deck they brought. */
+interface Seated { name: string; deckName: string; deck: string[] }
+
 interface Meta {
-  opts: SessionData['opts'];
+  /** Set once both seats are taken and the game has started. */
+  opts?: SessionData['opts'];
   seats: [string, string];   // secret tokens in each player's join link
   created: string;
+  players?: [Seated | null, Seated | null]; // missing in games made before the lobby
+  over?: boolean;
+}
+
+/** What the lobby lists about a game. */
+export interface LobbyEntry {
+  id: string;
+  created: string;
+  players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
+  status: 'open' | 'playing' | 'over';
 }
 
 /** A request to go back to the state just before action `to`; the other player must agree. */
@@ -41,6 +56,7 @@ export type ServerMsg =
     t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null; freeUndo: boolean;
     proposal: Proposal | null; rev: number; online: [boolean, boolean];
   }
+  | { t: 'waiting'; seat: PlayerId; players: ({ name: string; deckName: string } | null)[] }
   | { t: 'error'; msg: string };
 
 const json = (data: unknown, status = 200) =>
@@ -58,20 +74,23 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
   return new Response(stream).text();
 }
 
-/** Validate a new-game request from the client. */
-function parseNewGame(body: unknown): { error: string } | { opts: SessionData['opts'] } {
-  const b = body as { decks?: unknown; names?: unknown; first?: unknown };
-  if (!Array.isArray(b?.decks) || b.decks.length !== 2) return { error: 'need two decks' };
-  for (const d of b.decks) {
-    if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
-    for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
-  }
-  const names = (Array.isArray(b.names) ? b.names : []).map((n, i) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 24) : `Player ${i + 1}`));
-  const first = b.first === 0 || b.first === 1 ? (b.first as PlayerId) : undefined;
-  const autoPay = (b as { autoPay?: unknown }).autoPay === true;
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
-  return { opts: { decks: b.decks as [string[], string[]], names: [names[0] ?? 'Player 1', names[1] ?? 'Player 2'], first, seed, autoPay } };
+/** Validate a player taking a seat: their name and their deck. */
+function parseSeat(body: unknown): { error: string } | Seated {
+  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown };
+  const d = b?.deck;
+  if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
+  for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
+  const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
+  if (!name) return { error: 'enter your name' };
+  const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
+  return { name, deckName, deck: d as string[] };
 }
+
+const lobbyView = (id: string, m: Meta): LobbyEntry => ({
+  id, created: m.created,
+  players: (m.players ?? [null, null]).map((p, i) => (p ? { name: p.name, deckName: p.deckName } : m.opts ? { name: m.opts.names?.[i] ?? `Player ${i + 1}`, deckName: '' } : null)) as LobbyEntry['players'],
+  status: m.over ? 'over' : m.opts ? 'playing' : 'open',
+});
 
 export class GameRoom extends DurableObject<Env> {
   private sess: Session | null = null;
@@ -84,14 +103,15 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Load the game into memory (after creation, or when the room wakes from hibernation). */
   private async load(): Promise<boolean> {
-    if (this.sess && this.meta) return true;
+    if (this.meta && (this.sess || !this.meta.opts)) return true;
     const meta = await this.ctx.storage.get<Meta>('meta');
     if (!meta) return false;
+    this.meta = meta;
+    if (!meta.opts) return true; // still waiting for a second player
     const rows = await this.ctx.storage.list<SessionData['actions'][number]>({ prefix: 'a:' });
     const actions = [...rows.values()];
     const snap = await this.ctx.storage.get<ArrayBuffer>('state');
     const state = snap ? (JSON.parse(await gunzip(snap)) as GameState) : undefined;
-    this.meta = meta;
     this.sess = new Session({ opts: meta.opts, actions }, state);
     this.proposal = (await this.ctx.storage.get<Proposal | null>('proposal')) ?? null;
     this.rev = (await this.ctx.storage.get<number>('rev')) ?? 0;
@@ -106,15 +126,32 @@ export class GameRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
+      // A new game: the creator takes seat 1; it starts when someone joins seat 2.
       if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
-      const parsed = parseNewGame(await req.json().catch(() => null));
-      if ('error' in parsed) return json(parsed, 400);
-      const meta: Meta = { opts: parsed.opts, seats: [token(), token()], created: new Date().toISOString() };
+      const p = parseSeat(await req.json().catch(() => null));
+      if ('error' in p) return json(p, 400);
+      const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
       this.meta = meta;
-      this.sess = new Session({ opts: parsed.opts, actions: [] });
       await this.ctx.storage.put('meta', meta);
+      await this.tellLobby();
+      return json({ seat: meta.seats[0] });
+    }
+    if (url.pathname === '/join' && req.method === 'POST') {
+      if (!(await this.load())) return json({ error: 'no such game' }, 404);
+      const m = this.meta!;
+      if (m.opts || !m.players || m.players[1]) return json({ error: 'that game is full' }, 409);
+      const p = parseSeat(await req.json().catch(() => null));
+      if ('error' in p) return json(p, 400);
+      m.players = [m.players[0], p];
+      const [a, b] = m.players as [Seated, Seated];
+      const rnd = crypto.getRandomValues(new Uint32Array(2));
+      m.opts = { decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false };
+      this.sess = new Session({ opts: m.opts, actions: [] });
+      await this.ctx.storage.put('meta', m);
       await this.saveState();
-      return json({ seats: meta.seats });
+      await this.tellLobby();
+      this.broadcast(); // the creator, waiting, sees the game begin
+      return json({ seat: m.seats[1] });
     }
 
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a websocket' }, 426);
@@ -139,7 +176,12 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private sendState(ws: WebSocket, seat: PlayerId): void {
-    const s = this.sess!;
+    const s = this.sess;
+    if (!s) {
+      const players = (this.meta?.players ?? [null, null]).map((p) => (p ? { name: p.name, deckName: p.deckName } : null));
+      try { ws.send(JSON.stringify({ t: 'waiting', seat, players } satisfies ServerMsg)); } catch { /* socket closing */ }
+      return;
+    }
     const msg: ServerMsg = {
       t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
       proposal: this.proposal, rev: this.rev, online: this.online(),
@@ -157,7 +199,7 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const seat = this.seatOf(ws);
     if (seat === null || typeof raw !== 'string' || raw.length > 20000) return;
-    if (!(await this.load())) return;
+    if (!(await this.load()) || !this.sess) return;
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw) as ClientMsg;
@@ -237,7 +279,20 @@ export class GameRoom extends DurableObject<Env> {
     } catch (e) {
       return fail(`server error: ${(e as Error).message}`);
     }
+    if (s.state.over && !this.meta!.over) {
+      this.meta!.over = true;
+      await this.ctx.storage.put('meta', this.meta);
+      await this.tellLobby();
+    }
     this.broadcast();
+  }
+
+  /** Keep the lobby's listing of this game up to date. */
+  private async tellLobby(): Promise<void> {
+    try {
+      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
+      await lobby.fetch('https://lobby/put', { method: 'POST', body: JSON.stringify(lobbyView(this.ctx.id.toString(), this.meta!)) });
+    } catch { /* the listing is a convenience; the game works without it */ }
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -246,6 +301,29 @@ export class GameRoom extends DurableObject<Env> {
   }
 }
 
+/** The list of games people can see and join (one instance, named "main"). */
+export class Lobby extends DurableObject<Env> {
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/put' && req.method === 'POST') {
+      const e = (await req.json()) as LobbyEntry;
+      await this.ctx.storage.put(`g:${e.id}`, e);
+      return json({ ok: true });
+    }
+    // Games still open or being played, newest first; finished or week-old ones drop off.
+    const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+    const all = [...(await this.ctx.storage.list<LobbyEntry>({ prefix: 'g:' })).values()];
+    const stale = all.filter((e) => e.status === 'over' || Date.parse(e.created) < cutoff);
+    if (stale.length) await this.ctx.storage.delete(stale.map((e) => `g:${e.id}`).slice(0, 128));
+    const live = all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created));
+    return json({ games: live });
+  }
+}
+
+const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
+  try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
+};
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -253,8 +331,17 @@ export default {
       const id = env.ROOMS.newUniqueId();
       const res = await env.ROOMS.get(id).fetch('https://room/init', { method: 'POST', body: await req.text() });
       if (!res.ok) return res;
-      const { seats } = (await res.json()) as { seats: [string, string] };
-      return json({ id: id.toString(), seats });
+      const { seat } = (await res.json()) as { seat: string };
+      return json({ id: id.toString(), seat });
+    }
+    if (url.pathname === '/api/lobby' && req.method === 'GET') {
+      return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
+    }
+    const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/join$/);
+    if (j && req.method === 'POST') {
+      const room = roomFor(env, j[1]);
+      if (!room) return json({ error: 'no such game' }, 404);
+      return room.fetch('https://room/join', { method: 'POST', body: await req.text() });
     }
     const m = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/ws$/);
     if (m) {

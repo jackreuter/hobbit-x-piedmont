@@ -65,6 +65,26 @@ a { color: var(--red); }
 .rejoin { margin-top: 20px; text-align: left; }
 .rejoin-row { justify-content: space-between; padding: 4px 0; border-top: 1px dotted var(--rule); }
 @media (max-width: 640px) { .setup-sides { grid-template-columns: 1fr; } }
+/* Home page: new game + open games */
+.new-game, .lobby { text-align: left; margin: 22px auto 0; max-width: 620px; }
+.new-game { display: flex; flex-direction: column; gap: 12px; }
+.new-game > .primary { align-self: center; margin-top: 4px; }
+.setup-field { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; font: 13px var(--label); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
+.setup-field select, .setup-field input { width: 100%; text-transform: none; letter-spacing: normal; }
+.player-pick { display: flex; gap: 8px; }
+.player-pick select { flex: 1; }
+.player-pick input { flex: 1; }
+.lobby-row { border-top: 1px dotted var(--rule); padding: 8px 0; }
+.lobby-main { display: flex; align-items: center; gap: 12px; }
+.lobby-players { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lobby-players .who.open { color: var(--ink-soft); font-style: italic; }
+.seats { flex: 0 0 auto; font: 700 12px var(--label); border-radius: 999px; padding: 2px 8px; background: var(--rule); color: var(--ink); }
+.seats.s1 { background: var(--gold); color: var(--ink); }
+.seats.s2 { background: var(--ink-soft); color: var(--page); }
+.lobby-act { flex: 0 0 auto; }
+.join-form { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 4px 44px; }
+.join-form > .primary { align-self: flex-start; }
+@media (max-width: 640px) { .setup-field { grid-template-columns: 1fr; gap: 4px; } .join-form { padding-left: 0; } }
 
 /* ----- layout ----- */
 .game { position: relative; display: grid; grid-template-columns: 1fr 290px; height: 100vh; overflow: hidden; transition: grid-template-columns .2s; }
