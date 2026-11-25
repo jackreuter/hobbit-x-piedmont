@@ -214,7 +214,7 @@ function Setup() {
       <img class="setup-band" src="/art/site-band.png" alt="" />
 
       <div class="setup-side new-game">
-        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="https://jackreuter.github.io/hobbit-x-piedmont/">Back to cube</a></div>
+        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="https://jackreuter.github.io/hobbit-x-piedmont/">← Back to cube</a></div>
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
