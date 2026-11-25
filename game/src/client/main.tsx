@@ -534,7 +534,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       }
     }
     if (pend?.kind === 'question' && pend.question.kind === 'objects' && pend.question.options.includes(id)) {
-      togglePick(id);
+      // Choosing one card: clicking another switches to it.
+      if (pend.question.max === 1) setUi({ ...ui, picked: ui.picked.includes(id) ? [] : [id] });
+      else togglePick(id);
       return;
     }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
@@ -1157,6 +1159,22 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
+      // Cards you can already see and click (your hand, the table, graveyards): pick them right there.
+      const onTable = !(q.reveal ?? []).length && q.options.every((id) => {
+        const o = s.objects[id];
+        return o && (o.zone === 'battlefield' || o.zone === 'graveyard' || o.zone === 'exile' || (o.zone === 'hand' && o.owner === player));
+      });
+      if (onTable) {
+        const inHand = q.options.every((id) => s.objects[id].zone === 'hand');
+        const n = q.min === q.max ? (q.min === 1 ? 'a card' : `${q.min} cards`) : `${q.min}–${q.max} cards`;
+        return (
+          <div class="prompt">
+            <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+            <div>Choose {n} {inHand ? 'from your hand' : 'on the table'}.</div>
+            <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm{q.max > 1 ? ` (${ui.picked.length})` : ''}</button></div>
+          </div>
+        );
+      }
       return (
         <div class="prompt">
           <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>

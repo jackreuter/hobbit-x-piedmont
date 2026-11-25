@@ -430,3 +430,5 @@ button.mana { min-width: 34px; }
 .phases .stop.set { opacity: 1; }
 .phases .stop:hover { opacity: .75; }
 .phases .stop.set:hover { opacity: .85; }
+/* A card picked from your hand (e.g. to discard) rises a little out of the fan. */
+.hand-fan .fan-card .card.sel { transform: translateY(-18%); }
