@@ -381,6 +381,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const cardRects = useRef(new Map<number, Geom>());
   const pileRects = useRef(new Map<string, Geom>());
   const stackRects = useRef(new Map<number, Geom>());
+  const hidRects = useRef(new Map<number, Geom>()); // face-down cards in an opponent's hand
   useLayoutEffect(() => {
     const prev = prevState.current;
     prevState.current = s;
@@ -422,6 +423,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // after a mulligan, the new hand comes once the old one has gone back into the library.
     const redeal = s.players.some((pl, i) => pl.mulligans > prev.players[i].mulligans);
     let dealt = 0;
+    let returned = 0;
     for (const k of Object.keys(s.objects).map(Number)) {
       if (prev.objects[k]) continue;
       const now = s.objects[k];
@@ -432,14 +434,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (g === undefined && !drawn) continue;
       if (g !== undefined) used.add(g);
       const from = g !== undefined
-        ? cardRects.current.get(g) ?? pileRects.current.get(`${prev.objects[g].owner}-${prev.objects[g].zone}`)
+        ? cardRects.current.get(g) ?? hidRects.current.get(g) ?? pileRects.current.get(`${prev.objects[g].owner}-${prev.objects[g].zone}`)
         : pileRects.current.get(`${now.owner}-library`);
       const fromLibrary = drawn || (g !== undefined && prev.objects[g].zone === 'library');
-      const el = document.querySelector<HTMLElement>(`[data-id="${k}"]`) ?? document.querySelector<HTMLElement>(`[data-pile="${now.owner}-${now.zone}"]`);
+      const back = document.querySelector<HTMLElement>(`[data-hid="${k}"]`); // lands face down in an opponent's hand
+      const el = document.querySelector<HTMLElement>(`[data-id="${k}"]`) ?? back ?? document.querySelector<HTMLElement>(`[data-pile="${now.owner}-${now.zone}"]`);
       if (!from || !el) continue;
-      const hidden = now.zone === 'library' || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
-      const deal = fromLibrary && now.zone === 'hand' ? drawDelay + (redeal ? 520 : 0) + 110 * dealt++ : 0;
-      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`), deal);
+      // A card you could see in your hand going back into the library (a mulligan, cards to the bottom)
+      // flies there face up, so you see which ones went.
+      const shownBefore = g !== undefined && prev.objects[g].zone === 'hand' && cardRects.current.has(g);
+      const hidden = (now.zone === 'library' && !shownBefore) || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
+      const delay = fromLibrary && now.zone === 'hand' ? drawDelay + (redeal ? 700 : 0) + 110 * dealt++
+        : now.zone === 'library' && shownBefore ? 60 * returned++ : 0;
+      flyCard(hidden || back ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`) || !!back, delay, now.zone === 'library' && (shownBefore || hidRects.current.has(g!)));
     }
     for (const it of prev.stack) {
       if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
@@ -454,6 +461,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     document.querySelectorAll<HTMLElement>('.tablewrap [data-id]').forEach((el) => cardRects.current.set(Number(el.dataset.id), geomOf(el)));
     pileRects.current.clear();
     document.querySelectorAll<HTMLElement>('[data-pile]').forEach((el) => pileRects.current.set(el.dataset.pile!, geomOf(cardIn(el))));
+    hidRects.current.clear();
+    document.querySelectorAll<HTMLElement>('.tablewrap [data-hid]').forEach((el) => hidRects.current.set(Number(el.dataset.hid), geomOf(el)));
   };
   useLayoutEffect(measure);
   // Measure again once a tap / step-forward finishes, so a card that moves next flies from where it rests.
@@ -465,8 +474,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   }, []);
   const measureRef = useRef(measure);
   measureRef.current = measure;
-  // A brand-new game: deal both opening hands from the libraries, one card at a time.
-  useEffect(() => {
+  // A brand-new game: deal both opening hands from the libraries, one card at a time (before the
+  // first paint, so the hands never show before they're dealt).
+  useLayoutEffect(() => {
     const fresh = s.turn === 1 && s.players.every((pl) => pl.mulligans === 0) && pend?.kind === 'question' && pend.question.kind === 'yesno' && pend.question.mulligan === 0;
     if (!fresh) return;
     let n = 0;
@@ -475,8 +485,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (!from) continue;
       for (const id of s.players[p].hand) {
         const card = document.querySelector<HTMLElement>(`[data-id="${id}"]`);
-        const el = card ?? document.querySelector<HTMLElement>(`[data-pile="${p}-hand"]`);
-        if (el) flyCard(card ? getDef(s.objects[id].def).image : CARD_BACK, from, el, !!card, 250 + 110 * n++);
+        const back = document.querySelector<HTMLElement>(`[data-hid="${id}"]`);
+        const el = card ?? back ?? document.querySelector<HTMLElement>(`[data-pile="${p}-hand"]`);
+        if (el) flyCard(card ? getDef(s.objects[id].def).image : CARD_BACK, from, el, !!(card || back), 250 + 110 * n++);
       }
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -784,7 +795,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             payLeft={payLeft} onShowResult={() => setResultClosed(false)}
             onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
         </div>
-        <Hand s={s} p={viewer} cardProps={cardProps} mulligan={pend?.kind === 'question' && pend.player === viewer && (pend.question.kind === 'yesno' || pend.question.kind === 'objects') && pend.question.mulligan !== undefined} />
+        <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
           <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
@@ -1149,7 +1160,7 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
           </div>
         ))}
       </div>
-      {n > 0 && (
+      {n > 0 && !mulligan && (
         <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand back to the edge' : 'Raise your hand so every card is in view'}>
           {raised ? 'Lower hand' : 'Raise hand'}
         </button>
@@ -1167,7 +1178,7 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
     <div class="opp-fan" data-pile={`${p}-hand`}>
       {ids.map((id, i) => (
         <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * spread}deg) translateY(${-(Math.abs(i - mid) ** 2) * 1.6}px)`, zIndex: i }}>
-          {show ? <Card id={id} p={cardProps} size="hand" /> : <div class="card back hand" />}
+          {show ? <Card id={id} p={cardProps} size="hand" /> : <div class="card back hand" data-hid={id} /* not data-id: never shown face up */ />}
         </div>
       ))}
     </div>
@@ -1690,22 +1701,27 @@ function settle(el: HTMLElement): void {
  * It starts at the card's true angle and size (tilted in a fanned hand, sideways when tapped) and ends at
  * the destination's, so nothing snaps at either end.
  */
-function flyCard(image: string | undefined, from: Geom, target: HTMLElement, hideTarget: boolean, delay = 0): void {
+function flyCard(image: string | undefined, from: Geom, target: HTMLElement, hideTarget: boolean, delay = 0, hold = false, waiting?: HTMLImageElement): void {
   if (!image || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const make = () => {
+    const g = document.createElement('img');
+    g.src = image;
+    g.className = 'fly-card';
+    Object.assign(g.style, {
+      left: `${from.cx - from.w / 2}px`, top: `${from.cy - from.h / 2}px`, width: `${from.w}px`, height: `${from.h}px`,
+      transform: `rotate(${from.angle}deg)`,
+    });
+    document.body.appendChild(g);
+    return g;
+  };
   if (delay > 0) {
-    // Keep the arriving card out of sight until its flight starts.
+    // Keep the arriving card out of sight until its flight starts; a card leaving (hold) waits where it was.
     if (hideTarget) target.style.visibility = 'hidden';
-    setTimeout(() => flyCard(image, from, target, hideTarget), delay);
+    const held = hold ? make() : undefined;
+    setTimeout(() => flyCard(image, from, target, hideTarget, 0, false, held), delay);
     return;
   }
-  const ghost = document.createElement('img');
-  ghost.src = image;
-  ghost.className = 'fly-card';
-  Object.assign(ghost.style, {
-    left: `${from.cx - from.w / 2}px`, top: `${from.cy - from.h / 2}px`, width: `${from.w}px`, height: `${from.h}px`,
-    transform: `rotate(${from.angle}deg)`,
-  });
-  document.body.appendChild(ghost);
+  const ghost = waiting ?? make();
   if (hideTarget) target.style.visibility = 'hidden';
   const done = () => { ghost.remove(); target.style.visibility = ''; };
   // Start once the browser is painting frames again; after a busy update the animation clock would

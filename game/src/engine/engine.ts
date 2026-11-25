@@ -184,24 +184,35 @@ export function validAnswer(q: Question, v: unknown): boolean {
 }
 
 function mulliganTask(s: GameState, ask: Ask): void {
-  for (const p of [s.active, opponent(s.active)]) {
-    const pl = s.players[p];
-    while (pl.mulligans < 7) {
-      const keep = ask<boolean>(p, {
+  // Rule 103.4: the starting player declares keep or mulligan, then the other player; everyone who
+  // chose to mulligan then does so at the same time, and that repeats until both players have kept.
+  // (As on Arena, the cards a player owes go on the bottom right after they keep.)
+  const order = [s.active, opponent(s.active)];
+  for (const p of order) s.players[p].kept = false;
+  while (order.some((p) => !s.players[p].kept)) {
+    const redraw: PlayerId[] = [];
+    for (const p of order) {
+      const pl = s.players[p];
+      if (pl.kept) continue;
+      const keep = pl.mulligans >= 7 || ask<boolean>(p, {
         kind: 'yesno',
         prompt: pl.mulligans ? `Keep this hand? (you'll put ${pl.mulligans} on the bottom)` : 'Keep this hand?',
         mulligan: pl.mulligans,
       });
-      if (keep) break;
+      if (!keep) { redraw.push(p); continue; }
+      if (pl.mulligans > 0 && pl.hand.length) {
+        const k = Math.min(pl.mulligans, pl.hand.length);
+        const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Put ${k} on the bottom of your library`, options: [...pl.hand], min: k, max: k, mulligan: pl.mulligans });
+        for (const id of ids) moveObject(s, id, 'library', { position: 'bottom' });
+      }
+      pl.kept = true;
+    }
+    for (const p of redraw) {
+      const pl = s.players[p];
       for (const id of [...pl.hand]) moveObject(s, id, 'library');
       shuffle(s, pl.library);
       draw(s, p, 7);
       pl.mulligans++;
-    }
-    if (pl.mulligans > 0 && pl.hand.length) {
-      const k = Math.min(pl.mulligans, pl.hand.length);
-      const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Put ${k} on the bottom of your library`, options: [...pl.hand], min: k, max: k, mulligan: pl.mulligans });
-      for (const id of ids) moveObject(s, id, 'library', { position: 'bottom' });
     }
   }
   s.turnLog = [];

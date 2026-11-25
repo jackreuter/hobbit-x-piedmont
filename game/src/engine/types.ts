@@ -70,6 +70,8 @@ export interface PlayerState {
   landsPlayed: number;
   drewFromEmpty: boolean;
   mulligans: number;
+  /** False while this player is still deciding on their opening hand (undefined in old saves). */
+  kept?: boolean;
   enduringStory: boolean;
 }
 

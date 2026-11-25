@@ -25,15 +25,38 @@ describe('turn structure', () => {
 
   it('London mulligan: draw 7, then put one on the bottom', () => {
     let s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 3, first: 0 });
+    const first = [...s.players[0].hand];
     s = act(s, 0, { type: 'answer', value: false });
+    // Rule 103.4: the other player declares before anyone redraws.
+    expect(s.pending).toMatchObject({ kind: 'question', player: 1, question: { kind: 'yesno' } });
+    expect(s.players[0].hand).toEqual(first);
+    s = act(s, 1, { type: 'answer', value: true });
+    expect(s.players[1].kept).toBe(true);
+    expect(s.players[0].hand).not.toEqual(first); // now P0's new seven
     s = act(s, 0, { type: 'answer', value: true });
     expect(s.pending).toMatchObject({ kind: 'question', player: 0, question: { kind: 'objects', min: 1 } });
     // While deciding, the player sees the new hand (the options are its cards).
     expect((s.pending as { question: { options: number[] } }).question.options).toEqual(s.players[0].hand);
     s = act(s, 0, { type: 'answer', value: [s.players[0].hand[0]] });
-    s = act(s, 1, { type: 'answer', value: true });
     expect(s.players[0].hand).toHaveLength(6);
     expect(s.players[0].library).toHaveLength(34);
+  });
+
+  it('mulligans are declared in turn order and taken together', () => {
+    let s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 3, first: 0 });
+    s = act(s, 0, { type: 'answer', value: false });
+    s = act(s, 1, { type: 'answer', value: false });
+    expect([s.players[0].mulligans, s.players[1].mulligans]).toEqual([1, 1]);
+    expect(s.pending).toMatchObject({ kind: 'question', player: 0, question: { kind: 'yesno', mulligan: 1 } });
+    s = act(s, 0, { type: 'answer', value: true });
+    s = act(s, 0, { type: 'answer', value: [s.players[0].hand[0]] });
+    expect(s.pending).toMatchObject({ kind: 'question', player: 1, question: { kind: 'yesno', mulligan: 1 } });
+    s = act(s, 1, { type: 'answer', value: false }); // P1 goes to five; P0 has kept and isn't asked again
+    expect(s.pending).toMatchObject({ kind: 'question', player: 1, question: { kind: 'yesno', mulligan: 2 } });
+    s = act(s, 1, { type: 'answer', value: true });
+    s = act(s, 1, { type: 'answer', value: s.players[1].hand.slice(0, 2) });
+    expect([s.players[0].hand.length, s.players[1].hand.length]).toEqual([6, 5]);
+    expect(s.pending?.kind).toBe('priority');
   });
 
   it('decks out: drawing from an empty library loses', () => {
