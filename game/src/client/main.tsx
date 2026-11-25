@@ -1096,11 +1096,14 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
   const spread = Math.min(5, 34 / Math.max(1, n));
   const [raised, setRaised] = useState(mulligan); // deciding whether to keep: the hand starts raised
   const fan = useRef<HTMLDivElement>(null);
-  const before = useRef<Map<string, DOMRect> | null>(null);
+  const before = useRef<Map<string, { cx: number; cy: number; w: number }> | null>(null);
   const toggle = (to = !raised) => {
     // Remember where every card is, so after the switch each one can slide from there to its new spot.
-    const m = new Map<string, DOMRect>();
-    fan.current?.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => m.set(el.dataset.key!, el.getBoundingClientRect()));
+    const m = new Map<string, { cx: number; cy: number; w: number }>();
+    fan.current?.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => {
+      const r = el.getBoundingClientRect(); // a rotated card's box is bigger than the card: keep its center and real width
+      m.set(el.dataset.key!, { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: el.offsetWidth });
+    });
     before.current = m;
     setRaised(to);
   };
@@ -1115,14 +1118,25 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
     const m = before.current;
     before.current = null;
     if (!m || !fan.current) return;
-    fan.current.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => {
+    const box = fan.current;
+    box.classList.add('animating'); // no hover lift and above the badges while the cards travel
+    setTimeout(() => box.classList.remove('animating'), 320);
+    box.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => {
       const a = m.get(el.dataset.key!);
-      if (!a) return;
-      const b = el.getBoundingClientRect();
-      if (!b.width) return;
-      const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2);
-      el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})` }, { transform: el.style.transform || 'none' }],
-        { duration: 280, easing: 'cubic-bezier(.2,.8,.3,1)' });
+      if (!a || !el.offsetWidth) return;
+      // Where the card sits untransformed in its new place, and the point it scales/rotates around.
+      const final = el.style.transform || 'none';
+      el.style.transform = 'none';
+      const r = el.getBoundingClientRect();
+      el.style.transform = final;
+      const cs = getComputedStyle(el).transformOrigin.split(' ').map(parseFloat);
+      const ox = r.left + cs[0], oy = r.top + cs[1];
+      const bx = r.left + r.width / 2, by = r.top + r.height / 2;
+      const k = a.w / el.offsetWidth;
+      // translate(d) scale(k) about the origin puts this card's center exactly where the old one was.
+      const dx = a.cx - ox - k * (bx - ox), dy = a.cy - oy - k * (by - oy);
+      el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})` }, { transform: final }],
+        { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' });
     });
   }, [raised]);
   return (
