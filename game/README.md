@@ -119,3 +119,8 @@ keyed to `DECKS` (like main decks, it is not live-synced). Opponents never recei
 Run `npx vitest run test/preparation.test.ts` for validation tests. For two-client protocol coverage,
 start `npx wrangler dev --port 8788 --persist-to /tmp/hobbit-editor-test` after building, then run
 `node --experimental-websocket scripts/test-preparation.mjs`. This creates disposable local rooms only.
+
+The preparation footer counts lands/nonlands, printed colored mana symbols (hybrid symbols count
+for each color), and land sources. `src/client/deck-stats.ts` uses the engine's mana ability data;
+fetch lands count only for basics present in the deck. Conditional sources are separate `+N*`
+counts, deduplicated per land/color. Nonland mana and Treasure generation are not included yet.
