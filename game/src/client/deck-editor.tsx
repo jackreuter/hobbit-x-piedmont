@@ -43,7 +43,6 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   const ready = !!me?.ready, disabled = ready || pending || ctl.status !== 'open';
   const deck = pieces.filter(x => x.zone === 'deck');
   const stats = deckStats(deck.map(x => x.def));
-  const picked = pieces.find(x => x.id === selected);
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify({ pool: JSON.stringify(room.pool), pieces })); } catch { /* private mode */ } }, [pieces, storageKey]);
   useEffect(() => { setPending(false); }, [room, ctl.status]);
   useEffect(() => {
@@ -73,7 +72,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   };
   const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.(deck.map(x => x.def), value); };
   const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Your deck' : 'Your sideboard'}>
-    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Your deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span><span class="muted">{zone === 'sideboard' ? 'Drag cards between rows or click a card to move it.' : 'Arrange your cards into columns.'}</span></div>
+    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Your deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span><span class="muted">{zone === 'sideboard' ? 'Drag cards between rows, or double-click to move them.' : 'Arrange your cards into columns.'}</span></div>
     <div class="deck-columns">{COLUMNS.map(column => {
       const cards = pieces.filter(x => x.zone === zone && x.column === column);
       return <div class="deck-column" key={column} data-zone={zone} data-column={column}>
@@ -121,12 +120,12 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     {ghost && <div class="deck-drag-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>{getDef(ghost.def).image ? <img src={getDef(ghost.def).image} alt="" /> : getDef(ghost.def).name}</div>}
     <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div><button onClick={onQuit}>Back to lobby</button></header>
     <div class="deck-workshop-body"><div class="deck-table">{section('sideboard')}
-      <div class="deck-land-bar"><b>Basic lands</b>{Object.values(BASICS).map(def => <div class="deck-land-control" key={def}><button aria-label={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button><span>{getDef(def).name} <b>{deck.filter(x => x.def === def).length}</b></span><button aria-label={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button></div>)}</div>
+      <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><button aria-label={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /><b>{deck.filter(x => x.def === def).length}</b></span><button aria-label={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button></div>; })}</div>
       {section('deck')}</div>
-      <aside class="deck-inspector">{picked ? <><h2>{getDef(picked.def).name}</h2>{getDef(picked.def).image && <img src={getDef(picked.def).image} alt={getDef(picked.def).name} />}<button disabled={disabled} onClick={() => move(picked.id, picked.zone === 'deck' ? 'sideboard' : 'deck', picked.column)}>Move to {picked.zone === 'deck' ? 'sideboard' : 'deck'}</button></> : <p>Select a card to read it or move it between your deck and sideboard.</p>}</aside></div>
+    </div>
     <footer class="deck-footer">
       <div class="deck-confirm"><strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong><span class="deck-composition">{stats.nonlands} nonlands · {stats.lands} lands</span>{ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}<button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
-      <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th></th>{DECK_COLORS.map(c => <th key={c}><span class={`deck-mana-color ${c}`} title={COLOR_NAMES[c]}>{c}</span></th>)}</tr></thead><tbody>
+      <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th></th>{DECK_COLORS.map(c => <th key={c}><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span></th>)}</tr></thead><tbody>
         <tr title="Colored symbols in printed mana costs. Hybrid symbols count once for each of their colors; ability costs are excluded."><th scope="row">Mana pips</th>{DECK_COLORS.map(c => <td key={c}>{stats.pips[c]}</td>)}</tr>
         <tr><th scope="row">Land sources</th>{DECK_COLORS.map(c => <td key={c} title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source"> +{stats.conditional[c]}*</span>}</td>)}</tr>
       </tbody></table><p>* Conditional sources: fetching a basic in your deck, spending mana, counters, or restricted use. Each land counts once per color. Artifacts and Treasures aren’t included yet.</p></div>

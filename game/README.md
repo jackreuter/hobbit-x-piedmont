@@ -105,7 +105,7 @@ this change. Versioned saves/replay fixtures are a worthwhile next improvement.
 ### Preparing an online deck
 
 Creating or joining a room opens the preparation table immediately. Sideboard is above the deck;
-players drag cards into columns or select a card and use Move. The initial columns use mana value.
+players drag cards into columns or double-click a card to move it between deck and sideboard. The initial columns use mana value.
 Basic lands have +/− controls. Confirmation requires exactly 40 cards, validated on the Worker
 against the seat’s original pool and unlimited basics. Both seats must confirm before the game starts.
 A confirmed player can choose Edit deck until the other player confirms. Ongoing games are unchanged.
