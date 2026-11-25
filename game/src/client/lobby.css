@@ -38,7 +38,7 @@ body:has(.lobby-setup) {
 .lobby-setup .lobby h2 { margin-bottom: 0; }
 .lobby-setup .lobby h2 + .lobby-row { border-top: 0; }
 .lobby-setup .setup-side h2::first-letter { font-size: 1.5em; line-height: 1; color: var(--red); padding: .02em .12em 0; margin-right: .05em; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 13%, var(--page)); box-shadow: inset 0 0 0 2px var(--page), inset 0 0 0 3px color-mix(in srgb, var(--gold) 55%, transparent); }
-.lobby-play-form { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 210px) minmax(max-content, 1fr); align-items: end; gap: 14px; }
+.lobby-play-form { display: grid; grid-template-columns: minmax(0, 1fr) 210px max-content; align-items: end; gap: 14px; }
 .lobby-play-form .setup-field { grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
 .lobby-play-form select, .lobby-play-form input { min-width: 0; }
 .lobby-play-form select { height: 36px; margin-bottom: 0; }
