@@ -124,6 +124,7 @@ export interface Chars {
   cantBeBlocked: boolean;
   /** Damage this would deal is prevented. */
   preventDamageDealt: boolean;
+  protectionFrom: PlayerId[];
 }
 
 export interface StaticDef {

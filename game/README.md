@@ -1,8 +1,7 @@
-# Game engine (work in progress)
+# Hobbit Cube game
 
-A rules engine for two-player games with the cube's drafted decks. Session 1 of the v1 plan:
-Tim's Goblins & Artifacts vs Eric's Doc Elrond, with manual overrides, then online play on a
-Cloudflare Durable Object.
+A deterministic TypeScript rules engine for two-player games with the cube's drafted decks,
+a Preact client, and online play hosted by a Cloudflare Durable Object.
 
 ```
 npm install
@@ -44,8 +43,10 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
 | `src/engine/state.ts` | objects, zone moves, characteristics (simplified layers), events and triggers |
 | `src/engine/effects.ts` | draw, damage, destroy, tokens, counters, scry/surveil, amass, targeting helpers |
 | `src/engine/legal.ts` | candidate actions (UI + bots) |
+| `src/engine/protection.ts` | protection from players and attachment legality |
+| `src/engine/spells.ts` | main and spliced spell text and target specifications |
 | `src/engine/view.ts` | per-player redacted view |
-| `src/cards/index.ts` | card behaviour (all 51 cards in Tim's and Eric's decks) |
+| `src/cards/` | data-backed card definitions grouped into batches; `index.ts` registers them |
 | `src/cards/data.json` | generated Scryfall data |
 | `src/decks.ts` | v1 deck lists, basic land fill |
 | `src/engine/manual.ts` | manual overrides (move, tap, counters, life, tokens, control, remove from stack) |
@@ -68,3 +69,35 @@ cards from exile, extra land plays, storied, keyword counters, "loses all abilit
 - The main site doesn't link to it yet.
 - Results are not written back to the sheet yet.
 - Basic lands and tokens show as text cards (no images).
+
+## Maintaining the engine
+
+The useful foundation is already in place: plain serializable state, seeded randomness, one
+`apply()` entry point, reusable effect helpers, scenario tests, and randomized bot games. Keep those
+boundaries. A broad rewrite would make regressions harder to isolate.
+
+The largest modules are `engine.ts` (casting, resolution, priority, combat and state-based actions)
+and `client/main.tsx` (setup, board rendering, prompts, animation and interaction state). Extract
+one cohesive responsibility when changing it, retaining the public API and running the relevant
+scenarios plus the full suite for engine changes. Good next boundaries are targeting/mana payment
+and combat in the engine; setup/lobby, card/board rendering and question prompts in the client.
+Avoid introducing an elaborate framework just to make files shorter.
+
+One concrete follow-up from this review: crew and automatic mana payment currently write
+`tapped = true` directly in `engine.ts`, unlike activated tap costs and attacking, which emit a
+`tapped` event. Route those actual tapping actions through the shared `tap()` helper and test
+Legolas's Quick Reflexes on crew/mana creatures. Entering the battlefield tapped should remain
+separate, since that is not a tapping event.
+
+For correctness, shared rules matter more than file size. New mechanics should use typed state
+and shared targeting, damage and attachment checks rather than card-specific flags and duplicate
+legality checks. Give regression tests names describing interactions (control changes, zone
+changes, copies, invalid targets, cleanup), not just the card's ordinary happy path. Passing bot
+fuzz games proves useful consistency properties, not complete adherence to Magic's rules.
+
+Splice now runs during casting: decisions are resumable, the full additional cost is paid before
+cast/target events, and spliced text travels with spell copies. Protection from players is a typed
+continuous effect shared by targeting, blocking, damage and attachment checks. See
+`test/protection-splice.test.ts` for interaction tests. Existing saves use no rules version:
+changing decision order can invalidate old action histories, so finish live games before deploying
+this change. Versioned saves/replay fixtures are a worthwhile next improvement.

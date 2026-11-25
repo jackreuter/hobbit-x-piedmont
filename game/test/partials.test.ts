@@ -280,7 +280,7 @@ describe('simultaneous deaths', () => {
       let s = scenario({ p0: { battlefield: ['hob-133', W, W, W], hand: ['ltc-506'], library: [W, W] } });
       s.players[0].life = 4;
       s = settle(cast(s, 0, 'ltc-506', { targets: [[tgt(on(s, 0, 'hob-133'))]] }));
-      expect(obj(s, on(s, 0, 'hob-133')).memory?.protTurn).toBe(s.turn);
+      expect(chars(s, obj(s, on(s, 0, 'hob-133'))).protectionFrom).toEqual([1]);
       expect(s.turnFlags['noLifeLoss:0']).toBe(true);
       expect(s.turnFlags['cantLose:0']).toBe(true);
     });

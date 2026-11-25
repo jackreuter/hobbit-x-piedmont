@@ -114,10 +114,10 @@ describe('cube cards (part 3)', () => {
     expect(s.players[0].hand.length).toBe(1);
   });
 
-  it('Courageous Resolve: hexproof and draw', () => {
+  it('Courageous Resolve: protection from the opponent and draw', () => {
     let s = scenario({ p0: { battlefield: [...lands(W, 3), 'hob-130'], hand: ['ltc-506'], library: [W] } });
     s = settle(cast(s, 0, 'ltc-506', { targets: [[tgt(on(s, 0, 'hob-130'))]] }));
-    expect(chars(s, obj(s, on(s, 0, 'hob-130'))).keywords.has('hexproof')).toBe(true);
+    expect(chars(s, obj(s, on(s, 0, 'hob-130'))).protectionFrom).toEqual([1]);
     expect(s.players[0].hand.length).toBe(1);
   });
 

@@ -94,6 +94,7 @@ export interface StackItem {
   source?: Snapshot;         // source as it last existed
   event?: GameEvent;         // what triggered it
   extra?: Record<string, number>; // e.g. sacrificed creature's toughness
+  splices?: { def: string; mode?: number }[];
   mode?: number;             // chosen mode of a modal spell
   special?: Special;         // engine-defined ability (ward, delayed triggers)
   /** The alternative cost it was cast for (e.g. warp). */
@@ -140,6 +141,7 @@ export interface MayPlay {
 export type Duration = 'eot';
 
 export type ContinuousEffect =
+  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; until: Duration; timestamp: number }
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
   | { id: number; kind: 'types'; objs: ObjId[]; addTypes: CardType[]; until: Duration; timestamp: number }
@@ -211,7 +213,8 @@ export type Decision =
  * recorded so far, which keeps state serializable even when an effect stops to ask a question.
  */
 export interface Task {
-  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage';
+  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast';
+  cast?: { player: PlayerId; action: import('./engine').CastAction };
   answers: unknown[];
   /** State as it was when the task started; the task re-runs from here with the answers so far. */
   base?: GameState;

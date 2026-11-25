@@ -1,4 +1,5 @@
 // The rest of the cube (cards not yet drafted), part 3.
+import { protectFrom } from '../engine/protection';
 import type { CardDef, Ctx } from '../engine/def';
 import {
   amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant, loseLife,
@@ -128,10 +129,9 @@ export const CUBE3: CardDef[] = [
     ],
   }),
   card('ltc-506', { // Courageous Resolve
-    // Protection from your opponents: can't be targeted (hexproof) or blocked by them, and damage from them is prevented.
     spell: { targets: [TT.upTo(T.creatureYouControl())], resolve: (c) => {
       const t = firstObj(c);
-      if (t !== undefined) { grant(c.s, [t], ['hexproof', 'unblockable' as never]); const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), protTurn: c.s.turn }; }
+      if (t !== undefined) protectFrom(c.s, t, [opponent(c.controller)]);
       draw(c.s, c.controller);
       if (c.s.players[c.controller].life <= 5) { // Fateful hour
         c.s.turnFlags[`noLifeLoss:${c.controller}`] = true;
@@ -314,7 +314,7 @@ export const CUBE3: CardDef[] = [
         if (c.event?.kind !== 'blocked') return;
         const h = c.s.objects[c.sourceId]?.attachedTo;
         const others = c.event.attacker === h ? c.event.blockers : [c.event.attacker];
-        for (const id of others) { const o = c.s.objects[id]; if (o?.zone === 'battlefield') o.memory = { ...(o.memory ?? {}), noAbilitiesTurn: c.s.turn }; }
+        for (const id of others) { const o = c.s.objects[id]; if (o?.zone === 'battlefield') o.memory = { ...(o.memory ?? {}), noAbilitiesTurn: c.s.turn, noAbilitiesTimestamp: c.s.timestamp++ }; }
       },
     }],
   }),

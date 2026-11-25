@@ -78,6 +78,7 @@ export function chars(s: GameState, o: GameObject): Chars {
     cantBlock: false,
     cantBeBlocked: false,
     preventDamageDealt: false,
+    protectionFrom: [],
   };
   if (o.zone !== 'battlefield') return c;
   c.noAbilities = lostAbilities(s, o);
@@ -116,6 +117,16 @@ export function chars(s: GameState, o: GameObject): Chars {
   if (c.noAbilities) c.keywords.clear();
   run('6');
   for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));
+  const protection = s.effects.filter((e) => e.kind === 'protection' && e.objs.includes(o.id));
+  if (protection.length) {
+    // Protection is a granted ability in layer 6: a later ability-removal effect removes it.
+    let removeAt = Number(o.memory?.noAbilitiesTurn) === s.turn ? Number(o.memory?.noAbilitiesTimestamp ?? 0) : -1;
+    for (const id of s.battlefield) {
+      const source = s.objects[id];
+      if (getDef(source.def).removesAbilities?.(s, source, o)) removeAt = Math.max(removeAt, source.timestamp);
+    }
+    for (const e of protection) if (e.kind === 'protection' && e.timestamp > removeAt) c.protectionFrom.push(...e.players);
+  }
   if (o.memory?.noIndestructible === s.turn) c.keywords.delete('indestructible'); // Smite the Deathless
   // Keyword counters (e.g. a lifelink counter).
   for (const [k, n] of Object.entries(o.counters)) if (n > 0 && KEYWORD_COUNTERS.has(k)) c.keywords.add(k as Keyword);
@@ -322,14 +333,6 @@ export function emit(s: GameState, e: GameEvent): void {
   // Earthbend: "When it dies or is exiled, return it to the battlefield tapped."
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.owner, sourceId: e.newId, source: e.obj, event: e, special: { name: 'earthbendReturn', data: { id: e.newId } } });
-  }
-  // Splice onto instant or sorcery: offered right after casting (before anyone can respond), like conspire.
-  if (e.kind === 'cast' && e.types.some((t) => t === 'Instant' || t === 'Sorcery') && s.objects[e.card]) {
-    for (const id of s.players[e.controller].hand) {
-      const h = s.objects[id];
-      if (id === e.card || !getDef(h.def).splice) continue;
-      s.triggerQueue.push({ def: h.def, ability: -1, controller: e.controller, sourceId: id, source: snapshot(s, h), event: e, special: { name: 'splice', data: { card: id, stackId: e.stackId } } });
-    }
   }
   if (e.kind === 'cast') {
     const card = s.objects[e.card];

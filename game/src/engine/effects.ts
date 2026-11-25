@@ -1,4 +1,5 @@
 // Building blocks that card effects are written with.
+import { canAttach, protectedFrom } from './protection';
 import type { Ctx, TargetSpec } from './def';
 import { getDef, registerSpecial } from './registry';
 import { shuffle } from './rng';
@@ -52,13 +53,13 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
     const victim = target.kind === 'player' ? target.id : s.objects[target.id]?.controller;
     if (victim !== undefined && victim !== source.controller) amount *= 3;
   }
+  // Protection prevents the damage event and any consequences of dealing damage.
+  if (target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller)) return;
   // Shelob: remember creatures a Spider damaged this turn (and whose Spider it was).
   if (target.kind === 'object' && s.objects[target.id] && (live ? chars(s, live).subtypes : source.subtypes ?? []).includes('Spider')) {
     const t = s.objects[target.id];
     t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
   }
-  // Protection from a player (Courageous Resolve): damage from that player's sources is prevented.
-  if (target.kind === 'object' && s.objects[target.id] && Number(s.objects[target.id].memory?.protTurn) === s.turn && source.controller !== s.objects[target.id].controller) return;
   if (target.kind === 'player' && s.turnFlags[`noLifeLoss:${target.id}`]) return;
   if (target.kind === 'player') {
     s.players[target.id].life -= amount;
@@ -256,6 +257,7 @@ export function tap(s: GameState, id: ObjId): void {
 /** Attach an Equipment or Aura to a permanent. */
 export function attach(s: GameState, attachment: ObjId, host: ObjId): void {
   if (!exists(s, attachment, 'battlefield') || !exists(s, host, 'battlefield')) return;
+  if (!canAttach(s, obj(s, attachment), obj(s, host))) return;
   obj(s, attachment).attachedTo = host;
   log(s, `${nameOf(s, attachment)} is attached to ${nameOf(s, host)}`);
 }

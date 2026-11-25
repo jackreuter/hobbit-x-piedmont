@@ -33,7 +33,7 @@ export function redact(s: GameState, you: PlayerId): GameState {
   }
 
   if (pend?.kind === 'question' && pend.player !== you) {
-    r.pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: `Opponent is deciding: ${pend.question.prompt}` } };
+    r.pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: 'Opponent is deciding' } };
   }
   r.seed = 0;
   r.rng = 0;

@@ -28,7 +28,7 @@ about where things stand, how the owner likes to work, and the traps.
 
 | What | Command |
 | --- | --- |
-| Tests (~500, includes bot fuzz games; takes 2+ min, run in background) | `npx vitest run` |
+| Tests (528, includes bot fuzz games; latest run ~9 min, run in background) | `npx vitest run` |
 | Typecheck app + worker | `npx tsc --noEmit -p . && npx tsc --noEmit -p worker` |
 | Client dev server (port 5174) | preview launch config `game` (`npm run dev`) |
 | Local worker with online play (port 8787) | preview launch config `worker` (`npm run worker`) |
@@ -58,8 +58,8 @@ so reload the page after engine/card edits.
   (Barrow-Blade, Dáin's attack tax, Courageous Resolve, Fell Beast's Shriek with goad + splice, Legolas's
   Quick Reflexes with split second, Galadriel's Dismissal with real phasing, Brigid transforming) landed in
   the latest commits, with tests.
-- New engine pieces from the last stretch: `'phased'` zone, `tapped` events, splice (offered right after
-  casting an instant/sorcery, like conspire), goad (`memory.goadUntil`), protection (`memory.protTurn`),
+- New engine pieces from the last stretch: `'phased'` zone, `tapped` events, splice (chosen during
+  casting through a resumable task), goad (`memory.goadUntil`), protection (typed continuous effects),
   fateful hour turn flags, "loses all abilities" (`memory.noAbilitiesTurn`), a `main1` step event,
   simultaneous-death look-back (rule 603.10a), Brigid's back face registered as def `ecl-7b` (transform =
   swapping `o.def`).
@@ -67,13 +67,23 @@ so reload the page after engine/card edits.
   damage-assignment tickers on cards, a much louder life-change animation, equipment stacking fixes,
   pile alignment (your piles bottom-aligned, opponent's top-aligned).
 
+- Protection from players now uses `protection.ts` for targeting, blocking, damage prevention and
+  attachment legality. Opposing Auras go to the graveyard and opposing Equipment detaches as SBAs;
+  the protected players are fixed when the effect resolves, even if the creature changes controller.
+- Splice is an additional casting cost, not a trigger. `StackItem.splices` stores the added definitions
+  and modes; `spells.ts` supplies the ordered text and combined target specifications for resolution
+  and copies. Multiple cards, target legality/fizzling, ordering, and free casts are covered by
+  `test/protection-splice.test.ts`. Interactive splice uses automatic mana payment, as before.
+- Deployment consideration: splice now changes the action/question sequence. Old action histories
+  containing splice decisions are not guaranteed to replay, and old snapshots with a pending
+  `special: splice` are unsupported. Finish existing games before deploying; future rules changes
+  would benefit from an explicit saved-game rules version.
+
 ## Known gaps / ideas not done
 
+- Crew and automatic mana payment directly set `tapped` without emitting a `tapped` event;
+  centralize these through `tap()` and add Quick Reflexes interaction tests in a follow-up.
 - Game results are not written back to the Google Sheet.
 - The main site doesn't link to the game yet.
-- Protection from Courageous Resolve is approximated (hexproof + unblockable + damage prevention); it
-  doesn't stop Auras/Equipment from attaching.
-- Splice copies only the spliced card's effect with no targets (fine for Fell Beast's Shriek, the only
-  splice card).
 - Layout is tuned around ~1024×768 and larger; on short windows a crowded opponent half spills up under
   the opponent's hand rather than over the phase bar.
