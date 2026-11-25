@@ -218,6 +218,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  /** "Turn 7 · Eric", shown across the table for a moment when a turn starts. */
+  const [banner, setBanner] = useState<{ turn: number; text: string } | null>(null);
   /** A spell/ability you tried to play without enough mana: tap lands and it goes ahead once paid. */
   const [paying, setPaying] = useState<Build | null>(null);
   /** Floating mana the player has put toward the cost, by clicking the symbols by their name. */
@@ -338,6 +340,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const prev = prevState.current;
     prevState.current = s;
     if (prev === s) return;
+    // A new turn: announce it, untap the active player's cards one after another, then draw.
+    let drawDelay = 0;
+    if (prev.turn !== s.turn) {
+      setBanner({ turn: s.turn, text: `Turn ${s.turn} · ${s.players[s.active].name}` });
+      setTimeout(() => setBanner((b) => (b?.turn === s.turn ? null : b)), 1700);
+      let i = 0;
+      for (const id of s.battlefield) {
+        if (!prev.objects[id]?.tapped || s.objects[id].tapped) continue;
+        const card = document.querySelector<HTMLElement>(`[data-id="${id}"]`);
+        if (!card) continue;
+        card.style.transition = `transform .45s cubic-bezier(.3,.7,.3,1) ${250 + i * 70}ms`;
+        setTimeout(() => { card.style.transition = ''; }, 1200 + i * 70);
+        i++;
+      }
+      drawDelay = 450 + (i ? 450 + i * 70 : 0);
+    }
     // The card shown at the staging spot was played: the pop-up closes and the card flies from where it
     // actually sat (hand, graveyard...) onto the stack (or battlefield, for a land).
     const st = staged.current;
@@ -360,14 +378,18 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const now = s.objects[k];
       if (now.zone === 'stack') continue;
       const g = gone.find((x) => !used.has(x) && prev.objects[x].def === now.def && prev.objects[x].owner === now.owner);
-      if (g === undefined) continue;
-      used.add(g);
-      const was = prev.objects[g];
-      const from = cardRects.current.get(g) ?? pileRects.current.get(`${was.owner}-${was.zone}`);
+      // A drawn card whose library copy was hidden from us (online): it came off the top of the library.
+      const drawn = g === undefined && now.zone === 'hand' && s.players[now.owner].library.length < prev.players[now.owner].library.length;
+      if (g === undefined && !drawn) continue;
+      if (g !== undefined) used.add(g);
+      const from = g !== undefined
+        ? cardRects.current.get(g) ?? pileRects.current.get(`${prev.objects[g].owner}-${prev.objects[g].zone}`)
+        : pileRects.current.get(`${now.owner}-library`);
+      const fromLibrary = drawn || (g !== undefined && prev.objects[g].zone === 'library');
       const el = document.querySelector<HTMLElement>(`[data-id="${k}"]`) ?? document.querySelector<HTMLElement>(`[data-pile="${now.owner}-${now.zone}"]`);
       if (!from || !el) continue;
       const hidden = now.zone === 'library' || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
-      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`));
+      flyCard(hidden ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`), fromLibrary && now.zone === 'hand' ? drawDelay : 0);
     }
     for (const it of prev.stack) {
       if (it.kind !== 'spell' || s.stack.some((x) => x.id === it.id)) continue;
@@ -673,6 +695,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           useful={payLeft ?? undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
+          {banner && <div class="turn-banner" key={banner.turn}>{banner.text}</div>}
           <div class="band"><Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} /></div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
@@ -1436,8 +1459,14 @@ function settle(el: HTMLElement): void {
  * It starts at the card's true angle and size (tilted in a fanned hand, sideways when tapped) and ends at
  * the destination's, so nothing snaps at either end.
  */
-function flyCard(image: string | undefined, from: Geom, target: HTMLElement, hideTarget: boolean): void {
+function flyCard(image: string | undefined, from: Geom, target: HTMLElement, hideTarget: boolean, delay = 0): void {
   if (!image || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (delay > 0) {
+    // Keep the arriving card out of sight until its flight starts.
+    if (hideTarget) target.style.visibility = 'hidden';
+    setTimeout(() => flyCard(image, from, target, hideTarget), delay);
+    return;
+  }
   const ghost = document.createElement('img');
   ghost.src = image;
   ghost.className = 'fly-card';

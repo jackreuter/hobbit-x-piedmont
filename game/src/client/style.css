@@ -432,3 +432,13 @@ button.mana { min-width: 34px; }
 .phases .stop.set:hover { opacity: .85; }
 /* A card picked from your hand (e.g. to discard) rises a little out of the fan. */
 .hand-fan .fan-card .card.sel { transform: translateY(-18%); }
+/* Start of a turn: the turn's name swells across the middle of the table, then fades. */
+.turn-banner { position: absolute; left: 50%; top: 50%; z-index: 30; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  font: 400 34px var(--display); color: var(--page); background: #5f1811; border: 1px solid var(--gold); border-radius: 999px; padding: 6px 34px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: turn-banner 1.6s ease forwards; }
+@keyframes turn-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.85); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+}
