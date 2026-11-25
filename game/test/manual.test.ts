@@ -42,7 +42,7 @@ describe('manual overrides', () => {
 
 describe('session', () => {
   it('replays to the same state and undoes actions', () => {
-    const sess = Session.start({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], seed: 11, first: 0 });
+    const sess = Session.start({ decks: [withBasics(DECKS['d1-tim'].cards), withBasics(DECKS['kmvujchlc'].cards)], seed: 11, first: 0 });
     sess.act(0, { type: 'answer', value: true });
     sess.act(1, { type: 'answer', value: true });
     const before = JSON.stringify(sess.state);
@@ -92,7 +92,7 @@ describe('redacted views', () => {
 
 describe('rewind', () => {
   it('each log line records its action, and rewinding to it restores the state just before', () => {
-    const sess = Session.start({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], seed: 21, first: 0 });
+    const sess = Session.start({ decks: [withBasics(DECKS['d1-tim'].cards), withBasics(DECKS['kmvujchlc'].cards)], seed: 21, first: 0 });
     sess.act(0, { type: 'answer', value: true });
     sess.act(1, { type: 'answer', value: true });
     for (let i = 0; i < 120 && !sess.state.over; i++) {
@@ -138,7 +138,7 @@ describe('manual mana', () => {
 
 describe('instant undo', () => {
   it('a mana tap can be undone without asking; a cast cannot', () => {
-    const sess = Session.start({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], seed: 5, first: 0, autoPay: false });
+    const sess = Session.start({ decks: [withBasics(DECKS['d1-tim'].cards), withBasics(DECKS['kmvujchlc'].cards)], seed: 5, first: 0, autoPay: false });
     sess.act(0, { type: 'answer', value: true });
     sess.act(1, { type: 'answer', value: true });
     while (sess.state.step !== 'main1') sess.act((sess.state.pending as { player: 0 | 1 }).player, { type: 'pass' }, true);

@@ -12,7 +12,7 @@ const rnd = () => {
   return r / 2147483648;
 };
 
-let s = newGame({ decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)], names: ['Tim', 'Eric'], seed });
+let s = newGame({ decks: [withBasics(DECKS['d1-tim'].cards), withBasics(DECKS['kmvujchlc'].cards)], names: ['Tim', 'Eric'], seed });
 let actions = 0;
 const t0 = performance.now();
 while (!s.over && actions < 5000) {

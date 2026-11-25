@@ -37,7 +37,7 @@ describe('fuzz', () => {
     for (let g = 0; g < 30; g++) {
       const r = mulberry(1000 + g);
       let s = newGame({
-        decks: [withBasics(DECKS.tim.cards), withBasics(DECKS.eric.cards)],
+        decks: [withBasics(DECKS['d1-tim'].cards), withBasics(DECKS['kmvujchlc'].cards)],
         seed: g + 1,
       });
       for (let i = 0; i < 6000 && !s.over; i++) {

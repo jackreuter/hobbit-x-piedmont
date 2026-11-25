@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
-import { DECKS, withBasics } from '../decks';
+import { DECKS, unbuilt, withBasics } from '../decks';
 import { apply, canBlock, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
@@ -78,7 +78,7 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
 
 // ---------------------------------------------------------------------------
 
-type DeckKey = keyof typeof DECKS;
+type DeckKey = string;
 const COLORS: ManaType[] = ['W', 'U', 'B', 'R', 'G'];
 const BASIC_NAME: Record<string, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
 
@@ -96,8 +96,8 @@ type StartOpts = { decks: [string[], string[]]; names: [string, string]; first?:
 function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnline: (o: StartOpts) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [picks, setPicks] = useState<[DeckKey, DeckKey]>(['tim', 'eric']);
-  const [basics, setBasics] = useState(() => [basicCounts(DECKS.tim.cards), basicCounts(DECKS.eric.cards)]);
+  const [picks, setPicks] = useState<[DeckKey, DeckKey]>(['d1-tim', 'kmvujchlc']);
+  const [basics, setBasics] = useState(() => [basicCounts(DECKS['d1-tim'].cards), basicCounts(DECKS['kmvujchlc'].cards)]);
   const [first, setFirst] = useState<'random' | '0' | '1'>('random');
 
   const side = (i: 0 | 1) => {
@@ -105,7 +105,24 @@ function Setup({ onLocal, onOnline }: { onLocal: (o: StartOpts) => void; onOnlin
     const total = deck.cards.length + Object.values(basics[i]).reduce((a, b) => a + b, 0);
     return (
       <div class="setup-side">
-        <h2>{deck.pilot}: {deck.name}</h2>
+        <select class="deck-pick" value={picks[i]} onChange={(e) => {
+          const k = (e.target as HTMLSelectElement).value;
+          const next = [...picks] as [DeckKey, DeckKey];
+          next[i] = k;
+          setPicks(next);
+          const b = [...basics];
+          b[i] = basicCounts(DECKS[k].cards);
+          setBasics(b);
+        }}>
+          {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
+            <optgroup key={date} label={`Draft of ${date}`}>
+              {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
+                const n = unbuilt(d.cards).length;
+                return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
+              })}
+            </optgroup>
+          ))}
+        </select>
         <p class="muted">{deck.cards.length} cards from the draft + basics = <b class={total === 40 ? '' : 'warn'}>{total}</b></p>
         <div class="basics">
           {COLORS.map((c) => (
