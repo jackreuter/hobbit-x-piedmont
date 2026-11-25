@@ -445,30 +445,27 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (!s.objects[src] || s.pending?.kind !== 'priority' || s.pending.player !== viewer) startPaying(null);
   }, [s, paying]);
   const payCost = paying ? manaCostOf(s, viewer, finishBuild(paying)) : null;
-  // Never count more mana toward the cost than is floating (e.g. after untapping a land).
-  useEffect(() => {
-    const pool = s.players[viewer].manaPool;
-    if ((Object.keys(committed) as ManaType[]).some((k) => committed[k] > pool[k])) {
-      setCommitted((prev) => { const n = { ...prev }; for (const k of Object.keys(n) as ManaType[]) n[k] = Math.min(n[k], pool[k]); return n; });
-    }
-  }, [s, committed]);
-  const payLeft = payCost ? leftToPay(payCost, committed) : null;
+  // Never count more mana toward the cost than is floating (e.g. after untapping a land). Worked out
+  // fresh each time rather than trimmed, because online the tap's mana arrives a moment after the click.
+  const used = { ...committed };
+  for (const k of Object.keys(used) as ManaType[]) used[k] = Math.min(used[k], s.players[viewer].manaPool[k]);
+  const payLeft = payCost ? leftToPay(payCost, used) : null;
   const payReady = !!payLeft && totalCost(payLeft) === 0;
   const freePool = (() => {
     const pool = { ...s.players[viewer].manaPool };
-    if (paying) for (const k of Object.keys(pool) as ManaType[]) pool[k] -= committed[k];
+    if (paying) for (const k of Object.keys(pool) as ManaType[]) pool[k] -= used[k];
     return pool;
   })();
   /** Click a mana symbol by your name: put one of it toward the cost (if the cost still needs it). */
   const commitMana = (k: ManaType) => {
     if (!paying || !payLeft || freePool[k] <= 0) return;
     if (payLeft.colored[k] <= 0 && payLeft.generic <= 0) { setError(`The cost doesn't need {${k}}.`); return; }
-    setCommitted({ ...committed, [k]: committed[k] + 1 });
+    setCommitted({ ...used, [k]: used[k] + 1 });
   };
   const confirmPay = () => {
     if (!paying || !payReady) return;
     const b = paying;
-    const pay = { ...committed };
+    const pay = { ...used };
     startPaying(null);
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) setError(friendlyError(err)); else setPaused(false);
