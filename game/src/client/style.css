@@ -214,7 +214,8 @@ a { color: var(--red); }
 
 /* ----- prompt ----- */
 /* The prompt sits just above the middle band, at the right. */
-.prompt-dock { position: absolute; right: 26px; top: 50%; transform: translateY(calc(-100% - 34px)); width: min(330px, 30%); z-index: 10; }
+/* The prompt sits at the right, just above the middle, at every screen size (never a full-width strip). */
+.prompt-dock { position: absolute; right: 26px; top: 50%; transform: translateY(calc(-100% - 34px)); width: clamp(240px, 30%, 330px); max-width: calc(100% - 52px); z-index: 10; }
 .prompt { background: var(--page); color: var(--ink); border: 2px solid var(--red); border-radius: 8px; padding: 10px 12px; box-shadow: 0 8px 22px rgba(43,36,24,.3); max-height: 60vh; overflow: auto; }
 .prompt.building { border-color: var(--hl); }
 .prompt.waiting { border-color: var(--rule); }
@@ -312,8 +313,7 @@ button.mana { min-width: 34px; }
   .tablewrap { height: 100vh; }
   .side { border-left: 0; }
   .preview img { max-width: 220px; }
-  .prompt-dock { position: fixed; right: 8px; left: 8px; width: auto; top: auto; bottom: calc(var(--hand-w) * 1.1); transform: none; }
-  .stack-pile { left: 10px; transform: translateY(-50%) scale(.8); transform-origin: left center; }
+  .stack-pile { left: 10px; transform: translateY(calc(var(--bf-w) * -1.05 * 88 / 63 / 2 - 24px)) scale(.8); transform-origin: left top; }
   .band-orn { display: none; }
   .phases { font-size: 12px; gap: 1px; }
   .phases span { padding: 1px 6px; }
