@@ -194,7 +194,6 @@ export const CUBE4: CardDef[] = [
     for (const id of top) moveObject(c.s, id, keep.includes(id) ? 'hand' : 'graveyard');
   } } }),
   card('tla-126', { // The Cave of Two Lovers
-    partial: 'Earthbend (chapter III) is approximated: the land becomes a 0/0 creature with haste and three +1/+1 counters; returning it when it dies is not automated.',
     saga: [
       { at: [1], text: 'Create two 1/1 white Ally tokens.', resolve: (c) => void makeTokens(c.s, 'token-ally', c.controller, 2) },
       { at: [2], text: 'Search for a Mountain or Cave card and put it into your hand.', resolve: (c) => void fetchCard(c, 'Search for a Mountain or Cave card', (o) => hasSubtype(o, 'Mountain') || hasSubtype(o, 'Cave'), 'hand') },
@@ -236,7 +235,7 @@ export const CUBE4: CardDef[] = [
   ] }),
   card('tmt-114', { activated: [manaAny(), { text: '{2}: This creature gains reach until end of turn.', cost: { mana: '{2}' }, resolve: (c) => grant(c.s, [c.sourceId], ['reach']) }] }), // Frog Butler
   card('tmt-120', { // Michelangelo, Mutant BFF
-    partial: "Creatures you control with counters can't be blocked by more than one creature (not enforced).",
+    limitsBlockersOfCountered: true,
     triggers: [
       etb('Whenever Michelangelo enters or attacks, create a Mutagen token.', (c) => void makeTokens(c.s, 'token-mutagen', c.controller)),
       attacks('Whenever Michelangelo enters or attacks, create a Mutagen token.', (c) => void makeTokens(c.s, 'token-mutagen', c.controller)),
@@ -246,7 +245,7 @@ export const CUBE4: CardDef[] = [
     etb('When Baxter Stockman enters, create a 1/1 Robot artifact creature.', (c) => void makeTokens(c.s, 'token-robot', c.controller)),
     atYour('beginCombat', 'At the beginning of combat on your turn, target artifact creature you control gets +3/+0 and gains first strike and vigilance until end of turn.', (c) => { const t = firstObj(c); if (t === undefined) return; pump(c.s, [t], 3, 0); grant(c.s, [t], ['first strike', 'vigilance']); }, { targets: [T.where('Target artifact creature you control', (s, o, ctl) => o.controller === ctl && isArtifactObj(s, o) && isCreatureObj(s, o))] }),
   ] }),
-  card('tmt-144', { partial: 'The next noncreature spell having affinity for artifacts after Don & Raph attack is not automated.' }), // Don & Raph
+  card('tmt-144', { triggers: [attacks('Whenever Don & Raph attack, the next noncreature spell you cast this turn has affinity for artifacts.', (c) => { c.s.turnFlags[`affinity:${c.controller}`] = true; })] }), // Don & Raph
   card('tmt-151', { // Karai, Future of the Foot
     altCosts: sneak('{2}{W}{B}'),
     triggers: [{ text: 'Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand. If her sneak cost was paid this turn, instead return that card to the battlefield.', on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id, targets: [TT.creatureCardInYourGraveyard()], resolve: (c) => { const t = firstObj(c); if (t === undefined) return; if (wasSneaked(c.s, c.s.objects[c.sourceId])) moveObject(c.s, t, 'battlefield', { controller: c.controller }); else moveObject(c.s, t, 'hand'); } }],

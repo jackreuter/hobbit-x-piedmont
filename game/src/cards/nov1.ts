@@ -263,7 +263,7 @@ export const NOV1_A: CardDef[] = [
   }),
   card('hob-17', { // Kíli the Resourceful
     storied: true,
-    partial: "With an enduring story, the first equip each turn may cost {0}: use a manual fix to attach it (or untap the mana).",
+    freeFirstEquip: true,
     triggers: [{
       text: 'Whenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn.', oncePerTurn: true,
       on: anotherEnters((s, o) => chars(s, o).subtypes.includes('Dwarf') || hasSubtype(o, 'Equipment')),
@@ -351,7 +351,17 @@ export const NOV1_A: CardDef[] = [
     },
   }),
   card('hob-32', { // Bilbo, Luckwearer // Burglar's Plot
-    partial: 'Bilbo’s own ability (opponents’ creatures that dealt damage this turn can’t block) is not automated.',
+    statics: [{ text: "Bilbo can't be blocked.", layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.cantBeBlocked = true; } }],
+    triggers: [{
+      text: 'Whenever Bilbo deals combat damage to a player, draw a card, then discard a card.',
+      on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id,
+      resolve: (c) => {
+        draw(c.s, c.controller);
+        const hand = c.s.players[c.controller].hand;
+        const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Discard a card', options: [...hand], min: Math.min(1, hand.length), max: Math.min(1, hand.length) });
+        if (d !== undefined) discard(c.s, d);
+      },
+    }],
     adventure: {
       spell: {
         targets: [T.where('Target nonland permanent', (s, o) => !isLandObj(s, o)), T.where('Another target nonland permanent that shares a card type', (s, o) => !isLandObj(s, o))],

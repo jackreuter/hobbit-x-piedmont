@@ -354,7 +354,11 @@ export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null
   const o = s.objects[id];
   if (!o || o.zone !== 'battlefield' || o.controller !== p || o.tapped) return null;
   const abs = activatedOf(s, o).map((x) => x.ab);
-  // A land or a Treasure: its one mana ability (Treasures are sacrificed for the mana).
-  if (abs.length !== 1 || !abs[0].mana || abs[0].cost.mana) return null;
-  return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;
+  // A Treasure-like source: its one mana ability (Treasures are sacrificed for the mana).
+  if (abs.length === 1 && abs[0].mana && !abs[0].cost.mana) return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;
+  // A land: its plain "{T}: Add ..." ability, even if it has others (those are in its menu).
+  if (!chars(s, o).types.includes('Land')) return null;
+  const i = abs.findIndex((ab) => ab.mana && ab.cost.tap && !ab.cost.mana && !ab.cost.sacrificeSelf && !ab.cost.sacrifice && !ab.cost.payLife);
+  if (i < 0) return null;
+  return menuFor(s, p, id).find((m) => m.group === 'ability' && m.build?.action.type === 'activate' && m.build.action.ability === i) ?? null;
 }

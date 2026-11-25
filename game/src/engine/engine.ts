@@ -265,6 +265,15 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
   if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
 }
 
+registerSpecial('earthbendReturn', {
+  text: () => 'Earthbend — return this land to the battlefield tapped',
+  resolve: (ctx, d) => {
+    const id = Number(d.id);
+    const o = ctx.s.objects[id];
+    if (o && (o.zone === 'graveyard' || o.zone === 'exile')) moveObject(ctx.s, id, 'battlefield', { controller: o.owner, tapped: true });
+  },
+});
+
 registerSpecial('ward', {
   text: (d) => (d.sac ? `Ward—sacrifice ${d.sac} permanents` : `Ward {${d.amount}}`),
   resolve: (ctx, d) => {
@@ -526,6 +535,7 @@ function beginStep(s: GameState): void {
 
 function nextStep(s: GameState): void {
   for (const p of s.players) { p.manaPool = emptyPool(); p.restricted = undefined; }
+  for (const p of [0, 1]) delete s.turnFlags[`treasureMana:${p}`];
   if (s.step === 'endCombat') s.combat = null;
   if (s.step === 'endCombat' && s.extraCombats > 0) {
     s.extraCombats--;
@@ -665,6 +675,8 @@ function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | unde
 /** Total generic reduction for a spell from the card itself and from permanents (e.g. Highspire Bell-Ringer). */
 function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[][], from: ZoneName = 'hand'): number {
   let n = d.costReduction?.(s, p, targets) ?? 0;
+  // Don & Raph: the next noncreature spell this turn has affinity for artifacts.
+  if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) n += s.battlefield.filter((id) => s.objects[id].controller === p && chars(s, s.objects[id]).types.includes('Artifact')).length;
   // Ballad of the Black Flag IV: historic spells cost {2} less this turn.
   if (s.turnFlags[`historic2:${p}`] && (d.types.includes('Artifact') || (d.supertypes ?? []).includes('Legendary') || (d.subtypes ?? []).includes('Saga'))) n += 2;
   for (const id of s.battlefield) {
@@ -683,7 +695,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
   const face = spellFace(d, !!a.adventure);
   const grantedFlash = !!s.turnFlags[`flashAll:${p}`] || s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsFlash; return !!g && x.controller === p && g(s, x, d); });
-  const altAnyTime = !!(a.alt && d.altCosts?.find((x) => x.name === a.alt)?.anyTime);
+  const altAnyTime = !!(a.alt && d.altCosts?.find((x) => x.name === a.alt)?.anyTime) || s.mayPlay.some((m) => m.id === o.id && m.player === p && m.anyTime);
   const instantSpeed = altAnyTime || face.types.includes('Instant') || grantedFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
@@ -725,6 +737,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   s.stack.push(item);
   const perr = payWith(s, p, cost, a.pay, (r) => (r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
+  if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) delete s.turnFlags[`affinity:${p}`];
   if (d.delve) {
     const n = castCost(s, p, d, a, targets, true).generic - cost.generic;
     for (const id of s.players[p].graveyard.slice(0, Math.max(0, n))) moveObject(s, id, 'exile');
@@ -799,10 +812,11 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const creature = zone === 'battlefield' && isCreature(s, o);
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
-  if (c.mana) {
+  if (c.mana || ab.costFor) {
     const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => r === 'elf' && chars(s, o).subtypes.includes('Elf'));
     if (perr) return perr;
   }
+  if (ab.isEquip) s.turnFlags[`equipped:${p}`] = true; // (after paying: Kíli makes the first one free)
   if (c.payLife) s.players[p].life -= c.payLife;
   for (const id of toDiscard) discard(s, id);
   if (c.removeCounter) o.counters[c.removeCounter.counter] -= c.removeCounter.count;
@@ -836,6 +850,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
       if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
     };
     if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
+    if (c.sacrificeSelf && source.subtypes?.includes('Treasure')) s.turnFlags[`treasureMana:${p}`] = true; // Smaug, Wicked Worm
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -1028,14 +1043,17 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
   if (a.type === 'activate') {
     const o = s.objects[a.source];
     const ab = o && activatedOf(s, o)[a.ability]?.ab;
-    return ab?.cost.mana ? abilityCost(s, ab, a.targets ?? [], o) : null;
+    return ab?.cost.mana || ab?.costFor ? abilityCost(s, ab, a.targets ?? [], o) : null;
   }
   return null;
 }
 
 /** An activated ability's mana cost, after reductions (an equip ability targeting a creature that discounts it). */
 function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?: GameObject): ManaCost {
-  const cost = parseCost(ab.cost.mana);
+  const cost = parseCost(ab.costFor && self ? ab.costFor(s, targets, self) : ab.cost.mana);
+  // Kíli: with an enduring story, the first equip ability you activate each turn may cost {0}.
+  if (ab.isEquip && self && !s.turnFlags[`equipped:${self.controller}`] && s.players[self.controller].enduringStory
+    && s.battlefield.some((id) => s.objects[id].controller === self.controller && getDef(s.objects[id].def).freeFirstEquip && !lostAbilities(s, s.objects[id]))) return parseCost('');
   if (ab.costReduction && self) cost.generic = Math.max(0, cost.generic - ab.costReduction(s, self));
   if (ab.isEquip) {
     const t = targets[0]?.[0];
@@ -1188,6 +1206,8 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   const br = getDef(attacker.def).blockRestriction;
   if (br && !lostAbilities(s, attacker) && !br(s, attacker, blocker)) return false;
   if (a.keywords.has('flying') && !b.keywords.has('flying') && !b.keywords.has('reach')) return false;
+  // Shadow (a shadow counter, from Minas Morgul): blocks and is blocked only by creatures with shadow.
+  if (((attacker.counters.shadow ?? 0) > 0) !== ((blocker.counters.shadow ?? 0) > 0)) return false;
   return true;
 }
 
@@ -1204,6 +1224,7 @@ function declareBlockers(s: GameState, blocks: { blocker: ObjId; attacker: ObjId
   for (const a of c.attackers) {
     const n = blocks.filter((b) => b.attacker === a).length;
     if (n === 1 && hasKw(s, obj(s, a), 'menace')) return `${nameOf(s, a)} has menace: block it with two or more creatures`;
+    if (n > 1 && Object.values(obj(s, a).counters).some((x) => x > 0) && s.battlefield.some((id) => s.objects[id].controller === obj(s, a).controller && getDef(s.objects[id].def).limitsBlockersOfCountered && !lostAbilities(s, s.objects[id]))) return `${nameOf(s, a)} can't be blocked by more than one creature`;
     const min = getDef(obj(s, a).def).minBlockers;
     if (n > 0 && min && n < min && !lostAbilities(s, obj(s, a))) return `${nameOf(s, a)} can't be blocked except by ${min} or more creatures`;
   }
@@ -1243,7 +1264,7 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
     if (!exists(s, a, 'battlefield') || !dealsNow(a)) continue;
     const ao = obj(s, a);
     const ac = chars(s, ao);
-    let power = ac.power;
+    let power = Number(ao.memory?.damageByToughness) === s.turn ? ac.toughness : ac.power; // Bill the Pony
     if (power <= 0) continue;
     const blockers = c.blocks.filter((b) => b.attacker === a && exists(s, b.blocker, 'battlefield')).map((b) => b.blocker);
     if (!c.blocked.includes(a)) {

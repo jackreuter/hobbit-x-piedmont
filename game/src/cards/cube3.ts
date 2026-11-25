@@ -111,10 +111,14 @@ export const CUBE3: CardDef[] = [
     } },
   }),
   card('ltc-505', { // Rammas Echor, Ancient Shield
-    partial: 'Exalted for defenders is approximated: a creature attacking alone gets +1/+1 for each defender you control.',
     triggers: [
+      atYour('beginCombat', 'At the beginning of combat on your turn, creatures you control with defender gain exalted until end of turn.', (c) => {
+        const ids = controls(c.s, c.controller, (o) => isCreatureObj(c.s, o) && chars(c.s, o).keywords.has('defender')).map((o) => o.id);
+        const me = c.s.objects[c.sourceId];
+        if (me) me.memory = { ...(me.memory ?? {}), exalted: ids.join(','), exaltedTurn: c.s.turn };
+      }),
       { text: 'Whenever you cast your second spell each turn, draw a card, then create a 0/3 Wall with defender.', on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && spellsCastThisTurn(s, self.controller) === 2, resolve: (c) => { draw(c.s, c.controller); makeTokens(c.s, 'token-wall', c.controller); } },
-      { text: 'Exalted (defenders): a creature attacking alone gets +1/+1 for each.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length === 1 && controls(s, self.controller, (o) => chars(s, o).keywords.has('defender')).length > 0, resolve: (c) => { if (c.event?.kind !== 'attackersDeclared') return; const n = controls(c.s, c.controller, (o) => chars(c.s, o).keywords.has('defender')).length; pump(c.s, c.event.attackers, n, n); } },
+      { text: 'Exalted — whenever a creature you control attacks alone, it gets +1/+1 for each instance of exalted.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length === 1 && exaltedCount(s, self.id) > 0, resolve: (c) => { if (c.event?.kind !== 'attackersDeclared') return; const n = exaltedCount(c.s, c.sourceId); pump(c.s, c.event.attackers, n, n); } },
     ],
   }),
   card('ltc-506', { // Courageous Resolve
@@ -132,14 +136,25 @@ export const CUBE3: CardDef[] = [
     for (const id of creaturesOf(c.s, opponent(c.controller))) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, total);
   } } }),
   card('ltc-510', { // Nazgûl Battle-Mace
-    partial: 'Taking sacrificed permanents (unless they pay 3 life) is not automated.',
     statics: [equipped(0, 0, (c) => { c.keywords.add('menace'); c.keywords.add('deathtouch'); })], activated: [equip('{3}')],
     triggers: [{ text: 'Annihilator 1 — whenever equipped creature attacks, defending player sacrifices a permanent.', on: (s, e, self) => e.kind === 'attacks' && s.objects[self.id]?.attachedTo === e.attacker, resolve: (c) => {
       const opp = opponent(c.controller);
       const opts = c.s.battlefield.filter((id) => c.s.objects[id].controller === opp);
       const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Sacrifice a permanent', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
       if (pick !== undefined) sacrifice(c.s, pick);
-    } }],
+    } }, {
+      text: 'Equipped creature has "Whenever an opponent sacrifices a nontoken permanent, put that card onto the battlefield under your control unless that player pays 3 life."',
+      on: (s, e, self) => e.kind === 'sacrifice' && e.controller !== self.controller && !e.obj.token && s.objects[self.id]?.attachedTo != null,
+      resolve: (c) => {
+        if (c.event?.kind !== 'sacrifice') return;
+        const ev = c.event;
+        const opp = ev.controller;
+        const card = c.s.players[ev.obj.owner].graveyard.slice().reverse().find((id) => c.s.objects[id].def === ev.obj.def);
+        if (card === undefined) return;
+        if (c.s.players[opp].life >= 3 && c.ask<boolean>(opp, { kind: 'yesno', prompt: `Pay 3 life to keep ${getDef(ev.obj.def).name} from the Battle-Mace's wielder?` })) { loseLife(c.s, opp, 3); return; }
+        moveObject(c.s, card, 'battlefield', { controller: c.controller });
+      },
+    }],
   }),
   card('ltc-511', { // Witch-king, Sky Scourge
     triggers: [
@@ -181,7 +196,6 @@ export const CUBE3: CardDef[] = [
     ],
   }),
   card('ltc-514', { // Minas Morgul, Dark Fortress
-    partial: 'Shadow (blocks and is blocked only by shadow) is not enforced.',
     entersTapped: true,
     activated: [mana('B'), { text: '{3}{B}, {T}: Put a shadow counter on target creature; it\'s a Wraith while it has one.', cost: { mana: '{3}{B}', tap: true }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c), 1, 'shadow') }],
   }),
@@ -279,16 +293,11 @@ export const CUBE3: CardDef[] = [
     statics: [equipped(1, 1)], activated: [equip('{1}')],
   }),
   card('ltr-238', { // Ent-Draught Basin
-    partial: 'X is paid as the ability resolves (from floating mana) equal to the target\'s power.',
-    activated: [{ text: '{X}, {T}: Put a +1/+1 counter on target creature with power X. Activate only as a sorcery.', sorcery: true, cost: { tap: true }, targets: [T.creature()], resolve: (c) => {
+    activated: [{ text: '{X}, {T}: Put a +1/+1 counter on target creature with power X. Activate only as a sorcery.', sorcery: true, cost: { tap: true },
+      costFor: (s, targets) => { const t = targets[0]?.[0]; return `{${t?.kind === 'object' && s.objects[t.id] ? Math.max(0, chars(s, s.objects[t.id]).power) : 0}}`; },
+      targets: [T.creature()], resolve: (c) => {
       const t = firstObj(c);
       if (t === undefined) return;
-      const x = chars(c.s, obj(c.s, t)).power;
-      const pool = c.s.players[c.controller].manaPool;
-      const total = Object.values(pool).reduce((a, b) => a + b, 0);
-      if (total < x) return;
-      let left = x;
-      for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as const) { const n = Math.min(left, pool[k]); pool[k] -= n; left -= n; }
       counterOn(c.s, t);
     } }],
   }),
@@ -303,8 +312,10 @@ export const CUBE3: CardDef[] = [
     ],
   }),
   card('ltr-3', { // Bill the Pony
-    partial: 'Sacrificing a Food to make a creature assign damage by toughness is not automated.',
     triggers: [etb('When Bill the Pony enters, create two Food tokens.', (c) => void makeTokens(c.s, 'token-food', c.controller, 2))],
+    activated: [{ text: 'Sacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power.',
+      cost: { sacrifice: { count: 1, prompt: 'Sacrifice a Food', filter: (s, o) => chars(s, o).subtypes.includes('Food') } }, targets: [T.creatureYouControl()],
+      resolve: (c) => { const t = firstObj(c); if (t !== undefined) { const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), damageByToughness: c.s.turn }; } } }],
   }),
   card('ltr-30', { triggers: [ // Shire Shirriff
     etb('When this enters, you may sacrifice a token. When you do, exile target creature an opponent controls until this leaves.', (c) => {
@@ -326,8 +337,18 @@ export const CUBE3: CardDef[] = [
     } },
   ] }),
   card('ltr-42', { // Bill Ferny, Bree Swindler
-    partial: 'The Horse mode (giving control of a Horse) is not automated.',
-    triggers: [{ text: 'Whenever Bill Ferny becomes blocked, create a Treasure.', on: (_s, e, self) => e.kind === 'blocked' && e.attacker === self.id, resolve: (c) => void treasure(c.s, c.controller) }],
+    triggers: [{ text: 'Whenever Bill Ferny becomes blocked, choose one — create a Treasure; or target opponent gains control of target Horse you control, and if they do, remove Bill Ferny from combat and create three Treasures.', on: (_s, e, self) => e.kind === 'blocked' && e.attacker === self.id, resolve: (c) => {
+      const horses = controls(c.s, c.controller, (o) => chars(c.s, o).subtypes.includes('Horse')).map((o) => o.id);
+      const mode = horses.length ? c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose one', options: ['Create a Treasure', 'Give an opponent control of a Horse you control; remove Bill Ferny from combat and create three Treasures'] }) : 0;
+      if (mode === 0) { treasure(c.s, c.controller); return; }
+      const [h] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Choose a Horse you control', options: horses, min: 1, max: 1 });
+      const ho = c.s.objects[h];
+      if (!ho) return;
+      ho.controller = opponent(c.controller);
+      ho.controlSince = c.s.turn;
+      if (c.s.combat) { c.s.combat.attackers = c.s.combat.attackers.filter((x) => x !== c.sourceId && x !== h); c.s.combat.blocks = c.s.combat.blocks.filter((b) => b.attacker !== c.sourceId && b.blocker !== h); }
+      for (let i = 0; i < 3; i++) treasure(c.s, c.controller);
+    } }],
   }),
   card('ltr-44', { spell: { resolve: (c) => { c.s.turnFlags[`flashAll:${c.controller}`] = true; draw(c.s, c.controller); } } }), // Borne Upon a Wind
   card('ltr-47', { spell: { targets: [T.creature()], resolve: (c) => { pump(c.s, [firstObj(c)!], -3, 0); amass(c, 'Orc', 1); } } }), // Deceive the Messenger
@@ -406,6 +427,14 @@ export function stormTrigger(): NonNullable<CardDef['triggers']>[number] {
       for (let i = 0; i < n; i++) copySpell(c, id, c.controller);
     },
   };
+}
+
+/** Instances of exalted from Rammas Echor this turn: the defenders it gave exalted that are still yours. */
+function exaltedCount(s: Parameters<typeof chars>[0], rammas: ObjId): number {
+  const me = s.objects[rammas];
+  if (!me || Number(me.memory?.exaltedTurn) !== s.turn) return 0;
+  const ids = String(me.memory?.exalted ?? '').split(',').filter(Boolean).map(Number);
+  return ids.filter((id) => s.objects[id]?.zone === 'battlefield' && s.objects[id].controller === me.controller).length;
 }
 
 register(...CUBE3);

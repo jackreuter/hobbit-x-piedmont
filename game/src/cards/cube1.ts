@@ -127,7 +127,13 @@ export const CUBE1: CardDef[] = [
     triggers: [attacks('Whenever Radha attacks, you may add {R}{R}.', (c) => { c.s.players[c.controller].manaPool.R += 2; }, { optional: 'Add {R}{R}?' })],
     activated: [mana('G')],
   }),
-  card('dmu-118', { partial: 'Enlist (tap a nonattacking creature as it attacks to add its power) is not automated.' }), // Coalition Warbrute
+  card('dmu-118', { triggers: [attacks('Enlist — as this attacks, you may tap a nonattacking creature you control without summoning sickness; it adds its power to this creature until end of turn.', (c) => { // Coalition Warbrute
+    const opts = creaturesOf(c.s, c.controller).filter((id) => id !== c.sourceId && !obj(c.s, id).tapped && !c.s.combat?.attackers.includes(id) && obj(c.s, id).controlSince < c.s.turn);
+    const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Enlist: you may tap a nonattacking creature to add its power', options: opts, min: 0, max: Math.min(1, opts.length) });
+    if (pick === undefined || !exists(c.s, c.sourceId, 'battlefield')) return;
+    obj(c.s, pick).tapped = true;
+    pump(c.s, [c.sourceId], Math.max(0, chars(c.s, obj(c.s, pick)).power), 0);
+  })] }),
   card('dmu-232', { // Inscribed Tablet
     activated: [{ text: '{1}, {T}, Sacrifice: Reveal the top five; a land to hand, the rest on the bottom; if none, draw a card.', cost: { mana: '{1}', tap: true, sacrificeSelf: true }, resolve: (c) => {
       const got = lookAndTake(c, 5, (o) => hasType(o, 'Land'), 'Put a land card into your hand');

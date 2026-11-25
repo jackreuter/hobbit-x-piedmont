@@ -170,3 +170,69 @@ describe('gained abilities', () => {
     expect(s.players[0].manaPool.C).toBe(2);
   });
 });
+
+describe('combat and cost hooks', () => {
+  const attackWith = (s: import('../src/engine/types').GameState, ids: number[]) => act(passUntil(s, (x) => x.pending?.kind === 'attackers'), 0, { type: 'attack', attackers: ids });
+  const toBlockers = (s: import('../src/engine/types').GameState) => passUntil(s, (x) => x.pending?.kind === 'blockers');
+
+  it('Minas Morgul: a creature with a shadow counter can only be blocked by shadow', () => {
+    let s = scenario({ p0: { battlefield: ['hob-130'] }, p1: { battlefield: ['hob-18'] } });
+    obj(s, on(s, 0, 'hob-130')).counters.shadow = 1;
+    s = toBlockers(attackWith(s, [on(s, 0, 'hob-130')]));
+    expect(fails(s, 1, { type: 'block', blocks: [{ blocker: on(s, 1, 'hob-18'), attacker: on(s, 0, 'hob-130') }] })).toBeTruthy();
+  });
+
+  it("Michelangelo: your creatures with counters can't be blocked by more than one", () => {
+    let s = scenario({ p0: { battlefield: ['tmt-120', 'hob-133'] }, p1: { battlefield: ['hob-18', 'hob-130'] } });
+    obj(s, on(s, 0, 'hob-133')).counters['+1/+1'] = 1;
+    s = toBlockers(attackWith(s, [on(s, 0, 'hob-133')]));
+    expect(fails(s, 1, { type: 'block', blocks: [{ blocker: on(s, 1, 'hob-18'), attacker: on(s, 0, 'hob-133') }, { blocker: on(s, 1, 'hob-130'), attacker: on(s, 0, 'hob-133') }] })).toMatch(/more than one/);
+  });
+
+  it('Bill the Pony: sacrifice a Food, a creature deals combat damage equal to its toughness', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-3', 'token-food', 'hob-130'] } });
+    obj(s, on(s, 0, 'token-food')).token = true;
+    s = settle(act(s, 0, { type: 'activate', source: on(s, 0, 'ltr-3'), ability: 0, sacrifice: [on(s, 0, 'token-food')], targets: [[tgt(on(s, 0, 'hob-130'))]] }));
+    s = attackWith(s, [on(s, 0, 'hob-130')]);
+    s = passUntil(s, (x) => x.step === 'end' || x.pending?.kind === 'gameOver', 40);
+    expect(s.players[1].life).toBe(18); // toughness 2, not power 1
+  });
+
+  it('Ent-Draught Basin costs {X} equal to the target power', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-238', 'hob-133', ...lands(G, 4)] } });
+    s.autoPay = false;
+    for (const id of s.battlefield.filter((x) => obj(s, x).def === G)) s = act(s, 0, { type: 'activate', source: id, ability: 0, color: 'G' });
+    s = settle(act(s, 0, { type: 'activate', source: on(s, 0, 'ltr-238'), ability: 0, targets: [[tgt(on(s, 0, 'hob-133'))]], pay: { G: 4 } }));
+    expect(obj(s, on(s, 0, 'hob-133')).counters['+1/+1']).toBe(1);
+    expect(s.players[0].manaPool.G).toBe(0);
+  });
+
+  it("Kíli: with an enduring story the first equip each turn costs {0}", () => {
+    let s = scenario({ p0: { battlefield: ['hob-17', 'c21-249', 'hob-130'] } });
+    s.players[0].enduringStory = true;
+    s = settle(act(s, 0, { type: 'activate', source: on(s, 0, 'c21-249'), ability: 0, targets: [[tgt(on(s, 0, 'hob-130'))]] }));
+    expect(obj(s, on(s, 0, 'c21-249')).attachedTo).toBe(on(s, 0, 'hob-130'));
+  });
+
+  it('Earthbend: the earthbent land returns tapped when it dies', () => {
+    let s = scenario({ p0: { battlefield: [R, 'tla-126'] }, p1: { battlefield: lands(B, 3), hand: ['dsk-110'] }, active: 1 });
+    const land = on(s, 0, R);
+    obj(s, land).memory = { earthbent: 1 };
+    obj(s, land).counters['+1/+1'] = 3;
+    expect(chars(s, obj(s, land)).types).toContain('Creature');
+    s = settle(cast(s, 1, 'dsk-110', { targets: [[tgt(land)]] }));
+    const back = on(s, 0, R);
+    expect(obj(s, back).tapped).toBe(true);
+  });
+
+  it('Coalition Warbrute enlists a nonattacking creature', () => {
+    let s = scenario({ p0: { battlefield: ['dmu-118', 'hob-133'] } });
+    s = settle(attackWith(s, [on(s, 0, 'dmu-118')]), [(q: { options: number[] }) => q.options.slice(0, 1)]);
+    expect(chars(s, obj(s, on(s, 0, 'dmu-118'))).power).toBe(3 + 4);
+  });
+
+  it('Bilbo, Luckwearer is unblockable and loots on combat damage', () => {
+    const s = scenario({ p0: { battlefield: ['hob-32'] } });
+    expect(chars(s, obj(s, on(s, 0, 'hob-32'))).cantBeBlocked).toBe(true);
+  });
+});

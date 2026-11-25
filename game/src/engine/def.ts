@@ -62,6 +62,8 @@ export interface ActivatedDef {
   /** Zone the ability works from (default battlefield). */
   zone?: 'battlefield' | 'hand' | 'graveyard';
   /** Present for mana abilities, which resolve immediately without using the stack. */
+  /** A mana cost that depends on the targets (Ent-Draught Basin: {X} where X is the target's power). */
+  costFor?: (s: GameState, targets: Target[][], self: GameObject) => string;
   mana?: {
     produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>>;
     /** Spend this mana only on... */ restrict?: ManaRestriction;
@@ -147,6 +149,10 @@ export interface SagaChapter {
 export interface CardDef {
   /** "This spell can't be copied." */
   uncopyable?: boolean;
+  /** Michelangelo: your creatures with counters can't be blocked by more than one creature. */
+  limitsBlockersOfCountered?: boolean;
+  /** Kíli: with an enduring story, the first equip each turn may cost {0}. */
+  freeFirstEquip?: boolean;
   /** Delve: exile cards from your graveyard to pay generic mana. */
   delve?: boolean;
   /** Has the activated abilities of Elf cards in its controller's graveyard (Thranduil, the Elvenking). */

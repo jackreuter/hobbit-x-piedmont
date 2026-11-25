@@ -133,6 +133,8 @@ export interface MayPlay {
   whileControls?: ObjId;
   /** Playing one card of the group ends the others' permissions ("you may play one of them"). */
   group?: string;
+  /** May be cast at any time it has priority, ignoring sorcery timing (Bilbo, Thief in the Night). */
+  anyTime?: boolean;
 }
 
 export type Duration = 'eot';

@@ -66,11 +66,11 @@ const webSlinging = (cost: string) => [{
 
 export const OCT_B: CardDef[] = [
   card('hob-33', { // Bilbo, Thief in the Night
-    partial: "When Bilbo attacks you may cast one artifact, instant or sorcery from your graveyard: it's allowed this turn (normal timing; instants and sorceries are exiled after).",
     spellCostReduction: (_s, self, caster, _spell, from) => (caster === self.controller && from !== 'hand' ? 1 : 0),
     triggers: [attacks('Whenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard.', (c) => {
       const opts = c.s.players[c.controller].graveyard.filter((id) => getDef(c.s.objects[id].def).types.some((t) => t === 'Artifact' || t === 'Instant' || t === 'Sorcery'));
-      for (const id of opts) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: isInstantOrSorcery(c.s.objects[id]) });
+      // One of them, cast this turn ignoring timing (so a sorcery works mid-combat); instants and sorceries are exiled afterwards.
+      for (const id of opts) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: isInstantOrSorcery(c.s.objects[id]), anyTime: true, group: `bilbo:${c.sourceId}:${c.s.turn}` });
     })],
   }),
   card('hob-34', { // Bilbo Baggins, Burglar // Take a Glance

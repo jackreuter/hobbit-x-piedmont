@@ -104,8 +104,11 @@ export const CUBE2: CardDef[] = [
   card('hob-160', { triggers: [etb('When this enters, return up to one other target permanent you control to its owner\'s hand. If you do, put a +1/+1 counter on this creature.', (c) => { const t = firstObj(c); if (t === undefined || !exists(c.s, t, 'battlefield')) return; moveObject(c.s, t, 'hand'); counterOn(c.s, c.sourceId); }, { targets: [TT.upTo(T.where('Up to one other target permanent you control', (_s, o, ctl, src) => o.controller === ctl && o.id !== src))] })] }), // Mirkwood Nurturer
   card('hob-161', { triggers: [attacks('Whenever Nori attacks, target attacking creature gains first strike until end of turn.', (c) => grant(c.s, [firstObj(c)!], ['first strike']), { targets: [T.where('Target attacking creature', (s, o) => !!s.combat?.attackers.includes(o.id))] })] }), // Nori, Teller of Tales
   card('hob-164', { // Smaug, Wicked Worm
-    partial: 'Drawing when Treasure mana was spent on a spell is not automated.',
-    triggers: [etb('When Smaug enters, create X tapped Treasures, where X is the number of artifacts your opponents control.', (c) => void makeTokens(c.s, 'token-treasure', c.controller, controls(c.s, opponent(c.controller), (o) => isArtifactObj(c.s, o)).length, { tapped: true }))],
+    triggers: [
+      { text: 'Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.',
+        on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && !!s.turnFlags[`treasureMana:${self.controller}`],
+        resolve: (c) => { delete c.s.turnFlags[`treasureMana:${c.controller}`]; draw(c.s, c.controller); loseLife(c.s, c.controller, 1); } },
+etb('When Smaug enters, create X tapped Treasures, where X is the number of artifacts your opponents control.', (c) => void makeTokens(c.s, 'token-treasure', c.controller, controls(c.s, opponent(c.controller), (o) => isArtifactObj(c.s, o)).length, { tapped: true }))],
   }),
   card('hob-166', { // Thranduil, Sindarin Liege // Silvan Rally
     statics: [{ text: 'Other Elves you control get +1/+1.', layer: '7c', affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && isCreatureObj(s, o) && isElf(s, o), apply: (c) => { c.power += 1; c.toughness += 1; } }],

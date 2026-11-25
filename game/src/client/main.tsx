@@ -598,7 +598,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const mab = activatedOf(s, s.objects[a.source])[a.ability]?.ab;
       const m = mab?.mana;
       const k = a.color ?? (m && m.produce !== 'any' && m.produce.length === 1 ? m.produce[0] : undefined);
-      if (m && k && payCost) {
+      // Fixed mana ({U}{B}, {C}{C}...) and a second chosen color (Great Hall) go toward the cost too.
+      const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : [];
+      if (extraMana.length && payCost) {
+        setCommitted((prev) => {
+          const next = { ...prev };
+          for (const [kk, n] of extraMana) for (let i = 0; i < n; i++) { const left = leftToPay(payCost, next); if (left.colored[kk] > 0 || left.generic > 0) next[kk]++; }
+          if (!m?.fixed && k) { const left = leftToPay(payCost, next); if (left.colored[k] > 0 || left.generic > 0) next[k]++; }
+          return next;
+        });
+      } else if (m && k && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
           for (let i = 0; i < manaAmount(s, mab!, s.objects[a.source]); i++) {
