@@ -1,5 +1,7 @@
 /* The lobby uses the same bound parchment page as the cube site. */
 html:has(.lobby-setup) {
+  /* Native rubber-banding exposes a flat backing color instead of the felt layers. */
+  overscroll-behavior-y: none;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
