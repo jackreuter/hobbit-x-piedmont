@@ -46,3 +46,7 @@ body:has(.lobby-setup) {
 .lobby-play-form .player-pick > * { flex-basis: 100%; }
 .lobby-play-form > button { justify-self: end; height: 36px; margin: 0; padding: 5px 20px; }
 @media (max-width: 640px) { .lobby-setup .lobby-main { flex-wrap: wrap; } .lobby-setup .lobby-acts { max-width: 100%; } .lobby-play-form { grid-template-columns: minmax(0, 1fr) auto; } .lobby-play-form > .setup-field:first-child { grid-column: 1 / -1; } }
+
+/* Show the painting within the source photograph’s frame and mat. */
+.lobby-setup .lobby-gully-art { position: relative; aspect-ratio: 422 / 588; overflow: hidden; }
+.lobby-gully-art img { position: absolute; width: 189.57%; max-width: none; height: auto; left: -44.55%; top: -31.29%; }

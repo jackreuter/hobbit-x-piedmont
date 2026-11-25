@@ -207,8 +207,8 @@ function Setup() {
     <div class="setup lobby-setup" ref={parchment}>
       {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
       <figure class="lobby-plate">
-        <img class="setup-art" src="/art/site-hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
-        <figcaption>“In dragon’s form he now watches the hoard”</figcaption>
+        <div class="setup-art lobby-gully-art"><img src="/art/rackham-gully.jpg" alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div>
+        <figcaption>“They clambered up a narrow gully”</figcaption>
       </figure>
       <h1>Lobby</h1>
       <div class="setup-eyebrow">Play a game</div>
