@@ -215,7 +215,7 @@ export const NOV1_A: CardDef[] = [
   card('hob-130', { // Nasty Little Rabbit
     triggers: [atYour('beginCombat', 'Ferocious — at the beginning of combat on your turn, if you control a creature with power 4 or greater, put a +1/+1 counter on this.', (c) => {
       if (controls(c.s, c.controller, (o) => isCreatureObj(c.s, o) && chars(c.s, o).power >= 4).length) counterOn(c, c.sourceId);
-    })],
+    }, { on: (s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller && controls(s, self.controller, (o) => isCreatureObj(s, o) && chars(s, o).power >= 4).length > 0 })],
   }),
   card('hob-133'), // Ordinary Bear
   card('hob-139', { // Warg Tactics

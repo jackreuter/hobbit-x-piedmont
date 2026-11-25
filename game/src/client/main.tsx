@@ -611,7 +611,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
     const clicked = s.objects[id];
     if (!build && clicked?.zone === 'battlefield' && clicked.tapped && clicked.controller === viewer && canAct(viewer) && getDef(clicked.def).types.includes('Land')) {
-      if (!ctl.freeUntap(viewer, id)) { payTaps.current = payTaps.current.filter((x) => x !== id); return; }
+      if (!ctl.freeUntap(viewer, id)) payTaps.current = payTaps.current.filter((x) => x !== id);
+      return; // a land whose mana is already spent stays tapped (don't pop it up mid-payment)
     }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
@@ -745,7 +746,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <div class="band"><Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} /></div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
-        <StackPile s={s} rects={stackRects.current} onHover={setHover} onClick={(id, e) => {
+        <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onClick={(id, e) => {
           // A spell on the stack can be a target too: click its card.
           const it = s.stack.find((x) => x.id === id);
           if (it?.kind === 'spell') {
@@ -992,7 +993,10 @@ const FAN_MAX = 8;
 /** Graveyard / exile on the table: the cards fanned so every name shows, most recent fully visible. */
 function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps }) {
   const ids = s.players[p][zone];
-  const shown = ids.slice(-FAN_MAX);
+  // Normally just the latest few; when you're choosing a card here (a target, a card to exile...),
+  // fan out the whole pile so every candidate can be clicked.
+  const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id));
+  const shown = choosing ? ids : ids.slice(-FAN_MAX);
   const older = ids.length - shown.length;
   return (
     <div class={`pile fan-pile ${zone}`} data-pile={`${p}-${zone}`}>
@@ -1000,7 +1004,7 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
         {shown.length ? shown.map((id) => (
           <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
             onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''}`} />
+            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
@@ -1456,7 +1460,7 @@ function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id:
 }
 
 /** The stack as an actual pile of cards; the top one resolves first, and resolved ones lift away. */
-function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<number, Geom>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
+function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: GameState; rects: Map<number, Geom>; highlight: Set<ObjId>; selected: Set<ObjId>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
   const prev = useRef<StackItem[]>(s.stack);
   const box = useRef<HTMLDivElement>(null);
   // Remember where each stack card is drawn, so a resolving spell can fly from there.
@@ -1481,7 +1485,7 @@ function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<nu
       <div class="stack-head">The stack{s.stack.length > 1 ? ` · ${s.stack.length}` : ''}</div>
       <div class="stack-cards" style={{ '--n': s.stack.length + leaving.length } as Record<string, number>}>
         {s.stack.map((it, i) => (
-          <div class={`stack-card ${it === top ? 'top' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
+          <div class={`stack-card ${it === top ? 'top' : ''} ${it.kind === 'spell' && highlight.has(it.obj) ? 'hl' : ''} ${it.kind === 'spell' && selected.has(it.obj) ? 'sel' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
             onMouseEnter={() => onHover(it.def)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
             <StackFace s={s} it={it} />
           </div>
