@@ -34,18 +34,17 @@ function initialPieces(room: WaitingRoom, storageKey: string): Piece[] {
 export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: WaitingRoom; onQuit: () => void }) {
   const storageKey = `hobbit-preparation:${location.hash}:${room.seat}`;
   const [pieces, setPieces] = useState(() => initialPieces(room, storageKey));
-  const [selected, setSelected] = useState<number | null>(null);
+  const [previewDef, setPreviewDef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; offsetX: number; offsetY: number; width: number; height: number; moved: boolean } | null>(null);
   const [ghost, setGhost] = useState<{ id: number; def: string; x: number; y: number; width: number; height: number } | null>(null);
   const [drop, setDrop] = useState<{ zone: Zone; column: number; before?: number; left: number; top: number; width: number } | null>(null);
-  const suppressClick = useRef(false);
   const me = room.players[room.seat], opponent = room.players[1 - room.seat];
   const ready = !!me?.ready, disabled = ready || pending || ctl.status !== 'open';
   const deck = pieces.filter(x => x.zone === 'deck');
   const stats = deckStats(deck.map(x => x.def));
-  const picked = pieces.find(x => x.id === selected);
+  const preview = previewDef ? getDef(previewDef) : null;
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify({ pool: JSON.stringify(room.pool), pieces })); } catch { /* private mode */ } }, [pieces, storageKey]);
   useEffect(() => { setPending(false); }, [room, ctl.status]);
   useEffect(() => {
@@ -98,10 +97,9 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <div class="deck-column-title" aria-label={`${cards.length} cards in column`}>{cards.length}</div>
         <div class="deck-column" data-zone={zone} data-column={column}><div class="deck-column-cards">{cards.map(card => {
           const d = getDef(card.def);
-          return <button key={card.id} type="button" class={`deck-piece ${selected === card.id ? 'selected' : ''} ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={`${d.name} — double-click to move ${zone === 'deck' ? 'to sideboard' : 'to deck'}`} data-piece={card.id} draggable={false}
+          return <button key={card.id} type="button" class={`deck-piece ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={d.name} data-piece={card.id} draggable={false}
             onPointerDown={e => {
               if (disabled || e.button !== 0) return;
-              suppressClick.current = false;
               const rect = e.currentTarget.getBoundingClientRect();
               drag.current = { id: card.id, x: e.clientX, y: e.clientY, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, width: rect.width, height: rect.height, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -119,16 +117,14 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
             onPointerUp={e => {
               const start = drag.current;
               if (start?.moved) {
-                suppressClick.current = true;
                 const target = dropAt(e.clientX, e.clientY, card.id);
                 if (target) move(card.id, target.zone, target.column, target.before);
-                setSelected(card.id);
               }
               drag.current = null; setGhost(null); setDrop(null);
               if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
             }}
             onPointerCancel={() => { drag.current = null; setGhost(null); setDrop(null); }}
-            onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setSelected(card.id); }} onDblClick={() => move(card.id, zone === 'deck' ? 'sideboard' : 'deck', card.column)}>
+            onPointerEnter={() => { if (!drag.current?.moved) setPreviewDef(card.def); }} onFocus={() => setPreviewDef(card.def)}>
             {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <span>{d.name}</span>}
           </button>;
         })}</div></div>
@@ -144,12 +140,11 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       {section('deck')}</div>
       <aside class="deck-inspector" aria-label="Card preview and mana information">
     <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
-        <div class="deck-card-preview">{picked ? (getDef(picked.def).image ? <img src={getDef(picked.def).image} alt={getDef(picked.def).name} /> : <div><h2>{getDef(picked.def).name}</h2><p>{getDef(picked.def).text}</p></div>) : <p>Select a card to see it here.</p>}</div>
-      <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /></span><div class="deck-land-ticker"><button aria-label={`Add ${getDef(def).name}`} title={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}><span class="land-caret up" aria-hidden="true" /></button><b>{deck.filter(x => x.def === def).length}</b><button aria-label={`Remove ${getDef(def).name}`} title={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}><span class="land-caret down" aria-hidden="true" /></button></div></div>; })}</div>
+        <div class="deck-card-preview">{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <p>Hover over a card to see it here.</p>}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
         <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Mana pips</th><th scope="col">Land sources</th></tr></thead><tbody>
-          {DECK_COLORS.map(c => <tr key={c}><th scope="row"><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source" title="Additional conditional land sources"> +{stats.conditional[c]}</span>}</td></tr>)}
+          {DECK_COLORS.map(c => { const def = BASICS[c], name = getDef(def).name; return <tr key={c}><th scope="row"><div class="deck-land-adjust"><button aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span><button aria-label={`Add ${name}`} title={`Add ${name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button></div></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source" title="Additional conditional land sources"> +{stats.conditional[c]}</span>}</td></tr>; })}
         </tbody></table></div>
         <div class="deck-confirm">
           {ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}
