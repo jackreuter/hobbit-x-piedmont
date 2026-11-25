@@ -73,7 +73,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       return { id: Number(el.dataset.piece), top: r.top, bottom: r.bottom };
     });
     const slot = insertionSlot(cards, y, tray.querySelector('.deck-column-cards')!.getBoundingClientRect().top);
-    return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(rect.top + 28, Math.min(rect.bottom - 5, slot.top)), width: rect.width - 10 };
+    return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(rect.top + 5, Math.min(rect.bottom - 5, slot.top)), width: rect.width - 10 };
   };
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { drag.current = null; setGhost(null); setDrop(null); } };
@@ -91,12 +91,12 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   };
   const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.(deck.map(x => x.def), value); };
   const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Your deck' : 'Your sideboard'}>
-    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Your deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span><span class="muted">{zone === 'sideboard' ? 'Drag cards between rows, or double-click to move them.' : 'Arrange your cards into columns.'}</span></div>
+    <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Your deck' : 'Sideboard'}</h2><span>{pieces.filter(x => x.zone === zone).length} cards</span></div>
     <div class="deck-columns">{COLUMNS.map(column => {
       const cards = pieces.filter(x => x.zone === zone && x.column === column);
-      return <div class="deck-column" key={column} data-zone={zone} data-column={column}>
+      return <div class="deck-column-slot" key={column}>
         <div class="deck-column-title" aria-label={`${cards.length} cards in column`}>{cards.length}</div>
-        <div class="deck-column-cards">{cards.map(card => {
+        <div class="deck-column" data-zone={zone} data-column={column}><div class="deck-column-cards">{cards.map(card => {
           const d = getDef(card.def);
           return <button key={card.id} type="button" class={`deck-piece ${selected === card.id ? 'selected' : ''} ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={`${d.name} — double-click to move ${zone === 'deck' ? 'to sideboard' : 'to deck'}`} data-piece={card.id} draggable={false}
             onPointerDown={e => {
@@ -131,7 +131,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
             onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setSelected(card.id); }} onDblClick={() => move(card.id, zone === 'deck' ? 'sideboard' : 'deck', card.column)}>
             {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <span>{d.name}</span>}
           </button>;
-        })}</div>
+        })}</div></div>
       </div>;
     })}</div>
   </section>;
@@ -140,11 +140,12 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     {ghost && <div class="deck-drag-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }}>{getDef(ghost.def).image ? <img src={getDef(ghost.def).image} alt="" /> : getDef(ghost.def).name}</div>}
 
     <div class="deck-workshop-body"><div class="deck-table">{section('sideboard')}
-      <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /></span><div class="deck-land-ticker"><button aria-label={`Add ${getDef(def).name}`} title={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}><span class="land-caret up" aria-hidden="true" /></button><b>{deck.filter(x => x.def === def).length}</b><button aria-label={`Remove ${getDef(def).name}`} title={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}><span class="land-caret down" aria-hidden="true" /></button></div></div>; })}</div>
+      <div class="deck-divider" aria-hidden="true" />
       {section('deck')}</div>
       <aside class="deck-inspector" aria-label="Card preview and mana information">
     <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
         <div class="deck-card-preview">{picked ? (getDef(picked.def).image ? <img src={getDef(picked.def).image} alt={getDef(picked.def).name} /> : <div><h2>{getDef(picked.def).name}</h2><p>{getDef(picked.def).text}</p></div>) : <p>Select a card to see it here.</p>}</div>
+      <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /></span><div class="deck-land-ticker"><button aria-label={`Add ${getDef(def).name}`} title={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}><span class="land-caret up" aria-hidden="true" /></button><b>{deck.filter(x => x.def === def).length}</b><button aria-label={`Remove ${getDef(def).name}`} title={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}><span class="land-caret down" aria-hidden="true" /></button></div></div>; })}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} nonlands · {stats.lands} lands</div>
         <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Mana pips</th><th scope="col">Land sources</th></tr></thead><tbody>
