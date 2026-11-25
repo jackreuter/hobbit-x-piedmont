@@ -179,12 +179,13 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   const d = s.pending;
   if (!d || d.kind !== 'priority' || d.player !== p) return false;
   if (Object.values(s.players[p].manaPool).some((n) => n > 0)) return false; // mid-payment: wait for them
+  // "Pass until next turn": pass everything (responses too) until the next turn starts.
+  if (skipTurn !== null && s.turn <= skipTurn) return true;
   if (s.stack.length) {
     // Something to respond to: you get a say only if you could actually respond (and not to your own spell).
     if (s.stack[s.stack.length - 1].controller === p) return true;
     return !hasInstantPlay(s, p);
   }
-  if (skipTurn !== null && !(s.turn > skipTurn && s.step === 'main1')) return true;
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);
 }

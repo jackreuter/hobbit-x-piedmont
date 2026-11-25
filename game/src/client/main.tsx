@@ -12,7 +12,7 @@ import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, T
 import { clearLocal, createOnlineGame, LocalController, OnlineController, type Controller } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  moveLabel, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
+  quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
 
@@ -295,7 +295,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // This keeps it told each player's stops; "Skip to my turn" counts until that player's next turn.
   useEffect(() => {
     if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); }
-    if (skipTurn !== null && s.turn > skipTurn && s.step === 'main1') setSkipTurn(null);
+    if (skipTurn !== null && s.turn > skipTurn) setSkipTurn(null);
   }, [s, ctl.rev]);
   for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
 
@@ -1113,8 +1113,8 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
             ? 'Passing lets the top of the stack resolve. Click a card to respond instead.'
             : 'Click a card to play it. Click a land to tap it for mana.'}</div>
           <div class="row">
-            <button class="primary" onClick={() => act(decider, { type: 'pass' })}>{s.stack.length ? 'Pass' : moveLabel(s)}</button>
-            {!s.stack.length && !(s.step === 'end' && s.active === decider) && <button onClick={onPassTurn}>{s.active === decider ? 'End turn' : 'Skip to my turn'}</button>}
+            <button class="primary" onClick={() => act(decider, { type: 'pass' })}>Pass</button>
+            <button onClick={onPassTurn} title="Pass everything until the next turn starts">Pass until next turn</button>
           </div>
         </div>
       );

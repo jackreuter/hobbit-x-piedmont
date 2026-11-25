@@ -17,7 +17,7 @@ export function runAutoPass(sess: Session, cfg: [AutoPass | null, AutoPass | nul
     if (!d || d.kind !== 'priority') break;
     const c = cfg[d.player];
     if (!c) break;
-    if (c.skipTurn !== null && s.turn > c.skipTurn && s.step === 'main1') c.skipTurn = null; // reached it
+    if (c.skipTurn !== null && s.turn > c.skipTurn) c.skipTurn = null; // the next turn has started
     if (!shouldAutoPass(s, d.player, c.stops, c.skipTurn)) break;
     if (sess.act(d.player, { type: 'pass' }, true)) break;
   }
