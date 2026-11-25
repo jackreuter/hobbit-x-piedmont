@@ -34,6 +34,9 @@ function initialPieces(room: WaitingRoom, storageKey: string): Piece[] {
 export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: WaitingRoom; onQuit: () => void }) {
   const storageKey = `hobbit-preparation:${location.hash}:${room.seat}`;
   const [pieces, setPieces] = useState(() => initialPieces(room, storageKey));
+  const [groupCreatures, setGroupCreatures] = useState(() => {
+    try { return localStorage.getItem(`${storageKey}:group-creatures`) === 'true'; } catch { return false; }
+  });
   const [previewDef, setPreviewDef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -47,6 +50,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   const showColorless = stats.sources.C + stats.conditional.C + stats.pips.C > 0;
   const preview = previewDef ? getDef(previewDef) : null;
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify({ pool: JSON.stringify(room.pool), pieces })); } catch { /* private mode */ } }, [pieces, storageKey]);
+  useEffect(() => { try { localStorage.setItem(`${storageKey}:group-creatures`, String(groupCreatures)); } catch { /* private mode */ } }, [groupCreatures, storageKey]);
   useEffect(() => { setPending(false); }, [room, ctl.status]);
   useEffect(() => {
     const previous = ctl.onError;
@@ -68,11 +72,14 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     const tray = document.elementFromPoint(x, y)?.closest<HTMLElement>('.deck-column');
     if (!tray) return null;
     const rect = tray.getBoundingClientRect();
-    const cards = Array.from(tray.querySelectorAll<HTMLElement>('[data-piece]')).filter(el => Number(el.dataset.piece) !== id).map(el => {
+    const dragged = pieces.find(card => card.id === id);
+    const kind = dragged && getDef(dragged.def).types.includes('Creature') ? 'creature' : 'other';
+    const pile = (groupCreatures ? tray.querySelector<HTMLElement>(`[data-pile="${kind}"]`) : tray.querySelector<HTMLElement>('.deck-column-cards'))!;
+    const cards = Array.from(pile.querySelectorAll<HTMLElement>('[data-piece]')).filter(el => Number(el.dataset.piece) !== id).map(el => {
       const r = el.getBoundingClientRect();
       return { id: Number(el.dataset.piece), top: r.top, bottom: r.bottom };
     });
-    const slot = insertionSlot(cards, y, tray.querySelector('.deck-column-cards')!.getBoundingClientRect().top);
+    const slot = insertionSlot(cards, y, pile.getBoundingClientRect().top);
     return { zone: tray.dataset.zone as Zone, column: Number(tray.dataset.column), before: slot.before, left: rect.left + 5, top: Math.max(rect.top + 5, Math.min(rect.bottom - 5, slot.top)), width: rect.width - 10 };
   };
   useEffect(() => {
@@ -101,9 +108,13 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2></div>
     <div class="deck-columns">{COLUMNS.map(column => {
       const cards = pieces.filter(x => x.zone === zone && x.column === column);
+      const piles = groupCreatures ? [
+        { kind: 'creature', cards: cards.filter(card => getDef(card.def).types.includes('Creature')) },
+        { kind: 'other', cards: cards.filter(card => !getDef(card.def).types.includes('Creature')) },
+      ] : [{ kind: 'all', cards }];
       return <div class="deck-column-slot" key={column}>
         <div class="deck-column-title" aria-label={`${cards.length} cards in column`}>{cards.length}</div>
-        <div class="deck-column" data-zone={zone} data-column={column}><div class="deck-column-cards">{cards.map(card => {
+        <div class={`deck-column ${groupCreatures ? 'grouped' : ''}`} data-zone={zone} data-column={column}>{piles.map(pile => <div key={pile.kind} class={`deck-column-cards ${pile.cards.length ? 'populated' : ''}`} data-pile={pile.kind}>{pile.cards.map(card => {
           const d = getDef(card.def);
           return <button key={card.id} type="button" class={`deck-piece ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={d.name} data-piece={card.id} draggable={false}
             onPointerDown={e => {
@@ -135,7 +146,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
             onPointerEnter={() => { if (!drag.current?.moved) setPreviewDef(card.def); }} onFocus={() => setPreviewDef(card.def)}>
             {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <span>{d.name}</span>}
           </button>;
-        })}</div></div>
+        })}</div>)}</div>
       </div>;
     })}</div>
   </section>;
@@ -157,6 +168,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <div class="deck-confirm">
           {ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}
           <button class="deck-sort" disabled={disabled} onClick={sortByManaValue}>Sort by mana value</button>
+          <button class="deck-sort" aria-pressed={groupCreatures} disabled={disabled} onClick={() => setGroupCreatures(value => !value)}>Group creatures separately</button>
           <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
         </div>
       </aside>
