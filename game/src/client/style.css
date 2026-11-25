@@ -122,6 +122,8 @@ a { color: var(--red); }
 /* ----- the stack: a floating pile of cards at the left of the table ----- */
 /* Anchored at the top (not centred), so adding a card grows the pile downward instead of shifting it. */
 .stack-pile { position: absolute; left: 34px; top: 50%; transform: translateY(calc(var(--bf-w) * -1.05 * 88 / 63 / 2 - 24px)); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(var(--bf-w) * 1.05 + 30px); }
+/* The title and caption appear once the first card has landed on the pile (not before it arrives). */
+.stack-head, .stack-caption { animation: fade-in .2s ease-out .5s both; }
 .stack-head { font: 12px var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--page); background: var(--red); border-radius: 999px; padding: 1px 10px; }
 .stack-cards { position: relative; width: calc(var(--bf-w) * 1.05); height: calc(var(--bf-w) * 1.05 * 88 / 63 + (var(--n) - 1) * 22px); }
 .stack-card { position: absolute; left: 0; top: calc(var(--i) * 22px); width: 100%; aspect-ratio: 63 / 88; border-radius: 5%; cursor: pointer; animation: stack-in .25s ease-out; box-shadow: 0 6px 14px rgba(43,36,24,.45); transition: transform .15s; }
@@ -132,11 +134,17 @@ a { color: var(--red); }
 @keyframes stack-in { from { opacity: 0; transform: translateY(-30px) scale(1.06); } to { opacity: 1; transform: none; } }
 @keyframes stack-out { to { opacity: 0; transform: translate(60px, -40px) rotate(8deg) scale(.95); } }
 .stack-caption { background: var(--page); border: 1px solid var(--rule); border-radius: 6px; padding: 3px 7px; font-size: 11px; line-height: 1.25; text-align: center; box-shadow: 0 3px 8px rgba(43,36,24,.2); max-width: 170px; }
-.ability-card { width: 100%; height: 100%; border-radius: 5%; background: #efe2c4; border: 5px solid #1d1710; display: flex; flex-direction: column; overflow: hidden; box-shadow: inset 0 0 0 1px var(--gold); }
-.ability-art { height: 40%; background-color: #554; background-position: center 24%; background-size: 125% auto; background-repeat: no-repeat; border-bottom: 2px solid #1d1710; }
-.ability-label { font: 700 11px var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--page); background: var(--ink); padding: 1px 6px; }
-.ability-text { flex: 1; padding: 3px 5px; font-size: 10px; line-height: 1.2; overflow: hidden; color: var(--ink); }
-.ability-src { font: 10px var(--label); color: var(--ink-soft); padding: 0 6px 4px; }
+/* An ability on the stack is a card of its own (as on MTGO): black frame, the source's name and art,
+   a bar naming the kind of ability, then its text. Sizes follow the card's width so it reads the same
+   on the stack and enlarged. */
+.ability-card { container-type: inline-size; width: 100%; height: 100%; box-sizing: border-box; border-radius: 4.5%; background: #111; padding: 4.5%; display: flex; flex-direction: column; gap: 2.5%; overflow: hidden; }
+.ability-name, .ability-type { flex: none; border-radius: 3cqw / 50%; background: linear-gradient(#efe2c4, #d9c79c); box-shadow: inset 0 0 0 1px #8a6d2c; color: #1d1710;
+  font: 700 7.5cqw/1.35 var(--display); padding: 0 5%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ability-art { flex: none; height: 38%; border-radius: 2px; background-color: #554; background-position: center 23%; background-size: 118% auto; background-repeat: no-repeat; box-shadow: inset 0 0 0 1px #000; }
+.ability-type { font: 700 7cqw/1.4 var(--label); letter-spacing: .03em; }
+.ability-card.activated .ability-type { background: linear-gradient(#e3e7ea, #c4cbd0); box-shadow: inset 0 0 0 1px #6b7780; }
+.ability-text { flex: 1; min-height: 0; overflow: hidden; border-radius: 2px; background: #f4ecd8; color: #1d1710; padding: 4% 5%; font: 6.6cqw/1.25 var(--body, Georgia, serif); }
+.ability-text .sym { width: 1em; height: 1em; }
 
 /* ----- player badge & piles ----- */
 /* Life counters live off the table, in the strips beside each hand. */

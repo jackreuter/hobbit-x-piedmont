@@ -1402,12 +1402,15 @@ function StackPile({ s, rects, onHover, onClick }: { s: GameState; rects: Map<nu
 function StackFace({ s, it }: { s: GameState; it: StackItem }) {
   const d = getDef(it.def);
   if (it.kind === 'spell') return d.image ? <img src={d.image} alt={d.name} draggable={false} /> : <div class="textcard"><b>{d.name}</b></div>;
+  // An ability is drawn like a card of its own, as on MTGO: its source's name and art, what kind of
+  // ability it is, and the ability's text.
+  const kind = it.abilityKind === 'activated' ? 'Activated Ability' : 'Triggered Ability';
   return (
-    <div class="ability-card">
+    <div class={`ability-card ${it.abilityKind === 'activated' ? 'activated' : 'triggered'}`}>
+      <div class="ability-name">{d.name}</div>
       <div class="ability-art" style={d.image ? { backgroundImage: `url(${d.image})` } : undefined} />
-      <div class="ability-label">Ability</div>
+      <div class="ability-type">{kind}</div>
       <div class="ability-text"><SymText text={stackText(s, it).replace(`${d.name}: `, '')} /></div>
-      <div class="ability-src">{d.name}</div>
     </div>
   );
 }
