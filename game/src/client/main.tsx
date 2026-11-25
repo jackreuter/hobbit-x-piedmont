@@ -1354,7 +1354,7 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
       {q.options.map((t, i) => hosts[i] && createPortal(
         <div class={`dmg-ticker ${t.kind === 'player' ? 'on-player' : ''}`} key={i} onClick={(e) => e.stopPropagation()} title={t.kind === 'object' ? `${q.lethal[i]} is lethal` : undefined}>
           <button onClick={() => bump(i, -1)} disabled={split[i] === 0} aria-label="Less damage">−</button>
-          <b class={t.kind === 'object' && split[i] >= q.lethal[i] ? 'lethal' : ''}>{split[i]}</b>
+          <b>{split[i]}</b>
           <button onClick={() => bump(i, 1)} disabled={used >= q.total} aria-label="More damage">+</button>
         </div>,
         hosts[i]!,

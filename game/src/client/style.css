@@ -579,4 +579,3 @@ button.mana { min-width: 34px; }
 .dmg-ticker.on-player { top: auto; bottom: -14px; left: auto; right: 10px; transform: none; }
 .dmg-ticker button { width: 22px; height: 22px; padding: 0; border-radius: 50%; font: 700 14px/1 var(--label); }
 .dmg-ticker b { min-width: 22px; text-align: center; color: var(--page); font: 700 15px var(--label); }
-.dmg-ticker b.lethal { color: #f0a28c; }
