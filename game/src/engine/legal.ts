@@ -1,5 +1,6 @@
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, possibleBlockers, targetCandidates, type Action } from './engine';
+import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
+import { xCount } from './mana';
 import { getDef } from './registry';
 import { canBlock } from './engine';
 import { obj } from './state';
@@ -71,21 +72,32 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const opts = s.battlefield.filter((x) => x !== source && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
         return opts.length < spec.count ? null : sample(opts, spec.count, spec.count, r);
       };
-      const playable = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id)];
+      const playable = [
+        ...s.players[p].hand,
+        ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
+        ...s.players[p].graveyard.filter((id) => s.objects[id] && graveyardCost(s, s.objects[id]) !== undefined),
+      ];
       for (const id of playable) {
         if (!s.objects[id]) continue;
-        const def = getDef(obj(s, id).def);
+        const o = obj(s, id);
+        const def = getDef(o.def);
         if (def.types.includes('Land')) {
-          actions.push({ type: 'playLand', card: id });
+          if (o.zone !== 'graveyard') actions.push({ type: 'playLand', card: id });
           continue;
         }
-        const mode = def.spell?.modes ? Math.floor(r() * def.spell.modes.length) : undefined;
-        const specs = (mode !== undefined ? def.spell!.modes![mode] : def.spell)?.targets ?? [];
+        // Try the card's different ways of being cast: its Adventure, kicked, an X, an alternative cost.
+        const adventure = !!def.adventure && o.zone === 'hand' && r() < 0.5;
+        const sp = adventure ? def.adventure!.spell : def.spell;
+        const mode = sp?.modes ? Math.floor(r() * sp.modes.length) : undefined;
+        const specs = (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
         const t = randomTargets(s, specs, p, id, r);
-        const sacrifice = sacFor(def.additionalCost?.sacrifice, id);
-        if (!t || sacrifice === null) continue;
-        const alt = def.altCosts?.length && r() < 0.5 ? def.altCosts[0].name : undefined;
-        actions.push({ type: 'cast', card: id, targets: t, mode, alt, sacrifice });
+        const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
+        const sacrifice = sacFor(altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice, id);
+        const returned = sacFor(altDef?.returnPermanent, id);
+        if (!t || sacrifice === null || returned === null) continue;
+        const kicked = !adventure && def.kicker && o.zone !== 'graveyard' && r() < 0.5 ? 1 + Math.floor(r() * (def.kicker.multi ? 3 : 1)) : undefined;
+        const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;
+        actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined });
       }
       const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
       for (const id of sources) {
@@ -95,7 +107,11 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
           const t = randomTargets(s, ab.targets ?? [], p, id, r);
           const sacrifice = sacFor(ab.cost.sacrifice, id);
           if (!t || sacrifice === null) return;
-          actions.push({ type: 'activate', source: id, ability: i, targets: t, color: pick(['W', 'U', 'B', 'R', 'G'] as const, r), sacrifice });
+          const hand = s.players[p].hand.filter((x) => x !== id);
+          if (ab.cost.discard && hand.length < ab.cost.discard) return;
+          const discard = ab.cost.discard ? sample(hand, ab.cost.discard, ab.cost.discard, r) : undefined;
+          const color = ab.mana && ab.mana.produce !== 'any' ? pick(ab.mana.produce, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
+          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard });
         });
       }
       return { player: p, actions };

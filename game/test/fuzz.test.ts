@@ -1,6 +1,6 @@
 // Random bots play many full games. Catches crashes and broken invariants, not wrong rules.
 import '../src/cards';
-import { DECKS, withBasics } from '../src/decks';
+import { DECKS, unbuilt, withBasics } from '../src/decks';
 import { newGame } from '../src/engine/engine';
 import { randomStep } from '../src/engine/legal';
 import type { GameState } from '../src/engine/types';
@@ -52,4 +52,32 @@ describe('fuzz', () => {
     }
     expect(finished).toBeGreaterThan(25);
   });
+});
+
+describe('fuzz: every ready deck', () => {
+  const ready = Object.keys(DECKS).filter((k) => unbuilt(DECKS[k].cards).length === 0);
+  for (const a of ready) {
+    it(`${DECKS[a].pilot}: ${DECKS[a].name} plays games against every other ready deck`, () => {
+      let finished = 0, games = 0;
+      for (const b of ready) {
+        if (b === a) continue;
+        for (let g = 0; g < 2; g++) {
+          games++;
+          const seed = (a + b).split('').reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7) % 100000 + g;
+          const r = mulberry(seed);
+          let s = newGame({ decks: [withBasics(DECKS[a].cards), withBasics(DECKS[b].cards)], seed });
+          for (let i = 0; i < 6000 && !s.over; i++) {
+            try {
+              s = randomStep(s, r, 0.3);
+              checkInvariants(s);
+            } catch (e) {
+              throw new Error(`${DECKS[a].name} vs ${DECKS[b].name} game ${g} step ${i}: ${(e as Error).message}\n${s.log.slice(-15).join('\n')}`);
+            }
+          }
+          if (s.over) finished++;
+        }
+      }
+      expect(finished).toBeGreaterThan(games * 0.7);
+    });
+  }
 });
