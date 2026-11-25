@@ -3,7 +3,7 @@ import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action }
 import { xCount } from './mana';
 import { getDef } from './registry';
 import { canBlock } from './engine';
-import { obj } from './state';
+import { chars, obj } from './state';
 import type { GameState, ObjId, PlayerId, Question, Target } from './types';
 import type { SacrificeSpec, TargetSpec } from './def';
 
@@ -110,8 +110,19 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
           const hand = s.players[p].hand.filter((x) => x !== id);
           if (ab.cost.discard && hand.length < ab.cost.discard) return;
           const discard = ab.cost.discard ? sample(hand, ab.cost.discard, ab.cost.discard, r) : undefined;
+          let crew: ObjId[] | undefined;
+          if (ab.cost.tapPower) {
+            crew = [];
+            let sum = 0;
+            for (const x of s.battlefield) {
+              const xo = obj(s, x);
+              if (sum >= ab.cost.tapPower) break;
+              if (x !== id && xo.controller === p && !xo.tapped && chars(s, xo).types.includes('Creature')) { crew.push(x); sum += chars(s, xo).power; }
+            }
+            if (sum < ab.cost.tapPower) return;
+          }
           const color = ab.mana && ab.mana.produce !== 'any' ? pick(ab.mana.produce, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
-          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard });
+          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, crew });
         });
       }
       return { player: p, actions };

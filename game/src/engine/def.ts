@@ -50,6 +50,10 @@ export interface CostSpec {
   sacrifice?: SacrificeSpec;
   /** Discard this many cards as a cost; chosen in the activate action. */
   discard?: number;
+  /** Put counters on this permanent as a cost (e.g. a -0/-1 counter). */
+  addCounter?: { counter: string; count: number };
+  /** Tap untapped creatures you control with this much total power (crew). */
+  tapPower?: number;
 }
 
 export interface ActivatedDef {
@@ -58,7 +62,7 @@ export interface ActivatedDef {
   /** Zone the ability works from (default battlefield). */
   zone?: 'battlefield' | 'hand' | 'graveyard';
   /** Present for mana abilities, which resolve immediately without using the stack. */
-  mana?: { produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number) };
+  mana?: { produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>> };
   targets?: TargetSpec[];
   resolve?: (ctx: Ctx) => void;
   sorcery?: boolean;
@@ -206,4 +210,14 @@ export interface CardDef {
   flashIf?: (s: GameState, p: PlayerId) => boolean;
   /** As a permanent: triggered abilities of matching permanents its controller controls trigger an additional time. */
   doublesTriggers?: (s: GameState, self: GameObject, source: GameObject) => boolean;
+  /** As a permanent: extra +1/+1 counters whenever some would be put on a matching permanent. */
+  counterBonus?: (s: GameState, self: GameObject, target: GameObject, counter: string) => number;
+  /** As an attacking creature: it can't be blocked except by this many or more creatures. */
+  minBlockers?: number;
+  /** As a permanent: spells its controller may cast as though they had flash. */
+  grantsFlash?: (s: GameState, self: GameObject, spell: CardDef) => boolean;
+  /** An Adventure that's shuffled into the library afterwards instead of exiled (Whirlwing Stormbrood). */
+  adventureShuffles?: boolean;
+  /** Warp: cast from hand for this cost; exiled at the next end step, then castable from exile on a later turn. */
+  warp?: string;
 }

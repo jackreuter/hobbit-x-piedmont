@@ -5,7 +5,7 @@ import { xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
 import { chars } from '../engine/state';
-import type { GameState, ManaType, ObjId, PlayerId, StackItem, Step, Target } from '../engine/types';
+import type { GameObject, GameState, ManaType, ObjId, PlayerId, StackItem, Step, Target } from '../engine/types';
 
 export interface MenuItem {
   label: string;
@@ -28,6 +28,9 @@ export interface Build {
   returnInstead?: boolean;
   /** The chosen cards are discarded from hand (a discard cost) rather than sacrificed. */
   discardInstead?: boolean;
+  /** Crew N: the chosen creatures are tapped; done once their total power reaches N. */
+  crew?: number;
+  crewSum?: number;
   specs: TargetSpec[];
   targets: Target[][];
   step: number;                 // index of the spec being chosen
@@ -101,8 +104,10 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
     const discardSpec = ab.cost.discard ? { count: ab.cost.discard, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
-    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], discardSpec ?? ab.cost.sacrifice, colors && colors.length > 1 ? colors : undefined);
+    const crewSpec = ab.cost.tapPower ? { count: 99, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
+    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
     if (discardSpec) b.discardInstead = true;
+    if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
     items.push({ group: 'ability', label: ab.text, build: b });
   });
 
@@ -127,7 +132,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
 /** What the current build step is waiting for. */
 export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
   if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
-  if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
+  if (b.crew !== undefined) { if ((b.crewSum ?? 0) < b.crew) return 'sacrifice'; } else if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
   if (b.step < b.specs.length) return 'targets';
   return 'ready';
 }
@@ -151,6 +156,7 @@ export function finishBuild(b: Build): Action {
   if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
   if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };
+  if (b.crew !== undefined && b.action.type === 'activate') return { ...b.action, targets: b.targets, crew: b.sacrifice };
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
 }
 

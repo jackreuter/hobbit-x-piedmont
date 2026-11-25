@@ -45,6 +45,12 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
   if (amount <= 0) return;
   const live = s.objects[source.id];
   if (live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return; // prevented
+  if (s.turnFlags[`preventFrom:${source.controller}`] && (live ? chars(s, live).types : source.types).includes('Creature')) return; // Thwart the Enemy
+  // Isengard Unleashed: triple damage to an opponent or their permanents.
+  if (s.turnFlags[`triple:${source.controller}`]) {
+    const victim = target.kind === 'player' ? target.id : s.objects[target.id]?.controller;
+    if (victim !== undefined && victim !== source.controller) amount *= 3;
+  }
   if (target.kind === 'player') {
     s.players[target.id].life -= amount;
     log(s, `${getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
@@ -70,7 +76,16 @@ export function destroy(s: GameState, id: ObjId): void {
 export function sacrifice(s: GameState, id: ObjId): void {
   if (!exists(s, id, 'battlefield')) return;
   log(s, `${nameOf(s, id)} is sacrificed`);
-  moveObject(s, id, 'graveyard');
+  sacrificeQuiet(s, id);
+}
+
+/** Sacrifice without a log line (costs); tells triggers it was a sacrifice. */
+export function sacrificeQuiet(s: GameState, id: ObjId): ObjId | null {
+  const o = obj(s, id);
+  const snap = snapshot(s, o);
+  const n = moveObject(s, id, 'graveyard');
+  emit(s, { kind: 'sacrifice', obj: snap, controller: o.controller });
+  return n;
 }
 
 export function exile(s: GameState, id: ObjId): void {
@@ -90,6 +105,12 @@ export function discard(s: GameState, id: ObjId): void {
 export function addCounters(s: GameState, id: ObjId, counter: string, n: number): void {
   if (n <= 0 || !exists(s, id, 'battlefield')) return;
   const o = obj(s, id);
+  // "That many plus one" replacements (Kami of Whispered Hopes, Mauhúr).
+  for (const pid of s.battlefield) {
+    const src = s.objects[pid];
+    const f = getDef(src.def).counterBonus;
+    if (f && !chars(s, src).noAbilities) n += f(s, src, o, counter);
+  }
   const before = o.counters[counter] ?? 0;
   o.counters[counter] = before + n;
   emit(s, { kind: 'counters', obj: id, counter, amount: n, before });
@@ -287,6 +308,17 @@ registerSpecial('returnFromExile', {
     for (const id of data.ids as ObjId[]) {
       if (exists(ctx.s, id, 'exile')) moveObject(ctx.s, id, 'battlefield', { controller: obj(ctx.s, id).owner });
     }
+  },
+});
+
+registerSpecial('warpExile', {
+  text: () => 'Warp: exile it (it can be cast from exile on a later turn)',
+  resolve: (ctx, data) => {
+    const id = data.id as ObjId;
+    if (!exists(ctx.s, id, 'battlefield')) return;
+    const owner = obj(ctx.s, id).owner;
+    const n = moveObject(ctx.s, id, 'exile');
+    if (n !== null) ctx.s.mayPlay.push({ id: n, player: owner, untilTurn: 1e9, fromTurn: ctx.s.turn + 1 });
   },
 });
 

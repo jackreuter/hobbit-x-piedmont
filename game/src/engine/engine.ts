@@ -1,7 +1,7 @@
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, sacrificeQuiet } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
@@ -24,7 +24,7 @@ export type Action =
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
   }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[] }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; crew?: ObjId[] }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
@@ -324,6 +324,12 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     const afterwards = () => {
       if (!exists(s, item.obj, 'stack')) return;
       if (item.extra?.flashback) { moveObject(s, item.obj, 'exile'); return; }
+      if (adventure && !fizzle && d.adventureShuffles) {
+        const owner = s.objects[item.obj].owner;
+        moveObject(s, item.obj, 'library');
+        shuffle(s, s.players[owner].library);
+        return;
+      }
       if (adventure && !fizzle) {
         const n = moveObject(s, item.obj, 'exile');
         if (n !== null) s.mayPlay.push({ id: n, player: s.objects[n].owner, untilTurn: 1e9 });
@@ -343,6 +349,10 @@ function resolveTopTask(s: GameState, ask: Ask): void {
         const o = s.objects[n];
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         d.onResolve?.(s, n, item);
+        // Warp: exiled at the next end step, then castable from exile on a later turn.
+        if (item.alt === 'warp') {
+          s.delayed.push({ at: 'end', controller: item.controller, sourceId: n, source: snapshot(s, s.objects[n]), special: { name: 'warpExile', data: { id: n } } });
+        }
       }
     } else {
       log(s, `${name} resolves`);
@@ -431,6 +441,14 @@ function beginStep(s: GameState): void {
       return;
     case 'upkeep':
       emit(s, { kind: 'step', step: 'upkeep', active: a });
+      for (const d of s.delayed.filter((x) => x.at === 'upkeep')) {
+        s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
+      }
+      s.delayed = s.delayed.filter((x) => x.at !== 'upkeep');
+      givePriority(s);
+      return;
+    case 'main2':
+      emit(s, { kind: 'step', step: 'main2', active: a });
       givePriority(s);
       return;
     case 'end':
@@ -573,7 +591,7 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
 }
 
 function landLimit(s: GameState, p: PlayerId): number {
-  let n = 1;
+  let n = 1 + (Number(s.turnFlags[`extraLand:${p}`]) || 0);
   for (const id of s.battlefield) {
     const o = s.objects[id];
     const f = getDef(o.def).extraLands;
@@ -587,7 +605,7 @@ function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
   if (o.zone === 'graveyard') return o.owner === p && graveyardCost(s, o) !== undefined;
-  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn);
+  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn);
 }
 
 function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
@@ -630,7 +648,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (d.types.includes('Land')) return 'lands are played, not cast';
   if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
   const face = spellFace(d, !!a.adventure);
-  const instantSpeed = face.types.includes('Instant') || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
+  const grantedFlash = !!s.turnFlags[`flashAll:${p}`] || s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsFlash; return !!g && x.controller === p && g(s, x, d); });
+  const instantSpeed = face.types.includes('Instant') || grantedFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
   let specs: TargetSpec[];
@@ -667,11 +686,11 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
-  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode, extra };
+  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
   const perr = payWith(s, p, cost, a.pay);
   if (perr) return perr;
-  for (const id of sac) moveObject(s, id, 'graveyard');
+  for (const id of sac) sacrificeQuiet(s, id);
   for (const id of returned) moveObject(s, id, 'hand');
   const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
@@ -704,6 +723,13 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const serr = validateSacrifice(s, p, c.sacrifice, sac, o.id);
   if (serr) return serr;
   if (c.payLife && s.players[p].life < c.payLife) return 'not enough life';
+  // Crew: tap creatures with enough total power.
+  const crew = a.crew ?? [];
+  if (c.tapPower) {
+    if (new Set(crew).size !== crew.length) return 'choose different creatures to crew';
+    for (const id of crew) { const x = s.objects[id]; if (!x || x.zone !== 'battlefield' || x.controller !== p || x.tapped || id === o.id || !isCreature(s, x)) return 'crew with untapped creatures you control'; }
+    if (crew.reduce((n, id) => n + chars(s, obj(s, id)).power, 0) < c.tapPower) return `crew ${c.tapPower}: tap creatures with total power ${c.tapPower} or more`;
+  } else if (crew.length) return 'there is no crew cost';
   const toDiscard = a.discard ?? [];
   if (c.discard) {
     if (toDiscard.length !== c.discard || new Set(toDiscard).size !== toDiscard.length) return `discard ${c.discard} card${c.discard > 1 ? 's' : ''}`;
@@ -719,7 +745,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (ab.mana) {
     const opts = ab.mana.produce === 'any' ? (['W', 'U', 'B', 'R', 'G'] as ManaType[]) : ab.mana.produce;
     color = a.color ?? (opts.length === 1 ? opts[0] : undefined);
-    if (!color || !opts.includes(color)) return 'choose a mana color';
+    if (!ab.mana.fixed && (!color || !opts.includes(color))) return 'choose a mana color';
   }
 
   const source = snapshot(s, o);
@@ -736,9 +762,12 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   for (const id of sac) {
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
     extra.sacrificedPower = chars(s, obj(s, id)).power;
-    moveObject(s, id, 'graveyard');
+    if (getDef(obj(s, id).def).supertypes?.includes('Legendary')) extra.sacrificedLegendary = 1;
+    sacrificeQuiet(s, id);
   }
-  if (c.sacrificeSelf) moveObject(s, o.id, 'graveyard');
+  if (c.addCounter) o.counters[c.addCounter.counter] = (o.counters[c.addCounter.counter] ?? 0) + c.addCounter.count;
+  for (const id of crew) obj(s, id).tapped = true;
+  if (c.sacrificeSelf) sacrificeQuiet(s, o.id);
   let cycled: ObjId | null = null;
   if (c.discardSelf) {
     log(s, `${s.players[p].name} discards ${d.name}`);
@@ -748,6 +777,11 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (c.exileSelf) moveObject(s, o.id, 'exile');
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
+  if (ab.mana?.fixed) {
+    for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
+    emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
+    return;
+  }
   if (ab.mana) {
     s.players[p].manaPool[color!] += manaAmount(s, ab, o);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
@@ -1024,11 +1058,14 @@ function declareBlockers(s: GameState, blocks: { blocker: ObjId; attacker: ObjId
   for (const a of c.attackers) {
     const n = blocks.filter((b) => b.attacker === a).length;
     if (n === 1 && hasKw(s, obj(s, a), 'menace')) return `${nameOf(s, a)} has menace: block it with two or more creatures`;
+    const min = getDef(obj(s, a).def).minBlockers;
+    if (n > 0 && min && n < min && !lostAbilities(s, obj(s, a))) return `${nameOf(s, a)} can't be blocked except by ${min} or more creatures`;
   }
   s.pending = null;
   c.blocks = [...blocks];
   c.blocked = [...new Set(blocks.map((b) => b.attacker))];
   for (const b of blocks) log(s, `${nameOf(s, b.blocker)} blocks ${nameOf(s, b.attacker)}`);
+  for (const atk of c.blocked) emit(s, { kind: 'blocked', attacker: atk, blockers: blocks.filter((b) => b.attacker === atk).map((b) => b.blocker) });
   return;
 }
 

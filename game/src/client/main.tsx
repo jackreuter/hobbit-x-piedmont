@@ -559,7 +559,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (!candKeys.has(key(t))) return false;
     if (need === 'sacrifice' && t.kind === 'object') {
       const sac = build.sacrifice.includes(t.id) ? build.sacrifice.filter((x) => x !== t.id) : [...build.sacrifice, t.id];
-      advanceBuild({ ...build, sacrifice: sac });
+      const crewSum = build.crew !== undefined ? sac.reduce((n, id) => n + chars(s, s.objects[id]).power, 0) : undefined;
+      advanceBuild({ ...build, sacrifice: sac, ...(crewSum !== undefined ? { crewSum } : {}) });
       return true;
     }
     if (need === 'targets') {
@@ -1255,7 +1256,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     return (
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
-        {need === 'sacrifice' && <div>{build.sac!.prompt}: click {build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted {build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}.</div>}
+        {need === 'sacrifice' && <div>{build.sac!.prompt}{build.crew !== undefined ? ` (so far ${build.crewSum ?? 0})` : `: click ${build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted ${build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}`}.</div>}
         {need === 'targets' && <div>{chooseTargets(spec.min ?? 1, spec.max ?? 1)}</div>}
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (

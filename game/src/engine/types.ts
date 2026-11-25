@@ -89,6 +89,8 @@ export interface StackItem {
   extra?: Record<string, number>; // e.g. sacrificed creature's toughness
   mode?: number;             // chosen mode of a modal spell
   special?: Special;         // engine-defined ability (ward, delayed triggers)
+  /** The alternative cost it was cast for (e.g. warp). */
+  alt?: string;
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */
@@ -98,7 +100,7 @@ export interface Special {
 }
 
 export interface DelayedTrigger {
-  at: 'end';
+  at: 'end' | 'upkeep';
   controller: PlayerId;
   sourceId: ObjId;
   source: Snapshot;
@@ -114,6 +116,8 @@ export interface MayPlay {
   free?: boolean;
   /** Exiled instead of going to the graveyard after it resolves (cast from a graveyard). */
   exileAfter?: boolean;
+  /** Only from this turn on (warp: "on a later turn"). */
+  fromTurn?: number;
 }
 
 export type Duration = 'eot';
@@ -139,7 +143,11 @@ export type GameEvent =
   | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
   | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean }
   /** The beginning of a step (upkeep, beginning of combat, end step). */
-  | { kind: 'step'; step: Step; active: PlayerId };
+  | { kind: 'step'; step: Step; active: PlayerId }
+  /** A permanent was sacrificed. */
+  | { kind: 'sacrifice'; obj: Snapshot; controller: PlayerId }
+  /** An attacking creature became blocked. */
+  | { kind: 'blocked'; attacker: ObjId; blockers: ObjId[] };
 
 export interface PendingTrigger {
   def: string;
