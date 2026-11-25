@@ -137,7 +137,7 @@ body:has(.setup) {
 .half.top > .piles { align-self: flex-start; }
 .half.bottom > .piles { align-self: flex-end; }
 .field { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
-.row-field { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: center; min-height: calc(var(--land-w) * 1.4); }
+.row-field { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: center; min-height: calc(var(--land-w) * 1.4); }
 .row-field.creatures { min-height: calc(var(--bf-w) * 1.4 + var(--step)); } /* + room to step forward */
 .half.top .row-field { align-items: flex-start; }
 .field.top { flex-direction: column-reverse; }
