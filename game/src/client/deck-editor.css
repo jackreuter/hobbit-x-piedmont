@@ -19,7 +19,7 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-piece img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 .deck-confirm { padding-top: 6px; border-top: 1px solid var(--rule); margin-top: 6px; }
 .deck-footer { margin-top: auto; }
-.deck-ready-message { font-size: 13px; text-align: center; padding-top: 8px; }
+.deck-ready-message { font-size: 13px; font-style: italic; text-align: center; padding-top: 8px; }
 .deck-actions { display: flex; gap: 6px; padding-top: 8px; }
 .deck-actions button { flex: 1; white-space: nowrap; padding: 5px 6px; font-size: 12px; }
 .deck-confirm > span { display: block; font-size: 13px; margin-bottom: 8px; }

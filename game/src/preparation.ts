@@ -33,6 +33,6 @@ export function bothReady(players: (PreparedSeat | null)[]): boolean {
 }
 
 export function preparationStatus(player: WaitingRoom['players'][number]): string {
-  if (!player) return 'Waiting for opponent';
+  if (!player) return 'No opponent';
   return `${player.name} ${player.ready ? 'confirmed deck' : 'joined'}`;
 }

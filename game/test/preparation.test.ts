@@ -36,7 +36,7 @@ describe('deck preparation', () => {
 
 it('shows preparation status for empty, joined and confirmed seats', () => {
   const eric = { name: 'Eric', deckName: 'Elves', ready: false };
-  expect(preparationStatus(null)).toBe('Waiting for opponent');
+  expect(preparationStatus(null)).toBe('No opponent');
   expect(preparationStatus(eric)).toBe('Eric joined');
   expect(preparationStatus({ ...eric, ready: true })).toBe('Eric confirmed deck');
 });
