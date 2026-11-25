@@ -29,6 +29,7 @@ interface Meta {
   players?: [Seated | null, Seated | null]; // missing in games made before the lobby
   over?: boolean;
   cancelled?: boolean;
+  cancelBy?: PlayerId;
   ended?: string;
 }
 
@@ -52,6 +53,7 @@ export interface Proposal {
 }
 
 export type ClientMsg =
+  | { t: 'cancelGame'; request: 'propose' | 'accept' | 'decline' | 'withdraw' }
   | { t: 'deck'; deck: string[]; ready: boolean }
   | { t: 'act'; action: Action; auto?: boolean }
   | { t: 'rewind'; to: number; label?: string }
@@ -64,9 +66,10 @@ export type ClientMsg =
 export type ServerMsg =
   | {
     t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null; freeUndo: boolean;
-    proposal: Proposal | null; rev: number; online: [boolean, boolean];
+    proposal: Proposal | null; rev: number; online: [boolean, boolean]; cancelBy: PlayerId | null;
   }
   | ({ t: 'waiting' } & WaitingRoom)
+  | { t: 'cancelled' }
   | { t: 'error'; msg: string };
 
 const json = (data: unknown, status = 200) =>
@@ -228,7 +231,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     const msg: ServerMsg = {
       t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
-      proposal: this.proposal, rev: this.rev, online: this.online(),
+      proposal: this.proposal, rev: this.rev, online: this.online(), cancelBy: this.meta?.cancelBy ?? null,
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
@@ -276,6 +279,25 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (!this.sess) return;
     const s = this.sess!;
+    if (msg.t === 'cancelGame') {
+      if (s.state.over || this.meta!.over) return;
+      const by = this.meta!.cancelBy;
+      if (msg.request === 'propose' && by === undefined) this.meta!.cancelBy = seat;
+      else if (msg.request === 'accept' && by !== undefined && by !== seat) {
+        this.meta!.cancelled = true;
+        await this.ctx.storage.put('meta', this.meta);
+        const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
+        await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
+        for (const socket of this.ctx.getWebSockets()) {
+          try { socket.send(JSON.stringify({ t: 'cancelled' } satisfies ServerMsg)); socket.close(1000, 'Game cancelled by agreement'); } catch { /* already closing */ }
+        }
+        return;
+      } else if ((msg.request === 'decline' && by !== undefined && by !== seat) || (msg.request === 'withdraw' && by === seat)) delete this.meta!.cancelBy;
+      else return;
+      await this.ctx.storage.put('meta', this.meta);
+      this.broadcast();
+      return;
+    }
     this.lastLog = s.data.actions.map((a) => ({ ...a }));
     const fail = (m: string) => ws.send(JSON.stringify({ t: 'error', msg: m } satisfies ServerMsg));
     try {

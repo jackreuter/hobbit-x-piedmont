@@ -360,6 +360,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     try { localStorage.setItem('hobbit-manual', next ? 'on' : 'off'); } catch { /* storage unavailable */ }
   };
   const [panelOpen, setPanelOpen] = useState(() => { try { return localStorage.getItem('hobbit-panel') !== 'closed'; } catch { return true; } });
+  const cancelRequestedBy = ctl.kind === 'online' ? (ctl as OnlineController).cancelBy : null;
+  useEffect(() => {
+    if (cancelRequestedBy !== null && cancelRequestedBy !== ctl.seat) setPanelOpen(true);
+  }, [cancelRequestedBy, ctl.seat]);
   const togglePanel = () => {
     const next = !panelOpen;
     setPanelOpen(next);
@@ -911,7 +915,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <Preview def={hover} />
         <div class="controls">
           <div class="row tight">
-            <button title="Ctrl/⌘+Z undoes a mana tap instantly" onClick={() => { const me = ctl.seat ?? decider; if (ctl.canFreeUndo(me)) quickUndo(); else if (ctl.undoTo !== null) rewind(ctl.undoTo, 'the last move'); }} disabled={ctl.undoTo === null || !!ctl.proposal}>Undo last move</button>
+            {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}
             <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
             <button onClick={onQuit}>{isOnline ? 'Leave' : 'New game'}</button>
           </div>
@@ -970,6 +974,9 @@ function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; v
   return (
     <div class="online-info small">
       <div>You are <b>{s.players[viewer].name}</b>. {s.players[opp].name} is {ctl.online[opp] ? <span class="ok">online</span> : <span class="muted">not connected</span>}.</div>
+      {!s.over && ctl.cancelBy !== null && <div class="cancel-game-request" role="status">
+        {ctl.cancelBy === viewer ? <><p>Waiting for {s.players[opp].name} to agree to cancel.</p><button disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('withdraw')}>Withdraw request</button></> : <><p>{s.players[opp].name} wants to cancel this game. No result will be recorded.</p><div class="row tight"><button class="primary" disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('accept')}>Agree to cancel</button><button disabled={ctl.status !== 'open'} onClick={() => ctl.requestCancellation('decline')}>Keep playing</button></div></>}
+      </div>}
     </div>
   );
 }

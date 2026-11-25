@@ -192,6 +192,8 @@ export class OnlineController extends Base implements Controller {
   status: 'connecting' | 'open' | 'closed' = 'connecting';
   /** Before the game starts: our seat and who has sat down so far. */
   waiting: WaitingRoom | null = null;
+  cancelBy: PlayerId | null = null;
+  requestCancellation(request: 'propose' | 'accept' | 'decline' | 'withdraw'): void { this.send({ t: 'cancelGame', request }); }
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
@@ -220,6 +222,11 @@ export class OnlineController extends Base implements Controller {
       } catch {
         return;
       }
+      if (msg.t === 'cancelled') {
+        this.close();
+        location.hash = '';
+        return;
+      }
       if (msg.t === 'waiting') {
         this.seat = msg.seat as PlayerId;
         this.waiting = { seat: msg.seat, players: msg.players, deck: msg.deck, pool: msg.pool } as WaitingRoom;
@@ -233,6 +240,7 @@ export class OnlineController extends Base implements Controller {
         this.undoTo = msg.undoTo as number | null;
         this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
         this.proposal = msg.proposal as Proposal | null;
+        this.cancelBy = (msg.cancelBy ?? null) as PlayerId | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
         this.emit();

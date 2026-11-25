@@ -29,4 +29,9 @@ y.clear();y.send({t:'deck',deck:second.deck,ready:true});await y.wait(m=>m.t==='
 z.send({t:'deck',deck:first.deck,ready:true});const state=await z.wait(m=>m.t==='state');await y.wait(m=>m.t==='state');assert.equal(state.state.players[0].library.length+state.state.players[0].hand.length,40);
 assert.equal((await fetch(`${base}/api/games/${a.id}/cancel`,{method:'POST'})).status,409);
 z.clear();z.send({t:'deck',deck:first.deck,ready:false});await z.wait(m=>m.t==='error'&&m.msg.includes('already started'));
-z.ws.close();y.ws.close();console.log('PASS: dead-room cancellation, active-room protection, private pools, exact size/copy validation, both-ready start, edit/unready, reconnect, and post-start lock.');
+z.clear();y.clear();z.send({t:'cancelGame',request:'propose'});await y.wait(m=>m.t==='state'&&m.cancelBy===0);
+z.send({t:'cancelGame',request:'accept'});z.send({t:'cancelGame',request:'withdraw'});await z.wait(m=>m.t==='state'&&m.cancelBy===null);assert(!z.messages.some(m=>m.t==='cancelled'));
+z.clear();y.clear();z.send({t:'cancelGame',request:'propose'});await y.wait(m=>m.t==='state'&&m.cancelBy===0);y.send({t:'cancelGame',request:'decline'});await z.wait(m=>m.t==='state'&&m.cancelBy===null);
+z.clear();y.clear();z.send({t:'cancelGame',request:'propose'});await y.wait(m=>m.t==='state'&&m.cancelBy===0);y.send({t:'cancelGame',request:'accept'});await z.wait(m=>m.t==='cancelled');await y.wait(m=>m.t==='cancelled');
+const afterCancel=await (await fetch(base+'/api/lobby')).json();assert(![...afterCancel.games,...afterCancel.past].some(g=>g.id===a.id));
+z.ws.close();y.ws.close();console.log('PASS: mutual cancellation (accept/decline/withdraw, no self-approval, no result), dead-room cancellation, active-room protection, private pools, exact size/copy validation, both-ready start, edit/unready, reconnect, and post-start lock.');
