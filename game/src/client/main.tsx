@@ -1030,7 +1030,7 @@ function Counters({ counters }: { counters: Record<string, number> }) {
         const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? (FULL_NAME_COUNTERS.has(k) ? k : k.slice(0, 4)) : kind === 'charge' ? '⚡' : k.slice(0, 3);
         return (
           <div class="coin-stack" key={k} title={`${n} ${k} counter${n > 1 ? 's' : ''}`}>
-            <div class={`coin k-${kind} ${FULL_NAME_COUNTERS.has(k) ? 'wide' : ''}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
+            <div class={`coin k-${kind} ${FULL_NAME_COUNTERS.has(k) ? 'wide' : ''} ${k === 'menace' ? 'two-line' : ''}`} style={{ '--n': n } as Record<string, number>}>{k === 'menace' ? <span aria-label="menace">MEN<br />ACE</span> : face}</div>
             {n > 1 && kind !== 'lore' && kind !== 'plus' && kind !== 'minus' && <div class="coin-n">×{n}</div>}
           </div>
         );
