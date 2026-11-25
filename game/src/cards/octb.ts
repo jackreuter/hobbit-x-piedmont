@@ -318,9 +318,16 @@ export const OCT_B: CardDef[] = [
     })],
   }),
   card('thb-133', { spell: { targets: [TT.any()], resolve: (c) => { dealDamage(c.s, srcSnap(c), c.targets[0][0], 3); scry(c, 1); } } }), // Fateful End
-  card('thb-16', { spell: { targets: [T.where('Target creature or enchantment', (s, o) => chars(s, o).types.some((t) => t === 'Creature' || t === 'Enchantment'))], resolve: (c) => flicker(c, [firstObj(c)!]) } }), // Flicker of Fate
+  card('thb-16', { spell: { targets: [T.where('Target creature or enchantment', (s, o) => chars(s, o).types.some((t) => t === 'Creature' || t === 'Enchantment'))], resolve: (c) => {
+    // Exile it, then return it right away under its owner's control.
+    const id = firstObj(c)!;
+    if (!exists(c.s, id, 'battlefield')) return;
+    const owner = obj(c.s, id).owner;
+    const n = moveObject(c.s, id, 'exile');
+    if (n !== null) moveObject(c.s, n, 'battlefield', { controller: owner });
+  } } }), // Flicker of Fate
 ];
 
 register(...OCT_B);
 
-void [exile, anotherEnters, dies];
+void [exile, anotherEnters, dies, flicker];

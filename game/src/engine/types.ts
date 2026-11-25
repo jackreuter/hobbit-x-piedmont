@@ -54,6 +54,8 @@ export interface Snapshot {
   types: CardType[];
   subtypes: string[];
   keywords: Keyword[];
+  /** Its card-specific notes (e.g. what it exiled "until it leaves"). */
+  memory?: Record<string, number | string>;
 }
 
 export interface PlayerState {

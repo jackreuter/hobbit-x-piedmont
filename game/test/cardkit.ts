@@ -26,7 +26,7 @@ export function activate(s: GameState, p: PlayerId, key: string, ability: number
 }
 
 /** Default answer to a question (first legal choice). */
-function defaultAnswer(q: Question): unknown {
+export function defaultAnswer(q: Question): unknown {
   switch (q.kind) {
     case 'yesno': return true;
     case 'option': return 0;
@@ -69,3 +69,6 @@ export const tgt = (id: ObjId) => ({ kind: 'object' as const, id });
 export const player = (id: PlayerId) => ({ kind: 'player' as const, id });
 /** Index of an object among a targets question's options. */
 export const pick = (id: ObjId) => (q: Question) => q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === id)] : [id];
+
+/** Answer targets questions by picking this object; anything else gets the default. */
+export const target = (id: ObjId) => (q: Question) => q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === id)] : defaultAnswer(q);

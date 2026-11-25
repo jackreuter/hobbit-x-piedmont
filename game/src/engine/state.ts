@@ -138,6 +138,7 @@ export function snapshot(s: GameState, o: GameObject): Snapshot {
     id: o.id, def: o.def, owner: o.owner, controller: o.controller, zone: o.zone, token: o.token,
     counters: { ...o.counters }, power: c.power, toughness: c.toughness,
     types: c.types, subtypes: c.subtypes, keywords: [...c.keywords],
+    ...(o.memory ? { memory: { ...o.memory } } : {}),
   };
 }
 
