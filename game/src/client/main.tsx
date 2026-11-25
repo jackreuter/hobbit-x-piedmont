@@ -995,7 +995,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const d = getDef(o.def);
   const onBf = o.zone === 'battlefield';
   const pt = onBf ? ptOf(s, id) : null;
-  // Zzz from when it arrives until the start of its controller's next turn (it can't attack or tap until then).
+  // Mark creatures that have not been controlled since their controller's turn began.
   const sick = onBf && chars(s, o).types.includes('Creature') && summoningSick(s, o) && !hasKw(s, o, 'haste');
   const cls = [
     'card', size, p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
@@ -1008,7 +1008,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
       )}
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
       <Counters counters={o.counters} />
-      {sick && <div class="sick" title="Summoning sick: can't attack or tap this turn">zZ</div>}
+      {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src="/art/summoning-sickness.svg" alt="Summoning sickness" draggable={false} /></div>}
       {d.partial && <div class="partial" title={d.partial}>!</div>}
     </div>
   );
