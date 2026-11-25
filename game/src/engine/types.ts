@@ -110,6 +110,8 @@ export interface MayPlay {
   untilTurn: number;         // through the end of this turn number
   /** May be cast without paying its mana cost. */
   free?: boolean;
+  /** Exiled instead of going to the graveyard after it resolves (cast from a graveyard). */
+  exileAfter?: boolean;
 }
 
 export type Duration = 'eot';

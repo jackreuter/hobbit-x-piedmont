@@ -99,7 +99,11 @@ export function chars(s: GameState, o: GameObject): Chars {
       charsDepth--;
     }
   }
-  const run = (layer: string) => statics.filter((x) => x.layer === layer).forEach((x) => x.run());
+  // Statics apply with the same guard: anything they look up sees base characteristics (no loops).
+  const run = (layer: string) => {
+    charsDepth++;
+    try { statics.filter((x) => x.layer === layer).forEach((x) => x.run()); } finally { charsDepth--; }
+  };
 
   run('4');
   for (const e of s.effects) if (e.kind === 'types' && e.objs.includes(o.id)) for (const t of e.addTypes) if (!c.types.includes(t)) c.types.push(t);

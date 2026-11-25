@@ -159,7 +159,7 @@ export interface CardDef {
   /** Generic mana reduction for this spell, decided at cast time (may depend on chosen targets). */
   costReduction?: (s: GameState, controller: PlayerId, targets: Target[][]) => number;
   /** As a permanent: reduce the generic cost of spells `caster` casts. */
-  spellCostReduction?: (s: GameState, self: GameObject, caster: PlayerId, spell: CardDef) => number;
+  spellCostReduction?: (s: GameState, self: GameObject, caster: PlayerId, spell: CardDef, from: 'hand' | string) => number;
   /** As a permanent: extra land plays for its controller each turn. */
   extraLands?: (s: GameState, self: GameObject) => number;
   /** As a permanent: other objects that lose all abilities (checked without computing characteristics). */

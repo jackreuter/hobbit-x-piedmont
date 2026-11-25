@@ -44,8 +44,9 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   if (!o) return [];
   const d = getDef(o.def);
   const items: MenuItem[] = [];
-  const fromGraveyard = o.zone === 'graveyard' && o.owner === p ? graveyardCost(s, o) : undefined;
-  const playable = (o.zone === 'hand' && o.owner === p) || (o.zone === 'exile' && s.mayPlay.some((m) => m.id === id && m.player === p)) || fromGraveyard !== undefined;
+  const permitted = (o.zone === 'exile' || o.zone === 'graveyard') && s.mayPlay.some((m) => m.id === id && m.player === p && m.untilTurn >= s.turn);
+  const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) : undefined;
+  const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined;
   if (playable) {
     if (d.types.includes('Land')) {
       if (o.zone !== 'graveyard') items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });

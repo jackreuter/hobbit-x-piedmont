@@ -17,6 +17,8 @@ import {
 } from './lib';
 import './nov1';
 import './nov1b';
+import './octa';
+import './octb';
 
 // ---------- basics and tokens ----------
 

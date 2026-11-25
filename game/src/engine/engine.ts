@@ -11,7 +11,7 @@ import {
   snapshot, summoningSick,
 } from './state';
 import type {
-  Decision, GameObject, GameState, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task,
+  Decision, GameObject, GameState, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task, ZoneName,
 } from './types';
 
 export type Action =
@@ -585,6 +585,7 @@ function landLimit(s: GameState, p: PlayerId): number {
 /** Can p play/cast this card from where it is (hand, or exile with permission)? */
 function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
+  if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
   if (o.zone === 'graveyard') return o.owner === p && graveyardCost(s, o) !== undefined;
   return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn);
 }
@@ -612,12 +613,12 @@ function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | unde
 }
 
 /** Total generic reduction for a spell from the card itself and from permanents (e.g. Highspire Bell-Ringer). */
-function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[][]): number {
+function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[][], from: ZoneName = 'hand'): number {
   let n = d.costReduction?.(s, p, targets) ?? 0;
   for (const id of s.battlefield) {
     const src = s.objects[id];
     const f = getDef(src.def).spellCostReduction;
-    if (f && !chars(s, src).noAbilities) n += f(s, src, p, d);
+    if (f && !chars(s, src).noAbilities) n += f(s, src, p, d, from);
   }
   return n;
 }
@@ -662,7 +663,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = {};
   if (a.adventure) extra.adventure = 1;
-  if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback) extra.flashback = 1; }
+  const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p);
+  if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets, mode: a.mode, extra };
@@ -848,15 +850,16 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
 
 function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][]): ManaCost {
   const o = s.objects[a.card];
+  const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
   const base = a.adventure ? d.adventure?.cost
-    : o?.zone === 'graveyard' ? graveyardCost(s, o)
+    : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
     : d.cost;
   if (o?.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.free)) return parseCost(''); // without paying its mana cost
   let cost = parseCost(base);
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
-  cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets));
+  cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
   return cost;
 }
 
