@@ -140,6 +140,7 @@ body:has(.setup) {
 .row-field { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: center; min-height: calc(var(--land-w) * 1.4); }
 .row-field.creatures { min-height: calc(var(--bf-w) * 1.4 + var(--step)); } /* + room to step forward */
 .half.top .row-field { align-items: flex-start; }
+.field.top { flex-direction: column-reverse; }
 
 /* The middle of the table is just a gold line between the two sides. */
 
@@ -209,6 +210,7 @@ body:has(.setup) {
 .pile.library { cursor: default; }
 .pile .card.pile, .pile-empty { width: var(--land-w); aspect-ratio: 63 / 88; border-radius: 5%; }
 
+.half.bottom .pile .card.pile, .half.bottom .fan { transform: translate(var(--lift-x, 0), var(--lift-y, 0)); }
 .pile-empty { border: 1.5px dashed rgba(239,230,208,.35); }
 /* A pile looks like a stack of real cards: thin edges peeking out under the top card. */
 .pile-top { border-radius: 5%; line-height: 0; }
@@ -554,11 +556,29 @@ button.mana { min-width: 34px; }
 .ability-text .sym, .ability-text img { display: inline-block; vertical-align: -.15em; }
 /* Life changes float up from the life total: red −N for damage or loss, green +N for gains. */
 .life { position: relative; }
-.life-pop { position: absolute; left: 50%; top: 0; transform: translateX(-50%); pointer-events: none; font: 700 26px/1 var(--display); white-space: nowrap;
-  text-shadow: 0 1px 0 var(--page), 0 0 6px rgba(255,255,255,.8); animation: life-pop 1.4s ease-out forwards; z-index: 5; }
-.life-pop.down { color: var(--red); }
-.life-pop.up { color: var(--green); }
-@keyframes life-pop { 0% { opacity: 0; transform: translate(-50%, 4px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, -10px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -46px) scale(1); } }
+.life-pop { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); pointer-events: none; font: 700 44px/1 var(--display); white-space: nowrap;
+  padding: 4px 12px 6px; border-radius: 999px; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85);
+  animation: life-pop 2.1s cubic-bezier(.2,.8,.3,1) forwards; z-index: 40; }
+.life-pop.down { background: #b0261a; }
+.life-pop.up { background: #2f7a3a; }
+@keyframes life-pop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.5); }
+  12% { opacity: 1; transform: translate(-50%, -18px) scale(1.25); }
+  25% { transform: translate(-50%, -22px) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -64px) scale(1); }
+}
+/* The whole badge flashes, and shakes on damage; the number pulses. */
+.player-badge { position: relative; }
+.life-flash { position: absolute; inset: -3px; border-radius: 14px; pointer-events: none; z-index: 3; animation: life-flash 1.1s ease-out forwards; }
+.life-flash.down { background: rgba(200, 30, 20, .55); box-shadow: 0 0 0 3px #c0281b, 0 0 28px 6px rgba(220, 40, 25, .8); }
+.life-flash.up { background: rgba(60, 160, 70, .45); box-shadow: 0 0 0 3px #3a8f45, 0 0 28px 6px rgba(70, 180, 80, .7); }
+@keyframes life-flash { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
+.player-badge:has(.life-flash.down) { animation: badge-shake .5s ease-in-out; }
+@keyframes badge-shake { 0%, 100% { translate: 0 0; } 15% { translate: -7px 0; } 30% { translate: 6px 0; } 45% { translate: -5px 0; } 60% { translate: 4px 0; } 75% { translate: -2px 0; } }
+.life.hit { animation: life-bump .6s ease-out; z-index: 4; }
+@keyframes life-bump { 0% { transform: scale(1); } 25% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.life.hit.up { color: var(--green); transition: color 1s; }
 
 /* After the game: a small panel centered on the table (result, leave). */
 .over-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 8px;

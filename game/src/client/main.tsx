@@ -1122,7 +1122,9 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
       )}
     </div>
   );
-  return <div class="field">{side === 'top' ? <>{landRow}{creatures}</> : <>{creatures}{landRow}</>}</div>;
+  // The top half lays its rows out from the middle up (column-reverse), so if a row grows (equipment
+  // peeking above a creature) the extra spills up under the hand, never down over the phase bar.
+  return <div class={`field ${side}`}>{creatures}{landRow}</div>;
 }
 
 /** A pile drawn as a real stack: one card edge per couple of cards, so its height shows how many there are. */
@@ -1131,9 +1133,9 @@ function stackStyle(n: number, edge: [string, string]): Record<string, string> {
   const shadows: string[] = [];
   for (let i = 1; i <= layers; i++) shadows.push(`${(i * 0.45).toFixed(2)}px ${(i * 0.9).toFixed(2)}px 0 ${i % 2 ? edge[0] : edge[1]}`);
   shadows.push(`${(layers * 0.45 + 2).toFixed(1)}px ${(layers * 0.9 + 4).toFixed(1)}px 8px rgba(0,0,0,.45)`);
-  // The card edges fall down-right of the top card; the top card is lifted up-left by the same amount, so the
-  // whole stack sits in its slot (its base on the slot outline, like the empty piles beside it).
-  return { boxShadow: shadows.join(', '), transform: `translate(${-(layers * 0.45).toFixed(1)}px, ${-(layers * 0.9).toFixed(1)}px)` };
+  // The card edges fall down-right of the top card. Your piles lift the top card up-left by that much so the
+  // stack's base sits on the slot outline; the opponent's keep the top card in the slot, clear of the label.
+  return { boxShadow: shadows.join(', '), '--lift-x': `${-(layers * 0.45).toFixed(1)}px`, '--lift-y': `${-(layers * 0.9).toFixed(1)}px` };
 }
 
 const FAN_MAX = 8;
@@ -1190,7 +1192,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
   const targetable = !!cardProps.playerTargets?.has(p);
   return (
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
-      <div class="life" title="Life">{pl.life}<LifePop life={pl.life} /></div>
+      <LifeTotal life={pl.life} />
       <div class="badge-info">
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
@@ -1363,8 +1365,9 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
   );
 }
 
-/** A floating −N / +N each time a life total changes. */
-function LifePop({ life }: { life: number }) {
+/** The life total. Each change flashes the whole badge (red and a shake for damage or loss, green for a gain),
+ *  pulses the number, and floats a big −N / +N up from it. */
+function LifeTotal({ life }: { life: number }) {
   const last = useRef(life);
   const [pops, setPops] = useState<{ key: number; d: number }[]>([]);
   useEffect(() => {
@@ -1373,9 +1376,20 @@ function LifePop({ life }: { life: number }) {
     if (!d) return;
     const key = Date.now() + Math.random();
     setPops((p) => [...p, { key, d }]);
-    setTimeout(() => setPops((p) => p.filter((x) => x.key !== key)), 1500);
+    setTimeout(() => setPops((p) => p.filter((x) => x.key !== key)), 2200);
   }, [life]);
-  return <>{pops.map((p) => <span key={p.key} class={`life-pop ${p.d < 0 ? 'down' : 'up'}`}>{p.d < 0 ? `−${-p.d}` : `+${p.d}`}</span>)}</>;
+  const latest = pops[pops.length - 1];
+  const dir = latest ? (latest.d < 0 ? 'down' : 'up') : '';
+  return (
+    <>
+      {/* Keyed so a new change restarts the animations. */}
+      {latest && <span key={`f${latest.key}`} class={`life-flash ${dir}`} />}
+      <div key={latest ? `l${latest.key}` : 'l'} class={`life ${latest ? `hit ${dir}` : ''}`} title="Life">
+        {life}
+        {pops.map((p) => <span key={p.key} class={`life-pop ${p.d < 0 ? 'down' : 'up'}`}>{p.d < 0 ? `−${-p.d}` : `+${p.d}`}</span>)}
+      </div>
+    </>
+  );
 }
 
 /** The end of the game: who won and how, both players' final life, and what next. */
