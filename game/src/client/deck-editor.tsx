@@ -43,6 +43,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   const ready = !!me?.ready, disabled = ready || pending || ctl.status !== 'open';
   const deck = pieces.filter(x => x.zone === 'deck');
   const stats = deckStats(deck.map(x => x.def));
+  const picked = pieces.find(x => x.id === selected);
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify({ pool: JSON.stringify(room.pool), pieces })); } catch { /* private mode */ } }, [pieces, storageKey]);
   useEffect(() => { setPending(false); }, [room, ctl.status]);
   useEffect(() => {
@@ -122,13 +123,17 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     <div class="deck-workshop-body"><div class="deck-table">{section('sideboard')}
       <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><button aria-label={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /><b>{deck.filter(x => x.def === def).length}</b></span><button aria-label={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button></div>; })}</div>
       {section('deck')}</div>
+      <aside class="deck-inspector" aria-label="Card preview and mana information">
+        <div class="deck-card-preview">{picked ? (getDef(picked.def).image ? <img src={getDef(picked.def).image} alt={getDef(picked.def).name} /> : <div><h2>{getDef(picked.def).name}</h2><p>{getDef(picked.def).text}</p></div>) : <p>Select a card to see it here.</p>}</div>
+        <div class="deck-composition">{stats.nonlands} nonlands · {stats.lands} lands</div>
+        <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Mana pips</th><th scope="col">Land sources</th></tr></thead><tbody>
+          {DECK_COLORS.map(c => <tr key={c}><th scope="row"><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source" title="Additional conditional land sources"> +{stats.conditional[c]}</span>}</td></tr>)}
+        </tbody></table></div>
+      </aside>
     </div>
     <footer class="deck-footer">
-      <div class="deck-confirm"><strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong><span class="deck-composition">{stats.nonlands} nonlands · {stats.lands} lands</span>{ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}<button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
-      <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th></th>{DECK_COLORS.map(c => <th key={c}><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span></th>)}</tr></thead><tbody>
-        <tr title="Colored symbols in printed mana costs. Hybrid symbols count once for each of their colors; ability costs are excluded."><th scope="row">Mana pips</th>{DECK_COLORS.map(c => <td key={c}>{stats.pips[c]}</td>)}</tr>
-        <tr><th scope="row">Land sources</th>{DECK_COLORS.map(c => <td key={c} title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source"> +{stats.conditional[c]}*</span>}</td>)}</tr>
-      </tbody></table><p>* Conditional sources: fetching a basic in your deck, spending mana, counters, or restricted use. Each land counts once per color. Artifacts and Treasures aren’t included yet.</p></div>
+      <div class="deck-confirm"><strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>{ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}<button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+
     </footer>
   </main>;
 }

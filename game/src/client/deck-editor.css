@@ -42,13 +42,16 @@ button.deck-piece:hover, button.deck-piece.selected { outline: 3px solid var(--g
 .deck-zone-title .muted { color: #c4cdb8; }
 .deck-footer { flex-shrink: 0; background: var(--page); }
 .deck-composition { font-size: 18px; }
-.deck-mana-summary { display: flex; align-items: center; gap: 24px; padding: 0 22px 10px; }
-.deck-mana-summary table { border-collapse: collapse; font: 15px var(--label); }
-.deck-mana-summary th, .deck-mana-summary td { padding: 1px 16px; text-align: center; min-width: 62px; white-space: nowrap; }
-.deck-mana-summary th:first-child { padding-left: 0; text-align: left; }
-.deck-mana-summary p { font-size: 12px; line-height: 1.25; max-width: 390px; margin: 0; color: var(--ink-soft); }
+.deck-inspector { width: clamp(250px, 25vw, 340px); flex-shrink: 0; padding: 14px; overflow-y: auto; border-left: 1px solid var(--rule); }
+.deck-card-preview { height: clamp(180px, 41vh, 400px); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+.deck-card-preview img { display: block; max-width: 100%; max-height: 100%; border-radius: 4.5%; box-shadow: 0 4px 12px #0003; }
+.deck-card-preview > p { color: var(--ink-soft); font-style: italic; }
+.deck-inspector .deck-composition { text-align: center; border-top: 1px solid var(--rule); padding-top: 12px; margin-bottom: 10px; }
+.deck-mana-summary table { border-collapse: collapse; width: 100%; font: 15px var(--label); }
+.deck-mana-summary th, .deck-mana-summary td { padding: 5px 3px; text-align: center; }
+.deck-mana-summary thead th { font-size: 13px; color: var(--ink-soft); }
+.deck-mana-summary tbody tr + tr { border-top: 1px solid rgba(107,93,69,.12); }
 .conditional-source { color: var(--ink-soft); font-size: 12px; }
-@media(max-width: 1000px) { .deck-mana-summary { gap: 14px; } .deck-mana-summary th, .deck-mana-summary td { padding-inline: 9px; min-width: 48px; } .deck-mana-summary p { max-width: 270px; } }
 
 .deck-land-control .mana-sym { color: #f7f0dd; gap: 6px; }
 .deck-land-control .mana-sym i, .deck-mana-summary .mana-sym i { width: 22px; height: 22px; }
