@@ -1180,7 +1180,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <div class="life" title="Life">{pl.life}<LifePop life={pl.life} /></div>
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count" title={`${pl.hand.length} ${pl.hand.length === 1 ? 'card' : 'cards'} in hand`}>{pl.hand.length} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
+        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful && (useful.colored[k] > 0 || useful.generic > 0) ? 'spendable' : ''}`}
@@ -1258,6 +1258,11 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
   return (
     <>
       <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
+        {n > 0 && !mulligan && (
+          <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand back to the edge' : 'Raise your hand so every card is in view'}>
+            {raised ? 'Lower' : 'Raise'}
+          </button>
+        )}
         {ids.map((id, i) => (
           <div class="fan-card" key={id} data-key={id}
             style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
@@ -1265,11 +1270,6 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
           </div>
         ))}
       </div>
-      {n > 0 && !mulligan && (
-        <button class={`hand-toggle ${raised ? 'on' : ''}`} onClick={() => toggle()} title={raised ? 'Lower your hand back to the edge' : 'Raise your hand so every card is in view'}>
-          {raised ? 'Lower hand' : 'Raise hand'}
-        </button>
-      )}
     </>
   );
 }
