@@ -207,14 +207,14 @@ function Setup() {
     <div class="setup lobby-setup" ref={parchment}>
       {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
       <figure class="lobby-plate">
-        <div class="setup-art lobby-gully-art"><img src="/art/rackham-gully.jpg" alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div>
+        <div class="setup-art lobby-gully-art"><div class="lobby-gully-crop"><img src="/art/rackham-gully.jpg" alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div></div>
         <figcaption>“They clambered up a narrow gully”</figcaption>
       </figure>
       <h1>Lobby</h1>
       <img class="setup-band" src="/art/site-band.png" alt="" />
 
       <div class="setup-side new-game">
-        <h2>New game</h2>
+        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="https://jackreuter.github.io/hobbit-x-piedmont/">Back to cube</a></div>
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>

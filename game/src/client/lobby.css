@@ -48,5 +48,9 @@ body:has(.lobby-setup) {
 @media (max-width: 640px) { .lobby-setup .lobby-main { flex-wrap: wrap; } .lobby-setup .lobby-acts { max-width: 100%; } .lobby-play-form { grid-template-columns: minmax(0, 1fr) auto; } .lobby-play-form > .setup-field:first-child { grid-column: 1 / -1; } }
 
 /* Show the painting within the source photograph’s frame and mat. */
-.lobby-setup .lobby-gully-art { position: relative; aspect-ratio: 422 / 588; overflow: hidden; }
-.lobby-gully-art img { position: absolute; width: 189.57%; max-width: none; height: auto; left: -44.55%; top: -31.29%; }
+.lobby-gully-crop { position: relative; aspect-ratio: 418 / 582; overflow: hidden; }
+.lobby-gully-art img { position: absolute; width: 191.388%; max-width: none; height: auto; left: -45.455%; top: -31.615%; }
+.lobby-new-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 14px; padding-bottom: 10px; }
+.lobby-setup .lobby-new-heading h2 { margin: 0; padding: 0; border: 0; }
+.lobby-back { flex: none; font: 600 13px var(--label); letter-spacing: .03em; color: var(--ink); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 5px 12px; text-decoration: none; }
+.lobby-back:hover { background: var(--bg); }
