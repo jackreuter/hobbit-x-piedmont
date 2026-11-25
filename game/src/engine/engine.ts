@@ -633,6 +633,8 @@ function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | unde
 /** Total generic reduction for a spell from the card itself and from permanents (e.g. Highspire Bell-Ringer). */
 function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[][], from: ZoneName = 'hand'): number {
   let n = d.costReduction?.(s, p, targets) ?? 0;
+  // Ballad of the Black Flag IV: historic spells cost {2} less this turn.
+  if (s.turnFlags[`historic2:${p}`] && (d.types.includes('Artifact') || (d.supertypes ?? []).includes('Legendary') || (d.subtypes ?? []).includes('Saga'))) n += 2;
   for (const id of s.battlefield) {
     const src = s.objects[id];
     const f = getDef(src.def).spellCostReduction;

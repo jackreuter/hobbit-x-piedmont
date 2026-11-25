@@ -1,6 +1,9 @@
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
 import type { ActivatedDef, CardDef, Chars, Ctx, StaticDef, TargetSpec, TriggerDef } from '../engine/def';
-import { addCounters, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, stackItemFor, T } from '../engine/effects';
+import { addCounters, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
+import { payMana } from '../engine/engine';
+import { parseCost } from '../engine/mana';
+import { shuffle } from '../engine/rng';
 import { getDef } from '../engine/registry';
 import { chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
 import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
@@ -54,8 +57,8 @@ export const equip = (cost: string): ActivatedDef => ({
 export const equipped = (power: number, toughness: number, more?: (c: Chars) => void): StaticDef => ({
   text: `Equipped creature gets +${power}/+${toughness}`, layer: '7c',
   affects: (_s, self, o) => self.attachedTo === o.id,
-  apply: (c) => {
-    c.power += power;
+  apply: (c, _s, self) => {
+    c.power += power + (self.counters.hone ?? 0); // hone counters on the Equipment
     c.toughness += toughness;
     more?.(c);
   },
@@ -203,3 +206,120 @@ export const allTargets = (c: Ctx, i = 0): Target[] => c.targets[i] ?? [];
 
 /** Mana ability helpers. */
 export const manaAny = (text = '{T}: Add one mana of any color.'): ActivatedDef => ({ text, cost: { tap: true }, mana: { produce: 'any' } });
+
+// ---------- shared pieces for the rest of the cube ----------
+
+export const isBasicLand = (o: GameObject) => (getDef(o.def).supertypes ?? []).includes('Basic') && getDef(o.def).types.includes('Land');
+export const isInstantOrSorcery = (o: GameObject) => getDef(o.def).types.some((t) => t === 'Instant' || t === 'Sorcery');
+export const hasType = (o: GameObject, t: string) => getDef(o.def).types.includes(t as never);
+export const counterOn = (s: GameState, id: ObjId | undefined | null, n = 1, kind = '+1/+1') => { if (id != null && exists(s, id, 'battlefield')) addCounters(s, id, kind, n); };
+export const landCount = (s: GameState, p: PlayerId) => s.battlefield.filter((id) => s.objects[id].controller === p && hasType(s.objects[id], 'Land')).length;
+export const ferocious = (s: GameState, p: PlayerId) => controls(s, p, (o) => isCreatureObj(s, o) && chars(s, o).power >= 4).length > 0;
+export const creatureDiedThisTurn = (s: GameState) => s.turnLog.some((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && getDef(e.obj.def).types.includes('Creature'));
+export const spellsCastThisTurn = (s: GameState, p: PlayerId) => s.turnLog.filter((e) => e.kind === 'cast' && e.controller === p).length;
+/** A card's printed mana value. */
+export function mvOf(def: string): number {
+  return (getDef(def).cost ?? '').match(/\{[^}]+\}/g)?.reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : sym === '{X}' ? 0 : 1), 0) ?? 0;
+}
+
+/** Put cards on the bottom of their owner's library in a random order. */
+export function toBottomRandom(s: GameState, p: PlayerId, ids: ObjId[]): void {
+  const lib = s.players[p].library;
+  const rest = ids.filter((id) => lib.includes(id));
+  shuffle(s, rest);
+  for (const id of rest) { lib.splice(lib.indexOf(id), 1); lib.push(id); }
+}
+
+/** Look at the top n; you may take up to `take` matching cards into your hand; the rest go to the bottom (or graveyard). */
+export function lookAndTake(c: Ctx, n: number, pred: (o: GameObject) => boolean, prompt: string, take = 1, rest: 'bottom' | 'graveyard' = 'bottom'): ObjId[] {
+  const top = c.s.players[c.controller].library.slice(0, n);
+  const ok = top.filter((id) => pred(c.s.objects[id]));
+  const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt, options: ok, min: 0, max: Math.min(take, ok.length), reveal: top });
+  for (const id of pick) moveObject(c.s, id, 'hand');
+  const others = top.filter((id) => !pick.includes(id));
+  if (rest === 'graveyard') for (const id of others) moveObject(c.s, id, 'graveyard');
+  else toBottomRandom(c.s, c.controller, others);
+  return pick;
+}
+
+/** Search for a card and put it somewhere. */
+export function fetchCard(c: Ctx, prompt: string, pred: (o: GameObject) => boolean, where: 'hand' | 'battlefield' | 'battlefield-tapped' | 'top'): ObjId | null {
+  const id = searchLibrary(c, c.controller, prompt, pred);
+  if (id === undefined) return null;
+  if (where === 'hand') return moveObject(c.s, id, 'hand');
+  if (where === 'top') { const lib = c.s.players[c.controller].library; lib.splice(lib.indexOf(id), 1); lib.unshift(id); return id; }
+  const n = moveObject(c.s, id, 'battlefield', { controller: c.controller });
+  if (n !== null && where === 'battlefield-tapped') c.s.objects[n].tapped = true;
+  return n;
+}
+
+/** Typecycling ({cost}, discard: search for a card of that type and put it into your hand). */
+export const typecycling = (name: string, cost: string, pred: (o: GameObject) => boolean): ActivatedDef => ({
+  text: `${name} ${cost}`, zone: 'hand', cycling: true, cost: { mana: cost, discardSelf: true },
+  resolve: (c) => void fetchCard(c, `Search for a card (${name})`, pred, 'hand'),
+});
+export const landcycling = (type: string, cost: string) => typecycling(`${type}cycling`, cost, (o) => hasType(o, 'Land') && (type === 'Basic land' ? isBasicLand(o) : hasSubtype(o, type)));
+
+/** Recruit: draw, discard; a nonland discard makes a 1/1 Human Soldier. */
+export function recruitC(c: Ctx): void {
+  draw(c.s, c.controller);
+  const hand = c.s.players[c.controller].hand;
+  if (!hand.length) return;
+  const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Recruit: discard a card (a nonland card makes a 1/1 Human Soldier)', options: [...hand], min: 1, max: 1 });
+  const land = hasType(c.s.objects[d], 'Land');
+  discard(c.s, d);
+  if (!land) makeTokens(c.s, 'token-human-soldier', c.controller);
+}
+
+/** Draw n, then discard m (you choose). */
+export function drawDiscard(c: Ctx, n: number, m: number): void {
+  draw(c.s, c.controller, n);
+  for (let i = 0; i < m; i++) {
+    const hand = c.s.players[c.controller].hand;
+    if (!hand.length) return;
+    const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Discard a card${m > 1 ? ` (${i + 1} of ${m})` : ''}`, options: [...hand], min: 1, max: 1 });
+    discard(c.s, d);
+  }
+}
+
+/** Counter the targeted spell unless its controller pays {n} (from their floating mana). */
+export function counterUnlessPays(c: Ctx, n: number, i = 0): void {
+  const id = firstObj(c, i);
+  const it = id !== undefined ? stackItemFor(c.s, id) : undefined;
+  if (!it) return;
+  const pays = c.ask<boolean>(it.controller, { kind: 'yesno', prompt: `Pay {${n}} so your spell isn't countered? (have the mana floating)` });
+  if (pays && payMana(c.s, it.controller, parseCost(`{${n}}`))) return;
+  counterItem(c.s, it.id);
+}
+
+/** Exile a permanent until the source leaves the battlefield (remembered on the source). */
+export function exileUntilLeaves(c: Ctx, id: ObjId | undefined): void {
+  if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+  const owner = obj(c.s, id).owner;
+  const n = moveObject(c.s, id, 'exile');
+  const src = c.s.objects[c.sourceId];
+  if (n !== null && src && src.zone === 'battlefield') src.memory = { ...(src.memory ?? {}), held: `${src.memory?.held ?? ''}${n}:${owner},` };
+  else if (n !== null) moveObject(c.s, n, 'battlefield', { controller: owner });
+}
+export function returnHeld(c: Ctx): void {
+  const held = String((c.source as { memory?: Record<string, string | number> }).memory?.held ?? '');
+  for (const part of held.split(',').filter(Boolean)) {
+    const [id, owner] = part.split(':').map(Number);
+    if (exists(c.s, id, 'exile')) moveObject(c.s, id, 'battlefield', { controller: owner as PlayerId });
+  }
+}
+/** "Exile ... until this leaves the battlefield" as a pair of triggers. */
+export const oRing = (text: string, spec: TargetSpec): TriggerDef[] => [
+  etb(text, (c) => exileUntilLeaves(c, firstObj(c)), { targets: [spec] }),
+  leaves('When this leaves the battlefield, the exiled card returns.', (c) => returnHeld(c)),
+];
+
+/** A one-shot "damage from your creature" (bite): the creature is the source. */
+export function biteDamage(c: Ctx, from: ObjId | undefined, to: Target | undefined, amount?: number): void {
+  if (from === undefined || to === undefined || !exists(c.s, from, 'battlefield')) return;
+  const o = obj(c.s, from);
+  dealDamage(c.s, snapshot(c.s, o), to, amount ?? chars(c.s, o).power);
+}
+
+/** "This creature gets +N/+N until end of turn" helper. */
+export const pumpSelf = (c: Ctx, p: number, t: number) => { if (exists(c.s, c.sourceId, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'pt', objs: [c.sourceId], power: p, toughness: t, until: 'eot', timestamp: c.s.timestamp++ }); };
