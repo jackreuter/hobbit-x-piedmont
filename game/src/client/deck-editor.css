@@ -28,13 +28,14 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 @media (max-width: 800px) { .deck-workshop-header { gap: 10px; padding: 8px 12px; } .deck-readiness { font-size: 12px; } .deck-confirm { gap: 10px; padding: 10px; } .deck-confirm span { font-size: 12px; } .deck-columns { min-width: 660px; } }
 /* Keep both halves visible; crowded columns scroll independently like card trays. */
 .deck-table { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1.15fr); overflow: hidden; }
-.deck-zone { min-height: 0; display: flex; flex-direction: column; padding-block: 10px; }
-.deck-zone-title { flex-shrink: 0; margin-bottom: 8px; }
+.deck-zone { min-height: 0; display: flex; flex-direction: column; padding-block: 5px; }
+.deck-zone-title { flex-shrink: 0; margin-bottom: 0; line-height: 1; }
+.deck-zone-title h2 { line-height: 1; }
 .deck-columns { flex: 1; min-height: 0; overflow-x: auto; }
 .deck-column { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .deck-column-slot { min-height: 0; display: flex; flex-direction: column; }
 .deck-column-slot .deck-column { flex: 1; }
-.deck-column-title { padding-inline: 6px; margin-bottom: 4px; flex-shrink: 0; }
+.deck-column-title { padding-inline: 6px; margin-bottom: 2px; line-height: 1; flex-shrink: 0; }
 .deck-divider { height: 9px; background: #5f1811; border-block: 1px solid #a67c1e; }
 
 .deck-piece { touch-action: none; user-select: none; }
