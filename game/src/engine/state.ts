@@ -292,6 +292,13 @@ export function emit(s: GameState, e: GameEvent): void {
       });
     }
   }
+  // "When you cast this spell" triggers from the spell itself.
+  if (e.kind === 'cast') {
+    const card = s.objects[e.card];
+    getDef(e.def).triggers?.forEach((t, i) => {
+      if (t.onCast && card) s.triggerQueue.push({ def: e.def, ability: i, controller: e.controller, sourceId: card.id, source: snapshot(s, card), event: e });
+    });
+  }
   // "When you cycle this card" triggers from the cycled card itself.
   if (e.kind === 'cycle') {
     const card = s.objects[e.card];

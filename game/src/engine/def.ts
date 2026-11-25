@@ -92,6 +92,8 @@ export interface TriggerDef {
   optional?: string;
   /** Triggers while the card is in its owner's graveyard (instead of on the battlefield). */
   zone?: 'graveyard';
+  /** "When you cast this spell": triggers from the spell itself as it's cast. */
+  onCast?: boolean;
   resolve: (ctx: Ctx) => void;
 }
 

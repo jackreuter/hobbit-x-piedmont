@@ -212,7 +212,7 @@ export const CUBE1: CardDef[] = [
   }),
   card('fra-1', { // Emrakul, the Exigent Doom
     partial: 'Ward—sacrifice three permanents and the exile-from-hand land ability are not automated.',
-    triggers: [{ text: 'When you cast this spell, untap all lands you control.', on: (_s, e, self) => e.kind === 'cast' && e.card === self.id, resolve: (c) => { for (const id of c.s.battlefield) { const o = c.s.objects[id]; if (o.controller === c.controller && hasType(o, 'Land')) o.tapped = false; } } }],
+    triggers: [{ text: 'When you cast this spell, untap all lands you control.', onCast: true, on: () => false, resolve: (c) => { for (const id of c.s.battlefield) { const o = c.s.objects[id]; if (o.controller === c.controller && hasType(o, 'Land')) o.tapped = false; } } }],
   }),
   card('fra-144', { triggers: [etb('When this enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped.', (c) => {
     mill(c.s, c.controller, 4);
