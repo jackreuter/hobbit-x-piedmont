@@ -311,6 +311,11 @@ registerSpecial('returnFromExile', {
   },
 });
 
+registerSpecial('eagles', {
+  text: (d) => `Create ${d.n} 4/4 white Bird Soldier${Number(d.n) === 1 ? '' : 's'} with flying`,
+  resolve: (ctx, data) => void makeTokens(ctx.s, 'token-bird-soldier', ctx.controller, Number(data.n)),
+});
+
 registerSpecial('warpExile', {
   text: () => 'Warp: exile it (it can be cast from exile on a later turn)',
   resolve: (ctx, data) => {

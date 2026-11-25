@@ -1041,6 +1041,7 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   const a = chars(s, attacker);
   const b = chars(s, blocker);
   if (a.cantBeBlocked || a.keywords.has('unblockable' as never)) return false;
+  if (s.turnFlags.groundCantBlock && !b.keywords.has('flying')) return false; // Fire of Orthanc
   const br = getDef(attacker.def).blockRestriction;
   if (br && !lostAbilities(s, attacker) && !br(s, attacker, blocker)) return false;
   if (a.keywords.has('flying') && !b.keywords.has('flying') && !b.keywords.has('reach')) return false;

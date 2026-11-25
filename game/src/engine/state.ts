@@ -111,6 +111,7 @@ export function chars(s: GameState, o: GameObject): Chars {
   if (c.noAbilities) c.keywords.clear();
   run('6');
   for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));
+  if (o.memory?.noIndestructible === s.turn) c.keywords.delete('indestructible'); // Smite the Deathless
   // Keyword counters (e.g. a lifelink counter).
   for (const [k, n] of Object.entries(o.counters)) if (n > 0 && KEYWORD_COUNTERS.has(k)) c.keywords.add(k as Keyword);
   run('7b');

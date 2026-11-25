@@ -20,6 +20,7 @@ import './nov1b';
 import './octa';
 import './octb';
 import './cube1';
+import './cube2';
 
 // ---------- basics and tokens ----------
 
