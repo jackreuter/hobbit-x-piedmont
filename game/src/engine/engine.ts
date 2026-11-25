@@ -360,6 +360,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object') s.objects[n].attachedTo = host.id;
       if (n !== null) {
         const o = s.objects[n];
+        if (item.extra?.nonlegendary) o.memory = { ...(o.memory ?? {}), nonlegendary: 1 };
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         d.onResolve?.(s, n, item);
         // Warp: exiled at the next end step, then castable from exile on a later turn.
@@ -837,14 +838,14 @@ export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controlle
  * choices (mode, X, kicker), and its controller may choose new targets. A copy isn't cast and isn't a card:
  * when it resolves or is countered it ceases to exist.
  */
-export function copySpell(c: Ctx, stackId: number, controller: PlayerId): number | null {
+export function copySpell(c: Ctx, stackId: number, controller: PlayerId, opts: { nonLegendary?: boolean } = {}): number | null {
   const s = c.s;
   const it = s.stack.find((x) => x.id === stackId && x.kind === 'spell');
   if (!it || getDef(it.def).uncopyable) return null;
   const o = createObject(s, it.def, controller, 'stack', { token: true });
   o.memory = { copy: 1 };
   const { flashback: _f, fromGraveyard: _g, ...keep } = it.extra ?? {};
-  const copy: StackItem = { ...it, id: s.nextId++, obj: o.id, controller, targets: it.targets.map((l) => [...l]), extra: { ...keep, copy: 1 }, alt: undefined };
+  const copy: StackItem = { ...it, id: s.nextId++, obj: o.id, controller, targets: it.targets.map((l) => [...l]), extra: { ...keep, copy: 1, ...(opts.nonLegendary ? { nonlegendary: 1 } : {}) }, alt: undefined };
   const d = getDef(it.def);
   const sp = spellFace(d, !!it.extra?.adventure).spell;
   const specs = (sp?.modes ? sp.modes[it.mode ?? 0]?.targets : sp?.targets) ?? [];
@@ -859,7 +860,7 @@ export function copySpell(c: Ctx, stackId: number, controller: PlayerId): number
     });
   }
   s.stack.push(copy);
-  log(s, `${s.players[controller].name} copies ${name}`);
+  log(s, `${s.players[controller].name} copies ${name}${d.types.some((t) => t !== 'Instant' && t !== 'Sorcery') ? ' (the copy will be a token)' : ''}`);
   return copy.id;
 }
 

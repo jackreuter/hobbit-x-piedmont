@@ -5,6 +5,7 @@ import {
   loseLife, makeTokens, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
 import { copySpell, payMana } from '../engine/engine';
+import { stormTrigger } from './cube3';
 import { parseCost } from '../engine/mana';
 import { getDef, register } from '../engine/registry';
 import { shuffle } from '../engine/rng';
@@ -260,25 +261,23 @@ export const NOV1_B: CardDef[] = [
   }),
   card('ltc-501', { // Mists of Lórien
     kicker: { cost: '{U}', multi: true, name: 'Replicate' },
+    triggers: [{
+      text: 'Replicate — copy it for each time you paid its replicate cost. You may choose new targets for the copies.', onCast: true, on: () => false,
+      resolve: (c) => {
+        if (c.event?.kind !== 'cast') return;
+        const id = c.event.stackId;
+        const times = c.s.stack.find((x) => x.id === id)?.extra?.kicked ?? 0;
+        for (let i = 0; i < times; i++) copySpell(c, id, c.controller);
+      },
+    }],
     spell: {
       targets: [T.where('Target nonland permanent', (s, o) => !chars(s, o).types.includes('Land'))],
       resolve: (c) => {
-        // Each replicate copy may choose a new target.
-        const firsts: ObjId[] = [];
-        const t0 = firstObj(c);
-        if (t0 !== undefined) firsts.push(t0);
-        for (let i = 0; i < (c.item?.extra?.kicked ?? 0); i++) {
-          const opts = c.s.battlefield.filter((id) => !chars(c.s, obj(c.s, id)).types.includes('Land'));
-          if (!opts.length) break;
-          const [t] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Replicate copy ${i + 1}: choose a nonland permanent`, options: opts, min: 1, max: 1 });
-          firsts.push(t);
-        }
-        for (const t of firsts) {
-          if (!exists(c.s, t, 'battlefield')) continue;
-          const mv = manaValueOf(c.s, t);
-          const all = c.s.battlefield.filter((id) => id === t || (!chars(c.s, obj(c.s, id)).types.includes('Land') && manaValueOf(c.s, id) === mv));
-          for (const id of all) bounce(c.s, id);
-        }
+        const t = firstObj(c);
+        if (t === undefined || !exists(c.s, t, 'battlefield')) return;
+        const mv = manaValueOf(c.s, t);
+        const all = c.s.battlefield.filter((id) => id === t || (!chars(c.s, obj(c.s, id)).types.includes('Land') && manaValueOf(c.s, id) === mv));
+        for (const id of all) bounce(c.s, id);
       },
     },
   }),
@@ -442,7 +441,8 @@ export const NOV1_B: CardDef[] = [
     })],
   }),
   card('plst-dmr-118', { // Empty the Warrens
-    spell: { resolve: (c) => void makeTokens(c.s, 'token-goblin', c.controller, 2 * (1 + (c.item ? spellsCastBefore(c.s, c.item.id) : 0))) },
+    triggers: [stormTrigger()],
+    spell: { resolve: (c) => void makeTokens(c.s, 'token-goblin', c.controller, 2) },
   }),
   card('sos-47', { spell: { targets: [TT.spell('Target creature spell', (_s, o) => getDef(o.def).types.includes('Creature'))], resolve: (c) => void counterTargetSpell(c) } }), // Essence Scatter
   card('spm-115', { // Spider-Man, Brooklyn Visionary

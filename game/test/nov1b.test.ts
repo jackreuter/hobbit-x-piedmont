@@ -169,7 +169,8 @@ describe('Nov 1 cards (part 2)', () => {
 
   it('Mists of Lórien: bounces the target and everything with the same mana value; replicate bounces more', () => {
     let s = scenario({ p0: { battlefield: [U, U, U, U], hand: ['ltc-501'] }, p1: { battlefield: ['hob-133', 'hob-13', 'hob-130'] } });
-    s = settle(cast(s, 0, 'ltc-501', { kicked: 1, targets: [[tgt(on(s, 1, 'hob-133'))]] }), [(q: { options: number[] }) => [q.options.find((id) => obj(s, id).def === 'hob-130')!]]);
+    // Replicate makes a copy on the stack, which takes a new target.
+    s = settle(cast(s, 0, 'ltc-501', { kicked: 1, targets: [[tgt(on(s, 1, 'hob-133'))]] }), [true, pick(on(s, 1, 'hob-130'))]);
     expect(count(s, 1, 'hob-133')).toBe(0);
     expect(count(s, 1, 'hob-130')).toBe(0);
     expect(count(s, 1, 'hob-13')).toBe(1);

@@ -106,6 +106,7 @@ export function chars(s: GameState, o: GameObject): Chars {
   };
 
   run('4');
+  if (o.memory?.nonlegendary) c.supertypes = c.supertypes.filter((x) => x !== 'Legendary'); // a copy "except it isn't legendary"
   // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).
   if ((o.counters.shadow ?? 0) > 0 && !c.subtypes.includes('Wraith')) c.subtypes.push('Wraith');
   for (const e of s.effects) if (e.kind === 'types' && e.objs.includes(o.id)) for (const t of e.addTypes) if (!c.types.includes(t)) c.types.push(t);
@@ -216,8 +217,9 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   }
 
   let newId: ObjId | null = null;
-  // Tokens leaving the battlefield, and copies of spells leaving the stack, cease to exist.
-  if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy)))) {
+  // Tokens leaving the battlefield, and copies of spells leaving the stack (other than a permanent spell's
+  // copy resolving into a token), cease to exist.
+  if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy && to !== 'battlefield')))) {
     const d = getDef(o.def);
     const n: GameObject = {
       id: s.nextId++, def: o.def, owner: o.owner,

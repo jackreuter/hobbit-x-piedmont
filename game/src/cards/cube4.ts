@@ -4,6 +4,7 @@ import {
   amass, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant, loseLife, makeTokens,
   pump, sacrifice, scry, T,
 } from '../engine/effects';
+import { copySpell } from '../engine/engine';
 import { getDef, register } from '../engine/registry';
 import { chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
@@ -19,8 +20,12 @@ const tapped = (text = 'This land enters tapped.') => ({ entersTapped: true as c
 export const CUBE4: CardDef[] = [
   card('ltr-68', { spell: { targets: [TT.spell()], resolve: (c) => { counterTargetSpell(c); amass(c, 'Orc', 1); } } }), // Saruman's Trickery
   card('ltr-72', { // Storm of Saruman
-    partial: 'Copying your second spell each turn is not automated.',
     statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 3); } }],
+    triggers: [{
+      text: "Whenever you cast your second spell each turn, copy it, except the copy isn't legendary. You may choose new targets for the copy.",
+      on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && s.turnLog.filter((x) => x.kind === 'cast' && x.controller === self.controller).length === 2,
+      resolve: (c) => { if (c.event?.kind === 'cast') copySpell(c, c.event.stackId, c.controller, { nonLegendary: true }); },
+    }],
   }),
   card('ltr-82', { triggers: [etb('When this creature enters, amass Orcs 2.', (c) => void amass(c, 'Orc', 2))] }), // Dunland Crebain
   card('ltr-86', { triggers: [{ // Gorbag of Minas Morgul

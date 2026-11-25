@@ -4,6 +4,7 @@ import {
   amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant, loseLife,
   makeTokens, pump, sacrifice, scry, T,
 } from '../engine/effects';
+import { copySpell } from '../engine/engine';
 import { getDef, register } from '../engine/registry';
 import { chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
@@ -65,8 +66,22 @@ export const CUBE3: CardDef[] = [
   }),
   card('ltc-495', { flashback: '{4}{R}{R}{R}', spell: { resolve: (c) => { c.s.turnFlags[`triple:${c.controller}`] = true; } } }), // Isengard Unleashed
   card('ltc-499', { // Rally the Galadhrim
-    partial: 'Conspire (tap two creatures to copy it) is not automated.',
     spell: { targets: [T.creatureYouControl()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) makeTokens(c.s, c.s.objects[t].def, c.controller); } },
+    triggers: [{
+      // Conspire is paid as you cast; here you choose right after casting (before anyone can respond to it).
+      text: 'Conspire — you may tap two untapped creatures you control that share a color with it. When you do, copy it (you may choose a new target).',
+      onCast: true, on: () => false,
+      resolve: (c) => {
+        if (c.event?.kind !== 'cast') return;
+        const colors = c.event.colors;
+        const opts = creaturesOf(c.s, c.controller).filter((id) => !obj(c.s, id).tapped && chars(c.s, obj(c.s, id)).colors.some((x) => colors.includes(x)));
+        if (opts.length < 2) return;
+        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Conspire: you may tap two untapped green or blue creatures you control to copy Rally the Galadhrim', options: opts, min: 0, max: 2 });
+        if (pick.length !== 2) return;
+        for (const id of pick) obj(c.s, id).tapped = true;
+        copySpell(c, c.event.stackId, c.controller);
+      },
+    }],
   }),
   card('ltc-502', { // Galadhrim Brigade
     kicker: { cost: '{1}{G}', multi: true, name: 'Squad' },
@@ -136,12 +151,11 @@ export const CUBE3: CardDef[] = [
       }),
     ],
   }),
-  card('ltc-512', { spell: { resolve: (c) => { // Mordor on the March
-    const copies = 1 + (c.item ? c.s.turnLog.filter((e) => e.kind === 'cast' && e.stackId < c.item!.id).length : 0);
-    for (let i = 0; i < copies; i++) {
+  card('ltc-512', { triggers: [stormTrigger()], spell: { resolve: (c) => { // Mordor on the March
+    for (let i = 0; i < 1; i++) {
       const opts = c.s.players[c.controller].graveyard.filter((id) => hasType(c.s.objects[id], 'Creature'));
       if (!opts.length) return;
-      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Exile a creature card from your graveyard to copy it${copies > 1 ? ` (${i + 1} of ${copies})` : ''}`, options: opts, min: 1, max: 1 });
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Exile a creature card from your graveyard to copy it', options: opts, min: 1, max: 1 });
       const def = c.s.objects[pick].def;
       moveObject(c.s, pick, 'exile');
       const [tok] = makeTokens(c.s, def, c.controller);
@@ -323,6 +337,19 @@ function drainCounters(c: Ctx): void {
   if (!x) return;
   loseLife(c.s, opponent(c.controller), x);
   gainLife(c.s, c.controller, x);
+}
+
+/** Storm: when you cast it, copy it once for each spell cast before it this turn. */
+export function stormTrigger(): NonNullable<CardDef['triggers']>[number] {
+  return {
+    text: 'Storm — copy it for each spell cast before it this turn.', onCast: true, on: () => false,
+    resolve: (c) => {
+      if (c.event?.kind !== 'cast') return;
+      const id = c.event.stackId;
+      const n = c.s.turnLog.filter((e) => e.kind === 'cast' && e.stackId < id).length;
+      for (let i = 0; i < n; i++) copySpell(c, id, c.controller);
+    },
+  };
 }
 
 register(...CUBE3);
