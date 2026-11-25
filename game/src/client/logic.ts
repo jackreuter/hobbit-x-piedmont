@@ -82,12 +82,16 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
       // The Adventure half (from your hand only).
       if (d.adventure && o.zone === 'hand') {
         const a = d.adventure;
-        const add = (label: string, mode: number | undefined, specs: TargetSpec[]) => items.push({
-          group: 'cast', label,
-          build: newBuild(`Cast ${a.name}`, { type: 'cast', card: id, adventure: true, ...(mode !== undefined ? { mode } : {}) }, id, specs, a.additionalCost?.sacrifice),
-        });
-        if (a.spell.modes) a.spell.modes.forEach((m, i) => add(`Cast ${a.name} ${a.cost} — ${m.text}`, i, m.targets ?? []));
-        else add(`Cast ${a.name} ${a.cost}`, undefined, a.spell.targets ?? []);
+        const axs = xCount(a.cost) ? Array.from({ length: Math.min(9, manaSources(s, p) + 1) }, (_, i) => i).filter((x) => x > 0) : [undefined];
+        for (const x of axs) {
+          const xl = x !== undefined ? ` with X = ${x}` : '';
+          const add = (label: string, mode: number | undefined, specs: TargetSpec[]) => items.push({
+            group: 'cast', label,
+            build: newBuild(`Cast ${a.name}`, { type: 'cast', card: id, adventure: true, ...(mode !== undefined ? { mode } : {}), ...(x !== undefined ? { x } : {}) }, id, specs, a.additionalCost?.sacrifice),
+          });
+          if (a.spell.modes) a.spell.modes.forEach((m, i) => add(`Cast ${a.name} ${a.cost}${xl} — ${m.text}`, i, m.targets ?? []));
+          else add(`Cast ${a.name} ${a.cost}${xl}`, undefined, a.spell.targets ?? []);
+        }
       }
     }
   }
@@ -304,6 +308,7 @@ export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null
   const o = s.objects[id];
   if (!o || o.zone !== 'battlefield' || o.controller !== p || o.tapped) return null;
   const abs = getDef(o.def).activated ?? [];
-  if (abs.length !== 1 || !abs[0].mana || abs[0].cost.sacrificeSelf) return null;
+  // A land or a Treasure: its one mana ability (Treasures are sacrificed for the mana).
+  if (abs.length !== 1 || !abs[0].mana || abs[0].cost.mana) return null;
   return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;
 }

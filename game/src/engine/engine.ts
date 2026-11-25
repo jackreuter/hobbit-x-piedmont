@@ -7,7 +7,7 @@ import { applyOverride, type Override } from './manual';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
-  chars, createObject, emit, exists, hasKw, isCreature, log, moveObject, nameOf, newPlayer, obj, opponent,
+  chars, createObject, emit, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
   snapshot, summoningSick,
 } from './state';
 import type {
@@ -232,7 +232,7 @@ function putTriggersTask(s: GameState, ask: Ask): void {
       const specs = t.special ? [] : getDef(t.def).triggers![t.ability].targets ?? [];
       const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId);
       if (!targets) {
-        log(s, `${triggerText(t)}: no legal targets, so it does nothing`);
+        log(s, `${triggerText(t).replace(/\.$/, '')}: no legal targets, so it does nothing`);
         continue;
       }
       const id = s.nextId++;
@@ -629,7 +629,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (d.types.includes('Land')) return 'lands are played, not cast';
   if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
   const face = spellFace(d, !!a.adventure);
-  const instantSpeed = face.types.includes('Instant') || (!a.adventure && (d.keywords ?? []).includes('flash'));
+  const instantSpeed = face.types.includes('Instant') || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
   let specs: TargetSpec[];
@@ -725,7 +725,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
   if (c.mana) {
-    const perr = payWith(s, p, abilityCost(s, ab, targets), a.pay);
+    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay);
     if (perr) return perr;
   }
   if (c.payLife) s.players[p].life -= c.payLife;
@@ -852,6 +852,7 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
     : o?.zone === 'graveyard' ? graveyardCost(s, o)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
     : d.cost;
+  if (o?.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.free)) return parseCost(''); // without paying its mana cost
   let cost = parseCost(base);
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
@@ -872,14 +873,15 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
   if (a.type === 'activate') {
     const o = s.objects[a.source];
     const ab = o && getDef(o.def).activated?.[a.ability];
-    return ab?.cost.mana ? abilityCost(s, ab, a.targets ?? []) : null;
+    return ab?.cost.mana ? abilityCost(s, ab, a.targets ?? [], o) : null;
   }
   return null;
 }
 
 /** An activated ability's mana cost, after reductions (an equip ability targeting a creature that discounts it). */
-function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][]): ManaCost {
+function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?: GameObject): ManaCost {
   const cost = parseCost(ab.cost.mana);
+  if (ab.costReduction && self) cost.generic = Math.max(0, cost.generic - ab.costReduction(s, self));
   if (ab.isEquip) {
     const t = targets[0]?.[0];
     const disc = t?.kind === 'object' && s.objects[t.id] ? getDef(s.objects[t.id].def).equipDiscount ?? 0 : 0;
@@ -999,7 +1001,9 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string 
 export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject): boolean {
   const a = chars(s, attacker);
   const b = chars(s, blocker);
-  if (a.cantBeBlocked) return false;
+  if (a.cantBeBlocked || a.keywords.has('unblockable' as never)) return false;
+  const br = getDef(attacker.def).blockRestriction;
+  if (br && !lostAbilities(s, attacker) && !br(s, attacker, blocker)) return false;
   if (a.keywords.has('flying') && !b.keywords.has('flying') && !b.keywords.has('reach')) return false;
   return true;
 }

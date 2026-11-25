@@ -67,6 +67,8 @@ export interface ActivatedDef {
   cycling?: boolean;
   /** An equip ability (its cost can be reduced by the creature it targets). */
   isEquip?: boolean;
+  /** Generic mana this ability costs less (e.g. {1} less for each Equipment you control). */
+  costReduction?: (s: GameState, self: GameObject) => number;
   /** Extra restriction (e.g. "activate only during your turn"). */
   condition?: (s: GameState, self: GameObject) => boolean;
 }
@@ -84,6 +86,8 @@ export interface TriggerDef {
   targets?: TargetSpec[];
   /** "you may" — asks the controller on resolution. */
   optional?: string;
+  /** Triggers while the card is in its owner's graveyard (instead of on the battlefield). */
+  zone?: 'graveyard';
   resolve: (ctx: Ctx) => void;
 }
 
@@ -194,4 +198,12 @@ export interface CardDef {
   drawsTwo?: boolean;
   /** As a creature: equip abilities targeting it cost this much less (Dwarven Mauler). */
   equipDiscount?: number;
+  /** As an attacking creature: blockers it can't be blocked by (e.g. power 2 or less). */
+  blockRestriction?: (s: GameState, attacker: GameObject, blocker: GameObject) => boolean;
+  /** As a permanent: replace a creature dying with exile (return true if replaced; may do more, like make a token). */
+  replaceDies?: (s: GameState, self: GameObject, dying: GameObject) => boolean;
+  /** May be cast as though it had flash when this holds. */
+  flashIf?: (s: GameState, p: PlayerId) => boolean;
+  /** As a permanent: triggered abilities of matching permanents its controller controls trigger an additional time. */
+  doublesTriggers?: (s: GameState, self: GameObject, source: GameObject) => boolean;
 }

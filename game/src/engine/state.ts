@@ -103,6 +103,7 @@ export function chars(s: GameState, o: GameObject): Chars {
 
   run('4');
   for (const e of s.effects) if (e.kind === 'types' && e.objs.includes(o.id)) for (const t of e.addTypes) if (!c.types.includes(t)) c.types.push(t);
+  for (const e of s.effects) if (e.kind === 'basept' && e.objs.includes(o.id)) { c.power = e.power; c.toughness = e.toughness; }
   if (c.noAbilities) c.keywords.clear();
   run('6');
   for (const e of s.effects) if (e.kind === 'keywords' && e.objs.includes(o.id)) e.keywords.forEach((k) => c.keywords.add(k));
@@ -178,8 +179,18 @@ export interface MoveOpts {
  * Returns the new id (null if a token left the battlefield and ceased to exist).
  */
 export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts = {}): ObjId | null {
+  // eslint-disable-next-line no-param-reassign
   const o = obj(s, id);
   const from = o.zone;
+  // "If it would die, exile it instead" (Gnashing of Teeth; Head of the Hunt).
+  if (from === 'battlefield' && to === 'graveyard' && chars(s, o).types.includes('Creature')) {
+    if (o.memory?.exileIfDies === s.turn) to = 'exile';
+    else for (const pid of s.battlefield) {
+      const src = s.objects[pid];
+      const rd = getDef(src.def).replaceDies;
+      if (rd && pid !== id && !lostAbilities(s, src) && rd(s, src, o)) { to = 'exile'; break; }
+    }
+  }
   const snap = snapshot(s, o);
   const list = zoneList(s, o);
   if (list) {
@@ -256,8 +267,22 @@ export function emit(s: GameState, e: GameEvent): void {
         if (s.turnFlags[k]) return;
         s.turnFlags[k] = true;
       }
-      s.triggerQueue.push({ def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e });
+      if (t.zone === 'graveyard') return;
+      const pt = { def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e };
+      s.triggerQueue.push(pt);
+      // Bifur: Dwarves' triggered abilities trigger an additional time.
+      if (s.battlefield.some((x) => { const b = s.objects[x]; const dt = getDef(b.def).doublesTriggers; return !!dt && b.controller === o.controller && !lostAbilities(s, b) && dt(s, b, o); })) s.triggerQueue.push({ ...pt });
     });
+  }
+  // Abilities that trigger from a graveyard.
+  for (const p of s.players) {
+    for (const id of p.graveyard) {
+      const o = s.objects[id];
+      getDef(o.def).triggers?.forEach((t, i) => {
+        if (t.zone !== 'graveyard' || !t.on(s, e, o)) return;
+        s.triggerQueue.push({ def: o.def, ability: i, controller: o.owner, sourceId: o.id, source: snapshot(s, o), event: e });
+      });
+    }
   }
   // "When you cycle this card" triggers from the cycled card itself.
   if (e.kind === 'cycle') {

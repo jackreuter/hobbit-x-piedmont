@@ -241,11 +241,21 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [hover, setHover] = useState<string | null>(null);
   // A triggered ability with no legal target never goes on the stack (it just does nothing): say so.
   const [notice, setNotice] = useState<string | null>(null);
-  const seenLog = useRef(s.log.length);
+  // Each such line is announced once, even when the log is rebuilt (undo, untapping a land, a rewind).
+  const noticed = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const fresh = s.log.slice(Math.min(seenLog.current, s.log.length));
-    seenLog.current = s.log.length;
-    const hit = fresh.reverse().find((l) => l.includes('no legal targets, so it does nothing'));
+    const keyOf = (i: number) => `${s.logAt[i]}|${s.log[i]}`;
+    if (!noticed.current) {
+      noticed.current = new Set(s.log.map((_, i) => keyOf(i)));
+      return;
+    }
+    let hit: string | null = null;
+    for (let i = Math.max(0, s.log.length - 12); i < s.log.length; i++) {
+      const k = keyOf(i);
+      if (noticed.current.has(k)) continue;
+      noticed.current.add(k);
+      if (s.log[i].includes('no legal targets, so it does nothing')) hit = s.log[i];
+    }
     if (!hit) return;
     setNotice(hit.replace(/^T\d+ \w+: /, ''));
     const t = setTimeout(() => setNotice(null), 3500);
