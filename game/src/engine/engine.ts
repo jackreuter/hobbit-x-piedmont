@@ -1172,6 +1172,8 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
     let split: number[];
     if (blockers.length === 1 && !trample) split = [power];
     else if (blockers.length === 1 && trample && power <= lethalTotal) split = [power, 0];
+    // One blocker and trample: lethal to the blocker, the rest to the player (no need to ask).
+    else if (blockers.length === 1 && trample) split = [lethalTotal, power - lethalTotal];
     else if (!trample || power > lethalTotal || blockers.length > 1) {
       // The attacking player divides the damage as they like (trample: only past lethal to the player).
       split = ask<number[]>(s.active, {

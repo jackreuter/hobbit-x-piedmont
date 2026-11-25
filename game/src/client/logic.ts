@@ -241,8 +241,11 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   if (skipTurn !== null && s.turn <= skipTurn) return true;
   if (s.stack.length) {
     // Every time your opponent puts something on the stack you get the chance to respond (whatever is in
-    // your hand); after putting something there yourself, you pass so they can.
-    return s.stack[s.stack.length - 1].controller === p;
+    // your hand). After casting or activating something yourself you pass so they can; but your own
+    // triggered abilities (a saga chapter, Gimli, an Equipment attaching) stop for you too, so you see
+    // them and can respond before passing.
+    const top = s.stack[s.stack.length - 1];
+    return top.controller === p && !(top.kind === 'ability' && top.abilityKind === 'triggered');
   }
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);
@@ -287,9 +290,9 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   return out;
 }
 
-/** Errors that mean "not now" whatever you'd choose (as opposed to "pick different targets/crew/cards"). */
+/** Errors that mean "not now" whatever you'd choose (mana isn't one: you may start a play and tap lands while paying) (as opposed to "pick different targets/crew/cards"). */
 const HARD = [
-  /answer the question/, /not your decision/, /not your turn/, /sorcery speed/, /can't pay/, /already played a land/,
+  /answer the question/, /not your decision/, /not your turn/, /sorcery speed/, /already played a land/, // not mana: you can still try, and tap lands while paying
   /can only play lands/, /only once each turn/, /summoning sickness/, /already tapped/, /can't activate/, /can't cast/,
   /needs a .* counter/, /not enough life/, /no .* cost/, /can't use/, /isn't yours/, /no abilities/, /can't be activated from there/,
   /lands are played/, /mode/,

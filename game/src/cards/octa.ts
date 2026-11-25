@@ -202,7 +202,8 @@ export const OCT_A: CardDef[] = [
     triggers: [etb('When Thorin enters, attach any number of target Equipment you control to target creature you control; then it deals damage equal to its power to up to one target creature.', (c) => {
       const host = firstObj(c, 1);
       if (host === undefined) return;
-      const eq = allTargets(c, 0).filter((t) => t.kind === 'object').map((t) => t.id);
+      // Only Equipment that actually becomes attached counts (one already on that creature doesn't).
+      const eq = allTargets(c, 0).filter((t) => t.kind === 'object' && c.s.objects[t.id]?.attachedTo !== host).map((t) => (t as { id: ObjId }).id);
       for (const e of eq) attach(c.s, e, host);
       const victim = firstObj(c, 2);
       if (eq.length && victim !== undefined && exists(c.s, host, 'battlefield')) dealDamage(c.s, { ...srcSnap(c), id: host, def: obj(c.s, host).def, keywords: [...chars(c.s, obj(c.s, host)).keywords] }, { kind: 'object', id: victim }, chars(c.s, obj(c.s, host)).power);

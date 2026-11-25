@@ -111,7 +111,8 @@ body:has(.setup) {
 /* The table is a page of the Red Book: parchment, red binding, a gold rule, faint ink drawings. */
 .table {
   position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0;
-  margin-top: calc(var(--hand-w) * .8); margin-bottom: calc(var(--hand-w) * .8);
+  /* Nearly full height: the hands tuck under the edges with just their title strips showing. */
+  margin-top: calc(var(--hand-w) * .3); margin-bottom: calc(var(--hand-w) * .3);
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
@@ -232,7 +233,10 @@ body:has(.setup) {
 /* Auras and equipment tuck behind their permanent, peeking out above it, without changing its size
    (so an enchanted creature lines up with the rest of the row). */
 .perm-cards { position: relative; }
-.attached { position: absolute; left: 0; top: calc(var(--i) * -18px); z-index: -1; }
+.attached { position: absolute; left: 0; top: calc((var(--att) - var(--i)) * 18px); z-index: -1; }
+/* Equipment/Auras peek out above their creature, title bars stacked; the space is reserved so they stay in the row. */
+.perm-cards { padding-top: calc(var(--att, 0) * 18px); }
+.attached:nth-of-type(n) { z-index: calc(-1 * var(--i)); }
 .perm-cards > .slot:first-child { z-index: 1; }
 .tag { font: 700 11px var(--label); padding: 0 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; color: var(--page); }
 .tag.atk { background: var(--attack); }
@@ -245,14 +249,14 @@ body:has(.setup) {
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
-.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 45%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
+.hand-fan { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 76%); display: flex; align-items: flex-end; z-index: 8; padding: 0 20px; }
 /* Only the cards take clicks: the fan's own box reaches over the bottom row of the battlefield. */
 .hand-fan { pointer-events: none; }
 .hand-fan .fan-card { pointer-events: auto; }
 .hand-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% 120%; transition: transform .15s; touch-action: none; }
 .hand-fan .fan-card:first-child { margin-left: 0; }
 .hand-fan .fan-card:hover { z-index: 50 !important; }
-.hand-fan .fan-card:hover .card { transform: translateY(-54%) scale(1.12); transform-origin: 50% 100%; } /* lift clear of the bottom edge */
+.hand-fan .fan-card:hover .card { transform: translateY(-84%) scale(1.12); transform-origin: 50% 100%; } /* lift fully into view */
 /* Raised hand: every card straight, bigger and fully on screen. */
 .hand-fan.raised { left: 16px; right: 16px; bottom: 88px; /* clear of the player badge */ transform: none; z-index: 9; padding: 0; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
 /* Side by side with no overlap: as big as fits (up to a comfortable reading size), wrapping before they get too small. */
@@ -266,7 +270,7 @@ body:has(.setup) {
 .hand-toggle { position: absolute; right: 14px; bottom: 12px; z-index: 28; font-size: 13px; padding: 6px 12px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
-.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
+.opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -76%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
 .opp-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% -20%; }
 .opp-fan .fan-card:first-child { margin-left: 0; }
 
@@ -492,7 +496,7 @@ button.mana { min-width: 34px; }
 .phases .stop:hover { opacity: .75; }
 .phases .stop.set:hover { opacity: .85; }
 /* A card picked from your hand (e.g. to discard) rises a little out of the fan. */
-.hand-fan .fan-card .card.sel { transform: translateY(-18%); }
+.hand-fan .fan-card .card.sel { transform: translateY(-58%); } /* lowered hand: lift a selected card into view */
 /* Start of a turn: the turn's name swells across the middle of the table, then fades. */
 .turn-banner { position: absolute; left: 50%; top: 50%; z-index: 30; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
   font: 400 34px var(--display); color: var(--page); background: #5f1811; border: 1px solid var(--gold); border-radius: 999px; padding: 6px 34px;

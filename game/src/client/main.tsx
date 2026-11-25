@@ -1016,7 +1016,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const blk = blocks.find((b) => b.blocker === id);
     return (
       <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id}>
-        <div class="perm-cards">
+        <div class="perm-cards" style={{ '--att': attached(id).length } as Record<string, number>}>
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
           {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
         </div>
