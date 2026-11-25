@@ -153,6 +153,12 @@ export interface CardDef {
   limitsBlockersOfCountered?: boolean;
   /** Kíli: with an enduring story, the first equip each turn may cost {0}. */
   freeFirstEquip?: boolean;
+  /** Split second: while it's on the stack, players can't cast spells or activate non-mana abilities. */
+  splitSecond?: boolean;
+  /** Splice onto instant or sorcery: as you cast one, you may reveal this from your hand and pay this cost to add its effects. */
+  splice?: string;
+  /** Dáin: with an enduring story, creatures can't attack you unless their controller pays {1} each. */
+  attackTax?: boolean;
   /** Delve: exile cards from your graveyard to pay generic mana. */
   delve?: boolean;
   /** Has the activated abilities of Elf cards in its controller's graveyard (Thranduil, the Elvenking). */

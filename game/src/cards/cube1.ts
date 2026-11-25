@@ -1,17 +1,34 @@
 // The rest of the cube (cards not yet drafted), part 1.
-import type { CardDef } from '../engine/def';
+import type { CardDef, Ctx } from '../engine/def';
+import { payMana } from '../engine/engine';
+import { parseCost } from '../engine/mana';
 import {
   addCounters, amass, atNextEndStep, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant,
   loseLife, makeTokens, pump, sacrifice, scry, surveil, T,
 } from '../engine/effects';
 import { getDef, register } from '../engine/registry';
-import { chars, exists, moveObject, obj, opponent } from '../engine/state';
+import { chars, exists, log, moveObject, obj, opponent } from '../engine/state';
 import type { ObjId } from '../engine/types';
 import {
   anotherEnters, atYour, attacks, card, controls, counterOn, creatureDiedThisTurn, dies, drawDiscard, equip, equipped, etb,
   fetchCard, ferocious, hasSubtype, hasType, isArtifactObj, isBasicLand, isCreatureObj, landfall, leaves, lookAndTake, mana,
   manaAny, mill, mvOf, populate, pumpSelf, secondDraw, spellsCastThisTurn, srcSnap, treasure, TT, typecycling, youCast,
 } from './lib';
+
+/** Brigid: may pay a mana to turn over (the same permanent, now the other face). */
+function brigidTransform(c: Ctx, cost: string, to: string): boolean {
+  const o = c.s.objects[c.sourceId];
+  if (!o || o.zone !== 'battlefield') return false;
+  if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Pay ${cost} to transform ${getDef(o.def).name}?` })) return false;
+  const was = c.s.autoPay;
+  c.s.autoPay = true;
+  const paid = payMana(c.s, c.controller, parseCost(cost));
+  c.s.autoPay = was;
+  if (!paid) return false;
+  o.def = to;
+  log(c.s, `Brigid transforms into ${getDef(to).name}`);
+  return true;
+}
 
 export const CUBE_TOKENS: CardDef[] = [
   { key: 'token-zombie', name: 'Zombie', token: true, colors: ['B'], types: ['Creature'], subtypes: ['Zombie'], power: 2, toughness: 2 },
@@ -177,9 +194,21 @@ export const CUBE1: CardDef[] = [
     })],
   }),
   card('ecl-7', { // Brigid, Clachan's Heart
-    partial: "Transforming into Brigid, Doun's Mind isn't automated.",
-    triggers: [etb('Whenever this creature enters, create a 1/1 Kithkin.', (c) => void makeTokens(c.s, 'token-kithkin', c.controller))],
+    triggers: [
+      etb('Whenever this creature enters, create a 1/1 Kithkin.', (c) => void makeTokens(c.s, 'token-kithkin', c.controller)),
+      atYour('main1', 'At the beginning of your first main phase, you may pay {G}. If you do, transform Brigid.', (c) => brigidTransform(c, '{G}', 'ecl-7b')),
+    ],
   }),
+  { // Brigid's back face
+    key: 'ecl-7b', name: "Brigid, Doun's Mind", colors: ['W'], types: ['Creature'], supertypes: ['Legendary'], subtypes: ['Kithkin', 'Soldier'], power: 3, toughness: 2,
+    text: "{T}: Add X {G} or X {W}, where X is the number of other creatures you control.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Brigid.",
+    image: 'https://cards.scryfall.io/normal/back/c/b/cb7d5bbb-4f68-4e38-8bb0-a95af21b24c8.jpg?1783904517',
+    activated: [{ ...mana('G', 'W'), text: '{T}: Add X {G} or X {W}, where X is the number of other creatures you control.', mana: { produce: ['G', 'W'], amount: (s, self) => controls(s, self.controller, (o) => o.id !== self.id && isCreatureObj(s, o)).length } }],
+    triggers: [atYour('main1', 'At the beginning of your first main phase, you may pay {W}. If you do, transform Brigid.', (c) => {
+      // Transforming into Brigid, Clachan's Heart makes a Kithkin.
+      if (brigidTransform(c, '{W}', 'ecl-7')) makeTokens(c.s, 'token-kithkin', c.controller);
+    })],
+  },
   card('emn-192', { statics: [equipped(0, 3, (c) => c.keywords.add('vigilance'))], activated: [equip('{3}')] }), // Cathar's Shield
   card('eoe-118', { // Susurian Voidborn
     altCosts: [{ name: 'warp', cost: '{B}', condition: () => true }],

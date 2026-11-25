@@ -250,4 +250,87 @@ describe('simultaneous deaths', () => {
     expect(count(s, 1, 'ltr-152')).toBe(0);
     expect(s.players[1].life).toBe(19);
   });
+
+  describe('the last seven', () => {
+    const toAttack = (s: import('../src/engine/types').GameState) => passUntil(s, (x) => x.pending?.kind === 'attackers');
+    const toBlocks = (s: import('../src/engine/types').GameState) => passUntil(s, (x) => x.pending?.kind === 'blockers');
+
+    it('Barrow-Blade: the creature blocking the equipped creature loses all abilities this turn', () => {
+      let s = scenario({ p0: { battlefield: ['hob-133', 'ltr-237'] }, p1: { battlefield: ['hob-130'] } });
+      obj(s, on(s, 0, 'ltr-237')).attachedTo = on(s, 0, 'hob-133');
+      s = act(toAttack(s), 0, { type: 'attack', attackers: [on(s, 0, 'hob-133')] });
+      s = act(toBlocks(s), 1, { type: 'block', blocks: [{ blocker: on(s, 1, 'hob-130'), attacker: on(s, 0, 'hob-133') }] });
+      s = settle(s);
+      const b = s.objects[on(s, 1, 'hob-130')] ?? Object.values(s.objects).find((o) => o.def === 'hob-130')!;
+      expect(b.memory?.noAbilitiesTurn).toBe(s.turn);
+    });
+
+    it("Dáin: with an enduring story, attacking him costs {1} a creature (auto-tapped), and can't be done unpaid", () => {
+      let s = scenario({ p0: { battlefield: ['hob-133', R] }, p1: { battlefield: ['hob-8'] } });
+      s.players[1].enduringStory = true;
+      s = act(toAttack(s), 0, { type: 'attack', attackers: [on(s, 0, 'hob-133')] });
+      expect(obj(s, on(s, 0, R)).tapped).toBe(true);
+      let s2 = scenario({ p0: { battlefield: ['hob-133'] }, p1: { battlefield: ['hob-8'] } });
+      s2.players[1].enduringStory = true;
+      s2 = toAttack(s2);
+      expect(fails(s2, 0, { type: 'attack', attackers: [on(s2, 0, 'hob-133')] })).toMatch(/Dáin/);
+    });
+
+    it('Courageous Resolve: protection prevents their damage; fateful hour stops life loss and losing', () => {
+      let s = scenario({ p0: { battlefield: ['hob-133', W, W, W], hand: ['ltc-506'], library: [W, W] } });
+      s.players[0].life = 4;
+      s = settle(cast(s, 0, 'ltc-506', { targets: [[tgt(on(s, 0, 'hob-133'))]] }));
+      expect(obj(s, on(s, 0, 'hob-133')).memory?.protTurn).toBe(s.turn);
+      expect(s.turnFlags['noLifeLoss:0']).toBe(true);
+      expect(s.turnFlags['cantLose:0']).toBe(true);
+    });
+
+    it("Fell Beast's Shriek taps and goads the opponent's chosen creature; spliced onto an instant it stays in hand", () => {
+      let s = scenario({ p0: { battlefield: ['hob-133', G, U, R, U, R], hand: ['ltc-493', 'ltc-508'] }, p1: { battlefield: ['hob-130'] } });
+      s = settle(cast(s, 0, 'ltc-493', { targets: [[tgt(on(s, 0, 'hob-133'))]] }), [true]);
+      const c = obj(s, on(s, 1, 'hob-130'));
+      expect(c.tapped).toBe(true);
+      expect(Number(c.memory?.goadUntil)).toBeGreaterThan(s.turn + 1);
+      expect(inZone(s, 0, 'hand', 'ltc-508')).toBe(true);
+    });
+
+    it("Legolas's Quick Reflexes: split second, and the creature deals its power when it becomes tapped", () => {
+      let s = scenario({ p0: { battlefield: ['hob-133', G], hand: ['ltc-493'] }, p1: { battlefield: ['hob-130', B, B], hand: ['ltc-506'] } });
+      obj(s, on(s, 0, 'hob-133')).tapped = true;
+      s = cast(s, 0, 'ltc-493', { targets: [[tgt(on(s, 0, 'hob-133'))]] });
+      s = act(s, 0, { type: 'pass' });
+      expect(fails(s, 1, { type: 'cast', card: s.players[1].hand[0] })).toMatch(/split second/);
+      s = settle(s);
+      expect(obj(s, on(s, 0, 'hob-133')).tapped).toBe(false);
+      const victim = on(s, 1, 'hob-130');
+      s = act(toAttack(s), 0, { type: 'attack', attackers: [on(s, 0, 'hob-133')] });
+      s = settle(s, [[victim]]);
+      expect(count(s, 1, 'hob-130')).toBe(0);
+    });
+
+    it("Galadriel's Dismissal phases a creature out until its controller's next untap; kicked, all of a player's creatures", () => {
+      let s = scenario({ p0: { battlefield: [W, W, W, W, W], hand: ['ltc-500', 'ltc-500'] }, p1: { battlefield: ['hob-130', 'hob-133'] } });
+      s = settle(cast(s, 0, 'ltc-500', { targets: [[tgt(on(s, 1, 'hob-130'))], []] }));
+      expect(count(s, 1, 'hob-130')).toBe(0);
+      expect(s.phased?.length).toBe(1);
+      s = settle(cast(s, 0, 'ltc-500', { kicked: 1, targets: [[tgt(on(s, 1, 'hob-133'))], [player(1)]] }));
+      expect(count(s, 1, 'hob-133')).toBe(0);
+      s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 200, true);
+      expect(count(s, 1, 'hob-130')).toBe(1);
+      expect(count(s, 1, 'hob-133')).toBe(1);
+    });
+
+    it('Brigid transforms at your first main phase by paying {G}, and back by paying {W} (making a Kithkin)', () => {
+      let s = scenario({ p0: { battlefield: ['ecl-7', G, W, 'hob-130'] } });
+      s = passUntil(s, (x) => x.turn > 2 && x.active === 0 && x.pending?.kind === 'question', 400, true);
+      s = settle(s, [true]);
+      const b = on(s, 0, 'ecl-7b');
+      expect(b).toBeDefined();
+      expect(chars(s, obj(s, b)).power).toBe(3);
+      s = passUntil(s, (x) => x.turn > 4 && x.active === 0 && x.pending?.kind === 'question', 400, true);
+      s = settle(s, [true]);
+      expect(count(s, 0, 'ecl-7')).toBe(1);
+      expect(count(s, 0, 'token-kithkin')).toBe(1);
+    });
+  });
 });

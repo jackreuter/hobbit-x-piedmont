@@ -37,6 +37,7 @@ export function gainLife(s: GameState, p: PlayerId, n: number): void {
 
 export function loseLife(s: GameState, p: PlayerId, n: number): void {
   if (n <= 0) return;
+  if (s.turnFlags[`noLifeLoss:${p}`]) return; // Courageous Resolve's fateful hour
   s.players[p].life -= n;
   emit(s, { kind: 'lifeLoss', player: p, amount: n });
 }
@@ -56,6 +57,9 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
     const t = s.objects[target.id];
     t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
   }
+  // Protection from a player (Courageous Resolve): damage from that player's sources is prevented.
+  if (target.kind === 'object' && s.objects[target.id] && Number(s.objects[target.id].memory?.protTurn) === s.turn && source.controller !== s.objects[target.id].controller) return;
+  if (target.kind === 'player' && s.turnFlags[`noLifeLoss:${target.id}`]) return;
   if (target.kind === 'player') {
     s.players[target.id].life -= amount;
     log(s, `${getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
@@ -373,4 +377,29 @@ export function removeAllCounters(s: GameState, id: ObjId): void {
 /** Lands a player controls. */
 export function landsOf(s: GameState, p: PlayerId): ObjId[] {
   return s.battlefield.filter((id) => s.objects[id].controller === p && getDef(s.objects[id].def).types.includes('Land'));
+}
+
+/** Phase a permanent out (with anything attached to it): it's treated as though it doesn't exist until its controller's next untap step. */
+export function phaseOut(s: GameState, id: ObjId): void {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'battlefield') return;
+  const group = [id, ...s.battlefield.filter((x) => s.objects[x].attachedTo === id)];
+  for (const x of group) {
+    s.battlefield = s.battlefield.filter((y) => y !== x);
+    s.objects[x].zone = 'phased';
+    (s.phased ??= []).push(x);
+    if (s.combat) { s.combat.attackers = s.combat.attackers.filter((a) => a !== x); s.combat.blocks = s.combat.blocks.filter((b) => b.blocker !== x && b.attacker !== x); }
+  }
+  log(s, `${nameOf(s, id)} phases out`);
+}
+
+/** At p's untap step, p's phased-out permanents phase back in. */
+export function phaseIn(s: GameState, p: PlayerId): void {
+  for (const x of [...(s.phased ?? [])]) {
+    const o = s.objects[x];
+    if (!o || o.controller !== p) continue;
+    s.phased = s.phased!.filter((y) => y !== x);
+    o.zone = 'battlefield';
+    s.battlefield.push(x);
+  }
 }

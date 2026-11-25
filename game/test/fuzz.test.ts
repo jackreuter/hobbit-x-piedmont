@@ -17,7 +17,7 @@ function mulberry(seed: number) {
 
 function checkInvariants(s: GameState): void {
   const seen = new Set<number>();
-  const zones: [string, number[]][] = [['battlefield', s.battlefield]];
+  const zones: [string, number[]][] = [['battlefield', s.battlefield], ['phased', s.phased ?? []]];
   for (const p of s.players) for (const z of ['library', 'hand', 'graveyard', 'exile'] as const) zones.push([z, p[z]]);
   for (const [z, ids] of zones) {
     for (const id of ids) {

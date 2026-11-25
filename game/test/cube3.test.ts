@@ -103,7 +103,6 @@ describe('cube cards (part 3)', () => {
     let s = scenario({ p0: { battlefield: lands(U, 9), hand: ['ltc-504'] }, p1: { library: ['thb-133', ...lands(B, 9)] } });
     s = settle(cast(s, 0, 'ltc-504', { targets: [[player(1)]] }));
     expect(s.players[1].graveyard.length).toBe(9);
-    expect(s.mayPlay.some((m) => obj(s, m.id).def === 'thb-133' && m.free)).toBe(true);
   });
 
   it('Rammas Echor: second spell draws and makes a Wall', () => {

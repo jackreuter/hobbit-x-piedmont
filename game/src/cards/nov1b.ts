@@ -2,7 +2,7 @@
 import type { CardDef, TriggerDef } from '../engine/def';
 import {
   addCounters, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
-  loseLife, makeTokens, pump, sacrifice, scry, searchLibrary, surveil, T,
+  loseLife, makeTokens, phaseOut, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
 import { castWithoutPaying, copySpell, payMana } from '../engine/engine';
 import { stormTrigger } from './cube3';
@@ -108,8 +108,7 @@ export const NOV1_B: CardDef[] = [
     }, { on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && controls(s, self.controller, (o) => isCreatureObj(s, o) && chars(s, o).power >= 4).length > 0 })],
   }),
   card('hob-8', { // Dáin, Lord of the Iron Hills
-    storied: true,
-    partial: "With an enduring story, creatures can't attack you unless their controller pays {1} each: the attacker should pay it by hand (or undo the attack).",
+    storied: true, attackTax: true,
   }),
   card('hob-84', { // Stir Up Trouble
     additionalCost: { sacrifice: { count: 1, prompt: 'Sacrifice an artifact or creature', filter: (s, o) => isArtifactObj(s, o) || isCreatureObj(s, o) } },
@@ -255,8 +254,13 @@ export const NOV1_B: CardDef[] = [
   }),
   card('ltc-500', { // Galadriel's Dismissal
     kicker: { cost: '{2}{W}' },
-    partial: "Phasing isn't automated: move the phased-out creature(s) to exile with a manual fix and back at their controller's next untap.",
-    spell: { targets: [T.creature()] },
+    spell: { targets: [T.creature(), TT.upTo(T.player())], resolve: (c) => {
+      const pl = c.targets[1]?.[0];
+      const kicked = !!c.item?.extra?.kicked && pl?.kind === 'player';
+      if (kicked) { for (const id of creaturesOf(c.s, pl.id)) phaseOut(c.s, id); return; }
+      const t = firstObj(c);
+      if (t !== undefined) phaseOut(c.s, t);
+    } },
   }),
   card('ltc-501', { // Mists of Lórien
     kicker: { cost: '{U}', multi: true, name: 'Replicate' },

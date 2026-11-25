@@ -54,8 +54,14 @@ export const CUBE3: CardDef[] = [
   card('inr-42', { spell: { targets: [T.creature()], resolve: (c) => { pump(c.s, [firstObj(c)!], 2, 2); if (controls(c.s, c.controller, (o) => hasSubtype(o, 'Equipment')).length) makeTokens(c.s, 'token-human-soldier', c.controller); } } }), // Strength of Arms
   card('jmp-329', { spell: { resolve: (c) => void makeTokens(c.s, 'token-goblin', c.controller, 4) } }), // Goblin Rally
   card('ltc-493', { // Legolas's Quick Reflexes
-    partial: 'Split second and the "deals damage when it becomes tapped" ability are not automated.',
-    spell: { targets: [T.creature()], resolve: (c) => { const t = firstObj(c)!; obj(c.s, t).tapped = false; grant(c.s, [t], ['reach', 'hexproof']); } },
+    splitSecond: true,
+    spell: { targets: [T.creature()], resolve: (c) => {
+      const t = firstObj(c)!;
+      const o = obj(c.s, t);
+      o.tapped = false;
+      grant(c.s, [t], ['reach', 'hexproof']);
+      o.memory = { ...(o.memory ?? {}), quickReflexes: c.s.turn };
+    } },
   }),
   card('ltc-494', { // Gimli's Reckless Might
     statics: [{ text: 'Creatures you control have haste.', layer: 6, affects: (s, self, o) => o.controller === self.controller && isCreatureObj(s, o), apply: (c) => c.keywords.add('haste') }],
@@ -122,15 +128,26 @@ export const CUBE3: CardDef[] = [
     ],
   }),
   card('ltc-506', { // Courageous Resolve
-    partial: 'Protection from your opponents is approximated as hexproof and unblockable; fateful hour is not automated.',
-    spell: { targets: [TT.upTo(T.creatureYouControl())], resolve: (c) => { const t = firstObj(c); if (t !== undefined) grant(c.s, [t], ['hexproof', 'unblockable' as never]); draw(c.s, c.controller); } },
+    // Protection from your opponents: can't be targeted (hexproof) or blocked by them, and damage from them is prevented.
+    spell: { targets: [TT.upTo(T.creatureYouControl())], resolve: (c) => {
+      const t = firstObj(c);
+      if (t !== undefined) { grant(c.s, [t], ['hexproof', 'unblockable' as never]); const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), protTurn: c.s.turn }; }
+      draw(c.s, c.controller);
+      if (c.s.players[c.controller].life <= 5) { // Fateful hour
+        c.s.turnFlags[`noLifeLoss:${c.controller}`] = true;
+        c.s.turnFlags[`cantLose:${c.controller}`] = true;
+      }
+    } },
   }),
-  card('ltc-508', { partial: 'Goad and splice are not automated: the chosen creature should attack another player if able.', spell: { resolve: (c) => {
+  card('ltc-508', { splice: '{2}{U}{R}', spell: { resolve: (c) => { // Fell Beast's Shriek
     const opp = opponent(c.controller);
     const opts = creaturesOf(c.s, opp);
-    const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Choose a creature you control (it is tapped)', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
-    if (pick !== undefined) obj(c.s, pick).tapped = true;
-  } } }), // Fell Beast's Shriek
+    const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Choose a creature you control (it is tapped and goaded)', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
+    if (pick === undefined) return;
+    const o = obj(c.s, pick);
+    o.tapped = true;
+    o.memory = { ...(o.memory ?? {}), goadUntil: c.s.turn + (c.s.active === c.controller ? 2 : 1) }; // until your next turn
+  } } }),
   card('ltc-509', { triggers: [cascadeTrigger(), cascadeTrigger()], spell: { resolve: (c) => { // Call Forth the Tempest
     const total = c.s.turnLog.filter((e) => e.kind === 'cast' && e.controller === c.controller && e.stackId !== c.item?.id).reduce((n, e) => n + (e.kind === 'cast' ? chars(c.s, { ...(c.s.objects[e.card] ?? { def: e.def, zone: 'hand', counters: {} }) } as GameObject).manaValue : 0), 0);
     for (const id of creaturesOf(c.s, opponent(c.controller))) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, total);
@@ -289,8 +306,17 @@ export const CUBE3: CardDef[] = [
   card('ltr-233', { triggers: [{ text: 'Whenever Théoden or another Human you control enters, target creature gains double strike until end of turn.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && (e.newId === self.id || human(s, s.objects[e.newId])), targets: [T.creature()], resolve: (c) => grant(c.s, [firstObj(c)!], ['double strike']) }] }), // Théoden
   card('ltr-235', { triggers: [{ text: 'Whenever another creature you control dies, put a +1/+1 counter on Uglúk (two if it was a Goblin or Orc).', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => { if (c.event?.kind !== 'zoneChange') return; counterOn(c.s, c.sourceId, c.event.obj.subtypes.some((t) => t === 'Goblin' || t === 'Orc') ? 2 : 1); } }] }), // Uglúk
   card('ltr-237', { // Barrow-Blade
-    partial: 'The blocking creature losing its abilities is not automated.',
     statics: [equipped(1, 1)], activated: [equip('{1}')],
+    triggers: [{
+      text: 'Whenever equipped creature blocks or becomes blocked by a creature, that creature loses all abilities until end of turn.',
+      on: (s, e, self) => { const h = s.objects[self.id]?.attachedTo; return e.kind === 'blocked' && h != null && (e.attacker === h || e.blockers.includes(h)); },
+      resolve: (c) => {
+        if (c.event?.kind !== 'blocked') return;
+        const h = c.s.objects[c.sourceId]?.attachedTo;
+        const others = c.event.attacker === h ? c.event.blockers : [c.event.attacker];
+        for (const id of others) { const o = c.s.objects[id]; if (o?.zone === 'battlefield') o.memory = { ...(o.memory ?? {}), noAbilitiesTurn: c.s.turn }; }
+      },
+    }],
   }),
   card('ltr-238', { // Ent-Draught Basin
     activated: [{ text: '{X}, {T}: Put a +1/+1 counter on target creature with power X. Activate only as a sorcery.', sorcery: true, cost: { tap: true },

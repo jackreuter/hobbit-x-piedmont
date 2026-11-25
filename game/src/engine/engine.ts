@@ -1,7 +1,7 @@
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, sacrificeQuiet } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, phaseIn, sacrificeQuiet } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
@@ -265,6 +265,36 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
   if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
 }
 
+registerSpecial('splice', {
+  text: () => 'Splice onto instant or sorcery: you may reveal this card and pay its splice cost to add its effects to that spell',
+  resolve: (ctx, d) => {
+    const card = ctx.s.objects[Number(d.card)];
+    const it = ctx.s.stack.find((i) => i.id === Number(d.stackId));
+    if (!card || card.zone !== 'hand' || !it) return;
+    const def = getDef(card.def);
+    if (!ctx.ask<boolean>(ctx.controller, { kind: 'yesno', prompt: `Splice ${def.name} onto ${getDef(it.def).name} for ${def.splice}?` })) return;
+    const was = ctx.s.autoPay;
+    ctx.s.autoPay = true;
+    const paid = payMana(ctx.s, ctx.controller, parseCost(def.splice!));
+    ctx.s.autoPay = was;
+    if (!paid) { log(ctx.s, `Can't pay ${def.splice} to splice ${def.name}`); return; }
+    it.extra = { ...(it.extra ?? {}), splice: card.id };
+    log(ctx.s, `${ctx.s.players[ctx.controller].name} splices ${def.name} onto ${getDef(it.def).name}`);
+  },
+});
+
+registerSpecial('quickReflexes', {
+  text: () => 'Whenever this creature becomes tapped, it deals damage equal to its power to up to one target creature',
+  resolve: (ctx, d) => {
+    const id = Number(d.id);
+    const o = ctx.s.objects[id];
+    if (!o || o.zone !== 'battlefield') return;
+    const opts = ctx.s.battlefield.filter((x) => { const t = ctx.s.objects[x]; return chars(ctx.s, t).types.includes('Creature') && (t.controller === ctx.controller || !hasKw(ctx.s, t, 'hexproof')); });
+    const [pick] = ctx.ask<ObjId[]>(ctx.controller, { kind: 'objects', prompt: `${getDef(o.def).name} deals ${chars(ctx.s, o).power} damage to up to one target creature`, options: opts, min: 0, max: Math.min(1, opts.length) });
+    if (pick !== undefined) dealDamage(ctx.s, snapshot(ctx.s, o), { kind: 'object', id: pick }, chars(ctx.s, o).power);
+  },
+});
+
 registerSpecial('earthbendReturn', {
   text: () => 'Earthbend — return this land to the battlefield tapped',
   resolve: (ctx, d) => {
@@ -397,6 +427,9 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     } else {
       log(s, `${name} resolves`);
       fn?.(ctx);
+      // A spliced card's effects are added to the spell (the card itself stays in its owner's hand).
+      const spliced = item.extra?.splice !== undefined ? s.objects[item.extra.splice] : undefined;
+      if (spliced) getDef(spliced.def).spell?.resolve?.({ ...ctx, targets: [] });
       afterwards();
     }
   } else if (!fizzle) {
@@ -465,6 +498,7 @@ function beginStep(s: GameState): void {
   const a = s.active;
   switch (s.step) {
     case 'untap':
+      phaseIn(s, a);
       for (const id of s.battlefield) {
         const o = s.objects[id];
         if (o.controller === a && !chars(s, o).noUntap) o.tapped = false;
@@ -477,6 +511,7 @@ function beginStep(s: GameState): void {
         const o = s.objects[id];
         if (o && o.controller === a && getDef(o.def).saga) addCounters(s, id, 'lore', 1);
       }
+      emit(s, { kind: 'step', step: 'main1', active: a });
       givePriority(s);
       return;
     case 'upkeep':
@@ -692,6 +727,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (!o || !playableZone(s, p, o)) return "you can't cast that card";
   const d = getDef(o.def);
   if (d.types.includes('Land')) return 'lands are played, not cast';
+  if (s.stack.some((it) => it.kind === 'spell' && getDef(it.def).splitSecond)) return "split second: nothing can be cast while it's on the stack";
   if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
   const face = spellFace(d, !!a.adventure);
   const grantedFlash = !!s.turnFlags[`flashAll:${p}`] || s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsFlash; return !!g && x.controller === p && g(s, x, d); });
@@ -764,6 +800,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const entry = activatedOf(s, o)[a.ability];
   const ab = entry?.ab;
   if (!ab) return 'no such ability';
+  if (!ab.mana && s.stack.some((it) => it.kind === 'spell' && getDef(it.def).splitSecond)) return "split second: only mana abilities while it's on the stack";
   const zone = ab.zone ?? 'battlefield';
   if (o.zone !== zone) return "that ability can't be activated from there";
   if (zone === 'battlefield' ? o.controller !== p : o.owner !== p) return "that isn't yours";
@@ -811,7 +848,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const source = snapshot(s, o);
   const creature = zone === 'battlefield' && isCreature(s, o);
   const extra: Record<string, number> = {};
-  if (c.tap) o.tapped = true;
+  if (c.tap) { o.tapped = true; emit(s, { kind: 'tapped', id: o.id }); }
   if (c.mana || ab.costFor) {
     const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => r === 'elf' && chars(s, o).subtypes.includes('Elf'));
     if (perr) return perr;
@@ -1183,11 +1220,23 @@ export function possibleBlockers(s: GameState): ObjId[] {
 function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string | undefined {
   if (new Set(ids).size !== ids.length) return 'duplicate attacker';
   for (const id of ids) if (!options.includes(id)) return `${nameOf(s, id)} can't attack`;
+  // Goad (Fell Beast's Shriek): a goaded creature attacks each combat if able.
+  for (const id of options) if (!ids.includes(id) && Number(s.objects[id].memory?.goadUntil) > s.turn) return `${nameOf(s, id)} is goaded: it must attack`;
+  // Dáin, Lord of the Iron Hills: with an enduring story, attacking him costs {1} per creature (tapped for you).
+  const defender = opponent(s.active);
+  if (ids.length && s.players[defender].enduringStory && s.battlefield.some((x) => s.objects[x].controller === defender && getDef(s.objects[x].def).attackTax && !lostAbilities(s, s.objects[x]))) {
+    const was = s.autoPay;
+    s.autoPay = true;
+    const paid = payMana(s, s.active, parseCost(`{${ids.length}}`));
+    s.autoPay = was;
+    if (!paid) return `Dáin: attacking costs {1} for each creature ({${ids.length}}), and you can't pay it`;
+    log(s, `${s.players[s.active].name} pays {${ids.length}} to attack (Dáin)`);
+  }
   s.pending = null;
   s.combat!.attackers = [...ids];
   for (const id of ids) {
     const o = obj(s, id);
-    if (!hasKw(s, o, 'vigilance')) o.tapped = true;
+    if (!hasKw(s, o, 'vigilance')) { o.tapped = true; emit(s, { kind: 'tapped', id }); }
   }
   if (ids.length) log(s, `${s.players[s.active].name} attacks with ${ids.map((i) => nameOf(s, i)).join(', ')}`);
   for (const id of ids) emit(s, { kind: 'attacks', attacker: id, controller: s.active });
@@ -1316,7 +1365,7 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
 // State-based actions
 
 function checkSBA(s: GameState): boolean {
-  const losers = s.players.filter((p) => p.life <= 0 || p.drewFromEmpty).map((p) => p.id);
+  const losers = s.players.filter((p) => (p.life <= 0 || p.drewFromEmpty) && !s.turnFlags[`cantLose:${p.id}`]).map((p) => p.id);
   if (losers.length) {
     s.over = true;
     s.winner = losers.length === 2 ? null : opponent(losers[0]);

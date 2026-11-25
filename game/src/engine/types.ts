@@ -5,7 +5,7 @@
 export type PlayerId = 0 | 1;
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
 export type ManaType = Color | 'C';
-export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack';
+export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased';
 export type ObjId = number;
 
 export type CardType =
@@ -155,6 +155,7 @@ export type GameEvent =
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
   | { kind: 'scry'; player: PlayerId; surveil: boolean }
+  | { kind: 'tapped'; id: ObjId }
   | { kind: 'discard'; player: PlayerId; card: Snapshot }
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
@@ -219,6 +220,8 @@ export interface Task {
 export type Flow = 'beginStep' | 'priority';
 
 export interface GameState {
+  /** Phased-out permanents: treated as though they don't exist until their controller's next untap. */
+  phased?: ObjId[];
   seed: number;
   rng: number;
   nextId: number;

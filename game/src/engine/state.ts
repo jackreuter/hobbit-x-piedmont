@@ -49,6 +49,7 @@ const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifel
 
 /** Does some permanent make `o` lose all abilities (e.g. Enchanted River's Grasp)? */
 export function lostAbilities(s: GameState, o: GameObject): boolean {
+  if (Number(o.memory?.noAbilitiesTurn) === s.turn) return true; // Barrow-Blade: "loses all abilities until end of turn"
   for (const sid of s.battlefield) {
     const src = s.objects[sid];
     const f = getDef(src.def).removesAbilities;
@@ -162,6 +163,7 @@ function zoneList(s: GameState, o: { zone: ZoneName; owner: PlayerId }): ObjId[]
   switch (o.zone) {
     case 'battlefield': return s.battlefield;
     case 'stack': return null; // stack items hold spell cards
+    case 'phased': return (s.phased ??= []);
     default: return p[o.zone];
   }
 }
@@ -321,6 +323,14 @@ export function emit(s: GameState, e: GameEvent): void {
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.owner, sourceId: e.newId, source: e.obj, event: e, special: { name: 'earthbendReturn', data: { id: e.newId } } });
   }
+  // Splice onto instant or sorcery: offered right after casting (before anyone can respond), like conspire.
+  if (e.kind === 'cast' && e.types.some((t) => t === 'Instant' || t === 'Sorcery') && s.objects[e.card]) {
+    for (const id of s.players[e.controller].hand) {
+      const h = s.objects[id];
+      if (id === e.card || !getDef(h.def).splice) continue;
+      s.triggerQueue.push({ def: h.def, ability: -1, controller: e.controller, sourceId: id, source: snapshot(s, h), event: e, special: { name: 'splice', data: { card: id, stackId: e.stackId } } });
+    }
+  }
   if (e.kind === 'cast') {
     const card = s.objects[e.card];
     getDef(e.def).triggers?.forEach((t, i) => {
@@ -335,6 +345,13 @@ export function emit(s: GameState, e: GameEvent): void {
         s.triggerQueue.push({ def: e.def, ability: i, controller: e.player, sourceId: card.id, source: snapshot(s, card), event: e });
       }
     });
+  }
+  // Legolas's Quick Reflexes: "Whenever this creature becomes tapped, it deals damage equal to its power..."
+  if (e.kind === 'tapped') {
+    const o = s.objects[e.id];
+    if (o && Number(o.memory?.quickReflexes) === s.turn) {
+      s.triggerQueue.push({ def: o.def, ability: -1, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e, special: { name: 'quickReflexes', data: { id: o.id } } });
+    }
   }
   // Ward: counter the spell or ability unless its controller pays.
   if (e.kind === 'targeted') {

@@ -55,7 +55,15 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     case 'question':
       return { player: p, actions: [{ type: 'answer', value: randomAnswer(d.question, r) }] };
     case 'attackers':
-      return { player: p, actions: [{ type: 'attack', attackers: sample(d.options, 0, d.options.length, r) }] };
+    {
+      // A random attack, then fallbacks for when it can't be made (Dáin's tax unpaid, a goaded creature left home).
+      const goaded = d.options.filter((id) => Number(s.objects[id].memory?.goadUntil) > s.turn);
+      return { player: p, actions: [
+        { type: 'attack', attackers: sample(d.options, 0, d.options.length, r) },
+        { type: 'attack', attackers: goaded },
+        { type: 'attack', attackers: [] },
+      ] };
+    }
     case 'blockers': {
       const blocks: { blocker: ObjId; attacker: ObjId }[] = [];
       const attackers = s.combat?.attackers ?? [];
@@ -135,7 +143,8 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
 export function randomStep(s: GameState, r: Rnd, passBias = 0.35): GameState {
   const c = randomCandidates(s, r);
   if (!c) return s;
-  const tries = [...c.actions].sort(() => r() - 0.5);
+  // Attack candidates are in order (the random attack first, then fallbacks); everything else is shuffled.
+  const tries = s.pending?.kind === 'attackers' ? c.actions : [...c.actions].sort(() => r() - 0.5);
   if (s.pending?.kind === 'priority' && (r() < passBias || !tries.length)) {
     return apply(s, c.player, { type: 'pass' }).state;
   }
