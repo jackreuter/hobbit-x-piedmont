@@ -9,7 +9,7 @@
 .deck-zone { min-height: 240px; padding: 14px 20px 24px; }
 .deck-zone-title { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
 .deck-zone-title h2 { font: 22px var(--display); margin: 0; }
-.deck-columns { display: grid; grid-template-columns: repeat(8, minmax(72px, 1fr)); gap: 12px; }
+.deck-columns { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(7, minmax(72px, 1fr)); gap: 12px; }
 .deck-column { min-height: 175px; border: 1px solid rgba(247,240,221,.12); border-radius: 7px; padding: 5px; }
 .deck-column-title { display: flex; justify-content: flex-end; color: #ddcfaa; font: 15px var(--label); margin-bottom: 8px; }
 .deck-column-cards { display: flex; flex-direction: column; padding-bottom: 3px; }
@@ -29,13 +29,13 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 /* Keep both halves visible; crowded columns scroll independently like card trays. */
 .deck-table { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1.15fr); overflow: hidden; }
 .deck-zone { min-height: 0; display: flex; flex-direction: column; padding-block: 5px; }
-.deck-zone-title { flex-shrink: 0; margin-bottom: 0; line-height: 1; }
+.deck-zone-title { flex-shrink: 0; height: 22px; margin-bottom: -22px; line-height: 1; pointer-events: none; }
 .deck-zone-title h2 { line-height: 1; }
 .deck-columns { flex: 1; min-height: 0; overflow-x: auto; }
 .deck-column { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .deck-column-slot { min-height: 0; display: flex; flex-direction: column; }
 .deck-column-slot .deck-column { flex: 1; }
-.deck-column-title { padding-inline: 6px; margin-bottom: 2px; line-height: 1; flex-shrink: 0; }
+.deck-column-title { padding-inline: 6px; height: 22px; align-items: center; margin-bottom: 2px; line-height: 1; flex-shrink: 0; }
 .deck-divider { height: 9px; background: #5f1811; border-block: 1px solid #a67c1e; }
 
 .deck-piece { touch-action: none; user-select: none; }
