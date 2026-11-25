@@ -22,6 +22,14 @@ export function randomAnswer(q: Question, r: Rnd): unknown {
     case 'option': return Math.floor(r() * q.options.length);
     case 'objects': return sample(q.options, q.min, q.max, r);
     case 'targets': return sample(q.options.map((_, i) => i), q.min, q.max, r);
+    case 'divide': {
+      // Lethal to each blocker in order, the rest to the last option.
+      const out = q.options.map(() => 0);
+      let left = q.total;
+      q.options.forEach((_, i) => { const k = i === q.options.length - 1 ? left : Math.min(left, q.lethal[i]); out[i] = k; left -= k; });
+      if (q.mustKillFirst && out[out.length - 1] > 0 && !q.lethal.slice(0, -1).every((l, i) => out[i] >= l)) { out[0] += out[out.length - 1]; out[out.length - 1] = 0; }
+      return out;
+    }
   }
 }
 

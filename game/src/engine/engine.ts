@@ -92,6 +92,7 @@ const TASKS: Record<Task['kind'], (s: GameState, ask: Ask) => void> = {
   putTriggers: putTriggersTask,
   resolve: resolveTopTask,
   cleanupDiscard: cleanupTask,
+  combatDamage: combatDamageTask,
 };
 
 /**
@@ -165,6 +166,13 @@ export function validAnswer(q: Question, v: unknown): boolean {
       if (!Array.isArray(v)) return false;
       if (new Set(v).size !== v.length) return false;
       return v.length >= q.min && v.length <= q.max && v.every((x) => Number.isInteger(x) && x >= 0 && x < q.options.length);
+    }
+    case 'divide': {
+      if (!Array.isArray(v) || v.length !== q.options.length) return false;
+      if (!v.every((x) => Number.isInteger(x) && x >= 0)) return false;
+      if ((v as number[]).reduce((a, b) => a + b, 0) !== q.total) return false;
+      if (q.mustKillFirst && v[v.length - 1] > 0) return q.lethal.slice(0, -1).every((l, i) => v[i] >= l);
+      return true;
     }
   }
 }
@@ -423,12 +431,9 @@ function beginStep(s: GameState): void {
       return;
     }
     case 'firstStrikeDamage':
-      combatDamage(s, true);
-      givePriority(s);
-      return;
     case 'combatDamage':
-      combatDamage(s, false);
-      givePriority(s);
+      // A task, since the attacking player may have to split damage among several blockers.
+      s.task = { kind: 'combatDamage', answers: [] };
       return;
     case 'cleanup':
       s.task = { kind: 'cleanupDiscard', answers: [] };
@@ -938,7 +943,12 @@ function anyFirstStrike(s: GameState): boolean {
   return ids.some((id) => exists(s, id, 'battlefield') && (hasKw(s, obj(s, id), 'first strike') || hasKw(s, obj(s, id), 'double strike')));
 }
 
-function combatDamage(s: GameState, firstStrikeStep: boolean): void {
+function combatDamageTask(s: GameState, ask: Ask): void {
+  combatDamage(s, s.step === 'firstStrikeDamage', ask);
+  givePriority(s);
+}
+
+function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
   const c = s.combat!;
   const defender = opponent(s.active);
   const dealsNow = (id: ObjId): boolean => {
@@ -966,16 +976,25 @@ function combatDamage(s: GameState, firstStrikeStep: boolean): void {
       if (trample) assignments.push({ source: a, target: { kind: 'player', id: defender }, amount: power });
       continue;
     }
-    // Assign lethal damage to each blocker in turn; the rest to the last one (or the player with trample).
-    for (let i = 0; i < blockers.length && power > 0; i++) {
-      const bo = obj(s, blockers[i]);
-      const lethal = ac.keywords.has('deathtouch') ? 1 : Math.max(0, chars(s, bo).toughness - bo.damage);
-      const last = i === blockers.length - 1;
-      const amt = last && !trample ? power : Math.min(power, lethal);
-      if (amt > 0) assignments.push({ source: a, target: { kind: 'object', id: blockers[i] }, amount: amt });
-      power -= amt;
-    }
-    if (power > 0 && trample) assignments.push({ source: a, target: { kind: 'player', id: defender }, amount: power });
+    const lethal = blockers.map((b) => {
+      const bo = obj(s, b);
+      return ac.keywords.has('deathtouch') ? 1 : Math.max(0, chars(s, bo).toughness - bo.damage);
+    });
+    const lethalTotal = lethal.reduce((x, y) => x + y, 0);
+    const options: Target[] = blockers.map((id) => ({ kind: 'object', id }));
+    if (trample) options.push({ kind: 'player', id: defender });
+    let split: number[];
+    if (blockers.length === 1 && !trample) split = [power];
+    else if (blockers.length === 1 && trample && power <= lethalTotal) split = [power, 0];
+    else if (!trample || power > lethalTotal || blockers.length > 1) {
+      // The attacking player divides the damage as they like (trample: only past lethal to the player).
+      split = ask<number[]>(s.active, {
+        kind: 'divide', prompt: `Divide ${ac.name}'s ${power} damage${trample ? ' (trample: the rest can go to the player)' : ''}`,
+        source: a, options, lethal: trample ? [...lethal, 0] : lethal, total: power, mustKillFirst: trample,
+      });
+    } else split = [power, 0];
+    split.forEach((amt, i) => { if (amt > 0) assignments.push({ source: a, target: options[i], amount: amt }); });
+    power = 0;
   }
   for (const b of c.blocks) {
     if (!exists(s, b.blocker, 'battlefield') || !exists(s, b.attacker, 'battlefield') || !dealsNow(b.blocker)) continue;

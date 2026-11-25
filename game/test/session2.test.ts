@@ -388,3 +388,22 @@ describe('choosing which floating mana pays', () => {
     expect(fails(s, 0, { type: 'cast', card, pay: { R: 1, U: 1, B: 1 } })).toMatch(/doesn't pay the cost/);
   });
 });
+
+describe('dividing combat damage among blockers', () => {
+  it('the attacking player splits damage as they choose', () => {
+    let s = scenario({ p0: { battlefield: ['iko-8'] }, p1: { battlefield: ['token-human-soldier', 'token-human-soldier'] } });
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers');
+    const atk = find(s, 0, 'battlefield', 'iko-8');
+    s = act(s, 0, { type: 'attack', attackers: [atk] });
+    s = passUntil(s, (x) => x.pending?.kind === 'blockers');
+    const [b1, b2] = findAll(s, 1, 'token-human-soldier');
+    s = act(s, 1, { type: 'block', blocks: [{ blocker: b1, attacker: atk }, { blocker: b2, attacker: atk }] });
+    s = passUntil(s, (x) => x.pending?.kind === 'question');
+    const d = q(s).question as unknown as { kind: string; total: number; options: unknown[] };
+    expect(d.kind).toBe('divide');
+    expect(d.total).toBe(3);
+    expect(fails(s, 0, { type: 'answer', value: [2, 2] })).toBeTruthy(); // must add up to 3
+    s = act(s, 0, { type: 'answer', value: [1, 2] });
+    expect(findAll(s, 1, 'token-human-soldier')).toHaveLength(0);
+  });
+});

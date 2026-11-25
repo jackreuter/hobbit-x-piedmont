@@ -156,7 +156,13 @@ export type Question =
   | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[] }
   | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number } // answer: indices
   | { kind: 'yesno'; prompt: string }
-  | { kind: 'option'; prompt: string; options: string[] };
+  | { kind: 'option'; prompt: string; options: string[] }
+  /**
+   * Split `total` among `options` (answer: one number per option, summing to total). Each option's
+   * `lethal` is what it takes to kill it; with `mustKillFirst`, the last option (the player, for
+   * trample) may only get damage once every other option has its lethal amount.
+   */
+  | { kind: 'divide'; prompt: string; source: ObjId; options: Target[]; lethal: number[]; total: number; mustKillFirst?: boolean };
 
 export type Decision =
   | { kind: 'priority'; player: PlayerId }
@@ -170,7 +176,7 @@ export type Decision =
  * recorded so far, which keeps state serializable even when an effect stops to ask a question.
  */
 export interface Task {
-  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard';
+  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage';
   answers: unknown[];
   /** State as it was when the task started; the task re-runs from here with the answers so far. */
   base?: GameState;

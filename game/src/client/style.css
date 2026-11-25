@@ -473,3 +473,10 @@ button.mana { min-width: 34px; }
 /* Setup: each side picks any drafted deck (decks with cards not built yet are listed but disabled). */
 .deck-pick { width: 100%; font: 400 19px var(--display); color: var(--ink); background: var(--page); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
 .toast.notice { background: var(--page); color: var(--ink); border: 1px solid var(--rule); }
+/* Dividing combat damage among blockers. */
+.divide { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.divide-row { display: flex; align-items: center; gap: 6px; }
+.divide-name { flex: 1; min-width: 0; }
+.divide-n { min-width: 1.6em; text-align: center; font-size: 18px; }
+/* Mana symbols sit in the line of ability text. */
+.ability-text .sym, .ability-text img { display: inline-block; vertical-align: -.15em; }

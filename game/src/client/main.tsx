@@ -1083,6 +1083,45 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
   );
 }
 
+/** Split an attacker's damage among its blockers (and the player, with trample). */
+function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Question, { kind: 'divide' }>; name: string; onAnswer: (v: unknown) => void }) {
+  // Start from lethal damage to each blocker in order, the rest on the last one.
+  const start = (): number[] => {
+    const out = q.options.map(() => 0);
+    let left = q.total;
+    const last = q.mustKillFirst ? q.options.length - 1 : q.options.length - 1;
+    q.options.forEach((_, i) => { const k = i === last ? left : Math.min(left, q.lethal[i]); out[i] = k; left -= k; });
+    return out;
+  };
+  const [split, setSplit] = useState<number[]>(start);
+  const used = split.reduce((a, b) => a + b, 0);
+  const killedAll = q.lethal.slice(0, -1).every((l, i) => split[i] >= l);
+  const ok = used === q.total && (!q.mustKillFirst || split[split.length - 1] === 0 || killedAll);
+  const bump = (i: number, d: number) => {
+    const next = [...split];
+    next[i] = Math.max(0, next[i] + d);
+    if (next.reduce((a, b) => a + b, 0) > q.total) return;
+    setSplit(next);
+  };
+  return (
+    <div class="prompt">
+      <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+      <div class="divide">
+        {q.options.map((t, i) => (
+          <div class="divide-row" key={i}>
+            <span class="divide-name">{targetLabel(s, t)}{t.kind === 'object' ? <span class="muted small"> · {q.lethal[i]} kills it</span> : null}</span>
+            <button class="tiny" onClick={() => bump(i, -1)} disabled={split[i] === 0}>−</button>
+            <b class="divide-n">{split[i]}</b>
+            <button class="tiny" onClick={() => bump(i, 1)} disabled={used >= q.total}>+</button>
+          </div>
+        ))}
+      </div>
+      <div class="muted small">{q.total - used ? `${q.total - used} left to assign` : q.mustKillFirst && !ok ? 'Each blocker needs lethal damage before any goes to the player.' : 'All damage assigned.'}</div>
+      <div class="row"><button class="primary" disabled={!ok} onClick={() => onAnswer(split)}>Confirm</button></div>
+    </div>
+  );
+}
+
 /** The end of the game: who won and how, both players' final life, and what next. */
 function GameResult({ s, winner, you, online, onLook, onQuit }: {
   s: GameState; winner: PlayerId | null; you: PlayerId | null; online: boolean; onLook: () => void; onQuit: () => void;
@@ -1292,6 +1331,8 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         </div>
       );
     }
+    case 'divide':
+      return <DividePrompt s={s} q={q} name={name} onAnswer={answer} />;
     case 'targets': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       return (
