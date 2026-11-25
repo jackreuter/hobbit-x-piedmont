@@ -496,19 +496,41 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const from = cardRects.current.get(st.id);
       if (el && from) flyCard(getDef(st.def).image, from, el, true);
     }
+    // Mulligans are a whole-hand exchange, even if the library size is unchanged or the same cards
+    // are redrawn. Online library identities are hidden, so don't infer these flights by card name.
+    const redealt = new Set<PlayerId>();
+    for (const p of [0, 1] as PlayerId[]) {
+      if (s.players[p].mulligans <= prev.players[p].mulligans) continue;
+      redealt.add(p);
+      const library = document.querySelector<HTMLElement>(`[data-pile="${p}-library"]`);
+      const fromLibrary = pileRects.current.get(`${p}-library`);
+      if (!library || !fromLibrary) continue;
+      const oldHand = prev.players[p].hand;
+      oldHand.forEach((id, i) => {
+        const face = cardRects.current.get(id);
+        const from = face ?? hidRects.current.get(id);
+        if (from) flyCard(face ? getDef(prev.objects[id].def).image : CARD_BACK, from, library, false, 60 * i, true);
+      });
+      const dealAfter = 660 + 60 * Math.max(0, oldHand.length - 1);
+      s.players[p].hand.forEach((id, i) => {
+        const face = document.querySelector<HTMLElement>(`[data-id="${id}"]`);
+        const back = document.querySelector<HTMLElement>(`[data-hid="${id}"]`);
+        const target = face ?? back ?? document.querySelector<HTMLElement>(`[data-pile="${p}-hand"]`);
+        if (target) flyCard(face ? getDef(s.objects[id].def).image : CARD_BACK, fromLibrary, target, !!(face || back), dealAfter + 110 * i);
+      });
+    }
     // Any other card that changed zones (destroyed, bounced, exiled, drawn, played as a land...):
     // pair each card that disappeared with the new card of the same name, and fly it across.
     const gone = Object.keys(prev.objects).map(Number).filter((k) => !s.objects[k] && prev.objects[k].zone !== 'stack' && k !== playedFromStaging);
     const used = new Set<number>();
-    // Several cards drawn at once (an opening hand, a mulligan, draw two) are dealt one after another;
-    // after a mulligan, the new hand comes once the old one has gone back into the library.
-    const redeal = s.players.some((pl, i) => pl.mulligans > prev.players[i].mulligans);
+    // Several cards drawn at once are dealt one after another.
     let dealt = 0;
     let returned = 0;
     for (const k of Object.keys(s.objects).map(Number)) {
       if (prev.objects[k]) continue;
       const now = s.objects[k];
       if (now.zone === 'stack') continue;
+      if (redealt.has(now.owner) && (now.zone === 'hand' || now.zone === 'library')) continue;
       const g = gone.find((x) => !used.has(x) && prev.objects[x].def === now.def && prev.objects[x].owner === now.owner);
       // A drawn card whose library copy was hidden from us (online): it came off the top of the library.
       const drawn = g === undefined && now.zone === 'hand' && s.players[now.owner].library.length < prev.players[now.owner].library.length;
@@ -525,7 +547,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       // flies there face up, so you see which ones went.
       const shownBefore = g !== undefined && prev.objects[g].zone === 'hand' && cardRects.current.has(g);
       const hidden = (now.zone === 'library' && !shownBefore) || (now.zone === 'hand' && !document.querySelector(`[data-id="${k}"]`));
-      const delay = fromLibrary && now.zone === 'hand' ? drawDelay + (redeal ? 700 : 0) + 110 * dealt++
+      const delay = fromLibrary && now.zone === 'hand' ? drawDelay + 110 * dealt++
         : now.zone === 'library' && shownBefore ? 60 * returned++ : 0;
       flyCard(hidden || back ? CARD_BACK : getDef(now.def).image, from, el, !!document.querySelector(`[data-id="${k}"]`) || !!back, delay, now.zone === 'library' && (shownBefore || hidRects.current.has(g!)));
     }
