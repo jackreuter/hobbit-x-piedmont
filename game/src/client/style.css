@@ -184,7 +184,7 @@ body:has(.setup) {
 .badge-slot { position: absolute; left: 12px; z-index: 9; } /* above the hand fan: on narrow screens the hand reaches under it, and its mana must stay clickable */
 .badge-slot.top { top: 10px; left: auto; right: 12px; }
 .badge-slot.bottom { bottom: 10px; }
-.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 6px 16px 6px 10px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 380px; }
+.player-badge { display: flex; align-items: center; gap: 10px; background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 5px 12px 5px 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.35); max-width: 300px; }
 .badge-info { display: flex; flex-direction: column; line-height: 1.2; }
 .player-badge.active { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), 0 2px 8px rgba(43,36,24,.15); }
 .player-badge.hl { box-shadow: 0 0 0 3px var(--hl); }
@@ -251,7 +251,7 @@ body:has(.setup) {
 .hand-fan .fan-card:hover { z-index: 50 !important; }
 .hand-fan .fan-card:hover .card { transform: translateY(-54%) scale(1.12); transform-origin: 50% 100%; } /* lift clear of the bottom edge */
 /* Raised hand: every card straight, bigger and fully on screen. */
-.hand-fan.raised { left: 16px; right: 16px; bottom: 56px; transform: none; z-index: 9; padding: 0; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.hand-fan.raised { left: 16px; right: 16px; bottom: 88px; /* clear of the player badge */ transform: none; z-index: 9; padding: 0; justify-content: center; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
 /* Side by side with no overlap: as big as fits (up to a comfortable reading size), wrapping before they get too small. */
 .hand-fan.raised .fan-card { margin-left: 0; transition: none; flex: 0 1 calc((100% - (var(--n) - 1) * 10px) / var(--n)); max-width: clamp(130px, 27vh, 250px); min-width: 120px; }
 .hand-fan.raised .fan-card .card.hand { width: 100%; }
@@ -474,8 +474,9 @@ button.mana { min-width: 34px; }
 .mana-sym.spendable { cursor: pointer; border-radius: 999px; box-shadow: 0 0 0 2px var(--hl); background: rgba(42,108,168,.12); }
 .mana-sym.spendable:hover { background: rgba(42,108,168,.25); }
 /* The player badges are a touch bigger: name, life and floating mana all easy to read. */
-.player-badge .mana-sym { font-size: 15px; gap: 3px; padding: 1px 3px; }
-.player-badge .mana-sym i { width: 20px; height: 20px; }
+.player-badge .mana-pool { gap: 3px; }
+.player-badge .mana-sym { font-size: 14px; gap: 2px; padding: 1px 2px; }
+.player-badge .mana-sym i { width: 18px; height: 18px; }
 /* Phase stops: a small triangle above each step (your turn) and below it (opponent's turn); white = stop. */
 .phases .phase { position: relative; }
 .phases .stop { position: absolute; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; cursor: pointer; opacity: .28; }
