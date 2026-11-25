@@ -1055,7 +1055,7 @@ function MiniCard({ s, def }: { s: GameState; def: string }) {
 
 /** Large image of the last card you hovered. */
 function Preview({ def }: { def: string | null }) {
-  if (!def) return <div class="preview empty"><span class="muted small">Hover a card to see it here</span></div>;
+  if (!def) return <div class="preview empty"><div class="preview-placeholder"><span>Hover a card to see it here</span></div></div>;
   const d = getDef(def);
   return (
     <div class="preview">

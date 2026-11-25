@@ -163,7 +163,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       {section('deck')}</div>
       <div class="deck-scroll-frame scroll-frame"><aside class="deck-inspector scroll-paper" aria-label="Card preview and mana information">
     <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {deckDisplayName(me?.deckName ?? '')}</span></div><div class="deck-readiness">{preparationStatus(opponent)}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
-        <div class={`deck-card-preview ${showColorless ? 'with-colorless' : ''}`}>{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <p>Hover over a card to see it here.</p>}</div>
+        <div class={`deck-card-preview ${showColorless ? 'with-colorless' : ''}`}>{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <div class="preview-placeholder">Hover a card to see it here</div>}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
         <div class="deck-mana-summary"><table aria-label="Mana pips and sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Pips</th><th scope="col" title="Source cards, once per mana type, including conditional sources such as Treasure makers and land searches.">Sources</th></tr></thead><tbody>

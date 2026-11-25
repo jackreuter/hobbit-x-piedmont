@@ -369,8 +369,9 @@ button.mana { min-width: 34px; }
 .game-scroll-frame { min-width: 0; }
 .side { display: flex; flex-direction: column; height: 100%; min-height: 0; padding-block: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .preview { padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-bottom: 1px solid var(--rule); }
-.preview img { width: 100%; max-width: 270px; border-radius: 4.5%; box-shadow: 0 4px 14px rgba(43,36,24,.35); }
-.preview.empty { height: 120px; justify-content: center; font-family: var(--fell); font-style: italic; }
+.preview img { width: 100%; max-width: 270px; aspect-ratio: 63 / 88; object-fit: contain; border-radius: 4.5%; box-shadow: 0 4px 14px rgba(43,36,24,.35); }
+.preview { flex-shrink: 0; }
+.preview-placeholder { width: 100%; max-width: 270px; aspect-ratio: 63 / 88; border: 2px dotted var(--rule); border-radius: 4.5%; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--ink-soft); font-family: var(--fell); font-style: italic; }
 .preview-text { font-size: 13px; }
 .controls { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
 .controls button { padding: 3px 10px; font-size: 12px; }
@@ -403,7 +404,7 @@ button.mana { min-width: 34px; }
   .game.panel-closed .game-scroll-frame { visibility: visible; }
   .tablewrap { height: 100vh; }
   .side { border-left: 0; }
-  .preview img { max-width: 220px; }
+  .preview img, .preview .preview-placeholder { max-width: 220px; }
   .stack-pile { left: 10px; transform: translateY(calc(var(--bf-w) * -1.05 * 88 / 63 / 2 - 24px)) scale(.8); transform-origin: left top; }
   .band-orn { display: none; }
   .phases { font-size: 12px; gap: 1px; }
