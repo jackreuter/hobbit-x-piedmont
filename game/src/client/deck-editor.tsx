@@ -75,7 +75,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     const viewport = tray.closest('.deck-zone')!.getBoundingClientRect();
     const dragged = pieces.find(card => card.id === id);
     const kind = dragged && getDef(dragged.def).types.includes('Creature') ? 'creature' : 'other';
-    const pile = (groupCreatures ? tray.querySelector<HTMLElement>(`[data-pile="${kind}"]`) : tray.querySelector<HTMLElement>('.deck-column-cards'))!;
+    const pile = (groupCreatures && tray.dataset.zone === 'deck' ? tray.querySelector<HTMLElement>(`[data-pile="${kind}"]`) : tray.querySelector<HTMLElement>('.deck-column-cards'))!;
     const cards = Array.from(pile.querySelectorAll<HTMLElement>('[data-piece]')).filter(el => Number(el.dataset.piece) !== id).map(el => {
       const r = el.getBoundingClientRect();
       return { id: Number(el.dataset.piece), top: r.top, bottom: r.bottom };
@@ -109,13 +109,14 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2></div>
     <div class="deck-columns">{COLUMNS.map(column => {
       const cards = pieces.filter(x => x.zone === zone && x.column === column);
-      const piles = groupCreatures ? [
+      const grouped = groupCreatures && zone === 'deck';
+      const piles = grouped ? [
         { kind: 'creature', cards: cards.filter(card => getDef(card.def).types.includes('Creature')) },
         { kind: 'other', cards: cards.filter(card => !getDef(card.def).types.includes('Creature')) },
       ] : [{ kind: 'all', cards }];
       return <div class="deck-column-slot" key={column}>
         <div class="deck-column-title" aria-label={`${cards.length} cards in column`}>{cards.length}</div>
-        <div class={`deck-column ${groupCreatures ? 'grouped' : ''}`} data-zone={zone} data-column={column}>{piles.map(pile => <div key={pile.kind} class={`deck-column-cards ${pile.cards.length ? 'populated' : ''}`} data-pile={pile.kind}>{pile.cards.map(card => {
+        <div class={`deck-column ${grouped ? 'grouped' : ''}`} data-zone={zone} data-column={column}>{piles.map(pile => <div key={pile.kind} class={`deck-column-cards ${pile.cards.length ? 'populated' : ''}`} data-pile={pile.kind}>{pile.cards.map(card => {
           const d = getDef(card.def);
           return <button key={card.id} type="button" class={`deck-piece ${ghost?.id === card.id ? 'lifted' : ''}`} aria-label={`${d.name}, ${zone}`} title={d.name} data-piece={card.id} draggable={false}
             onPointerDown={e => {
