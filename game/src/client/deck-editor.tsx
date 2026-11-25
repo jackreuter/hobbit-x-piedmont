@@ -119,21 +119,24 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   </section>;
   return <main class="deck-workshop">
     {ghost && <div class="deck-drag-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>{getDef(ghost.def).image ? <img src={getDef(ghost.def).image} alt="" /> : getDef(ghost.def).name}</div>}
-    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div><button onClick={onQuit}>Back to lobby</button></header>
+
     <div class="deck-workshop-body"><div class="deck-table">{section('sideboard')}
       <div class="deck-land-bar"><b>Basic lands</b>{DECK_COLORS.map(color => { const def = BASICS[color]; return <div class="deck-land-control" key={def}><span class={`mana-sym ${color.toLowerCase()}`} title={getDef(def).name}><i role="img" aria-label={COLOR_NAMES[color]} /></span><div class="deck-land-ticker"><button aria-label={`Add ${getDef(def).name}`} title={`Add ${getDef(def).name}`} disabled={disabled} onClick={() => addBasic(def)}>▴</button><b>{deck.filter(x => x.def === def).length}</b><button aria-label={`Remove ${getDef(def).name}`} title={`Remove ${getDef(def).name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>▾</button></div></div>; })}</div>
       {section('deck')}</div>
       <aside class="deck-inspector" aria-label="Card preview and mana information">
+    <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {me?.deckName}</span></div><div class="deck-readiness">{opponent ? `${opponent.name}: ${opponent.ready ? 'deck confirmed' : 'building their deck'}` : 'Waiting for an opponent — you can build now.'}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
         <div class="deck-card-preview">{picked ? (getDef(picked.def).image ? <img src={getDef(picked.def).image} alt={getDef(picked.def).name} /> : <div><h2>{getDef(picked.def).name}</h2><p>{getDef(picked.def).text}</p></div>) : <p>Select a card to see it here.</p>}</div>
+        <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         <div class="deck-composition">{stats.nonlands} nonlands · {stats.lands} lands</div>
         <div class="deck-mana-summary"><table aria-label="Mana pips and land sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Mana pips</th><th scope="col">Land sources</th></tr></thead><tbody>
           {DECK_COLORS.map(c => <tr key={c}><th scope="row"><span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} land sources`}>{stats.sources[c]}{stats.conditional[c] > 0 && <span class="conditional-source" title="Additional conditional land sources"> +{stats.conditional[c]}</span>}</td></tr>)}
         </tbody></table></div>
+        <div class="deck-confirm">
+          {ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}
+          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+        </div>
       </aside>
     </div>
-    <footer class="deck-footer">
-      <div class="deck-confirm"><strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>{ready && <span>Deck confirmed — waiting for both players.</span>}{error && <span class="warn" role="alert">{error}</span>}<button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
 
-    </footer>
   </main>;
 }
