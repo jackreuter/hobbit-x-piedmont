@@ -219,7 +219,7 @@ function Setup() {
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
-          <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Play'}</button>
+          <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create'}</button>
         </div>
       </div>
       {err && <p class="warn">{err}</p>}
