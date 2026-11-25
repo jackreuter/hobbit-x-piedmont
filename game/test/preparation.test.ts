@@ -34,11 +34,9 @@ describe('deck preparation', () => {
   });
 });
 
-it('shows preparation status for empty, joined, lobby and confirmed seats', () => {
+it('shows preparation status for empty, joined and confirmed seats', () => {
   const eric = { name: 'Eric', deckName: 'Elves', ready: false };
   expect(preparationStatus(null)).toBe('Waiting for opponent');
-  expect(preparationStatus(eric)).toBe('Eric: joined');
-  expect(preparationStatus({ ...eric, inLobby: true })).toBe('Eric: in lobby');
-  expect(preparationStatus({ ...eric, ready: true })).toBe('Eric: deck confirmed');
-  expect(preparationStatus({ ...eric, ready: true, inLobby: true })).toBe('Eric: in lobby');
+  expect(preparationStatus(eric)).toBe('Eric joined');
+  expect(preparationStatus({ ...eric, ready: true })).toBe('Eric confirmed deck');
 });

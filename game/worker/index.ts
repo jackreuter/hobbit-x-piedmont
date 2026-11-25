@@ -51,7 +51,6 @@ export interface Proposal {
 }
 
 export type ClientMsg =
-  | { t: 'lobby' }
   | { t: 'deck'; deck: string[]; ready: boolean }
   | { t: 'act'; action: Action; auto?: boolean }
   | { t: 'rewind'; to: number; label?: string }
@@ -189,11 +188,6 @@ export class GameRoom extends DurableObject<Env> {
     if (!(await this.load())) return json({ error: 'no such game' }, 404);
     const seat = this.meta!.seats.indexOf(url.searchParams.get('seat') ?? '') as PlayerId | -1;
     if (seat === -1) return json({ error: 'bad seat link' }, 403);
-    const player = this.meta?.players?.[seat];
-    if (!this.sess && player?.inLobby) {
-      player.inLobby = false;
-      await this.ctx.storage.put('meta', this.meta);
-    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
     this.sendState(pair[1], seat);
@@ -215,7 +209,7 @@ export class GameRoom extends DurableObject<Env> {
   private sendState(ws: WebSocket, seat: PlayerId): void {
     const s = this.sess;
     if (!s) {
-      const players = (this.meta?.players ?? [null, null]).map((p) => (p ? { name: p.name, deckName: p.deckName, ready: !!p.ready, inLobby: !!p.inLobby } : null));
+      const players = (this.meta?.players ?? [null, null]).map((p) => (p ? { name: p.name, deckName: p.deckName, ready: !!p.ready } : null));
       const me = this.meta?.players?.[seat];
       try { ws.send(JSON.stringify({ t: 'waiting', seat, players, deck: me?.deck ?? [], pool: me?.pool ?? me?.deck ?? [] } satisfies ServerMsg)); } catch { /* socket closing */ }
       return;
@@ -245,15 +239,6 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t === 'lobby') {
-      const player = this.meta?.players?.[seat];
-      if (!this.sess && player) {
-        player.inLobby = true;
-        await this.ctx.storage.put('meta', this.meta);
-        this.broadcast();
-      }
-      return;
-    }
     if (msg.t === 'deck') {
       const fail = (error: string) => ws.send(JSON.stringify({ t: 'error', msg: error }));
       if (this.sess || this.meta?.opts) return fail('The game has already started.');

@@ -20,7 +20,6 @@ export interface Controller {
   state: GameState | null;
   /** Online, before the game starts: our seat and who has sat down. */
   waiting?: WaitingRoom | null;
-  returnToLobby?(): void;
   prepareDeck?(deck: string[], ready: boolean): void;
   undoTo: number | null;
   proposal: Proposal | null;
@@ -253,8 +252,6 @@ export class OnlineController extends Base implements Controller {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
     else this.onError?.('Not connected — reconnecting…');
   }
-
-  returnToLobby(): void { this.send({ t: 'lobby' }); }
 
   prepareDeck(deck: string[], ready: boolean): void { this.send({ t: 'deck', deck, ready }); }
 

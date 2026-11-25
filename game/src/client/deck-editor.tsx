@@ -172,7 +172,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
           <button class="deck-sort" disabled={disabled} onClick={sortByManaValue}>Sort by mana value</button>
           <button class="deck-sort" aria-pressed={groupCreatures} disabled={disabled} onClick={() => setGroupCreatures(value => !value)}>Group creatures separately</button>
         </div>
-          <div class="deck-actions"><button onClick={() => { ctl.returnToLobby?.(); onQuit(); }}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
       </aside></div>
     </div>
 
