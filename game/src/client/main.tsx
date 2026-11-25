@@ -218,7 +218,7 @@ function Setup() {
         <h2>New game</h2>
         <label class="setup-field"><span>Your deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
         <label class="setup-field"><span>You are</span><PlayerSelect value={me} onChange={setMe} /></label>
-        <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create online game'}</button>
+        <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create'}</button>
       </div>
       {err && <p class="warn">{err}</p>}
 
