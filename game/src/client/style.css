@@ -238,6 +238,9 @@ body:has(.setup) {
 .tag.atk { background: var(--attack); }
 .tag.blk { background: var(--block); }
 .land-pile { position: relative; display: flex; }
+/* Back row: other permanents in their own group beside the lands, with a faint divider between. */
+.bf-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: inherit; justify-content: center; }
+.bf-group.others + .bf-group { padding-left: 24px; border-left: 1px dashed rgba(247, 240, 221, .2); }
 .land-pile > .perm + .perm { margin-left: calc(var(--land-w) * -.7); }
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 

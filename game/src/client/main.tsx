@@ -746,7 +746,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         const kids = Array.from(row.children) as HTMLElement[];
         const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
         const content = kids.reduce((a, k) => a + k.offsetWidth, 0) + gap * Math.max(0, kids.length - 1);
-        const room = Math.max(0, (field.width - content) / 2);
+        const room = Math.max(0, (field.width - content) / 2 - 4); // a little slack so rounding never wraps the row
         const shift = Math.sign(want) * Math.min(Math.abs(want), room);
         row.style.paddingLeft = shift > 0 ? `${Math.round(2 * shift)}px` : '';
         row.style.paddingRight = shift < 0 ? `${Math.round(-2 * shift)}px` : '';
@@ -1034,14 +1034,39 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && !Object.keys(f.counters).length && !attached(x[0]).length; });
     if (g) g.push(id); else groups.push([id]);
   }
-  const creatures = <div class="row-field creatures">{roots.filter((id) => !isLand(id)).map((id) => perm(id, 'bf'))}</div>;
+  // Front row: creatures. Back row: other permanents (artifacts, enchantments, tokens) in one group beside
+  // the lands. Identical plain tokens (e.g. Treasures, Food) pile up like lands.
+  const isCreature = (id: ObjId) => chars(s, s.objects[id]).types.includes('Creature');
+  const nonlands = roots.filter((id) => !isLand(id));
+  const others = nonlands.filter((id) => !isCreature(id));
+  const otherGroups: ObjId[][] = [];
+  const plainToken = (id: ObjId) => { const o = s.objects[id]; return o.token && !Object.keys(o.counters).length && !attached(id).length; };
+  for (const id of others) {
+    const g = plainToken(id) && otherGroups.find((x) => plainToken(x[0]) && s.objects[x[0]].def === s.objects[id].def);
+    if (g) g.push(id); else otherGroups.push([id]);
+  }
+  const creatures = <div class="row-field creatures">{nonlands.filter(isCreature).map((id) => perm(id, 'bf'))}</div>;
   const landRow = (
     <div class="row-field lands">
-      {groups.map((g) => (
-        <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
-          {g.map((id) => perm(id, 'land'))}
+      {otherGroups.length > 0 && (
+        <div class="bf-group others">
+          {otherGroups.map((g) => (
+            <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>} title={g.length > 1 ? `${g.length} × ${getDef(s.objects[g[0]].def).name}` : undefined}>
+              {g.map((id) => perm(id, 'land'))}
+              {g.length > 1 && <span class="pile-count">{g.length}</span>}
+            </div>
+          ))}
         </div>
-      ))}
+      )}
+      {groups.length > 0 && (
+        <div class="bf-group lands-group">
+          {groups.map((g) => (
+            <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
+              {g.map((id) => perm(id, 'land'))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
   return <div class="field">{side === 'top' ? <>{landRow}{creatures}</> : <>{creatures}{landRow}</>}</div>;
