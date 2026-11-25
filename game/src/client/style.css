@@ -567,3 +567,11 @@ button.mana { min-width: 34px; }
 .lobby-players .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); margin-right: 6px; vertical-align: middle; }
 .lobby-players .dot.on { background: var(--green); box-shadow: 0 0 0 2px rgba(47,90,58,.2); }
 .final-life { flex: 0 0 auto; font: 700 13px var(--label); color: var(--ink); }
+
+/* Assigning damage: tickers on the cards themselves */
+.dmg-ticker { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; align-items: center; gap: 2px;
+  background: rgba(43,36,24,.9); border: 1px solid var(--gold); border-radius: 999px; padding: 2px; box-shadow: 0 3px 10px rgba(0,0,0,.5); pointer-events: auto; }
+.dmg-ticker.on-player { top: auto; bottom: -14px; left: auto; right: 10px; transform: none; }
+.dmg-ticker button { width: 22px; height: 22px; padding: 0; border-radius: 50%; font: 700 14px/1 var(--label); }
+.dmg-ticker b { min-width: 22px; text-align: center; color: var(--page); font: 700 15px var(--label); }
+.dmg-ticker b.lethal { color: #f0a28c; }

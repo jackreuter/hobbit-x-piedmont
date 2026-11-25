@@ -1195,7 +1195,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
   const shown = pool ?? pl.manaPool; // while paying, mana committed to the spell isn't shown as free
   const targetable = !!cardProps.playerTargets?.has(p);
   return (
-    <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
+    <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <div class="life" title="Life">{pl.life}<LifePop life={pl.life} /></div>
       <div class="badge-info">
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
@@ -1343,21 +1343,28 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
     if (next.reduce((a, b) => a + b, 0) > q.total) return;
     setSplit(next);
   };
+  // The +/− tickers sit on the cards themselves (and on the player's badge for trample).
+  const [hosts, setHosts] = useState<(HTMLElement | null)[]>([]);
+  useEffect(() => {
+    const find = () => setHosts(q.options.map((t) => document.querySelector<HTMLElement>(t.kind === 'object' ? `.tablewrap [data-id="${t.id}"]` : `.player-badge[data-player="${t.id}"]`)));
+    find();
+    const id = setInterval(find, 500); // cards can re-render; keep the tickers attached
+    return () => clearInterval(id);
+  }, [q]);
+  const left = q.total - used;
   return (
     <div class="prompt">
       <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
-      <div class="divide">
-        {q.options.map((t, i) => (
-          <div class="divide-row" key={i}>
-            <span class="divide-name">{targetLabel(s, t)}{t.kind === 'object' ? <span class="muted small"> · {q.lethal[i]} kills it</span> : null}</span>
-            <button class="tiny" onClick={() => bump(i, -1)} disabled={split[i] === 0}>−</button>
-            <b class="divide-n">{split[i]}</b>
-            <button class="tiny" onClick={() => bump(i, 1)} disabled={used >= q.total}>+</button>
-          </div>
-        ))}
-      </div>
-      <div class="muted small">{q.total - used ? `${q.total - used} left to assign` : q.mustKillFirst && !ok ? 'Each blocker needs lethal damage before any goes to the player.' : 'All damage assigned.'}</div>
+      <div class="muted small">{left ? `${left} damage left to assign: use + and − on each card.` : q.mustKillFirst && !ok ? 'Each blocker needs lethal damage before any goes to the player.' : 'All damage assigned.'}</div>
       <div class="row"><button class="primary" disabled={!ok} onClick={() => onAnswer(split)}>Confirm</button></div>
+      {q.options.map((t, i) => hosts[i] && createPortal(
+        <div class={`dmg-ticker ${t.kind === 'player' ? 'on-player' : ''}`} key={i} onClick={(e) => e.stopPropagation()} title={t.kind === 'object' ? `${q.lethal[i]} is lethal` : undefined}>
+          <button onClick={() => bump(i, -1)} disabled={split[i] === 0} aria-label="Less damage">−</button>
+          <b class={t.kind === 'object' && split[i] >= q.lethal[i] ? 'lethal' : ''}>{split[i]}</b>
+          <button onClick={() => bump(i, 1)} disabled={used >= q.total} aria-label="More damage">+</button>
+        </div>,
+        hosts[i]!,
+      ))}
     </div>
   );
 }
