@@ -73,6 +73,8 @@ export function chars(s: GameState, o: GameObject): Chars {
     noAbilities: false,
     noUntap: false,
     ward: 0,
+    cantAttack: false,
+    cantBlock: false,
   };
   if (o.zone !== 'battlefield') return c;
   c.noAbilities = lostAbilities(s, o);

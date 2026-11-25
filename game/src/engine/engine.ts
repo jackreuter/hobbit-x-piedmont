@@ -1,6 +1,6 @@
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
-import type { CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
+import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw } from './effects';
 import { emptyPool, parseCost, payFrom, totalCost, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
@@ -641,7 +641,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const c = ab.cost;
   if (c.tap) {
     if (o.tapped) return 'already tapped';
-    if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return 'summoning sick';
+    if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return `${nameOf(s, o.id)} has summoning sickness`;
   }
   if (c.removeCounter && (o.counters[c.removeCounter.counter] ?? 0) < c.removeCounter.count) return `needs a ${c.removeCounter.counter} counter`;
   const sac = a.sacrifice ?? [];
@@ -687,7 +687,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
   if (ab.mana) {
-    s.players[p].manaPool[color!] += ab.mana.amount ?? 1;
+    s.players[p].manaPool[color!] += manaAmount(s, ab, o);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -764,7 +764,7 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
     for (const ab of d.activated ?? []) {
       const c = ab.cost;
       if (!ab.mana || !c.tap || c.mana || c.sacrificeSelf || c.sacrifice || c.payLife) continue;
-      out.push({ id, produce: ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce, amount: ab.mana.amount ?? 1 });
+      out.push({ id, produce: ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce, amount: manaAmount(s, ab, o) });
       break;
     }
   }
@@ -861,12 +861,18 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
 // ---------------------------------------------------------------------------
 // Combat
 
+/** How much mana a mana ability makes (some depend on the permanent, e.g. charge counters). */
+export function manaAmount(s: GameState, ab: ActivatedDef, o: GameObject): number {
+  const a = ab.mana?.amount ?? 1;
+  return typeof a === 'function' ? a(s, o) : a;
+}
+
 export function possibleAttackers(s: GameState): ObjId[] {
   return s.battlefield.filter((id) => {
     const o = s.objects[id];
     if (o.controller !== s.active || o.tapped || !isCreature(s, o)) return false;
     const c = chars(s, o);
-    if (c.keywords.has('defender')) return false;
+    if (c.keywords.has('defender') || c.cantAttack) return false;
     return !summoningSick(s, o) || c.keywords.has('haste');
   });
 }
@@ -875,7 +881,7 @@ export function possibleBlockers(s: GameState): ObjId[] {
   const d = opponent(s.active);
   return s.battlefield.filter((id) => {
     const o = s.objects[id];
-    return o.controller === d && !o.tapped && isCreature(s, o);
+    return o.controller === d && !o.tapped && isCreature(s, o) && !chars(s, o).cantBlock;
   });
 }
 

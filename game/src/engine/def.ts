@@ -54,7 +54,7 @@ export interface ActivatedDef {
   /** Zone the ability works from (default battlefield). */
   zone?: 'battlefield' | 'hand' | 'graveyard';
   /** Present for mana abilities, which resolve immediately without using the stack. */
-  mana?: { produce: ManaType[] | 'any'; amount?: number };
+  mana?: { produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number) };
   targets?: TargetSpec[];
   resolve?: (ctx: Ctx) => void;
   sorcery?: boolean;
@@ -95,6 +95,8 @@ export interface Chars {
   noAbilities: boolean;
   noUntap: boolean;
   ward: number;
+  cantAttack: boolean;
+  cantBlock: boolean;
 }
 
 export interface StaticDef {
@@ -157,4 +159,22 @@ export interface CardDef {
   storied?: boolean;
   entersTapped?: boolean | ((s: GameState, controller: PlayerId) => boolean);
   entersWithCounters?: Record<string, number>;
+  /** Flashback cost: may be cast from the graveyard for this cost, then exiled. */
+  flashback?: string;
+  /** Mayhem cost: may be cast from the graveyard for this cost if discarded this turn. */
+  mayhem?: string;
+  /** Kicker (multi: multikicker, any number of times). */
+  kicker?: { cost: string; multi?: boolean };
+  /** The Adventure half of an adventurer card (name, cost and types come from Scryfall data). */
+  adventure?: {
+    name: string; cost: string; types: CardType[]; text?: string;
+    spell: { targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
+    additionalCost?: { sacrifice: SacrificeSpec };
+  };
+  /** Runs as this permanent spell enters the battlefield, with what was paid (X, kicker). */
+  onResolve?: (s: GameState, id: ObjId, item: StackItem) => void;
+  /** As a permanent: multiplies tokens created under its controller's control (Bard, King of Dale). */
+  tokenMultiplier?: number;
+  /** As a permanent: draws after the first in your draw step become two (Bard, King of Dale). */
+  drawsTwo?: boolean;
 }

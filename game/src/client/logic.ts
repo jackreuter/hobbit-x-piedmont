@@ -242,7 +242,6 @@ const FRIENDLY: [RegExp, string][] = [
   [/sorcery speed/, 'Only during your main phase, with nothing on the stack.'],
   [/already played a land/, "You've already played a land this turn."],
   [/can only play lands in your main phase/, 'Lands can only be played in your main phase, with nothing on the stack.'],
-  [/summoning sick/, "It just arrived this turn, so it can't tap yet."],
   [/not your decision/, "It's not your turn to decide."],
   [/illegal target/, "That isn't a legal target."],
 ];

@@ -36,6 +36,8 @@ export interface GameObject {
   controlSince: number;      // turn number it came under its controller's control
   timestamp: number;
   extraSubtypes?: string[];  // e.g. amass "It's also a Goblin"
+  /** Card-specific notes kept while it stays where it is (X paid, times kicked, a choice made as it entered...). */
+  memory?: Record<string, number | string>;
 }
 
 /** Last known information about an object, frozen when it changed zones. */
@@ -127,7 +129,9 @@ export type GameEvent =
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
   | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
-  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean };
+  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean }
+  /** The beginning of a step (upkeep, beginning of combat, end step). */
+  | { kind: 'step'; step: Step; active: PlayerId };
 
 export interface PendingTrigger {
   def: string;

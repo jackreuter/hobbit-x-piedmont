@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, unbuilt, withBasics } from '../decks';
-import { apply, canBlock, manaCostOf, type Action } from '../engine/engine';
+import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
@@ -235,6 +235,18 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  // A triggered ability with no legal target never goes on the stack (it just does nothing): say so.
+  const [notice, setNotice] = useState<string | null>(null);
+  const seenLog = useRef(s.log.length);
+  useEffect(() => {
+    const fresh = s.log.slice(Math.min(seenLog.current, s.log.length));
+    seenLog.current = s.log.length;
+    const hit = fresh.reverse().find((l) => l.includes('no legal targets, so it does nothing'));
+    if (!hit) return;
+    setNotice(hit.replace(/^T\d+ \w+: /, ''));
+    const t = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(t);
+  }, [s]);
   /** The end-of-game window was closed to look at the table. */
   const [resultClosed, setResultClosed] = useState(false);
   /** "Turn 7 · Eric", shown across the table for a moment when a turn starts. */
@@ -468,7 +480,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (m && k && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
-          for (let i = 0; i < (m.amount ?? 1); i++) {
+          for (let i = 0; i < manaAmount(s, getDef(s.objects[a.source].def).activated![a.ability], s.objects[a.source]); i++) {
             const left = leftToPay(payCost, next);
             if (left.colored[k] > 0 || left.generic > 0) next[k]++;
           }
@@ -787,6 +799,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
 
       {error && <div class="toast"><SymText text={error} /></div>}
+      {!error && notice && <div class="toast notice" key={notice}><SymText text={notice} /></div>}
     </div>
   );
 }
@@ -847,7 +860,8 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const d = getDef(o.def);
   const onBf = o.zone === 'battlefield';
   const pt = onBf ? ptOf(s, id) : null;
-  const sick = onBf && s.active === o.controller && chars(s, o).types.includes('Creature') && summoningSick(s, o) && !hasKw(s, o, 'haste');
+  // Zzz from when it arrives until the start of its controller's next turn (it can't attack or tap until then).
+  const sick = onBf && chars(s, o).types.includes('Creature') && summoningSick(s, o) && !hasKw(s, o, 'haste');
   const cls = [
     'card', size, p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
     p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '', p.playable?.has(id) ? 'playable' : '',
