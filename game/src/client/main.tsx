@@ -210,7 +210,7 @@ function Setup() {
         <img class="setup-art" src="/art/site-hoard.jpg" alt="A dragon coiled on a hoard of treasure, by Arthur Rackham" />
         <figcaption>“In dragon’s form he now watches the hoard”</figcaption>
       </figure>
-      <h1>The Hobbit Cube</h1>
+      <h1>Lobby</h1>
       <div class="setup-eyebrow">Play a game</div>
       <img class="setup-band" src="/art/site-band.png" alt="" />
 
