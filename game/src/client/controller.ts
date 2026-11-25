@@ -168,6 +168,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 /** Create an online game, taking its first seat. It starts after both players confirm their decks. */
 export const createOnlineGame = (me: SeatRequest) => post<{ id: string; seat: string }>('/api/games', me);
 /** Join an open game's second seat. */
+export const cancelWaitingGame = (id: string) => post<{ ok: boolean }>(`/api/games/${id}/cancel`, {});
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
 /** Rejoin a game as a player who already has a seat. */
 export const joinAsSeat = (id: string, seat: PlayerId) => post<{ seat: string }>(`/api/games/${id}/seat`, { seat });

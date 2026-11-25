@@ -12,7 +12,7 @@ import { chars, hasKw, summoningSick } from '../engine/state';
 import { totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf } from '../engine/abilities';
-import { createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
+import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
@@ -180,6 +180,15 @@ function Setup() {
       location.hash = `g=${g.id}&s=${token}`;
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  const cancelRoom = async (id: string) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await cancelWaitingGame(id);
+      setGames(old => old?.filter(game => game.id !== id) ?? []);
+      if (joining === id) setJoining(null);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
   const join = async (id: string) => {
     if (!joinMe.trim()) { setErr('Choose who you are first.'); return; }
     setBusy(true);
@@ -225,6 +234,7 @@ function Setup() {
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
+                  {g.status === 'open' && here === 0 && <button class="tiny" disabled={busy} onClick={() => cancelRoom(g.id)}>Cancel lobby</button>}
                   {g.players.map((p, i) => p && !g.online?.[i] && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>

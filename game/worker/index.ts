@@ -28,6 +28,7 @@ interface Meta {
   created: string;
   players?: [Seated | null, Seated | null]; // missing in games made before the lobby
   over?: boolean;
+  cancelled?: boolean;
   ended?: string;
 }
 
@@ -117,9 +118,10 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Load the game into memory (after creation, or when the room wakes from hibernation). */
   private async load(): Promise<boolean> {
+    if (this.meta?.cancelled) return false;
     if (this.meta && (this.sess || !this.meta.opts)) return true;
     const meta = await this.ctx.storage.get<Meta>('meta');
-    if (!meta) return false;
+    if (!meta || meta.cancelled) return false;
     this.meta = meta;
     if (!meta.opts) {
       // Upgrade waiting rooms made before preparation, without touching ongoing games.
@@ -160,6 +162,16 @@ export class GameRoom extends DurableObject<Env> {
       await this.ctx.storage.put('meta', meta);
       await this.tellLobby();
       return json({ seat: meta.seats[0] });
+    }
+    if (url.pathname === '/cancel' && req.method === 'POST') {
+      if (!(await this.load())) return json({ error: 'no such waiting room' }, 404);
+      if (this.meta!.opts || this.sess || this.meta!.over) return json({ error: 'Only waiting rooms can be cancelled.' }, 409);
+      if (this.online().some(Boolean)) return json({ error: 'Someone is in this room. Wait until both players have left.' }, 409);
+      this.meta!.cancelled = true;
+      await this.ctx.storage.put('meta', this.meta);
+      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
+      await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
+      return json({ ok: true });
     }
     if (url.pathname === '/seat' && req.method === 'POST') {
       // "Join as <player>": the link for a seat someone has already taken (friends trust each other).
@@ -367,6 +379,11 @@ export class GameRoom extends DurableObject<Env> {
 export class Lobby extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/remove' && req.method === 'POST') {
+      const { id } = await req.json() as { id: string };
+      await this.ctx.storage.delete(`g:${id}`);
+      return json({ ok: true });
+    }
     if (url.pathname === '/put' && req.method === 'POST') {
       const e = (await req.json()) as LobbyEntry;
       await this.ctx.storage.put(`g:${e.id}`, e);
@@ -402,7 +419,7 @@ export default {
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
     }
-    const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/(join|seat)$/);
+    const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/(join|seat|cancel)$/);
     if (j && req.method === 'POST') {
       const room = roomFor(env, j[1]);
       if (!room) return json({ error: 'no such game' }, 404);
