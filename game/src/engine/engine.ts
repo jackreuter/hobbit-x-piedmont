@@ -692,7 +692,12 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   s.stack.push(item);
   const perr = payWith(s, p, cost, a.pay);
   if (perr) return perr;
-  for (const id of sac) sacrificeQuiet(s, id);
+  for (const id of sac) {
+    extra.sacrificedPower = chars(s, obj(s, id)).power;
+    extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
+    if (getDef(obj(s, id).def).supertypes?.includes('Legendary')) extra.sacrificedLegendary = 1;
+    sacrificeQuiet(s, id);
+  }
   for (const id of returned) moveObject(s, id, 'hand');
   const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
