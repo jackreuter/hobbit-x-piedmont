@@ -907,7 +907,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         )}
       </div>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
-      <aside class="side">
+      <div class="game-scroll-frame scroll-frame"><aside class="side scroll-paper">
         <Preview def={hover} />
         <div class="controls">
           <div class="row tight">
@@ -938,7 +938,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             </div>
           );
         })}</div>
-      </aside>
+      </aside></div>
 
       {ui.stackMenu && <StackMenu s={s} id={ui.stackMenu.id} x={ui.stackMenu.x} y={ui.stackMenu.y} showManual={showManual}
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}

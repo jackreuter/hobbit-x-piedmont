@@ -98,9 +98,9 @@ body:has(.setup) {
 @media (max-width: 640px) { .setup-field { grid-template-columns: 1fr; gap: 4px; } .join-form { padding-left: 0; } }
 
 /* ----- layout ----- */
-.game { position: relative; display: grid; grid-template-columns: 1fr 290px; height: 100vh; overflow: hidden; transition: grid-template-columns .2s; }
+.game { background: #000; position: relative; display: grid; grid-template-columns: 1fr 290px; height: 100vh; overflow: hidden; transition: grid-template-columns .2s; }
 .game.panel-closed { grid-template-columns: 1fr 0; }
-.game.panel-closed .side { visibility: hidden; }
+.game.panel-closed .game-scroll-frame { visibility: hidden; }
 .panel-toggle { position: absolute; z-index: 20; top: 50%; right: 290px; transform: translate(50%, -50%); width: 22px; height: 56px; padding: 0; border-radius: 11px; font-size: 18px; line-height: 1; background: var(--page); border: 1px solid var(--rule); box-shadow: 0 2px 8px rgba(0,0,0,.3); transition: right .2s; }
 .game.panel-closed .panel-toggle { right: 12px; }
 .tablewrap { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0; background: #000; }
@@ -366,7 +366,8 @@ button.mana { min-width: 34px; }
 .coin.menace { font-size: clamp(11px, calc(var(--bf-w) * .14), 14px); }
 
 /* ----- side panel ----- */
-.side { display: flex; flex-direction: column; background: var(--page); min-height: 0; border-left: 1px solid var(--rule); }
+.game-scroll-frame { min-width: 0; }
+.side { display: flex; flex-direction: column; height: 100%; min-height: 0; padding-block: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .preview { padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-bottom: 1px solid var(--rule); }
 .preview img { width: 100%; max-width: 270px; border-radius: 4.5%; box-shadow: 0 4px 14px rgba(43,36,24,.35); }
 .preview.empty { height: 120px; justify-content: center; font-family: var(--fell); font-style: italic; }
@@ -399,7 +400,7 @@ button.mana { min-width: 34px; }
 @media (max-width: 1000px) {
   .game, .game.panel-closed { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .panel-toggle { display: none; }
-  .game.panel-closed .side { visibility: visible; }
+  .game.panel-closed .game-scroll-frame { visibility: visible; }
   .tablewrap { height: 100vh; }
   .side { border-left: 0; }
   .preview img { max-width: 220px; }
