@@ -71,7 +71,7 @@ button.deck-piece.lifted { opacity: 0; pointer-events: none; }
 
 .deck-column.grouped .deck-column-cards:empty { padding: 0; }
 .deck-column.grouped .deck-column-cards.populated + .deck-column-cards.populated { margin-top: 16px; }
-.deck-sort[aria-pressed="true"] { background: #d6e6bd; border-color: #9db779; box-shadow: inset 0 1px 3px #0003; }
+.deck-sort[aria-pressed="true"] { background: #dfcfaa; border-color: #a68b54; color: #49371f; box-shadow: inset 0 2px 4px #6b502533, inset 0 -1px 0 #fff6dc66; }
 
 .deck-inspector > * { flex-shrink: 0; }
 
