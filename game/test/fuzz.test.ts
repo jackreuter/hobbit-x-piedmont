@@ -3,6 +3,7 @@ import '../src/cards';
 import { DECKS, unbuilt, withBasics } from '../src/decks';
 import { newGame } from '../src/engine/engine';
 import { randomStep } from '../src/engine/legal';
+import { allDefs } from '../src/engine/registry';
 import type { GameState } from '../src/engine/types';
 
 function mulberry(seed: number) {
@@ -80,4 +81,35 @@ describe('fuzz: every ready deck', () => {
       expect(finished).toBeGreaterThan(games * 0.7);
     });
   }
+});
+
+describe('fuzz: random decks from the whole cube', () => {
+  it('bots play games with random two-color cube decks without crashing', () => {
+    const r0 = mulberry(4242);
+    const pool = allDefs().filter((d) => !d.token && !d.key.startsWith('basic-') && !d.types.includes('Land'));
+    const colorsOf = (d: { cost?: string }) => [...new Set(((d.cost ?? '').match(/[WUBRG]/g) ?? []))];
+    let finished = 0;
+    const GAMES = 24;
+    for (let g = 0; g < GAMES; g++) {
+      const deck = (): string[] => {
+        const cs = ['W', 'U', 'B', 'R', 'G'].sort(() => r0() - 0.5).slice(0, 2);
+        const ok = pool.filter((d) => colorsOf(d).every((c) => cs.includes(c)));
+        const cards = ok.sort(() => r0() - 0.5).slice(0, 23).map((d) => d.key);
+        return withBasics(cards);
+      };
+      const decks: [string[], string[]] = [deck(), deck()];
+      const r = mulberry(9000 + g);
+      let s = newGame({ decks, seed: 9000 + g });
+      for (let i = 0; i < 6000 && !s.over; i++) {
+        try {
+          s = randomStep(s, r, 0.3);
+          checkInvariants(s);
+        } catch (e) {
+          throw new Error(`cube game ${g} step ${i}: ${(e as Error).message}\n${s.log.slice(-15).join('\n')}`);
+        }
+      }
+      if (s.over) finished++;
+    }
+    expect(finished).toBeGreaterThan(GAMES * 0.6);
+  });
 });
