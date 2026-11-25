@@ -3,7 +3,9 @@
 .deck-workshop-header h1 { font: 23px var(--display); margin: 0; }
 .deck-readiness { font-size: 13px; color: var(--ink-soft); font-style: italic; }
 .deck-workshop-body { display: flex; flex: 1; min-height: 0; }
-.deck-table { flex: 1; min-width: 0; overflow: auto; background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%), radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)), repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px), #24492f; color: #f7f0dd; border: 9px solid #5f1811; border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(166,124,30,.55); }
+/* One felt surface and outer frame for both the trays and the inspector. */
+.deck-workshop-body { background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%), radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)), repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px), #24492f; color: #f7f0dd; border: 9px solid #5f1811; border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(166,124,30,.55); overflow: hidden; }
+.deck-table { flex: 1; min-width: 0; overflow: auto; }
 .deck-zone { min-height: 240px; padding: 14px 20px 24px; }
 .deck-zone-title { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
 .deck-zone-title h2 { font: 22px var(--display); margin: 0; }
@@ -20,7 +22,8 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-actions button { flex: 1; white-space: nowrap; padding: 5px 6px; font-size: 12px; }
 .deck-confirm > span { display: block; font-size: 13px; margin-bottom: 8px; }
 .deck-count { font: 24px var(--label); white-space: nowrap; color: var(--red); }
-.deck-count.valid { color: var(--green); }
+.deck-count.valid { color: #d6e6bd; }
+.deck-inspector .deck-count:not(.valid), .deck-inspector .warn { color: #ffb6a1; }
 @media (max-width: 1100px) { .deck-columns { gap: 7px; } }
 @media (max-width: 800px) { .deck-workshop-header { gap: 10px; padding: 8px 12px; } .deck-readiness { font-size: 12px; } .deck-confirm { gap: 10px; padding: 10px; } .deck-confirm span { font-size: 12px; } .deck-columns { min-width: 660px; } }
 /* Keep both halves visible; crowded columns scroll independently like card trays. */
@@ -39,7 +42,7 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-drag-ghost img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 
 .deck-composition { font-size: 18px; }
-.deck-inspector { width: clamp(230px, calc(clamp(150px, calc(100dvh - 485px), 360px) * .72 + 29px), 289px); flex-shrink: 0; padding: 14px; overflow-y: auto; background: var(--page); border-left: 1px solid var(--rule); }
+.deck-inspector { width: clamp(230px, calc(clamp(150px, calc(100dvh - 485px), 360px) * .72 + 29px), 289px); flex-shrink: 0; padding: 14px; overflow-y: auto; background: transparent; border-left: 3px solid #5f1811; --rule: rgba(221,207,170,.3); --ink-soft: #c4cdb8; }
 .deck-card-preview { height: clamp(150px, calc(100dvh - 485px), 360px); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
 .deck-card-preview img { display: block; max-width: 100%; max-height: 100%; border-radius: 4.5%; box-shadow: 0 4px 12px #0003; }
 .deck-card-preview > p { color: var(--ink-soft); font-style: italic; }
