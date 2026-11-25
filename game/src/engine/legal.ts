@@ -1,6 +1,7 @@
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
 import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
 import { xCount } from './mana';
+import { activatedOf } from './abilities';
 import { getDef } from './registry';
 import { canBlock } from './engine';
 import { chars, obj } from './state';
@@ -102,7 +103,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
       const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
       for (const id of sources) {
         const o = obj(s, id);
-        getDef(o.def).activated?.forEach((ab, i) => {
+        activatedOf(s, o).forEach(({ ab }, i) => {
           if ((ab.zone ?? 'battlefield') !== o.zone) return;
           const t = randomTargets(s, ab.targets ?? [], p, id, r);
           const sacrifice = sacFor(ab.cost.sacrifice, id);

@@ -103,7 +103,7 @@ body:has(.setup) {
 .game.panel-closed .side { visibility: hidden; }
 .panel-toggle { position: absolute; z-index: 20; top: 50%; right: 290px; transform: translate(50%, -50%); width: 22px; height: 56px; padding: 0; border-radius: 11px; font-size: 18px; line-height: 1; background: var(--page); border: 1px solid var(--rule); box-shadow: 0 2px 8px rgba(0,0,0,.3); transition: right .2s; }
 .game.panel-closed .panel-toggle { right: 12px; }
-.tablewrap { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0; background: #3a3835; }
+.tablewrap { position: relative; min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0; background: #000; }
 .banners { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; flex-direction: column; gap: 4px; width: min(720px, 90%); }
 .banner { background: var(--page); color: var(--ink); border: 1px solid var(--red); border-radius: 6px; padding: 6px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; box-shadow: 0 4px 14px rgba(43,36,24,.25); }
 .banner.ask { border-width: 2px; box-shadow: 0 0 0 2px var(--gold), 0 4px 14px rgba(43,36,24,.25); }

@@ -98,6 +98,8 @@ export interface StackItem {
   special?: Special;         // engine-defined ability (ward, delayed triggers)
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
+  /** An activated ability's origin (for abilities a permanent gained). */
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */

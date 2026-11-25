@@ -1,5 +1,6 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
+import { abilityByRef, activatedOf } from '../engine/abilities';
 import { apply, freeManaSources, graveyardCost, targetCandidates, type Action } from '../engine/engine';
 import { xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
@@ -101,7 +102,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     }
   }
   const zoneOk = (z: string) => (z === 'battlefield' ? o.controller === p : o.owner === p);
-  d.activated?.forEach((ab, i) => {
+  activatedOf(s, o).forEach(({ ab }, i) => {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
     const discardSpec = ab.cost.discard ? { count: ab.cost.discard, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
@@ -174,7 +175,7 @@ export function stackText(s: GameState, it: StackItem): string {
   const d = getDef(it.def);
   if (it.special) return `${d.name}: ${getSpecial(it.special.name).text(it.special.data)}`;
   if (it.kind === 'spell') return d.spell?.modes && it.mode !== undefined ? `${d.name} — ${d.spell.modes[it.mode].text}` : d.name;
-  const ab = it.abilityKind === 'triggered' ? d.triggers?.[it.ability!] : d.activated?.[it.ability!];
+  const ab = it.abilityKind === 'triggered' ? d.triggers?.[it.ability!] : (it.abilityRef && abilityByRef(it.abilityRef)) || d.activated?.[it.ability!];
   return `${d.name}: ${ab?.text ?? 'ability'}`;
 }
 
@@ -352,7 +353,7 @@ function withAutoPay(s: GameState): GameState {
 export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null {
   const o = s.objects[id];
   if (!o || o.zone !== 'battlefield' || o.controller !== p || o.tapped) return null;
-  const abs = getDef(o.def).activated ?? [];
+  const abs = activatedOf(s, o).map((x) => x.ab);
   // A land or a Treasure: its one mana ability (Treasures are sacrificed for the mana).
   if (abs.length !== 1 || !abs[0].mana || abs[0].cost.mana) return null;
   return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;

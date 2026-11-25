@@ -9,6 +9,7 @@ import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
 import { totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
+import { activatedOf } from '../engine/abilities';
 import { createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
@@ -578,7 +579,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const a = finishBuild(b);
     const cost = a.type === 'playLand' ? null : manaCostOf(s, viewer, a);
     // A mana ability with a cost (e.g. Prophetic Prism) used mid-payment just pays from the pool.
-    const manaAbility = a.type === 'activate' && !!getDef(s.objects[a.source].def).activated?.[a.ability]?.mana;
+    const manaAbility = a.type === 'activate' && !!activatedOf(s, s.objects[a.source])[a.ability]?.ab.mana;
     if (cost && totalCost(cost) > 0 && !(paying && manaAbility)) {
       // Check everything but the mana now, so a bad play is refused before any paying.
       try {
@@ -593,12 +594,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (paying && a.type === 'activate') {
       payTaps.current.push(a.source);
       // Mana tapped while paying goes straight toward the cost (as much of it as the cost still needs).
-      const m = getDef(s.objects[a.source].def).activated?.[a.ability]?.mana;
+      const mab = activatedOf(s, s.objects[a.source])[a.ability]?.ab;
+      const m = mab?.mana;
       const k = a.color ?? (m && m.produce !== 'any' && m.produce.length === 1 ? m.produce[0] : undefined);
       if (m && k && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
-          for (let i = 0; i < manaAmount(s, getDef(s.objects[a.source].def).activated![a.ability], s.objects[a.source]); i++) {
+          for (let i = 0; i < manaAmount(s, mab!, s.objects[a.source]); i++) {
             const left = leftToPay(payCost, next);
             if (left.colored[k] > 0 || left.generic > 0) next[k]++;
           }
@@ -1588,7 +1590,7 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
   const casts = items.filter((i) => i.group === 'cast');
   // Hide abilities that would do nothing useful here: anything needing {T} on a tapped card, and the
   // single mana ability of a plain land (clicking the land on the table taps it).
-  const defAbilities = d.activated ?? [];
+  const defAbilities = activatedOf(s, o).map((x) => x.ab);
   const onlyMana = defAbilities.length === 1 && !!defAbilities[0].mana;
   const abilities = items.filter((i) => {
     if (i.group !== 'ability' || i.build?.action.type !== 'activate') return false;

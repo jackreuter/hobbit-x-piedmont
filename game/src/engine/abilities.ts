@@ -1,0 +1,40 @@
+// The activated abilities a permanent has right now: its own, plus any it gained (a Food copy's Food
+// ability, a land Emrakul enchanted, Thranduil borrowing Elf abilities from its controller's graveyard).
+import type { ActivatedDef } from './def';
+import { gainLife } from './effects';
+import { getDef } from './registry';
+import type { GameObject, GameState } from './types';
+
+/** "{2}, {T}, Sacrifice this artifact: You gain 3 life." */
+export const FOOD_ABILITY: ActivatedDef = {
+  text: '{2}, {T}, Sacrifice this artifact: You gain 3 life.', cost: { mana: '{2}', tap: true, sacrificeSelf: true },
+  resolve: (c) => gainLife(c.s, c.controller, 3),
+};
+/** Emrakul's land: "{T}: Add {C}{C}." */
+export const CC_ABILITY: ActivatedDef = { text: '{T}: Add {C}{C}.', cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 } } };
+
+/** Where an ability comes from, so it resolves as it was even if the source changes meanwhile. */
+export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' };
+
+export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
+  if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : CC_ABILITY;
+  return getDef(ref.def).activated?.[ref.index];
+}
+
+/** Every activated ability o has, in a stable order (its printed ones first). */
+export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; ref: AbilityRef }[] {
+  const d = getDef(o.def);
+  const out: { ab: ActivatedDef; ref: AbilityRef }[] = (d.activated ?? []).map((ab, index) => ({ ab, ref: { def: o.def, index } }));
+  if (o.zone !== 'battlefield') return out;
+  if (o.memory?.food) out.push({ ab: FOOD_ABILITY, ref: { special: 'food' } });
+  const em = o.memory?.grantCC;
+  if (em !== undefined && s.objects[Number(em)]?.zone === 'exile') out.push({ ab: CC_ABILITY, ref: { special: 'cc' } });
+  if (d.borrowsElfAbilities) {
+    for (const id of s.players[o.controller].graveyard) {
+      const g = getDef(s.objects[id].def);
+      if (!(g.subtypes ?? []).includes('Elf')) continue;
+      (g.activated ?? []).forEach((ab, index) => { if ((ab.zone ?? 'battlefield') === 'battlefield') out.push({ ab, ref: { def: g.key, index } }); });
+    }
+  }
+  return out;
+}

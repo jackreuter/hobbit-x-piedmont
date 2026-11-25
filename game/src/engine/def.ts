@@ -147,6 +147,8 @@ export interface CardDef {
   uncopyable?: boolean;
   /** Delve: exile cards from your graveyard to pay generic mana. */
   delve?: boolean;
+  /** Has the activated abilities of Elf cards in its controller's graveyard (Thranduil, the Elvenking). */
+  borrowsElfAbilities?: boolean;
   key: string;
   name: string;
   cost?: string;

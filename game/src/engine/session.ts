@@ -1,6 +1,7 @@
 // A game as its starting options plus the list of actions taken. The state is always derived by
 // replaying, so undo/rewind is "drop actions after N", and a saved game is tiny.
 import { apply, newGame, type Action, type NewGameOpts } from './engine';
+import { activatedOf } from './abilities';
 import { getDef } from './registry';
 import type { GameState, PlayerId } from './types';
 
@@ -82,7 +83,7 @@ export class Session {
     const after = this.state;
     if (!before) return null;
     const src = before.objects[last.action.source];
-    const ab = src ? getDef(src.def).activated?.[last.action.ability] : undefined;
+    const ab = src ? activatedOf(before, src)[last.action.ability]?.ab : undefined;
     if (!ab?.mana) return null;
     const same = (a: number[], b: number[]) => a.length === b.length;
     if (after.stack.length !== before.stack.length || after.task) return null;
@@ -98,7 +99,7 @@ export class Session {
     const after = this.stateAfter(i + 1);
     if (!before || !after) return false;
     const src = before.objects[a.action.source];
-    if (!src || !getDef(src.def).activated?.[a.action.ability]?.mana) return false;
+    if (!src || !activatedOf(before, src)[a.action.ability]?.ab.mana) return false;
     if (after.stack.length !== before.stack.length || after.task) return false;
     return before.players.every((p, k) => p.library.length === after.players[k].library.length && p.hand.length === after.players[k].hand.length);
   }

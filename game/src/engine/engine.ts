@@ -4,6 +4,7 @@ import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './de
 import { addCounters, counterItem, dealDamage, discard, draw, sacrificeQuiet } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
+import { abilityByRef, activatedOf } from './abilities';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
@@ -314,7 +315,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     fn = t.resolve;
     optional = t.optional;
   } else {
-    const a = d.activated![item.ability!];
+    const a = (item.abilityRef && abilityByRef(item.abilityRef)) || d.activated![item.ability!];
     specs = a.targets ?? [];
     fn = a.resolve;
   }
@@ -739,7 +740,8 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const o = s.objects[a.source];
   if (!o) return 'no such card';
   const d = getDef(o.def);
-  const ab = d.activated?.[a.ability];
+  const entry = activatedOf(s, o)[a.ability];
+  const ab = entry?.ab;
   if (!ab) return 'no such ability';
   const zone = ab.zone ?? 'battlefield';
   if (o.zone !== zone) return "that ability can't be activated from there";
@@ -832,7 +834,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const id = s.nextId++;
   s.stack.push({
     id, kind: 'ability', abilityKind: 'activated', ability: a.ability, obj: o.id, def: o.def,
-    controller: p, targets, source, extra,
+    controller: p, targets, source, extra, abilityRef: entry.ref,
   });
   log(s, `${s.players[p].name} ${ab.cycling ? 'cycles' : 'activates'} ${d.name}`);
   emit(s, { kind: 'activated', source: o.id, controller: p, mana: false, creature });
@@ -958,8 +960,7 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
     if (o.controller !== p || o.tapped) continue;
     if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) continue;
     if (chars(s, o).noAbilities) continue;
-    const d = getDef(o.def);
-    for (const ab of d.activated ?? []) {
+    for (const { ab } of activatedOf(s, o)) {
       const c = ab.cost;
       if (!ab.mana || !c.tap || c.mana || c.sacrificeSelf || c.sacrifice || c.payLife) continue;
       out.push({ id, produce: ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce, amount: manaAmount(s, ab, o) });
@@ -1018,7 +1019,7 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
   }
   if (a.type === 'activate') {
     const o = s.objects[a.source];
-    const ab = o && getDef(o.def).activated?.[a.ability];
+    const ab = o && activatedOf(s, o)[a.ability]?.ab;
     return ab?.cost.mana ? abilityCost(s, ab, a.targets ?? [], o) : null;
   }
   return null;
