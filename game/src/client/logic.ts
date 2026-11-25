@@ -248,6 +248,8 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
     return top.controller === p && !(top.kind === 'ability' && top.abilityKind === 'triggered');
   }
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
+  // Holding a card you could sneak in right now (an unblocked attacker to return): stop to offer it.
+  if (step === 'declareBlockers' && s.players[p].hand.some((id) => getDef(s.objects[id].def).altCosts?.some((a) => a.name === 'sneak' && a.condition(s, p)))) return false;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);
 }
 

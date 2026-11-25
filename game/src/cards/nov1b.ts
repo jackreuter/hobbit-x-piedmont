@@ -15,6 +15,7 @@ import {
   allTargets, anotherEnters, atYour, attacks, bounce, card, castThisTurn, connive, controls, counterTargetSpell, dies,
   equip, equipped, etb, fight, food, hasSubtype, investigate, isArtifactObj, isCreatureObj, landfall, leaves, mana, manaAny,
   secondDraw, srcSnap, treasure, TT, youCast,
+  sneak, wasSneaked,
 } from './lib';
 
 const counterOn = (s: GameState, id: ObjId | undefined, n = 1, kind = '+1/+1') => { if (id !== undefined && exists(s, id, 'battlefield')) addCounters(s, id, kind, n); };
@@ -544,7 +545,7 @@ export const NOV1_B: CardDef[] = [
     ],
   }),
   card('tmt-35', { // Donatello, Gadget Master
-    partial: 'Sneak (cast for {1}{U} by returning an unblocked attacker) is not automated: use manual fixes.',
+    altCosts: sneak('{1}{U}'),
     triggers: [{
       text: 'Whenever Donatello deals combat damage to a player, create a token that\'s a copy of target artifact you control.',
       on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id,

@@ -323,3 +323,15 @@ export function biteDamage(c: Ctx, from: ObjId | undefined, to: Target | undefin
 
 /** "This creature gets +N/+N until end of turn" helper. */
 export const pumpSelf = (c: Ctx, p: number, t: number) => { if (exists(c.s, c.sourceId, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'pt', objs: [c.sourceId], power: p, toughness: t, until: 'eot', timestamp: c.s.timestamp++ }); };
+
+/** Sneak {cost}: cast it during the declare blockers step by returning an unblocked attacker you control to hand; it enters tapped and attacking. */
+// (function declarations, not consts: card files import this module in a cycle and call these as they load)
+export function sneak(cost: string): NonNullable<CardDef['altCosts']> {
+  return [{
+    name: 'sneak', cost, anyTime: true, entersAttacking: true,
+    condition: (s, p) => s.step === 'declareBlockers' && !!s.combat && s.combat.attackers.some((id) => s.objects[id]?.controller === p && !s.combat!.blocked.includes(id)),
+    returnPermanent: { count: 1, prompt: 'Return an unblocked attacker you control to hand', filter: (s, o) => !!s.combat && s.combat.attackers.includes(o.id) && !s.combat.blocked.includes(o.id) },
+  }];
+}
+/** Did this permanent enter by having its sneak cost paid (this turn)? */
+export function wasSneaked(s: GameState, o: GameObject | undefined): boolean { return !!o && o.memory?.sneaked === s.turn; }

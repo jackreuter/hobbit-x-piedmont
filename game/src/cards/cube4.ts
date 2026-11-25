@@ -12,6 +12,7 @@ import {
   anotherEnters, atYour, attacks, bounce, card, connive, controls, counterOn, counterTargetSpell, counterUnlessPays, dies,
   drawDiscard, equip, equipped, etb, fetchCard, food, hasSubtype, hasType, isArtifactObj, isBasicLand, isCreatureObj, leaves,
   lookAndTake, mana, manaAny, populate, srcSnap, treasure, TT, youCast,
+  sneak, wasSneaked,
 } from './lib';
 
 const modified = (s: Parameters<typeof chars>[0], o: GameObject) => Object.values(o.counters).some((n) => n > 0) || s.battlefield.some((id) => s.objects[id].attachedTo === o.id && s.objects[id].controller === o.controller);
@@ -232,11 +233,14 @@ export const CUBE4: CardDef[] = [
   ] }),
   card('tmt-144', { partial: 'The next noncreature spell having affinity for artifacts after Don & Raph attack is not automated.' }), // Don & Raph
   card('tmt-151', { // Karai, Future of the Foot
-    partial: 'Sneak (and returning to the battlefield when sneaked) is not automated.',
-    triggers: [{ text: 'Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand.', on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id, targets: [TT.creatureCardInYourGraveyard()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) moveObject(c.s, t, 'hand'); } }],
+    altCosts: sneak('{2}{W}{B}'),
+    triggers: [{ text: 'Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand. If her sneak cost was paid this turn, instead return that card to the battlefield.', on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id, targets: [TT.creatureCardInYourGraveyard()], resolve: (c) => { const t = firstObj(c); if (t === undefined) return; if (wasSneaked(c.s, c.s.objects[c.sourceId])) moveObject(c.s, t, 'battlefield', { controller: c.controller }); else moveObject(c.s, t, 'hand'); } }],
   }),
   card('tmt-16', { // Leonardo, Leader in Blue
-    partial: 'Sneak is not automated.',
+    altCosts: sneak('{3}{W}{W}'),
+    triggers: [{ text: 'When Leonardo enters, if his sneak cost was paid, creatures you control get +2/+0 until end of turn.',
+      on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId === self.id && !!s.turnFlags[`sneak:${e.obj.id}`],
+      resolve: (c) => pump(c.s, creaturesOf(c.s, c.controller), 2, 0) }],
     activated: [{ text: '{1}{W}: Leonardo gains first strike until end of turn.', cost: { mana: '{1}{W}' }, resolve: (c) => grant(c.s, [c.sourceId], ['first strike']) }],
   }),
   card('tmt-185', { entersTapped: true, activated: [mana('W', 'B')], triggers: [etb('When this land enters, you gain 1 life.', (c) => gainLife(c.s, c.controller, 1))] }), // Foot Headquarters
@@ -245,7 +249,7 @@ export const CUBE4: CardDef[] = [
     activated: [{ text: '{2}, {T}, Sacrifice this artifact: You gain 3 life.', cost: { mana: '{2}', tap: true, sacrificeSelf: true }, resolve: (c) => gainLife(c.s, c.controller, 3) }],
   }),
   card('tmt-74', { // Shredder, Unrelenting
-    partial: 'Sneak is not automated.',
+    altCosts: sneak('{3}{B}'),
     triggers: [
       etb('Whenever Shredder enters or attacks, another target creature you control gains deathtouch until end of turn.', (c) => grant(c.s, [firstObj(c)!], ['deathtouch']), { targets: [T.where('Another target creature you control', (s, o, ctl, src) => o.controller === ctl && isCreatureObj(s, o) && o.id !== src)] }),
       attacks('Whenever Shredder enters or attacks, another target creature you control gains deathtouch until end of turn.', (c) => grant(c.s, [firstObj(c)!], ['deathtouch']), { targets: [T.where('Another target creature you control', (s, o, ctl, src) => o.controller === ctl && isCreatureObj(s, o) && o.id !== src)] }),

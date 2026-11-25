@@ -357,11 +357,18 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     } else if (!adventure && d.types.some((t) => t !== 'Instant' && t !== 'Sorcery' && t !== 'Kindred')) {
       log(s, `${d.name} resolves`);
       const host = legal[0]?.[0];
+      if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.entersAttacking) s.turnFlags[`sneak:${item.obj}`] = true; // "if its sneak cost was paid"
       const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller });
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object') s.objects[n].attachedTo = host.id;
       if (n !== null) {
         const o = s.objects[n];
         if (item.extra?.nonlegendary) o.memory = { ...(o.memory ?? {}), nonlegendary: 1 };
+        // Sneak: it enters tapped and attacking (unblocked), and remembers it was sneaked this turn.
+        if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.entersAttacking && s.combat) {
+          o.tapped = true;
+          if (!s.combat.attackers.includes(n)) s.combat.attackers.push(n);
+          o.memory = { ...(o.memory ?? {}), sneaked: s.turn };
+        }
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         d.onResolve?.(s, n, item);
         // Warp: exiled at the next end step, then castable from exile on a later turn.
@@ -666,7 +673,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (a.adventure && (!d.adventure || o.zone !== 'hand')) return "you can't cast that card's Adventure from there";
   const face = spellFace(d, !!a.adventure);
   const grantedFlash = !!s.turnFlags[`flashAll:${p}`] || s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsFlash; return !!g && x.controller === p && g(s, x, d); });
-  const instantSpeed = face.types.includes('Instant') || grantedFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
+  const altAnyTime = !!(a.alt && d.altCosts?.find((x) => x.name === a.alt)?.anyTime);
+  const instantSpeed = altAnyTime || face.types.includes('Instant') || grantedFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
 
   let specs: TargetSpec[];

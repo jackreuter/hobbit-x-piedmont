@@ -183,6 +183,10 @@ export interface CardDef {
     skipAdditional?: boolean;
     /** Also return one of your permanents to its owner's hand as part of the cost (web-slinging). */
     returnPermanent?: SacrificeSpec;
+    /** Castable whenever its condition holds, not only at sorcery speed (sneak, in the declare blockers step). */
+    anyTime?: boolean;
+    /** Sneak: the creature enters tapped and attacking. */
+    entersAttacking?: boolean;
   }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;

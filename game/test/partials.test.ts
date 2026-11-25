@@ -1,8 +1,8 @@
 // The cards that used to be only partly automated.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
-import { obj } from '../src/engine/state';
-import { act, fails, find, scenario } from './helpers';
+import { chars, obj } from '../src/engine/state';
+import { act, fails, find, passUntil, scenario } from './helpers';
 import { activate, B, cast, count, G, inZone, on, player, R, settle, tgt, U, W } from './cardkit';
 
 const lands = (c: string, n: number) => Array(n).fill(c);
@@ -46,3 +46,36 @@ describe('formerly partial cards', () => {
     void [G, tgt];
   });
 });
+
+describe('sneak', () => {
+  const toBlocks = (s: import('../src/engine/types').GameState) => {
+    s = act(passUntil(s, (x) => x.pending?.kind === 'attackers'), 0, { type: 'attack', attackers: [on(s, 0, 'hob-130')] });
+    s = passUntil(s, (x) => x.pending?.kind === 'blockers' || x.step === 'declareBlockers');
+    if (s.pending?.kind === 'blockers') s = act(s, (s.pending as { player: 0 | 1 }).player, { type: 'block', blocks: [] });
+    return passUntil(s, (x) => x.step === 'declareBlockers' && x.pending?.kind === 'priority' && (x.pending as { player: number }).player === 0);
+  };
+  it('Leonardo sneaks in for an unblocked attacker: tapped, attacking, team +2/+0', () => {
+    let s = scenario({ p0: { battlefield: ['hob-130', ...lands(W, 5)], hand: ['tmt-16'] } });
+    s = toBlocks(s);
+    expect(s.step).toBe('declareBlockers');
+    s = settle(act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'tmt-16'), alt: 'sneak', returned: [on(s, 0, 'hob-130')] }));
+    const leo = on(s, 0, 'tmt-16');
+    expect(obj(s, leo).tapped).toBe(true);
+    expect(s.combat?.attackers).toContain(leo);
+    expect(inZone(s, 0, 'hand', 'hob-130')).toBe(true);
+    expect(chars2(s, leo)).toBe(4); // 2 + 2
+  });
+
+  it("Karai: sneaked in, she returns a creature card to the battlefield when she connects", () => {
+    let s = scenario({ p0: { battlefield: ['hob-130', ...lands(W, 2), ...lands(B, 2)], hand: ['tmt-151'], graveyard: ['hob-133'] } });
+    s = toBlocks(s);
+    s = settle(act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'tmt-151'), alt: 'sneak', returned: [on(s, 0, 'hob-130')] }));
+    while (!(s.pending?.kind === 'priority' && s.step === 'end') && s.pending?.kind !== 'gameOver') {
+      const d = s.pending as { kind: string; player: 0 | 1 };
+      s = d.kind === 'question' ? settle(s) : act(s, d.player, { type: 'pass' });
+      if (count(s, 0, 'hob-133')) break;
+    }
+    expect(count(s, 0, 'hob-133')).toBe(1);
+  });
+});
+const chars2 = (s: import('../src/engine/types').GameState, id: number) => chars(s, s.objects[id]).power;
