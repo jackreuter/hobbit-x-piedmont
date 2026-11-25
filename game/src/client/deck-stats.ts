@@ -1,14 +1,13 @@
 import '../cards';
 import { getDef } from '../engine/registry';
 import type { CardDef } from '../engine/def';
-import type { Color, ManaType } from '../engine/types';
+import type { Color } from '../engine/types';
 import { BASIC_FETCHES, OTHER_MANA, TREASURE_MAKERS, TYPED_FETCHES } from './deck-source-hints';
 
 export const DECK_COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
-export const DECK_MANA: ManaType[] = [...DECK_COLORS, 'C'];
-const zero = (): Record<ManaType, number> => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
+const zero = (): Record<Color, number> => ({ W: 0, U: 0, B: 0, R: 0, G: 0 });
 function activatedSources(d: CardDef) {
-  const direct = new Set<ManaType>(), limited = new Map<ManaType, string>();
+  const direct = new Set<Color>(), limited = new Map<Color, string>();
   for (const a of d.activated ?? []) {
     if (!a.mana) continue;
     const colors = a.mana.produce === 'any' ? DECK_COLORS : a.mana.produce;
@@ -17,6 +16,7 @@ function activatedSources(d: CardDef) {
       a.cost.exileSelf || a.cost.payLife || a.cost.tapPower || a.condition || a.costFor ||
       typeof a.mana.amount === 'function' || (a.zone && a.zone !== 'battlefield'));
     for (const c of colors) {
+      if (c === 'C') continue;
       if (restricted) limited.set(c, a.text);
       else direct.add(c);
     }
@@ -27,18 +27,18 @@ function activatedSources(d: CardDef) {
 /** Potential source cards, once per card per mana type; not mana per turn or opening-hand odds. */
 export function deckStats(deck: readonly string[]) {
   const pips = zero(), sources = zero(), conditional = zero();
-  const details: Record<ManaType, string[]> = { W: [], U: [], B: [], R: [], G: [], C: [] };
+  const details: Record<Color, string[]> = { W: [], U: [], B: [], R: [], G: [] };
   const defs = deck.map(getDef);
   let lands = 0;
   for (const d of defs) {
     for (const match of (d.cost ?? '').matchAll(/\{([^}]+)\}/g)) {
-      for (const c of DECK_MANA) if (match[1].split('/').includes(c)) pips[c]++;
+      for (const c of DECK_COLORS) if (match[1].split('/').includes(c)) pips[c]++;
     }
     if (d.types.includes('Land')) lands++;
     const { direct, limited } = activatedSources(d);
     if (TREASURE_MAKERS.has(d.key)) for (const c of DECK_COLORS) limited.set(c, 'creates Treasure');
     const extra = OTHER_MANA[d.key];
-    if (extra) for (const c of extra.colors) limited.set(c, extra.reason);
+    if (extra) for (const c of extra.colors) if (c !== 'C') limited.set(c, extra.reason);
     const typed = TYPED_FETCHES[d.key];
     if (BASIC_FETCHES.has(d.key) || typed) {
       const targets = defs.filter(t => t.types.includes('Land') && (typed
@@ -53,7 +53,7 @@ export function deckStats(deck: readonly string[]) {
       const mana = activatedSources(elf);
       for (const c of [...mana.direct, ...mana.limited.keys()]) limited.set(c, `borrows ${elf.name}'s ability from the graveyard`);
     }
-    for (const c of DECK_MANA) {
+    for (const c of DECK_COLORS) {
       if (direct.has(c)) { sources[c]++; details[c].push(d.name); }
       else if (limited.has(c)) { conditional[c]++; details[c].push(`${d.name} (${limited.get(c)})`); }
     }

@@ -65,7 +65,6 @@ button.deck-piece.lifted { opacity: 0; pointer-events: none; }
 .deck-land-adjust { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .deck-land-adjust button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; font: 17px/1 var(--label); }
 
-.deck-card-preview.with-colorless { height: clamp(150px, calc(100dvh - 520px), 360px); }
 
 .deck-sort { width: 100%; margin-bottom: 6px; padding: 5px 6px; font-size: 12px; }
 
