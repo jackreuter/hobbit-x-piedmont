@@ -60,3 +60,6 @@ button.deck-piece:hover, button.deck-piece.selected { outline: 3px solid var(--g
 
 .deck-land-control .mana-sym { color: #f7f0dd; gap: 6px; }
 .deck-land-control .mana-sym i, .deck-mana-summary .mana-sym i { width: 22px; height: 22px; }
+
+.land-caret { display: block; width: 8px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.land-caret.down { transform: rotate(180deg); }
