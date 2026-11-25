@@ -48,7 +48,18 @@ a { color: var(--red); }
 .col { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 
 /* ----- setup ----- */
-.setup { max-width: 780px; margin: 28px auto; padding: 0 16px; text-align: center; }
+.setup { max-width: 780px; margin: 0 auto; padding: 28px 16px 60px; text-align: center; box-sizing: border-box; min-height: 100vh;
+  background: var(--page); border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); box-shadow: 0 0 30px rgba(0,0,0,.45); }
+/* Home, waiting and connecting screens: a parchment column on the table's green felt, like the site. */
+body:has(.setup) {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
+    repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
+    #24492f;
+  background-attachment: fixed;
+}
+.setup .setup-side { background: color-mix(in srgb, var(--bg) 55%, var(--page)); }
 .setup-art { width: 150px; border-radius: 4px; box-shadow: 0 6px 18px rgba(43,36,24,.35); }
 .setup h1 { font: 400 clamp(36px, 6vw, 56px)/1 var(--display); color: var(--red); margin: 14px 0 4px; }
 .setup h2 { font: 400 26px var(--display); }
