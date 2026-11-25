@@ -204,6 +204,7 @@ function mulliganTask(s: GameState, ask: Ask): void {
     }
   }
   s.turnLog = [];
+  s.turnFlags = {}; // opening hands and mulligans aren't draws "this turn"
 }
 
 const triggerKey = (t: PendingTrigger) => (t.special ? `special:${t.special.name}` : `${t.def}:${t.ability}`);
