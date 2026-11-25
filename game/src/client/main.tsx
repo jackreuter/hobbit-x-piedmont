@@ -949,7 +949,7 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
         {shown.length ? shown.map((id) => (
           <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
             onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} />
+            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
@@ -972,10 +972,10 @@ function Piles({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: Card
   );
 }
 
-function MiniPileCard({ s, id }: { s: GameState; id: ObjId }) {
+function MiniPileCard({ s, id, cls = '' }: { s: GameState; id: ObjId; cls?: string }) {
   const o = s.objects[id];
   const d = o ? getDef(o.def) : null;
-  return d?.image ? <img class="card pile" data-id={id} src={d.image} alt={d.name} /> : <div class="card back pile" data-id={id} />;
+  return d?.image ? <img class={`card pile ${cls}`} data-id={id} src={d.image} alt={d.name} /> : <div class={`card back pile ${cls}`} data-id={id} />;
 }
 
 function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
@@ -1015,14 +1015,14 @@ function Half({ s, p, side, cardProps, onPlayer, onZone }: {
 
 /** Your hand, fanned along the bottom edge of the table. */
 function Hand({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps }) {
-  const ids = [...s.players[p].hand, ...s.mayPlay.filter((m) => m.player === p && s.objects[m.id]).map((m) => m.id)];
+  const ids = s.players[p].hand; // exiled cards you may play stay in exile, outlined there
   const n = ids.length;
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
   return (
     <div class="hand-fan" data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
       {ids.map((id, i) => (
-        <div class={`fan-card ${s.objects[id]?.zone === 'exile' ? 'from-exile' : ''}`} key={id}
+        <div class="fan-card" key={id}
           style={{ transform: `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
           <Card id={id} p={cardProps} size="hand" />
         </div>
