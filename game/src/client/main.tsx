@@ -1121,7 +1121,9 @@ function stackStyle(n: number, edge: [string, string]): Record<string, string> {
   const shadows: string[] = [];
   for (let i = 1; i <= layers; i++) shadows.push(`${(i * 0.45).toFixed(2)}px ${(i * 0.9).toFixed(2)}px 0 ${i % 2 ? edge[0] : edge[1]}`);
   shadows.push(`${(layers * 0.45 + 2).toFixed(1)}px ${(layers * 0.9 + 4).toFixed(1)}px 8px rgba(0,0,0,.45)`);
-  return { boxShadow: shadows.join(', '), marginBottom: `${Math.round(layers * 0.9)}px` };
+  // The card edges fall down-right of the top card; the top card is lifted up-left by the same amount, so the
+  // whole stack sits in its slot (its base on the slot outline, like the empty piles beside it).
+  return { boxShadow: shadows.join(', '), transform: `translate(${-(layers * 0.45).toFixed(1)}px, ${-(layers * 0.9).toFixed(1)}px)` };
 }
 
 const FAN_MAX = 8;
