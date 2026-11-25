@@ -58,7 +58,6 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-mana-summary th, .deck-mana-summary td { padding: 3px 3px; text-align: center; }
 .deck-mana-summary thead th { font-size: 13px; color: var(--ink-soft); }
 .deck-mana-summary tbody tr + tr { border-top: 1px solid rgba(107,93,69,.12); }
-.conditional-source { color: var(--ink-soft); font-size: 12px; }
 
 
 
