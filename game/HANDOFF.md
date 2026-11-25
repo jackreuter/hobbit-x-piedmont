@@ -28,11 +28,18 @@ about where things stand, how the owner likes to work, and the traps.
 
 | What | Command |
 | --- | --- |
-| Tests (528, includes bot fuzz games; latest run ~9 min, run in background) | `npx vitest run` |
+| Fast tests (535 scenario/smoke tests; seconds) | `npm run test:fast` |
+| Full tests (551, includes bot fuzz games; ~9 min, run in background) | `npm test` |
+| Bot fuzz games only | `npm run test:fuzz` |
 | Typecheck app + worker | `npx tsc --noEmit -p . && npx tsc --noEmit -p worker` |
 | Client dev server (port 5174) | preview launch config `game` (`npm run dev`) |
 | Local worker with online play (port 8787) | preview launch config `worker` (`npm run worker`) |
 | Deploy (ask first) | `npm run deploy` |
+
+Routine UI/lobby releases: fast tests, typecheck, build, and a visual check. Do not block
+these deployments on the exhaustive bot tournament. Run the full suite for engine/card
+behavior changes or broad rules refactors. Worker/protocol changes also need relevant
+two-client checks (see README).
 
 Launch configs are in `../.claude/launch.json`. To test online locally: "Create online game" in one tab,
 then "Join game" on that game in a second tab. HMR often fails on card defs (duplicate registration),

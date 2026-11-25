@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "test:fast": "vitest run --exclude test/fuzz.test.ts",
+    "test:fuzz": "vitest run test/fuzz.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "demo": "tsx src/demo.ts",
     "dev": "vite",

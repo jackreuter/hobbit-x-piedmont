@@ -6,12 +6,20 @@ a Preact client, and online play hosted by a Cloudflare Durable Object.
 ```
 npm install
 npm run dev       # play in the browser (two players, one screen) at http://localhost:5173
-npm test          # scenario tests + random-bot fuzz games
+npm run test:fast # scenario tests + every-card smoke test (seconds)
+npm run test:fuzz # exhaustive random-bot games (~9 minutes; run in background)
+npm test          # both suites
 npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
 npm run build     # static client into dist/
 npm run worker    # build + run the real server locally (online play) at http://localhost:8787
 npm run deploy    # build + deploy to Cloudflare (needs `npx wrangler login` once)
 ```
+
+For routine UI/lobby releases, use `npm run test:fast`, `npm run typecheck`, and the
+production build, plus a visual check of the changed UI. The exhaustive bot tournament
+does not need to block these deployments. Run the full suite after engine/card behavior
+changes or broad rules refactors; it checks crashes and state invariants, not rules correctness.
+Worker/protocol changes also need the relevant two-client checks described below.
 
 Online play: the Worker in `worker/index.ts` serves the built client and `/api`. `POST /api/games`
 creates a game (one Durable Object per game) and returns two secret seat tokens; each player opens
