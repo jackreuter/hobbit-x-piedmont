@@ -724,7 +724,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const extra: Record<string, number> = {};
   if (c.tap) o.tapped = true;
   if (c.mana) {
-    const perr = payWith(s, p, parseCost(c.mana), a.pay);
+    const perr = payWith(s, p, abilityCost(s, ab, targets), a.pay);
     if (perr) return perr;
   }
   if (c.payLife) s.players[p].life -= c.payLife;
@@ -870,10 +870,21 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
   }
   if (a.type === 'activate') {
     const o = s.objects[a.source];
-    const m = o && getDef(o.def).activated?.[a.ability]?.cost.mana;
-    return m ? parseCost(m) : null;
+    const ab = o && getDef(o.def).activated?.[a.ability];
+    return ab?.cost.mana ? abilityCost(s, ab, a.targets ?? []) : null;
   }
   return null;
+}
+
+/** An activated ability's mana cost, after reductions (an equip ability targeting a creature that discounts it). */
+function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][]): ManaCost {
+  const cost = parseCost(ab.cost.mana);
+  if (ab.isEquip) {
+    const t = targets[0]?.[0];
+    const disc = t?.kind === 'object' && s.objects[t.id] ? getDef(s.objects[t.id].def).equipDiscount ?? 0 : 0;
+    cost.generic = Math.max(0, cost.generic - disc);
+  }
+  return cost;
 }
 
 /** Pay a cost, from exactly the chosen floating mana if the player picked it. */

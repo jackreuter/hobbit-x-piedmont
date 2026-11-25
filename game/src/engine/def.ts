@@ -65,6 +65,8 @@ export interface ActivatedDef {
   oncePerTurn?: boolean;
   /** This is a cycling ability (emits a "cycle" event). */
   cycling?: boolean;
+  /** An equip ability (its cost can be reduced by the creature it targets). */
+  isEquip?: boolean;
   /** Extra restriction (e.g. "activate only during your turn"). */
   condition?: (s: GameState, self: GameObject) => boolean;
 }
@@ -177,7 +179,7 @@ export interface CardDef {
   /** Mayhem cost: may be cast from the graveyard for this cost if discarded this turn. */
   mayhem?: string;
   /** Kicker (multi: multikicker, any number of times). */
-  kicker?: { cost: string; multi?: boolean };
+  kicker?: { cost: string; multi?: boolean; name?: string };
   /** The Adventure half of an adventurer card (name, cost and types come from Scryfall data). */
   adventure?: {
     name: string; cost: string; types: CardType[]; text?: string;
@@ -190,4 +192,6 @@ export interface CardDef {
   tokenMultiplier?: number;
   /** As a permanent: draws after the first in your draw step become two (Bard, King of Dale). */
   drawsTwo?: boolean;
+  /** As a creature: equip abilities targeting it cost this much less (Dwarven Mauler). */
+  equipDiscount?: number;
 }

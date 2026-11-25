@@ -47,7 +47,7 @@ export function srcSnap(c: Ctx): Snapshot {
 }
 
 export const equip = (cost: string): ActivatedDef => ({
-  text: `Equip ${cost}`, cost: { mana: cost }, sorcery: true, targets: [T.creatureYouControl()],
+  text: `Equip ${cost}`, cost: { mana: cost }, sorcery: true, isEquip: true, targets: [T.creatureYouControl()],
   resolve: (c) => attach(c.s, c.sourceId, firstObj(c)!),
 });
 

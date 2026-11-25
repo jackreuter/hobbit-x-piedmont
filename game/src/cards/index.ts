@@ -16,6 +16,7 @@ import {
   card, castThisTurn, controls, cycling, DATA, equip, equipped, hasSubtype, mana, moveCounters, srcSnap,
 } from './lib';
 import './nov1';
+import './nov1b';
 
 // ---------- basics and tokens ----------
 
