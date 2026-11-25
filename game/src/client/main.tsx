@@ -69,7 +69,11 @@ function OnlineGame({ id, token }: { id: string; token: string }) {
 /** Re-renders on controller updates; waits for the first state. */
 function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
   const [, setTick] = useState(0);
-  useEffect(() => ctl.subscribe(() => setTick((t) => t + 1)), [ctl]);
+  useEffect(() => {
+    const off = ctl.subscribe(() => setTick((t) => t + 1));
+    setTick((t) => t + 1); // the first state may have arrived before we started listening
+    return off;
+  }, [ctl]);
   if (!ctl.state) {
     return <div class="setup"><h2>Connecting…</h2><p class="muted">{ctl.status === 'closed' ? 'Connection lost, retrying.' : 'Joining the game.'}</p><button onClick={onQuit}>Back</button></div>;
   }
@@ -1401,28 +1405,27 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
 }
 
 function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id: number; x: number; y: number; showManual: boolean; onRemove: (id: number) => void; onClose: () => void }) {
+  // A spell or ability on the stack opens in the staging spot like any card, with ✕ to put it back.
   const [manual, setManual] = useState(false);
   const it = s.stack.find((i) => i.id === id);
   if (!it) return null;
   const d = getDef(it.def);
-  const pos = s.stack.length - s.stack.indexOf(it);
   return (
-    <div class="card-view" onClick={onClose}>
-      <div class="card-view-body" onClick={(e) => e.stopPropagation()}>
-        <button class="card-view-close" onClick={onClose} title="Close (Esc)">✕</button>
-        <div class="card-view-img">{it.kind === 'spell' && d.image ? <img src={d.image} alt={d.name} /> : <div class="stack-face-big"><StackFace s={s} it={it} /></div>}</div>
-        <div class="card-view-side">
-          <h3><SymText text={stackText(s, it)} /></h3>
-          <p class="small">
-            {it.kind === 'spell' ? 'Spell' : 'Ability'} controlled by {s.players[it.controller].name}.
-            {it.targets.flat().length ? ` Targets: ${it.targets.flat().map((t) => targetLabel(s, t)).join(', ')}.` : ''}
-            {' '}{pos === 1 ? 'It resolves next.' : `It resolves after the ${pos - 1} above it.`}
-          </p>
-          {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
-          {showManual && manual && <div class="card-view-manual"><button class="tiny" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button></div>}
+    <>
+      <div class="staging-backdrop" onClick={onClose} />
+      <div class="staging">
+        <div class="staging-card">
+          {it.kind === 'spell' && d.image ? <img src={d.image} alt={d.name} /> : <div class="stack-face-staging"><StackFace s={s} it={it} /></div>}
+          <button class="staging-close" onClick={onClose} title="Close (Esc)">✕</button>
         </div>
+        {showManual && (
+          <div class="staging-actions">
+            <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>
+            {manual && <button class="tiny" onClick={() => onRemove(id)}>Remove from stack (a spell goes to the graveyard)</button>}
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
