@@ -1113,6 +1113,28 @@
    "Creature"
   ]
  },
+ "ecl-7b": {
+  "colors": [
+   "G"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/c/b/cb7d5bbb-4f68-4e38-8bb0-a95af21b24c8.jpg?1783904517",
+  "keywords": [],
+  "name": "Brigid, Doun's Mind",
+  "power": 3,
+  "subtypes": [
+   "Kithkin",
+   "Soldier"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "{T}: Add X {G} or X {W}, where X is the number of other creatures you control.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Brigid.",
+  "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
  "eld-249": {
   "cost": "",
   "image": "https://cards.scryfall.io/normal/front/b/8/b87891cd-b457-4dff-8d18-a7eaf6748fc6.jpg?1783932575",

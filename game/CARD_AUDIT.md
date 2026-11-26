@@ -1,19 +1,29 @@
 # Card implementation audit — 2026-11-25
 
-**Result: the cards are not all correctly implemented.** All stored cards are registered, but several abilities are missing and many implementations approximate timing, targeting, costs, or shared rules. The old claim that every card was fully automated was too strong.
+**Remediation: all 116 recorded audit entries have been addressed.** The ledger records the implementation or review disposition for each entry. This means the known findings are closed; it is not a guarantee that every possible interaction is bug-free.
 
-Audited gameplay revision: `90088d0` (includes the deployed Glóin fix). The original audit changed no gameplay code. Remediation is now in progress; see `remediation` and `resolution` in the findings ledger. No remediation has been deployed.
+Original audited gameplay revision: `90088d0` (includes the deployed Glóin fix). The first remediation checkpoint is `528befd`; the subsequent local changes complete the ledger. No audit remediation has been pushed or deployed.
+
+## Remediation
+
+- Shared characteristics now support changeling, all-zone characteristic abilities, timestamp-aware ability removal, real manifest/turn-face-up, and copiable entry exceptions.
+- Casting and triggers now distinguish additional costs, modes, target selection, damage division, reflexive triggers, granted abilities, and casting during resolution.
+- Zone changes preserve exact identity and last-known information. Simultaneous returns, token entry, mass destruction, death look-back, and one-or-more death triggers use shared handling.
+- Until-leaves returns support entry choices during costs and state-based actions. Detain and skip-untap effects track the relevant player.
+- Brigid’s green back face is now stored data, and its transform has a separate trigger. Mana payment during resolution can use Treasures and other mana abilities.
+
+Validation: **574 fast tests passed**, including **37 focused audit regression tests** and the original 12 failures. **All 16 fuzz checks passed** across the 14 ready decks and random decks, run in three disjoint groups (5 + 5 + 6 checks). App, Worker, and audit-script typechecks, production build, inventory generation (zero missing registrations), and `git diff --check` passed. The final Beorn layer-7b adjustment additionally passes its timestamp regression and the full fast suite. The build retains the existing large-bundle advisory.
 
 ## Scope and evidence
 
 - Source review of all **506 card definitions**, including their Adventure text, against `src/cards/data.json`, across all nine card-definition files.
-- Inventory of **550 runtime definitions**: 506 cards, 5 basics, 38 tokens, and Brigid's back face. All 548 stored-data entries are registered. The two extra runtime entries are `token-manifest` and `ecl-7b`.
+- Inventory of **550 runtime definitions**: 506 cards, 5 basics, 38 tokens, and Brigid's back face. All 549 current stored-data entries are registered. The extra runtime entry is `token-manifest`, used to display face-down characteristics; real face-down objects retain their hidden card identity.
 - Review of the shared paths implicated by these cards: characteristics, targeting, costs, damage, tokens, zone changes, triggers, attachment, and library choices. This is not a formal verification of every engine path or every possible card interaction.
-- **12 isolated reproductions fail against correct-behavior assertions.** These are separate from the release suite and do not count as passing coverage.
+- **12 isolated reproductions failed at the original revision.** They now pass within the normal test suite, alongside added regressions.
 - **116 definition entries have review notes** in the ledger. This is not a count of independently confirmed bugs: notes include overlapping shared problems and questions needing further reproduction.
-- **43 regular cards have no literal ID reference in the existing test files.** This is only a search metric: generic tests can exercise them, and an ID reference does not prove that every ability is tested.
+- **39 regular cards have no literal ID reference in the test files.** This is only a search metric: generic tests can exercise them, and an ID reference does not prove that every ability is tested.
 
-The stored card text is the comparison baseline; the audit did not refresh all cards from Scryfall or verify every custom card's text against its artwork. Supporting token characteristics were compared with stored data and their creating abilities. The generic manifest token is a known substitute, not a proper face-down card implementation.
+The stored card text is the comparison baseline; the audit did not refresh all cards from Scryfall or verify every custom card's text against its artwork. Supporting token characteristics were compared with stored data and their creating abilities. The original generic manifest substitute has been replaced by actual face-down cards with turn-face-up actions and hidden-information handling.
 
 ## Artifacts and commands
 
@@ -30,11 +40,11 @@ npx vitest run --config audit/vitest.config.ts
 npm run test:fast
 ```
 
-The original 12 failures now pass and live in `test/audit-regressions.test.ts`, included in the normal release suite. The separate audit command remains a compatibility entry point. Ledger status `implemented` records a code change, not a claim that all interactions are formally verified; `partial` and `open` identify remaining work. Regenerating the inventory updates locations and test references; it does not perform a new human review or advance the dated review baseline.
+The original 12 failures now pass and live in `test/audit-regressions.test.ts`, included in the normal release suite. The separate audit command remains a compatibility entry point. Ledger status `implemented` records a code change, not a claim that all interactions are formally verified; `partial` and `open` identify remaining work (currently both zero). Regenerating the inventory updates locations and test references; it does not perform a new human review or advance the dated review baseline.
 
-Validation of this audit: inventory generation completed with zero missing registrations; all **537 existing fast tests passed in 4.65 seconds**; the audit scripts/config/reproductions passed a strict TypeScript check; `git diff --check` passed. The long fuzz tournament was not rerun for this documentation/test-only change.
+Historical validation of the original documentation-only audit: inventory generation completed with zero missing registrations; all **537 existing fast tests passed in 4.65 seconds**; the audit scripts/config/reproductions passed a strict TypeScript check; `git diff --check` passed. The long fuzz tournament was not rerun for this documentation/test-only change.
 
-## Reproduced failures
+## Original reproduced failures (fixed)
 
 | Card / mechanic | Expected | Actual at audited revision |
 | --- | --- | --- |
@@ -53,7 +63,7 @@ Validation of this audit: inventory generation completed with zero missing regis
 
 These demonstrate why the passing release tests are insufficient evidence of full correctness. Some tests validate the common path while missing another ability entirely; others never exercise the relevant interaction.
 
-## Additional high-priority source findings
+## Original high-priority source findings (addressed)
 
 These are direct implementation mismatches identified in source, but do not yet have dedicated reproductions in this audit suite. The ledger contains the broader set, including lower-confidence candidates.
 
@@ -72,7 +82,7 @@ These are direct implementation mismatches identified in source, but do not yet 
 | Uncounterable interaction | Thranduil's Decree (`hob-56`) directly removes/exiles permanent spells without using the cannot-be-countered check. |
 | Token multiplier consequences | Dragonback Lancer (`tdm-9`) and Nightblade Brigade (`tdm-85`) apply attacking/delayed-sacrifice behavior only to the first token returned by token creation. |
 
-## Shared mechanics to repair first
+## Original shared-mechanic findings (addressed)
 
 1. **Characteristics and abilities.** `chars()` immediately returns base characteristics outside the battlefield. Its recursive-static guard also intentionally ignores other statics during dependent calculations. Changeling is largely just a keyword string. Keyword counters are reapplied after ability removal without general timestamp handling. Establish a consistent characteristic query and test type changes, dependencies, timestamps, all-zone abilities, and copies.
 2. **Casting, activation, and triggers.** Represent costs, modes, targets, damage division, reflexive triggers, and entry replacements explicitly. An object-selection question during resolution is not interchangeable with a target chosen before responses. Preserve the event's exact object identity and use last-known information where appropriate.
@@ -89,10 +99,10 @@ Rules checked against the [official November 6, 2026 Comprehensive Rules](https:
 
 ## Maintainability recommendation
 
-This is not one monster JavaScript file. It has TypeScript modules for cards, engine operations, targeting, mana, spells, sessions, and UI. The large concentrations are `engine.ts` (~1,518 lines) and `client/main.tsx` (~1,970 lines).
+This is not one monster JavaScript file. It has TypeScript modules for cards, engine operations, targeting, mana, spells, sessions, and UI. The large concentrations are `engine.ts` (~1,731 lines) and `client/main.tsx` (~1,970 lines).
 
 A rewrite would be disproportionate for a friends-only game. Refactor incrementally while repairing rules: extract casting/cost handling, trigger scheduling, characteristics, and zone/event operations behind clear interfaces. Replace repeated ad hoc card code with tested helpers that encode the actual rules distinction. Splitting files alone will not fix the missing semantics.
 
 For each mechanic, add focused tests covering its ordinary use, refusal/illegal choices, source or target leaving, controller changes, and applicable interactions with protection, ability removal, and token doubling. Keep the fast regression suite as the iteration loop; use longer fuzz runs after shared engine changes. Fuzzing catches crashes and invariants, but cannot establish that a card's printed ability is implemented.
 
-Suggested repair order: the simple missing abilities and wrong outputs above; shared target/cost/event handling; characteristics and copy semantics; then the remaining duration, choice, and timing notes. A card should be marked verified only for specifically documented scenarios, never because it has a definition or appears in a smoke test.
+Continue marking verification only for specifically documented scenarios, never merely because a card has a definition or appears in a smoke test. The ledger preserves the original evidence separately from remediation status.

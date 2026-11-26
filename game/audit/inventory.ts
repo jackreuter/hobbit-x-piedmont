@@ -22,7 +22,7 @@ for (const file of fs.readdirSync('src/cards').filter(f => f.endsWith('.ts'))) {
 const tests = fs.readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => ({ file: `test/${f}`, text: fs.readFileSync(`test/${f}`, 'utf8') }));
 const defs = allDefs();
 const stored = data as Record<string, { text?: string; adventure?: { text: string } }>;
-const notes = findings as Record<string, { evidence: string; note: string }>;
+const notes = findings as Record<string, { evidence: string; note: string; remediation?: string; resolution?: string }>;
 const rows = defs.map(d => {
   const note = notes[d.key];
   const support = d.token || d.key.startsWith('basic-') || d.key === 'ecl-7b';
@@ -31,6 +31,7 @@ const rows = defs.map(d => {
     source: locations.get(d.key) ?? (d.key.startsWith('basic-') ? 'src/cards/index.ts:34' : ''),
     status: note?.evidence ?? (support ? 'supporting-definition-reviewed' : 'source-reviewed-no-specific-finding'),
     note: note?.note ?? 'No specific issue recorded in this pass. Not a certification; shared-mechanic risks still apply.',
+    remediation: note?.remediation ?? '', resolution: note?.resolution ?? '',
     text: stored[d.key]?.text ?? d.text ?? '', adventureText: stored[d.key]?.adventure?.text ?? '',
     testReferences: tests.filter(t => t.text.includes(`'${d.key}'`) || t.text.includes(`"${d.key}"`)).map(t => t.file).join(';'),
   };
@@ -44,6 +45,7 @@ fs.writeFileSync('audit/cards.csv', [fields.join(','), ...rows.map(r => fields.m
 const summary = {
   auditedCommit: '90088d0', reviewedOn: '2026-11-25', registered: rows.length, storedData: Object.keys(stored).length,
   kinds: Object.fromEntries(['card', 'basic', 'token', 'back-face'].map(k => [k, rows.filter(r => r.kind === k).length])),
+  remediation: Object.fromEntries(['implemented', 'partial', 'open'].map(status => [status, Object.values(notes).filter(n => n.remediation === status).length])),
   entriesWithNotes: rows.filter(r => notes[r.key]).length,
   regularCardsWithoutLiteralTestReference: rows.filter(r => r.kind === 'card' && !r.testReferences).map(r => r.key),
   missingRegistrations: missing,

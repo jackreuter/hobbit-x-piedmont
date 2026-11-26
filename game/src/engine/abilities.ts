@@ -34,7 +34,7 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     for (const id of s.players[o.controller].graveyard) {
       const g = getDef(s.objects[id].def);
       if (!chars(s, s.objects[id]).subtypes.includes('Elf')) continue;
-      (g.activated ?? []).forEach((ab, index) => { if ((ab.zone ?? 'battlefield') === 'battlefield') out.push({ ab, ref: { def: g.key, index } }); });
+      (g.activated ?? []).forEach((ab, index) => { out.push({ ab, ref: { def: g.key, index } }); });
     }
   }
   return out;

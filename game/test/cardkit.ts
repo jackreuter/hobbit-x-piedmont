@@ -32,7 +32,7 @@ export function defaultAnswer(q: Question): unknown {
     case 'option': return 0;
     case 'objects': return q.options.slice(0, q.min);
     case 'targets': return q.options.slice(0, q.min).map((_, i) => i);
-    case 'divide': { const out = q.options.map(() => 0); out[0] = q.total; return out; }
+    case 'divide': { const out = q.options.map(() => q.minimum ?? 0); out[0] += q.total - out.reduce((a, b) => a + b, 0); return out; }
   }
 }
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { apply } from '../src/engine/engine';
 import { chars, obj, moveObject, snapshot, emit } from '../src/engine/state';
-import { dealDamage, discard, grant } from '../src/engine/effects';
+import { dealDamage, discard, grant, makeTokens } from '../src/engine/effects';
 import { getDef } from '../src/engine/registry';
 import { scenario, find, act } from './helpers';
 import { B, G, cast, on, pt, R, settle, tgt, U, W } from './cardkit';
@@ -185,4 +185,158 @@ it('a manifested land is a nontoken creature that cannot turn face up for a mana
   const gy = moveObject(s, id, 'graveyard')!;
   expect(obj(s, gy).def).toBe(W);
   expect(obj(s, gy).faceDown).toBe(false);
+});
+
+describe('audit: granted triggers and independent ability instances', () => {
+  it('Assassin Gauntlet grants its loot trigger to the opposing wielder', () => {
+    const s = scenario({ p0: { battlefield: ['acr-12'] }, p1: { battlefield: ['hob-133'] } });
+    const host = on(s, 1, 'hob-133');
+    obj(s, on(s, 0, 'acr-12')).attachedTo = host;
+    dealDamage(s, snapshot(s, obj(s, host)), { kind: 'player', id: 0 }, 1, true);
+    const trigger = s.triggerQueue.find(t => t.def === 'acr-12');
+    expect(trigger).toMatchObject({ controller: 1, sourceId: host, granted: true });
+  });
+
+  it('Morgul-Knife Wound uses the creature as its source after the Aura leaves', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-98'] }, p1: { battlefield: ['hob-133'] } });
+    const host = on(s, 1, 'hob-133'), aura = on(s, 0, 'ltr-98');
+    obj(s, aura).attachedTo = host;
+    emit(s, { kind: 'step', step: 'upkeep', active: 1 });
+    expect(s.triggerQueue.find(t => t.def === 'ltr-98')).toMatchObject({ controller: 1, sourceId: host });
+    moveObject(s, aura, 'graveyard');
+    s = settle(act(s, 0, { type: 'pass' }), [false]);
+    expect(s.objects[host]).toBeUndefined();
+    expect(s.players[1].exile.map(id => obj(s, id).def)).toContain('hob-133');
+  });
+
+  it('Rammas grants distinct exalted triggers that persist without Rammas', () => {
+    let s = scenario({ p0: { battlefield: ['ltc-505', 'token-wall', 'token-wall', 'hob-133'] } });
+    emit(s, { kind: 'step', step: 'beginCombat', active: 0 });
+    s = settle(act(s, 0, { type: 'pass' }));
+    moveObject(s, on(s, 0, 'ltc-505'), 'exile');
+    const attacker = on(s, 0, 'hob-133');
+    emit(s, { kind: 'attackersDeclared', controller: 0, attackers: [attacker], totalPower: 1 });
+    expect(s.triggerQueue.filter(t => t.def === 'ltc-505' && t.granted)).toHaveLength(2);
+  });
+
+  it('two Shelobs each grant a separate ward ability to another Spider', () => {
+    const s = scenario({ p0: { battlefield: ['ltr-230', 'ltr-230', 'ecl-104'] } });
+    const host = on(s, 0, 'ecl-104');
+    emit(s, { kind: 'targeted', stackId: 999, controller: 1, targets: [host] });
+    const wards = s.triggerQueue.filter(t => t.special?.name === 'ward');
+    expect(wards).toHaveLength(2);
+    expect(wards.map(t => t.special?.data.amount)).toEqual([2, 2]);
+  });
+});
+
+describe('audit: timing, batching, and lasting effects', () => {
+  it('Bilbo casts the chosen graveyard artifact during its attack trigger', () => {
+    let s = scenario({ p0: { battlefield: ['hob-33', W], graveyard: ['2xm-247'] } });
+    emit(s, { kind: 'attacks', attacker: on(s, 0, 'hob-33'), controller: 0 });
+    s = settle(act(s, 0, { type: 'pass' }), [(q: { options: number[] }) => [q.options[0]]]);
+    expect(s.battlefield.map(id => obj(s, id).def)).toContain('2xm-247');
+    expect(s.mayPlay).toHaveLength(0);
+    expect(s.players[0].graveyard).toHaveLength(0);
+  });
+
+  it('Great Fierce Bee scries once when two other creatures die together', () => {
+    let s = scenario({ p0: { battlefield: ['hob-73', 'hob-133', 'hob-133'], library: [W, W] } });
+    for (const id of s.battlefield) if (obj(s, id).def === 'hob-133') obj(s, id).damage = 99;
+    s = settle(act(s, 0, { type: 'pass' }));
+    expect(s.turnLog.filter(e => e.kind === 'scry')).toHaveLength(1);
+  });
+
+  it('Beorn stays a Bear creature after losing its granted power/toughness ability', () => {
+    const s = scenario({ p0: { battlefield: ['hob-120', W, W] } });
+    const card = obj(s, on(s, 0, 'hob-120'));
+    card.memory = { bear: 1, bearTimestamp: s.timestamp++ };
+    expect(chars(s, card).power).toBe(2);
+    card.memory.noAbilitiesTurn = s.turn;
+    card.memory.noAbilitiesTimestamp = s.timestamp++;
+    expect(chars(s, card).types).toContain('Creature');
+    expect(chars(s, card).subtypes).toContain('Bear');
+    expect(chars(s, card).power).toBe(0);
+  });
+
+  it('Ezio chapter II keeps watching after the Saga leaves', () => {
+    const s = scenario({ p0: { battlefield: ['acr-31', 'ecl-104'] } });
+    const source = obj(s, on(s, 0, 'acr-31'));
+    getDef('acr-31').saga![1].resolve({ s, controller: 0, source, sourceId: source.id, targets: [], ask: () => { throw new Error('Unexpected question'); } });
+    moveObject(s, source.id, 'exile');
+    emit(s, { kind: 'attacks', attacker: on(s, 0, 'ecl-104'), controller: 0 });
+    expect(s.triggerQueue.filter(t => t.def === 'acr-31' && t.ability === 0)).toHaveLength(1);
+  });
+
+  it('Gone Fishing returns both permanents together, so Pangolin sees the artifact', () => {
+    let s = scenario({ p0: { battlefield: ['2xm-277', 'eoe-150', ...Array(5).fill(U)], hand: ['hob-44'] } });
+    s = settle(cast(s, 0, 'hob-44', { adventure: true, targets: [[tgt(on(s, 0, '2xm-277')), tgt(on(s, 0, 'eoe-150'))]] }), [true]);
+    expect(obj(s, on(s, 0, 'eoe-150')).counters['+1/+1']).toBe(1);
+  });
+
+  it('a duration return can ask an entry choice during state-based actions', () => {
+    const s = scenario({ p0: { battlefield: ['hob-7'], hand: ['hob-70'] } });
+    const source = obj(s, on(s, 0, 'hob-7'));
+    // Use the same held-object link as the until-leaves helper.
+    const returning = moveObject(s, find(s, 0, 'hand', 'hob-70'), 'exile')!;
+    source.memory = { held: `${returning}:0` };
+    s.effects.push({ id: s.nextId++, kind: 'types', objs: [source.id], addTypes: ['Creature'], until: 'eot', timestamp: s.timestamp++ });
+    const r = apply(s, 0, { type: 'pass' });
+    expect(r.error).toBeUndefined();
+    expect(r.state.pending?.kind).toBe('question');
+    expect(r.state.battlefield.some(id => r.state.objects[id].def === 'hob-70')).toBe(true);
+    const answered = apply(r.state, 0, { type: 'answer', value: 0 });
+    expect(answered.error).toBeUndefined();
+    expect(answered.state.objects[source.id]).toBeUndefined();
+  });
+});
+
+
+describe('audit: resolution payment and stored faces', () => {
+  it('Oreplate Pangolin can use a Treasure while its trigger resolves', () => {
+    let s = scenario({ p0: { battlefield: ['eoe-150'] } });
+    s.autoPay = false;
+    makeTokens(s, 'token-treasure', 0);
+    s = settle(act(s, 0, { type: 'pass' }), [true, 1]);
+    expect(obj(s, on(s, 0, 'eoe-150')).counters['+1/+1']).toBe(1);
+    expect(s.battlefield.some(id => obj(s, id).def === 'token-treasure')).toBe(false);
+    expect(s.players[0].treasureSpent).toBe(1);
+  });
+
+  it('Brigid’s stored back face is green and retains the front mana value', () => {
+    const s = scenario({ p0: { battlefield: ['ecl-7'] } });
+    const o = obj(s, on(s, 0, 'ecl-7'));
+    const manaValue = chars(s, o).manaValue;
+    o.def = 'ecl-7b';
+    expect(chars(s, o).colors).toEqual(['G']);
+    expect(chars(s, o).manaValue).toBe(manaValue);
+    const id = moveObject(s, o.id, 'hand')!;
+    expect(obj(s, id).def).toBe('ecl-7');
+  });
+});
+
+describe('audit: simultaneous-death observers', () => {
+  it('Battle of Bywater gives the Bee one trigger for the whole destruction event', () => {
+    let s = scenario({ p0: { battlefield: ['hob-73', ...Array(3).fill(W)], hand: ['ltr-2'] }, p1: { battlefield: ['hob-133', 'hob-133'] } });
+    s = settle(cast(s, 0, 'ltr-2'));
+    expect(s.turnLog.filter(e => e.kind === 'scry')).toHaveLength(1);
+  });
+
+  it('Bifur still doubles Gimli’s trigger when both die with the opposing creature', () => {
+    let s = scenario({ p0: { battlefield: ['hob-147', 'ltr-129'] }, p1: { battlefield: ['hob-133'] } });
+    s.players[0].enduringStory = true;
+    for (const id of s.battlefield) obj(s, id).damage = 99;
+    s = settle(act(s, 0, { type: 'pass' }));
+    expect(s.players[1].life).toBe(18);
+  });
+});
+
+
+it('Beorn’s granted power setter follows timestamps with other base-power effects', () => {
+  const s = scenario({ p0: { battlefield: ['hob-120', W, W] } });
+  const o = obj(s, on(s, 0, 'hob-120'));
+  s.effects.push({ id: s.nextId++, kind: 'basept', objs: [o.id], power: 9, toughness: 9, until: 'eot', timestamp: s.timestamp++ });
+  o.memory = { bear: 1, bearTimestamp: s.timestamp++ };
+  expect(chars(s, o).power).toBe(2);
+  s.effects.push({ id: s.nextId++, kind: 'basept', objs: [o.id], power: 8, toughness: 8, until: 'eot', timestamp: s.timestamp++ });
+  expect(chars(s, o).power).toBe(8);
 });

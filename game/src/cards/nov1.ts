@@ -121,7 +121,7 @@ export const NOV1_A: CardDef[] = [
   card('dsk-258', { entersTapped: dualEntersTapped13, activated: [mana('G', 'W')] }), // Etched Cornfield
   card('dsk-267', { entersTapped: dualEntersTapped13, activated: [mana('B', 'R')] }), // Razortrap Gorge
   card('ecl-104', { // Graveshifter
-    triggers: [etb('When this enters, you may return target creature card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targets: [TT.upTo(TT.creatureCardInYourGraveyard())] })],
+    triggers: [etb('When this enters, you may return target creature card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targets: [TT.creatureCardInYourGraveyard()], optional: 'Return the targeted creature card to your hand?' })],
   }),
   card('eld-249', { // Witch's Cottage
     activated: [mana('B')],
@@ -252,7 +252,7 @@ export const NOV1_A: CardDef[] = [
   }),
   card('hob-165', { // Thorin Oakenshield
     storied: true,
-    statics: [{ text: 'With an enduring story, artifacts and creatures you control have ward {1}.', layer: 6, affects: (s, self, o) => enduring(s, self.controller) && o.controller === self.controller && (isCreatureObj(s, o) || getDef(o.def).types.includes('Artifact')), apply: (c) => { c.ward = Math.max(c.ward, 1); } }],
+    statics: [{ text: 'With an enduring story, artifacts and creatures you control have ward {1}.', layer: 6, affects: (s, self, o) => enduring(s, self.controller) && o.controller === self.controller && (isCreatureObj(s, o) || getDef(o.def).types.includes('Artifact')), apply: (c) => { c.wardCosts.push(1); c.ward += 1; } }],
   }),
   card('hob-17', { // Kíli the Resourceful
     storied: true,

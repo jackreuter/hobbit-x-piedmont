@@ -89,8 +89,11 @@ export interface ActivatedDef {
 }
 
 export interface TriggerDef {
+  oneOrMore?: boolean;
+  delayedOnly?: boolean;
   text: string;
   modes?: ModeDef[];
+  divide?: number;
   modeOnce?: 'source' | 'turn';
   targetsFor?: (event: GameEvent | undefined) => TargetSpec[];
   /** Does event e trigger this ability on `self`? */
@@ -125,6 +128,7 @@ export interface Chars {
   noAbilities: boolean;
   noUntap: boolean;
   ward: number;
+  wardCosts: number[];
   /** Ward—sacrifice N permanents (Emrakul). */
   wardSac?: number;
   cantAttack: boolean;
@@ -185,6 +189,7 @@ export interface CardDef {
   text?: string;
   image?: string;
   token?: boolean;
+  frontFace?: string;
   crewBonus?: number;
   enlist?: boolean;
   exertOnAttack?: boolean;
@@ -196,6 +201,8 @@ export interface CardDef {
   /** Instants and sorceries, and the "enchant" target of Auras. */
   spell?: { targetsFor?: (extra: { kicked?: number; x?: number }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
   triggers?: TriggerDef[];
+  grantedTriggers?: TriggerDef[];
+  grantsTriggersTo?: (s: GameState, provider: GameObject | Snapshot, host: GameObject | Snapshot) => boolean;
   activated?: ActivatedDef[];
   statics?: StaticDef[];
   saga?: SagaChapter[];
@@ -260,7 +267,7 @@ export interface CardDef {
   /** May be cast as though it had flash when this holds. */
   flashIf?: (s: GameState, p: PlayerId) => boolean;
   /** As a permanent: triggered abilities of matching permanents its controller controls trigger an additional time. */
-  doublesTriggers?: (s: GameState, self: GameObject, source: GameObject) => boolean;
+  doublesTriggers?: (s: GameState, self: GameObject | Snapshot, source: GameObject | Snapshot) => boolean;
   /** As a permanent: extra +1/+1 counters whenever some would be put on a matching permanent. */
   counterBonus?: (s: GameState, self: GameObject, target: GameObject, counter: string) => number;
   /** As an attacking creature: it can't be blocked except by this many or more creatures. */

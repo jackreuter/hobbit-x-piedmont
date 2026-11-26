@@ -106,7 +106,7 @@ const tim: CardDef[] = [
       targets: [T.where('Target Dwarf you control', (s, o, ctl) => o.controller === ctl && chars(s, o).types.includes('Creature') && hasSubtype(o, 'Dwarf'))],
       resolve: (c) => attach(c.s, c.sourceId, firstObj(c)!),
     }],
-    statics: [equipped(2, 2, (ch) => { ch.ward = Math.max(ch.ward, 1); })],
+    statics: [equipped(2, 2, (ch) => { ch.wardCosts.push(1); ch.ward += 1; })],
     activated: [equip('{3}')],
   }),
   card('hob-112', { // Snowslope Hunter

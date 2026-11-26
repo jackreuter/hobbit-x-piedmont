@@ -3,14 +3,14 @@ import { shuffle } from '../engine/rng';
 import { tap } from '../engine/effects';
 // The rest of the cube (cards not yet drafted), part 1.
 import type { CardDef, Ctx } from '../engine/def';
-import { payMana } from '../engine/engine';
+import { payMana, payDuringResolution } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import {
   addCounters, amass, atNextEndStep, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant,
   loseLife, makeTokens, pump, sacrifice, scry, surveil, T,
 } from '../engine/effects';
 import { getDef, register } from '../engine/registry';
-import { chars, exists, log, moveObject, obj, opponent } from '../engine/state';
+import { chars, emit, exists, log, moveObject, obj, opponent } from '../engine/state';
 import type { ObjId } from '../engine/types';
 import {
   anotherEnters, atYour, attacks, card, controls, counterOn, creatureDiedThisTurn, dies, drawDiscard, equip, equipped, etb,
@@ -28,7 +28,9 @@ function brigidTransform(c: Ctx, cost: string, to: string): boolean {
   const paid = payMana(c.s, c.controller, parseCost(cost));
   c.s.autoPay = was;
   if (!paid) return false;
+  const from = o.def;
   o.def = to;
+  emit(c.s, { kind: 'transform', obj: o.id, from, to });
   log(c.s, `Brigid transforms into ${getDef(to).name}`);
   return true;
 }
@@ -67,13 +69,13 @@ export const CUBE1: CardDef[] = [
         const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Exploit: you may sacrifice a creature', options: mineIds, min: 0, max: Math.min(1, mineIds.length) });
         if (pick === undefined) return;
         const o = c.s.objects[c.sourceId];
-        if (o) o.memory = { ...(o.memory ?? {}), exploited: pick === c.sourceId ? -1 : 1, exploitTurn: c.s.turn };
+        if (o) o.memory = { ...(o.memory ?? {}), exploited: pick, exploitTurn: c.s.turn };
         sacrifice(c.s, pick);
       }),
       {
         text: 'Whenever another creature you control dies, put a +1/+1 counter on this creature. It gains haste this turn if it exploited that creature.',
         on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'),
-        resolve: (c) => { counterOn(c.s, c.sourceId); const o = c.s.objects[c.sourceId]; if (o?.memory?.exploitTurn === c.s.turn) grant(c.s, [o.id], ['haste']); },
+        resolve: (c) => { counterOn(c.s, c.sourceId); const o = c.s.objects[c.sourceId]; if (c.event?.kind === 'zoneChange' && o?.memory?.exploited === c.event.obj.id) grant(c.s, [o.id], ['haste']); },
       },
     ],
   }),
@@ -82,6 +84,8 @@ export const CUBE1: CardDef[] = [
   card('2xm-277', { triggers: [dies('When this creature dies, return another target artifact card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targetsFor: event => [TT.cardInGraveyard('Another target artifact card in your graveyard', (_s, o, ctl) => o.owner === ctl && hasType(o, 'Artifact') && (event?.kind !== 'zoneChange' || o.id !== event.newId))] })] }), // Myr Retriever
   card('2xm-78', { costReduction: (s) => (creatureDiedThisTurn(s) ? 3 : 0) }), // Bone Picker
   card('acr-12', { // Assassin Gauntlet
+    grantsTriggersTo: (_s, provider, host) => provider.attachedTo === host.id,
+    grantedTriggers: [{ text: 'Whenever this creature deals combat damage to a player, draw a card, then discard a card.', on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id, resolve: c => drawDiscard(c, 1, 1) }],
     statics: [equipped(1, 1)], activated: [equip('{2}')],
     triggers: [
       etb('When this enters, attach it to up to one target creature you control. Tap all creatures target opponent controls.', (c) => {
@@ -89,7 +93,7 @@ export const CUBE1: CardDef[] = [
         if (t !== undefined) attach(c.s, c.sourceId, t);
         for (const id of creaturesOf(c.s, opponent(c.controller))) tap(c.s, id);
       }, { targets: [TT.upTo(T.creatureYouControl()), T.opponent()] }),
-      { text: 'Equipped creature: whenever it deals combat damage to a player, draw a card, then discard a card.', on: (s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === s.objects[self.id]?.attachedTo, resolve: (c) => drawDiscard(c, 1, 1) },
+
     ],
   }),
   card('acr-13', { // Ballad of the Black Flag
@@ -105,10 +109,10 @@ export const CUBE1: CardDef[] = [
   card('acr-31', { // The Revelations of Ezio
     saga: [
       { at: [1], text: 'Destroy target tapped creature an opponent controls.', targets: [T.where('Target tapped creature an opponent controls', (s, o, ctl) => o.tapped && o.controller !== ctl && isCreatureObj(s, o))], resolve: (c) => destroy(c.s, firstObj(c)!) },
-      { at: [2], text: 'Whenever an Assassin you control attacks this turn, put a +1/+1 counter on it.', resolve: (c) => { c.s.turnFlags[`ezio:${c.controller}`] = true; } },
-      { at: [3], text: 'Return target Assassin creature card from your graveyard to the battlefield with an additional +1/+1 counter.', targets: [TT.creatureCardInYourGraveyard('Target Assassin creature card in your graveyard', (_s, o) => (getDef(o.def).subtypes ?? []).includes('Assassin'))], resolve: (c) => { const id = firstObj(c); if (id === undefined) return; const n = moveObject(c.s, id, 'battlefield', { controller: c.controller }); counterOn(c.s, n); } },
+      { at: [2], text: 'Whenever an Assassin you control attacks this turn, put a +1/+1 counter on it.', resolve: (c) => { c.s.effects.push({ id: c.s.nextId++, kind: 'watch', source: srcSnap(c), def: 'acr-31', ability: 0, until: 'eot', timestamp: c.s.timestamp++ }); } },
+      { at: [3], text: 'Return target Assassin creature card from your graveyard to the battlefield with an additional +1/+1 counter.', targets: [TT.creatureCardInYourGraveyard('Target Assassin creature card in your graveyard', (_s, o) => chars(_s, o).subtypes.includes('Assassin'))], resolve: (c) => { const id = firstObj(c); if (id === undefined) return; moveObject(c.s, id, 'battlefield', { controller: c.controller, counters: { '+1/+1': 1 } }); } },
     ],
-    triggers: [{ text: 'Assassins you control that attack this turn get a +1/+1 counter (chapter II).', on: (s, e, self) => e.kind === 'attacks' && !!s.turnFlags[`ezio:${self.controller}`] && !!s.objects[e.attacker] && s.objects[e.attacker].controller === self.controller && chars(s, s.objects[e.attacker]).subtypes.includes('Assassin'), resolve: (c) => { if (c.event?.kind === 'attacks') counterOn(c.s, c.event.attacker); } }],
+    triggers: [{ delayedOnly: true, text: 'Assassins you control that attack this turn get a +1/+1 counter (chapter II).', on: (s, e, self) => e.kind === 'attacks' && !!s.objects[e.attacker] && s.objects[e.attacker].controller === self.controller && chars(s, s.objects[e.attacker]).subtypes.includes('Assassin'), resolve: (c) => { if (c.event?.kind === 'attacks') counterOn(c.s, c.event.attacker); } }],
   }),
   card('afc-233', { // Desert
     activated: [mana('C'), {
@@ -193,20 +197,16 @@ export const CUBE1: CardDef[] = [
   }),
   card('ecl-7', { // Brigid, Clachan's Heart
     triggers: [
-      etb('Whenever this creature enters, create a 1/1 Kithkin.', (c) => void makeTokens(c.s, 'token-kithkin', c.controller)),
+      { text: 'Whenever this creature enters or transforms into Brigid, Clachan’s Heart, create a 1/1 Kithkin.', on: (_s, e, self) => (e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId === self.id) || (e.kind === 'transform' && e.obj === self.id && e.to === 'ecl-7'), resolve: c => { makeTokens(c.s, 'token-kithkin', c.controller); } },
       atYour('main1', 'At the beginning of your first main phase, you may pay {G}. If you do, transform Brigid.', (c) => brigidTransform(c, '{G}', 'ecl-7b')),
     ],
   }),
-  { // Brigid's back face
-    key: 'ecl-7b', name: "Brigid, Doun's Mind", colors: ['W'], types: ['Creature'], supertypes: ['Legendary'], subtypes: ['Kithkin', 'Soldier'], power: 3, toughness: 2,
-    text: "{T}: Add X {G} or X {W}, where X is the number of other creatures you control.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Brigid.",
-    image: 'https://cards.scryfall.io/normal/back/c/b/cb7d5bbb-4f68-4e38-8bb0-a95af21b24c8.jpg?1783904517',
+  card('ecl-7b', { frontFace: 'ecl-7',
     activated: [{ ...mana('G', 'W'), text: '{T}: Add X {G} or X {W}, where X is the number of other creatures you control.', mana: { produce: ['G', 'W'], amount: (s, self) => controls(s, self.controller, (o) => o.id !== self.id && isCreatureObj(s, o)).length } }],
     triggers: [atYour('main1', 'At the beginning of your first main phase, you may pay {W}. If you do, transform Brigid.', (c) => {
-      // Transforming into Brigid, Clachan's Heart makes a Kithkin.
-      if (brigidTransform(c, '{W}', 'ecl-7')) makeTokens(c.s, 'token-kithkin', c.controller);
+      brigidTransform(c, '{W}', 'ecl-7');
     })],
-  },
+  }),
   card('emn-192', { statics: [equipped(0, 3, (c) => c.keywords.add('vigilance'))], activated: [equip('{3}')] }), // Cathar's Shield
   card('eoe-118', { // Susurian Voidborn
     altCosts: [{ name: 'warp', cost: '{B}', condition: () => true }],
@@ -217,7 +217,7 @@ export const CUBE1: CardDef[] = [
     }],
   }),
   card('eoe-150', { triggers: [{ text: 'Whenever another artifact you control enters, you may pay {1}. If you do, put a +1/+1 counter on this creature.', on: anotherEnters((s, o) => isArtifactObj(s, o)), resolve: (c) => {
-    if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay {1} to put a +1/+1 counter on Oreplate Pangolin? (have the mana floating)' })) return;
+    if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay {1} to put a +1/+1 counter on Oreplate Pangolin? (available mana sources are tapped automatically)' })) return;
     if (payOne(c)) counterOn(c.s, c.sourceId);
   } }] }), // Oreplate Pangolin
   card('eoe-178', { // Drix Fatemaker
@@ -280,8 +280,8 @@ export const CUBE1: CardDef[] = [
     ],
   }),
   card('fra-270', { // Edgar, Ancient Bloodlord
-    triggers: [{ text: 'Whenever another creature you control dies, you gain 1 life.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'), resolve: (c) => gainLife(c.s, c.controller, 1) }],
-    activated: [{ text: '{2}, Sacrifice another creature: Put a +1/+1 counter on Edgar. He gains menace until end of turn.', cost: { mana: '{2}', sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature', filter: (s, o) => isCreatureObj(s, o) } }, resolve: (c) => { counterOn(c.s, c.sourceId); if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['menace']); } }],
+    triggers: [{ text: 'Whenever another creature or planeswalker you control dies, you gain 1 life.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.some(t => t === 'Creature' || t === 'Planeswalker'), resolve: (c) => gainLife(c.s, c.controller, 1) }],
+    activated: [{ text: '{2}, Sacrifice another creature or planeswalker: Put a +1/+1 counter on Edgar. He gains menace until end of turn.', cost: { mana: '{2}', sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature or planeswalker', filter: (s, o) => chars(s, o).types.some(t => t === 'Creature' || t === 'Planeswalker') } }, resolve: (c) => { counterOn(c.s, c.sourceId); if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['menace']); } }],
   }),
   card('fra-46', { spell: { targets: [T.creature()], resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'hand'); } } }), // Unsummon
   card('hob-103', { // Last Light of Durin's Day
@@ -309,11 +309,9 @@ export const CUBE1: CardDef[] = [
   card('hob-118', { adventure: { spell: { resolve: (c) => { c.s.turnFlags[`extraLand:${c.controller}`] = (Number(c.s.turnFlags[`extraLand:${c.controller}`]) || 0) + 1; } } } }), // Beorn, Reluctant Host // Till and Tend
 ];
 
-/** Pay {1} from floating mana (inside a resolving ability). */
+/** Pay {1} while resolving, including activating available mana abilities. */
 function payOne(c: Parameters<typeof drawDiscard>[0]): boolean {
-  const pool = c.s.players[c.controller].manaPool;
-  for (const k of ['C', 'W', 'U', 'B', 'R', 'G'] as const) if (pool[k] > 0) { pool[k]--; return true; }
-  return false;
+  return payDuringResolution(c, parseCost('{1}'));
 }
 
 register(...CUBE_TOKENS, ...CUBE1);

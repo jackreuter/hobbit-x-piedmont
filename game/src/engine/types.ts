@@ -9,7 +9,7 @@ export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile
 export type ObjId = number;
 
 export type CardType =
-  | 'Creature' | 'Artifact' | 'Enchantment' | 'Instant' | 'Sorcery' | 'Land' | 'Kindred';
+  | 'Creature' | 'Artifact' | 'Enchantment' | 'Instant' | 'Sorcery' | 'Land' | 'Kindred' | 'Planeswalker';
 
 export type Keyword =
   | 'flying' | 'reach' | 'haste' | 'vigilance' | 'defender' | 'deathtouch' | 'lifelink'
@@ -43,6 +43,9 @@ export interface GameObject {
 
 /** Last known information about an object, frozen when it changed zones. */
 export interface Snapshot {
+  hadAbilities?: boolean;
+  timestamp?: number;
+  abilityRemovalAt?: number;
   faceDown?: boolean;
   lastTapped?: boolean;
   id: ObjId;
@@ -90,6 +93,10 @@ export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: Playe
 export type ManaRestriction = 'elf' | 'creature' | 'legendary';
 
 export interface StackItem {
+  granted?: boolean;
+  lastKnown?: Snapshot;
+  lastKnownObjects?: Record<number, Snapshot>;
+  division?: number[];
   id: number;
   kind: 'spell' | 'ability';
   obj: ObjId;                // spell: the card on the stack; ability: its source (may be gone)
@@ -148,6 +155,8 @@ export interface MayPlay {
 export type Duration = 'eot';
 
 export type ContinuousEffect =
+  | { id: number; kind: 'watch'; source: Snapshot; def: string; ability: number; until: Duration; timestamp: number }
+  | { id: number; kind: 'trigger'; objs: ObjId[]; def: string; ability: number; until: Duration; timestamp: number }
   | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; until: Duration; timestamp: number }
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
@@ -155,6 +164,7 @@ export type ContinuousEffect =
   | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number };
 
 export type GameEvent =
+  | { kind: 'transform'; obj: ObjId; from: string; to: string }
   | { kind: 'exert'; source: Snapshot; controller: PlayerId }
   | { kind: 'chapterResolved'; source: Snapshot; controller: PlayerId; final: boolean }
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
@@ -175,11 +185,14 @@ export type GameEvent =
   /** The beginning of a step (upkeep, beginning of combat, end step). */
   | { kind: 'step'; step: Step; active: PlayerId }
   /** A permanent was sacrificed. */
-  | { kind: 'sacrifice'; obj: Snapshot; controller: PlayerId }
+  | { kind: 'sacrifice'; obj: Snapshot; controller: PlayerId; newId?: ObjId | null }
   /** An attacking creature became blocked. */
   | { kind: 'blocked'; attacker: ObjId; blockers: ObjId[] };
 
 export interface PendingTrigger {
+  granted?: boolean;
+  lastKnown?: Snapshot;
+  lastKnownObjects?: Record<number, Snapshot>;
   def: string;
   ability: number;           // -1 for specials
   special?: Special;
@@ -208,7 +221,7 @@ export type Question =
    * `lethal` is what it takes to kill it; with `mustKillFirst`, the last option (the player, for
    * trample) may only get damage once every other option has its lethal amount.
    */
-  | { kind: 'divide'; prompt: string; source: ObjId; options: Target[]; lethal: number[]; total: number; mustKillFirst?: boolean };
+  | { kind: 'divide'; prompt: string; source: ObjId; options: Target[]; lethal: number[]; total: number; mustKillFirst?: boolean; minimum?: number };
 
 export type Decision =
   | { kind: 'priority'; player: PlayerId }
@@ -222,7 +235,8 @@ export type Decision =
  * recorded so far, which keeps state serializable even when an effect stops to ask a question.
  */
 export interface Task {
-  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast' | 'override' | 'declareAttackers';
+  kind: 'stateActions' | 'action' | 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast' | 'override' | 'declareAttackers';
+  action?: { player: PlayerId; action: import('./engine').Action };
   attack?: { ids: ObjId[]; options: ObjId[] };
   override?: { player: PlayerId; action: import('./manual').Override };
   cast?: { player: PlayerId; action: import('./engine').CastAction };

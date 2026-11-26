@@ -97,10 +97,10 @@ function computeChars(s: GameState, o: GameObject): Chars {
     power: d.power ?? 0,
     toughness: d.toughness ?? 0,
     keywords: new Set(d.keywords ?? []),
-    manaValue: d.token ? 0 : manaValue(d.cost),
+    manaValue: d.token ? 0 : d.frontFace ? (o.token ? 0 : manaValue(getDef(d.frontFace).cost)) : manaValue(d.cost),
     noAbilities: false,
     noUntap: false,
-    ward: 0,
+    ward: 0, wardCosts: [],
     cantAttack: false,
     cantBlock: false,
     cantBeBlocked: false,
@@ -115,7 +115,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
       try { for (const st of d.statics ?? []) if (st.layer === '7a') st.apply(c, s, o, o); } finally { charsBefore = before; }
     }
     const spell = s.stack.find(it => it.kind === 'spell' && it.obj === o.id);
-    if (spell) { const face = spell.extra?.adventure ? d.adventure! : d; c.types = [...face.types]; c.name = face.name; c.manaValue = manaValue(face.cost) + (spell.extra?.x ?? 0) * ((face.cost ?? '').match(/\{X\}/g)?.length ?? 0); }
+    if (spell) { const face = spell.extra?.adventure ? d.adventure! : d; c.types = [...face.types]; c.colors = defColors({ ...d, cost: face.cost, colors: spell.extra?.adventure ? undefined : d.colors }); c.name = face.name; c.manaValue = manaValue(face.cost) + (spell.extra?.x ?? 0) * ((face.cost ?? '').match(/\{X\}/g)?.length ?? 0); }
     return c;
   }
   c.noAbilities = lostAbilities(s, o);
@@ -135,12 +135,17 @@ function computeChars(s: GameState, o: GameObject): Chars {
         for (const st of applicable) {
           effects.push({ timestamp: src.timestamp, apply: () => {
             if (!st.affects(s, src, o)) return;
-            const keywords = new Set(c.keywords), ward = c.ward;
+            const keywords = new Set(c.keywords), ward = c.ward, wardCosts = [...c.wardCosts], wardSac = c.wardSac;
             st.apply(c, s, src, o);
-            if (layer === '6' && src.timestamp <= abilityRemovalTime(s, o)) { c.keywords = keywords; c.ward = ward; }
+            if (layer === '6' && src.timestamp <= abilityRemovalTime(s, o)) { c.keywords = keywords; c.ward = ward; c.wardCosts = wardCosts; c.wardSac = wardSac; }
           } });
         }
       }
+      // An ability an object grants itself is not a CDA (604.3a); this setter applies in 7b.
+      if (layer === '7b' && o.memory?.bear && Number(o.memory.bearTimestamp ?? o.timestamp) > abilityRemovalTime(s, o)) effects.push({ timestamp: Number(o.memory.bearTimestamp ?? o.timestamp), apply: () => {
+        c.power = c.toughness = s.battlefield.filter(id => s.objects[id].controller === o.controller && chars(s, s.objects[id]).types.includes('Land')).length;
+      } });
+      if (layer === '7b' && o.memory?.earthbent) effects.push({ timestamp: Number(o.memory.earthbendTimestamp ?? o.timestamp), apply: () => { c.power = c.toughness = 0; } });
       if (layer === '7b') for (const e of s.effects) if (e.kind === 'basept' && e.objs.includes(o.id)) effects.push({ timestamp: e.timestamp, apply: () => { c.power = e.power; c.toughness = e.toughness; } });
       effects.sort((a, b) => a.timestamp - b.timestamp).forEach(e => e.apply());
     } finally { charsBefore = before; }
@@ -148,7 +153,8 @@ function computeChars(s: GameState, o: GameObject): Chars {
 
   run('4');
   if (o.memory?.artifactOnly) c.types = ['Artifact'];
-  if (o.memory?.earthbent) { if (!c.types.includes('Creature')) c.types.push('Creature'); c.power = c.toughness = 0; }
+  if (o.memory?.bear) { if (!c.types.includes('Creature')) c.types.push('Creature'); if (!c.subtypes.includes('Bear')) c.subtypes.push('Bear'); }
+  if (o.memory?.earthbent) { if (!c.types.includes('Creature')) c.types.push('Creature'); }
   if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
   if (o.memory?.nonlegendary) c.supertypes = c.supertypes.filter((x) => x !== 'Legendary'); // a copy "except it isn't legendary"
   // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).
@@ -185,7 +191,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
   c.power += plus - minus;
   c.toughness += plus - minus - (o.counters['-0/-1'] ?? 0);
   // Detained (Inaction Injunction): can't attack or block until its controller's next turn.
-  if (Number(o.memory?.detainedUntil ?? -1) >= s.turn) { c.cantAttack = true; c.cantBlock = true; }
+  if (o.memory?.detainedBy !== undefined || Number(o.memory?.detainedUntil ?? -1) >= s.turn) { c.cantAttack = true; c.cantBlock = true; }
   return c;
 }
 
@@ -199,6 +205,7 @@ export function snapshot(s: GameState, o: GameObject): Snapshot {
   const c = chars(s, o);
   return {
     id: o.id, def: o.def, owner: o.owner, controller: o.controller, zone: o.zone, token: o.token,
+    hadAbilities: !c.noAbilities, timestamp: o.timestamp, abilityRemovalAt: abilityRemovalTime(s, o),
     faceDown: o.faceDown, lastTapped: o.tapped, attachedTo: o.attachedTo, counters: { ...o.counters }, power: c.power, toughness: c.toughness,
     types: c.types, subtypes: c.subtypes, keywords: [...c.keywords],
     ...(o.memory ? { memory: { ...o.memory } } : {}),
@@ -238,6 +245,7 @@ export function createObject(
 }
 
 export interface MoveOpts {
+  counters?: Record<string, number>;
   faceDown?: boolean;
   controller?: PlayerId;
   position?: 'top' | 'bottom';
@@ -265,6 +273,11 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     }
   }
   const snap = snapshot(s, o);
+  for (const it of [...s.stack, ...s.triggerQueue]) {
+    if (('obj' in it ? it.obj : it.sourceId) === id) it.lastKnown = snap;
+    if (it.event?.kind === 'attackersDeclared' && it.event.attackers.includes(id)) { it.lastKnownObjects ??= {}; it.lastKnownObjects[id] = snap; }
+    if (it.special?.data.from === id) it.special.data.source = snap;
+  }
   for (const it of [...s.stack, ...s.triggerQueue]) if (it.special?.name === 'enlistPower' && it.special.data.creature === id) it.special.data.power = snap.power;
   for (const it of s.stack) if (it.extra?.chosenPowerSource === id) it.extra.chosenPower = snap.power;
   const list = zoneList(s, o);
@@ -286,7 +299,7 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy && to !== 'battlefield')))) {
     const d = getDef(o.def);
     const n: GameObject = {
-      id: s.nextId++, def: o.def, owner: o.owner,
+      id: s.nextId++, def: getDef(o.def).frontFace ?? o.def, owner: o.owner,
       controller: to === 'battlefield' || to === 'stack' ? opts.controller ?? o.controller : o.owner,
       zone: to, token: o.token, faceDown: to === 'battlefield' && !!opts.faceDown, tapped: false, damage: 0, deathtouchDamage: false, counters: {},
       attachedTo: null, controlSince: s.turn, timestamp: s.timestamp++,
@@ -297,6 +310,7 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
       if (d.entersWithCounters) n.counters = { ...d.entersWithCounters };
       if (d.saga) n.counters.lore = (n.counters.lore ?? 0) + 1; // "As this Saga enters, add a lore counter"
     }
+    if (to === 'battlefield' && opts.counters) for (const [key, value] of Object.entries(opts.counters)) n.counters[key] = (n.counters[key] ?? 0) + value;
     if (to === 'battlefield') { n.memory = opts.memory; n.attachedTo = opts.attachedTo ?? null; n.extraSubtypes = opts.extraSubtypes; }
     s.objects[n.id] = n;
     if (to === 'battlefield') {
@@ -311,15 +325,16 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     const nl = zoneList(s, n);
     if (nl) {
       if (to === 'library' && opts.position !== 'bottom') nl.unshift(n.id);
+      else if (to === 'battlefield' && zoneBatches.has(s)) zoneBatches.get(s)!.entering.push(n.id);
       else nl.push(n.id);
     }
     newId = n.id;
   }
   emit(s, { kind: 'zoneChange', obj: newId !== null && to === 'battlefield' ? { ...snapshot(s, obj(s, newId)), id: snap.id, zone: snap.zone } : snap, newId, from, to });
-  if (from === 'battlefield' && o.memory?.held) for (const part of String(o.memory.held).split(',').filter(Boolean)) {
+  if (from === 'battlefield' && o.memory?.held) simultaneousZoneChanges(s, [], () => { for (const part of String(o.memory!.held).split(',').filter(Boolean)) {
     const [held, owner] = part.split(':').map(Number);
     if (exists(s, held, 'exile')) moveObject(s, held, 'battlefield', { controller: owner as PlayerId });
-  }
+  } });
   if (newId !== null && to === 'battlefield') emitEntersWithCounters(s, s.objects[newId]);
   return newId;
 }
@@ -338,7 +353,7 @@ export function createToken(s: GameState, def: string, controller: PlayerId, opt
   const d = getDef(def);
   if (d.entersWithCounters) o.counters = { ...d.entersWithCounters };
   s.battlefield.splice(s.battlefield.indexOf(o.id), 1);
-  try { prepareEntry(s, o); } finally { s.battlefield.push(o.id); }
+  try { prepareEntry(s, o); } finally { if (zoneBatches.has(s)) zoneBatches.get(s)!.entering.push(o.id); else s.battlefield.push(o.id); }
   emit(s, { kind: 'zoneChange', obj: snapshot(s, o), newId: o.id, from: null, to: 'battlefield' });
   emitEntersWithCounters(s, o);
   return o;
@@ -352,18 +367,65 @@ export function createToken(s: GameState, def: string, controller: PlayerId, opt
  * deals his damage for the creature he traded with).
  */
 let simultaneous: Snapshot[] = [];
-export function leavingTogether(snaps: Snapshot[]): void { simultaneous = snaps; }
+const batchTriggers = new Set<string>();
+export function leavingTogether(snaps: Snapshot[]): void { simultaneous = snaps; batchTriggers.clear(); }
+function batchTriggered(source: number, ability: number, oneOrMore?: boolean): boolean {
+  if (!oneOrMore || !simultaneous.length) return false;
+  const key = `${source}:${ability}`;
+  if (batchTriggers.has(key)) return true;
+  batchTriggers.add(key); return false;
+}
+
+const zoneBatches = new WeakMap<GameState, { events: GameEvent[]; entering: ObjId[] }>();
+/** Zone changes in one instruction see the whole group enter or leave together. */
+export function simultaneousZoneChanges<T>(s: GameState, ids: ObjId[], work: () => T): T {
+  if (zoneBatches.has(s)) return work();
+  const batch = { events: [] as GameEvent[], entering: [] as ObjId[] };
+  zoneBatches.set(s, batch);
+  const snaps = ids.filter(id => exists(s, id, 'battlefield')).map(id => snapshot(s, obj(s, id)));
+  let completed = false;
+  try { const result = work(); completed = true; return result; }
+  finally {
+    zoneBatches.delete(s);
+    for (const id of batch.entering) if (exists(s, id, 'battlefield') && !s.battlefield.includes(id)) s.battlefield.push(id);
+    if (completed) {
+      const previous = simultaneous, previousTriggers = [...batchTriggers];
+      leavingTogether(snaps);
+      try { for (const event of batch.events) {
+        if (event.kind === 'zoneChange' && event.to === 'battlefield' && event.newId !== null && exists(s, event.newId, 'battlefield')) event.obj = { ...snapshot(s, obj(s, event.newId)), id: event.obj.id, zone: event.obj.zone };
+        emit(s, event);
+      } } finally { simultaneous = previous; batchTriggers.clear(); previousTriggers.forEach(key => batchTriggers.add(key)); }
+    }
+  }
+}
+
+function enqueueTrigger(s: GameState, trigger: import('./types').PendingTrigger): void {
+  const source = trigger.source;
+  const providers = new Map<number, GameObject | Snapshot>(s.battlefield.map(id => [id, s.objects[id]]));
+  if (trigger.event.kind === 'zoneChange' && trigger.event.from === 'battlefield') {
+    for (const snap of simultaneous) providers.set(snap.id, snap);
+    providers.set(trigger.event.obj.id, trigger.event.obj);
+  }
+  let count = 1;
+  for (const provider of providers.values()) {
+    const double = getDef(provider.def).doublesTriggers;
+    if (double && provider.controller === source.controller && ('power' in provider ? provider.hadAbilities !== false : !lostAbilities(s, provider)) && double(s, provider, source)) count *= 2;
+  }
+  for (let i = 0; i < count; i++) s.triggerQueue.push({ ...trigger });
+}
 
 export function emit(s: GameState, e: GameEvent): void {
+  const batch = zoneBatches.get(s);
+  if (batch) { batch.events.push(e); return; }
   s.turnLog.push(e);
   for (const p of s.players) if (!p.citysBlessing && s.battlefield.filter(id => s.objects[id].controller === p.id).length >= 10 && s.battlefield.some(id => s.objects[id].controller === p.id && getDef(s.objects[id].def).ascend && !lostAbilities(s, s.objects[id]))) p.citysBlessing = true;
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && simultaneous.length) {
     for (const snap of simultaneous) {
-      if (snap.faceDown || snap.id === e.obj.id || s.objects[snap.id]?.zone === 'battlefield') continue; // itself, or not gone yet (it'll see it the normal way)
+      if (snap.hadAbilities === false || snap.faceDown || snap.id === e.obj.id || s.objects[snap.id]?.zone === 'battlefield') continue; // itself, or not gone yet (it'll see it the normal way)
       getDef(snap.def).triggers?.forEach((t, i) => {
-        if (t.lookBack || t.onCycle || t.onCast || t.zone === 'graveyard') return;
-        if (!t.on(s, e, snap as unknown as GameObject)) return;
-        s.triggerQueue.push({ def: snap.def, ability: i, controller: snap.controller, sourceId: snap.id, source: snap, event: e });
+        if (t.delayedOnly || t.lookBack || t.onCycle || t.onCast || t.zone === 'graveyard') return;
+        if (!t.on(s, e, snap as unknown as GameObject) || batchTriggered(snap.id, i, t.oneOrMore)) return;
+        enqueueTrigger(s, { def: snap.def, ability: i, controller: snap.controller, sourceId: snap.id, source: snap, event: e });
       });
     }
   }
@@ -373,7 +435,8 @@ export function emit(s: GameState, e: GameEvent): void {
     if (!d.triggers?.length) continue;
     if (chars(s, o).noAbilities) continue;
     d.triggers.forEach((t, i) => {
-      if (t.lookBack || t.onCycle || !t.on(s, e, o)) return;
+      if (t.delayedOnly || t.lookBack || t.onCycle || !t.on(s, e, o)) return;
+      if (batchTriggered(o.id, i, t.oneOrMore)) return;
       if (t.oncePerTurn) {
         const k = `trig:${o.id}:${i}`;
         if (s.turnFlags[k]) return;
@@ -381,11 +444,34 @@ export function emit(s: GameState, e: GameEvent): void {
       }
       if (t.zone === 'graveyard') return;
       const pt = { def: o.def, ability: i, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e };
-      s.triggerQueue.push(pt);
-      // Bifur: Dwarves' triggered abilities trigger an additional time.
-      if (s.battlefield.some((x) => { const b = s.objects[x]; const dt = getDef(b.def).doublesTriggers; return !!dt && b.controller === o.controller && !lostAbilities(s, b) && dt(s, b, o); })) s.triggerQueue.push({ ...pt });
+      enqueueTrigger(s, pt);
     });
   }
+  // Granted abilities belong to the recipient, including their controller and LKI.
+  const hosts = new Map<number, GameObject | Snapshot>(s.battlefield.map(id => [id, s.objects[id]]));
+  if (e.kind === 'zoneChange' && e.from === 'battlefield') {
+    for (const snap of simultaneous) if (!hosts.has(snap.id)) hosts.set(snap.id, snap);
+    hosts.set(e.obj.id, e.obj);
+  }
+  const removalAt = (host: GameObject | Snapshot) => 'damage' in host ? abilityRemovalTime(s, host) : host.abilityRemovalAt ?? -1;
+  const enqueueGrant = (host: GameObject | Snapshot, def: string, ability: number, timestamp: number) => {
+    if (timestamp <= removalAt(host)) return;
+    const t = getDef(def).grantedTriggers![ability];
+    if (!t.on(s, e, host)) return;
+    const source = 'damage' in host ? snapshot(s, host) : host;
+    const pt = { def, ability, granted: true, sourceId: host.id, source, controller: host.controller, event: e };
+    enqueueTrigger(s, pt);
+  };
+  for (const provider of hosts.values()) {
+    const d = getDef(provider.def);
+    if (!d.grantsTriggersTo || !d.grantedTriggers || ('damage' in provider ? lostAbilities(s, provider) : provider.hadAbilities === false)) continue;
+    for (const host of hosts.values()) if (d.grantsTriggersTo(s, provider, host)) d.grantedTriggers.forEach((_t, i) => enqueueGrant(host, provider.def, i, provider.timestamp ?? 0));
+  }
+  for (const effect of s.effects) if (effect.kind === 'trigger') for (const id of effect.objs) {
+    const host = hosts.get(id);
+    if (host) enqueueGrant(host, effect.def, effect.ability, effect.timestamp);
+  }
+  for (const effect of s.effects) if (effect.kind === 'watch' && getDef(effect.def).triggers![effect.ability].on(s, e, effect.source)) s.triggerQueue.push({ def: effect.def, ability: effect.ability, sourceId: effect.source.id, source: effect.source, controller: effect.source.controller, event: e });
   // Abilities that trigger from a graveyard.
   for (const p of s.players) {
     for (const id of p.graveyard) {
@@ -398,7 +484,7 @@ export function emit(s: GameState, e: GameEvent): void {
   }
   // "When you cast this spell" triggers from the spell itself.
   // Earthbend: "When it dies or is exiled, return it to the battlefield tapped."
-  if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent) {
+  if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent && Number(e.obj.memory.earthbendTimestamp ?? e.obj.timestamp ?? 0) > (e.obj.abilityRemovalAt ?? -1)) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.owner, sourceId: e.newId, source: e.obj, event: e, special: { name: 'earthbendReturn', data: { id: e.newId } } });
   }
   if (e.kind === 'cast') {
@@ -429,22 +515,22 @@ export function emit(s: GameState, e: GameEvent): void {
     for (const id of e.targets) {
       const o = s.objects[id];
       if (!o || o.zone !== 'battlefield' || o.controller === e.controller) continue;
-      const ward = chars(s, o).ward;
+      const wards = chars(s, o).wardCosts;
       const wardSac = chars(s, o).wardSac ?? 0;
-      if (ward > 0 || wardSac > 0) {
+      for (const payment of [...wards.map(amount => ({ amount, sac: 0 })), ...(wardSac > 0 ? [{ amount: 0, sac: wardSac }] : [])]) {
         s.triggerQueue.push({
           def: o.def, ability: -1, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e,
-          special: { name: 'ward', data: { stackId: e.stackId, amount: ward, sac: wardSac } },
+          special: { name: 'ward', data: { stackId: e.stackId, ...payment } },
         });
       }
     }
   }
   // Leaves-the-battlefield abilities "look back" at the object as it last existed.
-  if (e.kind === 'zoneChange' && e.from === 'battlefield' && !e.obj.faceDown) {
+  if (e.kind === 'zoneChange' && e.from === 'battlefield' && !e.obj.faceDown && e.obj.hadAbilities !== false) {
     const d = getDef(e.obj.def);
     d.triggers?.forEach((t, i) => {
       if (t.lookBack && t.on(s, e, e.obj)) {
-        s.triggerQueue.push({ def: e.obj.def, ability: i, controller: e.obj.controller, sourceId: e.obj.id, source: e.obj, event: e });
+        enqueueTrigger(s, { def: e.obj.def, ability: i, controller: e.obj.controller, sourceId: e.obj.id, source: e.obj, event: e });
       }
     });
   }

@@ -1,4 +1,4 @@
-import { orderCards } from '../engine/effects';
+import { amass, orderCards } from '../engine/effects';
 import { copyPermanent } from '../engine/effects';
 import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
@@ -13,6 +13,7 @@ import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snaps
 import data from './data.json';
 
 export interface CardData {
+  colors?: CardDef['colors'];
   name: string; cost: string; types: CardDef['types']; subtypes: string[]; supertypes: string[];
   text: string; keywords: string[]; image: string; power?: number; toughness?: number;
   adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
@@ -32,7 +33,7 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
     ? { name: d.adventure.name, cost: d.adventure.cost, types: d.adventure.types, text: d.adventure.text, ...behaviour.adventure }
     : undefined;
   return {
-    key, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
+    key, colors: d.colors, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
     power: d.power, toughness: d.toughness, text: d.text, image: d.image,
     ...behaviour,
     adventure,
@@ -160,8 +161,9 @@ export function fight(s: GameState, a: ObjId, b: ObjId): void {
   if (!exists(s, a, 'battlefield') || !exists(s, b, 'battlefield')) return;
   const ao = obj(s, a), bo = obj(s, b);
   const pa = chars(s, ao).power, pb = chars(s, bo).power;
-  dealDamage(s, snapshot(s, ao), { kind: 'object', id: b }, pa);
-  dealDamage(s, snapshot(s, bo), { kind: 'object', id: a }, pb);
+  const aSource = snapshot(s, ao), bSource = snapshot(s, bo);
+  dealDamage(s, aSource, { kind: 'object', id: b }, pa);
+  dealDamage(s, bSource, { kind: 'object', id: a }, pb);
 }
 
 /** Connive: draw, discard; a nonland discard puts a +1/+1 counter on the creature. */
@@ -359,4 +361,30 @@ registerSpecial('shirriffExile', {
   text: () => 'Exile target creature an opponent controls until Shire Shirriff leaves',
   targets: () => [T.where('Target creature an opponent controls', (s, o, ctl) => o.controller !== ctl && isCreatureObj(s, o))],
   resolve: c => exileUntilLeaves(c, firstObj(c)),
+});
+
+registerSpecial('createWolves', {
+  text: () => 'Create a 2/2 Wolf token',
+  resolve: c => { makeTokens(c.s, 'token-wolf', c.controller); },
+});
+
+registerSpecial('bolgDamage', {
+  text: data => `Bolg deals ${data.power} damage to another target creature`,
+  targets: () => [T.where('Another target creature', (s, o, _p, source) => o.id !== source && isCreatureObj(s, o))],
+  resolve: (c, data) => {
+    const id = firstObj(c); if (id === undefined) return;
+    const victim = obj(c.s, id), source = srcSnap(c);
+    const remaining = Math.max(0, chars(c.s, victim).toughness - victim.damage);
+    const lethal = victim.deathtouchDamage ? 0 : source.keywords.includes('deathtouch') ? Math.min(1, remaining) : remaining;
+    const dealt = dealDamage(c.s, source, { kind: 'object', id }, Number(data.power));
+    if (dealt > lethal) amass(c, 'Goblin', dealt - lethal);
+  },
+});
+registerSpecial('equippedCreatureDamage', {
+  text: () => 'That creature deals damage equal to its power to up to one target creature',
+  targets: () => [TT.upTo(T.creature())],
+  resolve: (c, data) => {
+    const source = exists(c.s, Number(data.from), 'battlefield') ? snapshot(c.s, obj(c.s, Number(data.from))) : data.source as Snapshot;
+    if (c.targets[0]?.[0]) dealDamage(c.s, source, c.targets[0][0], source.power);
+  },
 });

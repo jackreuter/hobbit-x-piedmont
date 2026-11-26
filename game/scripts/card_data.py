@@ -95,6 +95,17 @@ for k in range(0, len(ids), 75):
             d['power'] = int(face['power']) if face['power'].lstrip('-').isdigit() else 0
             d['toughness'] = int(face['toughness']) if face['toughness'].lstrip('-').isdigit() else 0
         out[key] = d
+        if key == 'ecl-7':
+            back = c['card_faces'][1]
+            bl, _, br = back['type_line'].partition(' — ')
+            out['ecl-7b'] = {
+                'name': back['name'], 'cost': back.get('mana_cost', ''),
+                'types': [t for t in TYPES if t in bl.split()],
+                'supertypes': [t for t in SUPER if t in bl.split()], 'subtypes': br.split(),
+                'text': back.get('oracle_text', ''), 'colors': back['colors'], 'keywords': [],
+                'power': int(back['power']), 'toughness': int(back['toughness']),
+                'image': back['image_uris']['normal'],
+            }
     time.sleep(0.15)
 
 for k, v in EXTRA.items():

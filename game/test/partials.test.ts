@@ -120,9 +120,9 @@ describe('restricted and any-type mana', () => {
     expect(count(s, 0, 'hob-133')).toBe(1);
   });
 
-  it('Kotose exiles every copy of a card and lets you play one with any mana', () => {
+  it('Kotose can exile every chosen copy of a card and lets you play one with any mana', () => {
     let s = scenario({ p0: { battlefield: [...lands(U, 3), ...lands(B, 6)], hand: ['neo-228'] }, p1: { graveyard: ['hob-133'], hand: ['hob-133'], library: ['hob-133', B, B] } });
-    s = settle(cast(s, 0, 'neo-228'), [(q: { kind: string; options: { kind: string; id: number }[] }) => [0]]);
+    s = settle(cast(s, 0, 'neo-228'), [() => [0], (q: { options: number[] }) => [...q.options]]);
     expect(s.players[1].exile.filter((id) => obj(s, id).def === 'hob-133')).toHaveLength(3);
     const ex = s.players[1].exile.filter((id) => obj(s, id).def === 'hob-133');
     s = settle(act(s, 0, { type: 'cast', card: ex[0] })); // {3}{G} paid with Swamps

@@ -2,7 +2,8 @@
   "2xm-105": {
     "evidence": "source-review-note",
     "note": "Haste checks only whether any exploit occurred this turn, not whether the particular dead creature was exploited; death filters use printed types.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Exploit tracks the exact sacrificed object; death checks use last-known types."
   },
   "2xm-277": {
     "evidence": "source-review-note",
@@ -13,12 +14,14 @@
   "acr-12": {
     "evidence": "source-review-note",
     "note": "Draw/discard trigger is on Equipment instead of granted to equipped creature; wrong controller if Equipment is attached to opponent creature; direct tapping bypasses tap events.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The equipped creature owns the granted loot trigger, including its controller and source identity; tapping emits events."
   },
   "acr-31": {
     "evidence": "source-review-note",
     "note": "Chapter II delayed attack ability depends on Saga still on battlefield; should persist for turn after Saga leaves. Chapter III counter added after entry, not as entry replacement.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Chapter II creates an independent turn-long watcher; chapter III adds its counter as the creature enters."
   },
   "afc-233": {
     "evidence": "source-review-note",
@@ -89,8 +92,8 @@
   "ecl-104": {
     "evidence": "reproduced",
     "note": "Changeling has no shared engine implementation (only isolated special cases); optional return chosen as optional target rather than on resolution.",
-    "remediation": "partial",
-    "resolution": "Changeling fixed; optional return timing still requires follow-up."
+    "remediation": "implemented",
+    "resolution": "Changeling works in all zones; return target is selected on stacking and the optional return is decided on resolution."
   },
   "ecl-226": {
     "evidence": "source-review-note",
@@ -107,7 +110,8 @@
   "ecl-7": {
     "evidence": "source-review-note",
     "note": "Back-face transform creates token immediately instead of separate transforms-into trigger; back-face data hand-coded rather than stored data.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Back face comes from stored Scryfall data (green); transform emits a separate token trigger and zone changes restore the front face."
   },
   "eoc-137": {
     "evidence": "source-review-note",
@@ -124,7 +128,8 @@
   "eoe-150": {
     "evidence": "source-review-note",
     "note": "Payment uses floating pool only, cannot activate mana abilities during resolution.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Resolution-time payment supports automatic untapped sources and explicit mana abilities including Treasures, counter costs and sacrifices."
   },
   "fra-144": {
     "evidence": "source-review-note",
@@ -135,7 +140,8 @@
   "fra-270": {
     "evidence": "source-review-note",
     "note": "Creature-or-planeswalker narrowed to creature for trigger and sacrifice; generic cost handling does correctly exclude the source for another.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Death trigger and additional sacrifice cost both accept creatures or planeswalkers, excluding Edgar itself."
   },
   "hob-101": {
     "evidence": "source-review-note",
@@ -152,7 +158,8 @@
   "hob-114": {
     "evidence": "source-review-note",
     "note": "Reflexive damage target chosen with initial trigger; not separate response window; damage even if all attachment attempts fail; capped at 20 Equipment.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Equipment attachment resolves first; a successful new attachment queues a separate targeted damage trigger with creature last-known information."
   },
   "hob-12": {
     "evidence": "source-review-note",
@@ -163,7 +170,8 @@
   "hob-120": {
     "evidence": "source-review-note",
     "note": "Resolved permanent animation depends on own static abilities; losing abilities can incorrectly undo creature type.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Resolved Bear animation persists independently of the enchantment’s abilities; its granted land-count power/toughness setter uses layer 7b timestamps and respects ability removal."
   },
   "hob-123": {
     "evidence": "source-review-note",
@@ -192,13 +200,14 @@
   "hob-144": {
     "evidence": "reproduced",
     "note": "Amass bypasses makeTokens, so Bard does not double Army creation. Also review multiple draw-replacement instances.",
-    "remediation": "partial",
-    "resolution": "Amass uses token doubling; repeated draw replacements still need review."
+    "remediation": "implemented",
+    "resolution": "Amass uses token multipliers; multiple Bard draw replacements multiply independently, exempting the first draw-step draw."
   },
   "hob-148": {
     "evidence": "source-review-note",
     "note": "Reflexive target chosen as non-target during same resolution; excess damage uses requested damage not actual prevented/dealt amount or deathtouch.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Sacrifice queues a separately targeted reflexive trigger; excess uses actual damage dealt, marked damage and deathtouch."
   },
   "hob-155": {
     "evidence": "source-review-note",
@@ -221,8 +230,8 @@
   "hob-167": {
     "evidence": "source-review-note",
     "note": "Borrowed abilities only from printed Elf subtypes and battlefield-zone abilities; changelings and cycling/other activated abilities excluded.",
-    "remediation": "partial",
-    "resolution": "Uses current Elf subtypes; borrowed nonbattlefield abilities require review."
+    "remediation": "implemented",
+    "resolution": "Borrowing reads current graveyard Elf subtypes, including changeling, and includes all activated abilities with their original zone restrictions."
   },
   "hob-169": {
     "evidence": "source-review-note",
@@ -257,7 +266,8 @@
   "hob-33": {
     "evidence": "source-review-note",
     "note": "Attack ability grants until-end-of-turn flash permission instead of casting during trigger resolution; extra attacks share same group.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The chosen graveyard spell is cast during attack-trigger resolution, paying its cost; no turn-long permission remains. Failed casting rolls back costs."
   },
   "hob-37": {
     "evidence": "source-review-note",
@@ -274,7 +284,8 @@
   "hob-44": {
     "evidence": "source-review-note",
     "note": "Exiles/returns each target sequentially instead of exiling both then returning both simultaneously.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Both targets are exiled as a batch, then returned together; entry observers see the full returned group."
   },
   "hob-46": {
     "evidence": "source-review-note",
@@ -303,8 +314,8 @@
   "hob-7": {
     "evidence": "source-review-note",
     "note": "Until-leaves return is an ordinary triggered ability rather than duration; until-leaves helper returns via a separate trigger. If source already left, helper exiles then immediately returns target rather than leaving it untouched.",
-    "remediation": "partial",
-    "resolution": "Duration returns immediately; as-enters choices when return occurs outside tasks need support."
+    "remediation": "implemented",
+    "resolution": "Until-leaves duration returns immediately and does nothing if its source has already left. Returns support simultaneous entry and resumable entry choices during costs/state actions."
   },
   "hob-70": {
     "evidence": "source-review-note",
@@ -315,12 +326,14 @@
   "hob-73": {
     "evidence": "source-review-note",
     "note": "Triggers per dying creature instead of once for one-or-more simultaneous deaths.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "One-or-more death triggers are deduplicated across a simultaneous state-based death group, retaining look-back observers."
   },
   "hob-75": {
     "evidence": "source-review-note",
     "note": "Wolf creation occurs inside replacement processing rather than a reflexive trigger. Shared replaceDies caller does restrict replacement to creatures.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Replacement exiles the dying creature and queues a separate Wolf-creation reflexive trigger."
   },
   "hob-86": {
     "evidence": "source-review-note",
@@ -343,7 +356,8 @@
   "hob-97": {
     "evidence": "source-review-note",
     "note": "Damage division chosen on resolution instead of trigger placement; can redistribute after target removal.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Damage division is chosen with targets when the trigger is stacked; each allocation stays with its original target."
   },
   "iko-142": {
     "evidence": "source-review-note",
@@ -360,7 +374,8 @@
   "jmp-229": {
     "evidence": "source-review-note",
     "note": "Granted death ability placed on Aura; uses Aura controller and current attachment instead of enchanted creature controller/source.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The enchanted creature owns the death trigger; controller/source persist after Aura removal or reattachment."
   },
   "ltc-491": {
     "evidence": "source-review-note",
@@ -371,7 +386,8 @@
   "ltc-492": {
     "evidence": "source-review-note",
     "note": "Renown granted to attackers represented by Aragorn-owned trigger rather than creature ability, affecting control/ability-removal interactions.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Attacking creatures receive their own renown triggers, respecting controller and ability-removal timestamps."
   },
   "ltc-493": {
     "evidence": "source-review-note",
@@ -382,8 +398,8 @@
   "ltc-494": {
     "evidence": "source-review-note",
     "note": "Formidable intervening-if not rechecked on resolution; fight uses sequential bite helper.",
-    "remediation": "partial",
-    "resolution": "Formidable rechecked; simultaneous fight handling still needs review."
+    "remediation": "implemented",
+    "resolution": "Formidable rechecked on resolution; fight snapshots both damage sources and powers before either deals damage."
   },
   "ltc-495": {
     "evidence": "source-review-note",
@@ -430,7 +446,8 @@
   "ltc-505": {
     "evidence": "source-review-note",
     "note": "Granted exalted tied to Rammas memory and source remaining in play; counts on resolution instead of distinct creature triggers; multiple granted instances/controller changes suspect.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Each defender receives its own temporary exalted instance. Instances persist after Rammas leaves and use the defender’s controller when triggered."
   },
   "ltc-506": {
     "evidence": "reproduced",
@@ -453,13 +470,14 @@
   "ltc-510": {
     "evidence": "source-review-note",
     "note": "Granted abilities on Equipment instead of wielder; wrong controller/removal behavior. Reanimation locates by definition name rather than exact sacrificed object.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The wielder owns both granted triggers; sacrifice events identify the exact resulting card, avoiding same-name substitution."
   },
   "ltc-511": {
     "evidence": "source-review-note",
     "note": "Undying calls moveObject on event.newId without checking it still exists in graveyard; if the card moved again the object has been deleted. Attack-power calculation excludes departed attackers rather than last known information.",
-    "remediation": "partial",
-    "resolution": "Undying verifies graveyard object; attacker LKI still outstanding."
+    "remediation": "implemented",
+    "resolution": "Undying checks the exact graveyard object; attack-power trigger retains last-known characteristics of departed Wraith attackers."
   },
   "ltc-513": {
     "evidence": "source-review-note",
@@ -506,8 +524,8 @@
   "ltr-230": {
     "evidence": "source-review-note",
     "note": "Food-copy characteristics applied after ETB, not part of copiable entry values. Ward amounts combined by max instead of separate instances.",
-    "remediation": "partial",
-    "resolution": "Food copy values initialized before entry; multiple ward instances remain."
+    "remediation": "implemented",
+    "resolution": "Food-copy exceptions apply before entry and are copiable; each ward instance queues its own payment trigger."
   },
   "ltr-234": {
     "evidence": "source-review-note",
@@ -542,23 +560,26 @@
   "ltr-86": {
     "evidence": "source-review-note",
     "note": "Reflexive trigger collapsed; source control change before sacrifice not checked.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "Checks control before sacrificing; the sacrifice queues a separate modal reflexive trigger."
   },
   "ltr-98": {
     "evidence": "source-review-note",
     "note": "Granted upkeep ability implemented on Aura and reads attachment on resolution; removing Aura incorrectly stops already-triggered ability.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The enchanted creature owns the upkeep trigger, so Aura removal cannot cancel it; payment uses the trigger controller."
   },
   "m21-211": {
     "evidence": "source-review-note",
     "note": "Required top-card reveal not represented.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The top card is publicly revealed in the game log before the conditional draw."
   },
   "msh-41": {
     "evidence": "source-review-note",
     "note": "Until-leaves return is an ordinary triggered ability rather than duration; until-leaves helper returns via a separate trigger. If source already left, helper exiles then immediately returns target rather than leaving it untouched.",
-    "remediation": "partial",
-    "resolution": "Duration returns immediately; as-enters choices when return occurs outside tasks need support."
+    "remediation": "implemented",
+    "resolution": "Until-leaves return uses an immediate duration, with no exile if source is absent and resumable entry choices when the duration ends."
   },
   "nec-147": {
     "evidence": "source-review-note",
@@ -575,13 +596,14 @@
   "neo-228": {
     "evidence": "source-review-note",
     "note": "Exiles all matching cards rather than any chosen number; source-control duration must be checked continuously.",
-    "remediation": "open"
+    "remediation": "implemented",
+    "resolution": "The targeted card is exiled and other matching cards are optional selections; permission requires continuous control of the original Kotose."
   },
   "rtr-41": {
     "evidence": "reproduced",
     "note": "Detain does not restrict activation. Duration is encoded as turn+1, not a named player next-turn boundary; normal own-turn cast duration is correct in alternating turns.",
-    "remediation": "partial",
-    "resolution": "Detain blocks activation; duration boundary remains turn-number based."
+    "remediation": "implemented",
+    "resolution": "Detain blocks attacks, blocks, activation and automatic mana; it expires at the detaining player’s next turn boundary."
   },
   "soc-344": {
     "evidence": "reproduced",
@@ -646,8 +668,8 @@
   "tla-126": {
     "evidence": "source-review-note",
     "note": "Earthbend type tied to Saga static so disappears when Saga sacrificed; haste only EOT; verify shared earthbent handling.",
-    "remediation": "partial",
-    "resolution": "Earthbend no longer depends on Saga; type/layer/timestamp interactions still need review."
+    "remediation": "implemented",
+    "resolution": "Earthbend’s permanent type/base-power effect is independent of the Saga; haste and its return ability persist with timestamp-aware ability removal."
   },
   "tla-172": {
     "evidence": "source-review-note",

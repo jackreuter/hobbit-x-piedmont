@@ -8,7 +8,7 @@ import {
 import { copySpell } from '../engine/engine';
 import { getDef, register } from '../engine/registry';
 import { shuffle } from '../engine/rng';
-import { chars, exists, moveObject, obj, opponent } from '../engine/state';
+import { chars, exists, log, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
 import {
   anotherEnters, atYour, attacks, bounce, card, connive, controls, counterOn, counterTargetSpell, counterUnlessPays, dies,
@@ -23,7 +23,7 @@ const tapped = (text = 'This land enters tapped.') => ({ entersTapped: true as c
 export const CUBE4: CardDef[] = [
   card('ltr-68', { spell: { targets: [TT.spell()], resolve: (c) => { counterTargetSpell(c); amass(c, 'Orc', 1); } } }), // Saruman's Trickery
   card('ltr-72', { // Storm of Saruman
-    statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 3); } }],
+    statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardCosts.push(3); c.ward += 3; } }],
     triggers: [{
       text: "Whenever you cast your second spell each turn, copy it, except the copy isn't legendary. You may choose new targets for the copy.",
       on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && s.turnLog.filter((x) => x.kind === 'cast' && x.controller === self.controller).length === 2,
@@ -36,11 +36,14 @@ export const CUBE4: CardDef[] = [
     on: (s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && !!s.objects[e.source.id] && s.objects[e.source.id].controller === self.controller && chars(s, s.objects[e.source.id]).subtypes.some((t) => t === 'Goblin' || t === 'Orc'),
     optional: 'Sacrifice it to draw a card or make a Treasure?',
     resolve: (c) => {
-      if (c.event?.kind !== 'damage' || !exists(c.s, c.event.source.id, 'battlefield')) return;
+      if (c.event?.kind !== 'damage' || !exists(c.s, c.event.source.id, 'battlefield') || c.s.objects[c.event.source.id].controller !== c.controller) return;
       sacrifice(c.s, c.event.source.id);
-      if (c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose one', options: ['Draw a card', 'Create a Treasure'] }) === 0) draw(c.s, c.controller); else treasure(c.s, c.controller);
+      c.s.triggerQueue.push({ def: 'ltr-86', ability: 1, sourceId: c.sourceId, source: srcSnap(c), controller: c.controller, event: c.event });
     },
-  }] }),
+  }, { delayedOnly: true, text: 'When you sacrifice it, choose one.', on: () => false, modes: [
+    { text: 'Draw a card.', resolve: c => draw(c.s, c.controller) },
+    { text: 'Create a Treasure.', resolve: c => treasure(c.s, c.controller) },
+  ], resolve: () => {} }] }),
   card('ltr-87', { // Gothmog, Morgul Lieutenant
     triggers: [etb('When Gothmog enters, amass Orcs 1.', (c) => void amass(c, 'Orc', 1))],
     statics: [{ text: 'Creature tokens you control have deathtouch.', layer: 6, affects: (s, self, o) => o.token && o.controller === self.controller && isCreatureObj(s, o), apply: (c) => c.keywords.add('deathtouch') }],
@@ -62,12 +65,10 @@ export const CUBE4: CardDef[] = [
   card('ltr-98', { // Morgul-Knife Wound
     spell: { targets: [T.creature('Enchant creature')] },
     statics: [{ text: 'Enchanted creature gets -3/-0.', layer: '7c', affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => { c.power -= 3; } }],
-    triggers: [{ text: "Enchanted creature: at the beginning of its controller's upkeep, exile it unless they pay 2 life.", on: (s, e, self) => { const h = s.objects[self.id]?.attachedTo; return e.kind === 'step' && e.step === 'upkeep' && h != null && !!s.objects[h] && e.active === s.objects[h].controller; }, resolve: (c) => {
-      const h = c.s.objects[c.sourceId]?.attachedTo;
-      if (h == null || !exists(c.s, h, 'battlefield')) return;
-      const ctl = obj(c.s, h).controller;
-      if (c.s.players[ctl].life >= 2 && c.ask<boolean>(ctl, { kind: 'yesno', prompt: 'Pay 2 life to keep your enchanted creature?' })) { loseLife(c.s, ctl, 2); return; }
-      moveObject(c.s, h, 'exile');
+    grantsTriggersTo: (_s, provider, host) => provider.attachedTo === host.id,
+    grantedTriggers: [{ text: 'At the beginning of your upkeep, exile this creature unless you pay 2 life.', on: (_s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller, resolve: c => {
+      if (c.s.players[c.controller].life >= 2 && !c.s.turnFlags[`noLifeLoss:${c.controller}`] && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay 2 life?' })) { loseLife(c.s, c.controller, 2); return; }
+      if (exists(c.s, c.sourceId, 'battlefield')) moveObject(c.s, c.sourceId, 'exile');
     } }],
   }),
   card('ltr-99', { // Nasty End
@@ -78,6 +79,7 @@ export const CUBE4: CardDef[] = [
   card('m21-211', { spell: { resolve: (c) => { // Track Down
     scry(c, 3);
     const top = c.s.players[c.controller].library[0];
+    if (top !== undefined) log(c.s, `${c.s.players[c.controller].name} reveals ${getDef(obj(c.s, top).def).name}`);
     if (top !== undefined && (hasType(c.s.objects[top], 'Creature') || hasType(c.s.objects[top], 'Land'))) draw(c.s, c.controller);
   } } }),
   card('mbc-77', { statics: [equipped(0, 0, (c) => { c.keywords.add('hexproof'); c.keywords.add('haste'); })], activated: [equip('{1}')] }), // Swiftfoot Boots
@@ -110,14 +112,15 @@ export const CUBE4: CardDef[] = [
     activated: [{ text: 'Remove a +1/+1 counter: Put a +1/+1 counter on target creature you control. Sorcery speed, once each turn.', sorcery: true, oncePerTurn: true, cost: { removeCounter: { counter: '+1/+1', count: 1 } }, targets: [T.creatureYouControl()], resolve: (c) => counterOn(c.s, firstObj(c)) }],
   }),
   card('neo-228', { // Kotose, the Silent Spider
-    triggers: [etb("When Kotose enters, exile target card other than a basic land card from an opponent's graveyard, and every card with the same name from that player's graveyard, hand and library. While you control Kotose, you may play one of them, spending mana as though it were any color.", (c) => {
+    triggers: [etb("When Kotose enters, exile target card other than a basic land card from an opponent's graveyard, then you may search for any number of cards with the same name from that player's graveyard, hand and library. While you control Kotose, you may play one of them, spending mana as though it were any color.", (c) => {
       const t = firstObj(c);
       if (t === undefined) return;
       const opp = c.s.objects[t].owner;
       const name = getDef(c.s.objects[t].def).name;
       const pl = c.s.players[opp];
-      const same = [...pl.graveyard, ...pl.hand, ...pl.library].filter((id) => getDef(c.s.objects[id].def).name === name);
-      for (const id of same) {
+      const same = [...pl.graveyard, ...pl.hand, ...pl.library].filter((id) => id !== t && getDef(c.s.objects[id].def).name === name);
+      const selected = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Exile any number of other cards with the same name', options: same, min: 0, max: same.length, reveal: [...pl.hand, ...pl.library] });
+      for (const id of [t, ...selected]) {
         const n = moveObject(c.s, id, 'exile');
         if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: 1e9, anyType: true, whileControls: c.sourceId, group: `kotose:${c.sourceId}` });
       }
@@ -139,7 +142,7 @@ export const CUBE4: CardDef[] = [
   card('otc-215', { triggers: [etb('When this creature enters, draw a card.', (c) => draw(c.s, c.controller))] }), // Baleful Strix
   card('rtr-154', { spell: { resolve: (c) => { makeTokens(c.s, 'token-centaur', c.controller); populate(c); } } }), // Coursers' Accord
   card('rtr-168', { spell: { targets: [T.player()], resolve: (c) => { const p = firstPlayer(c); if (p !== undefined) gainLife(c.s, p, 7); } } }), // Heroes' Reunion
-  card('rtr-41', { spell: { targets: [T.creatureOpponentControls()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) { const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), detainedUntil: c.s.turn + 1 }; } draw(c.s, c.controller); } } }), // Inaction Injunction
+  card('rtr-41', { spell: { targets: [T.creatureOpponentControls()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) { const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), detainedBy: c.controller }; } draw(c.s, c.controller); } } }), // Inaction Injunction
   card('rtr-48', { triggers: [dies('When this creature dies, draw a card.', (c) => draw(c.s, c.controller))] }), // Runewing
   card('rvr-190', { spell: { modes: [ // Izzet Charm
     { text: 'Counter target noncreature spell unless its controller pays {2}.', targets: [TT.spell('Target noncreature spell', (_s, o) => !getDef(o.def).types.includes('Creature'))], resolve: (c) => counterUnlessPays(c, 2) },

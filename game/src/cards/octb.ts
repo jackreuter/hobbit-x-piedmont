@@ -1,3 +1,4 @@
+import { castDuringResolution } from '../engine/engine';
 // Cards from the drafts of 2026-10-12 and 2026-10-19 (part 2).
 import type { CardDef, Ctx } from '../engine/def';
 import {
@@ -6,7 +7,7 @@ import {
 } from '../engine/effects';
 import { getDef, register } from '../engine/registry';
 import { shuffle } from '../engine/rng';
-import { chars, exists, moveObject, obj, opponent } from '../engine/state';
+import { snapshot, chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../engine/types';
 import {
   anotherEnters, attacks, card, controls, counterTargetSpell, dies, etb, isArtifactObj, isCreatureObj, leaves, mana,
@@ -69,8 +70,8 @@ export const OCT_B: CardDef[] = [
     spellCostReduction: (_s, self, caster, _spell, from) => (caster === self.controller && from !== 'hand' ? 1 : 0),
     triggers: [attacks('Whenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard.', (c) => {
       const opts = c.s.players[c.controller].graveyard.filter((id) => getDef(c.s.objects[id].def).types.some((t) => t === 'Artifact' || t === 'Instant' || t === 'Sorcery'));
-      // One of them, cast this turn ignoring timing (so a sorcery works mid-combat); instants and sorceries are exiled afterwards.
-      for (const id of opts) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: isInstantOrSorcery(c.s.objects[id]), anyTime: true, group: `bilbo:${c.sourceId}:${c.s.turn}` });
+      const [id] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may cast an artifact, instant, or sorcery from your graveyard now', options: opts, min: 0, max: Math.min(1, opts.length) });
+      if (id !== undefined) castDuringResolution(c, id, isInstantOrSorcery(c.s.objects[id]));
     })],
   }),
   card('hob-34', { // Bilbo Baggins, Burglar // Take a Glance
@@ -93,7 +94,7 @@ export const OCT_B: CardDef[] = [
     }],
   }),
   card('hob-41', { // Gandalf, Wandering Wizard
-    statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 3); } }],
+    statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardCosts.push(3); c.ward += 3; } }],
     activated: [{ text: "{6}: Gandalf's owner shuffles him into their library and draws three cards.", cost: { mana: '{6}' }, resolve: (c) => {
       const o = c.s.objects[c.sourceId];
       const owner = c.source.owner;
@@ -190,7 +191,7 @@ export const OCT_B: CardDef[] = [
   card('hob-75', { // Head of the Hunt
     replaceDies: (s, self, dying) => {
       if (dying.controller === self.controller) return false;
-      makeTokens(s, 'token-wolf', self.controller);
+      s.triggerQueue.push({ def: self.def, ability: -1, controller: self.controller, sourceId: self.id, source: snapshot(s, self), event: { kind: 'zoneChange', obj: snapshot(s, dying), newId: null, from: 'battlefield', to: 'exile' }, special: { name: 'createWolves', data: {} } });
       return true;
     },
   }),
@@ -226,10 +227,11 @@ export const OCT_B: CardDef[] = [
   card('jmp-229', { // Eternal Thirst
     spell: { targets: [T.creature('Enchant creature')] },
     statics: [{ text: 'Enchanted creature has lifelink.', layer: 6, affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => c.keywords.add('lifelink') }],
-    triggers: [{
+    grantsTriggersTo: (_s, provider, host) => provider.attachedTo === host.id,
+    grantedTriggers: [{
       text: 'Whenever a creature an opponent controls dies, put a +1/+1 counter on enchanted creature.',
-      on: (s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.types.includes('Creature') && e.obj.controller !== s.objects[self.id]?.controller,
-      resolve: (c) => counterOn(c.s, c.s.objects[c.sourceId]?.attachedTo ?? undefined),
+      on: (s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.types.includes('Creature') && e.obj.controller !== self.controller,
+      resolve: (c) => counterOn(c.s, c.sourceId),
     }],
   }),
   card('mid-40', { triggers: [{ text: 'Whenever another creature you control dies, put a +1/+1 counter on this creature.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }] }), // Unruly Mob

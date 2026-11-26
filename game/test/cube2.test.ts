@@ -66,7 +66,7 @@ describe('cube cards (part 2)', () => {
 
   it('Bolg of the North: sacrifice, deal that much, amass the excess', () => {
     let s = scenario({ p0: { battlefield: [...lands(B, 3), ...lands(R, 2), 'hob-133'], hand: ['hob-148'] }, p1: { battlefield: ['hob-18'] } });
-    s = settle(cast(s, 0, 'hob-148'), [first, (q: { options: number[] }) => [q.options.find((id) => obj(s, id) === undefined || true)!]]);
+    s = settle(cast(s, 0, 'hob-148'), [first, target(on(s, 1, 'hob-18'))]);
     expect(count(s, 0, 'hob-133')).toBe(0);
   });
 

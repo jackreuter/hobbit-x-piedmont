@@ -45,6 +45,7 @@ export function redact(s: GameState, you: PlayerId): GameState {
   hideSnapshots(r.turnLog);
   hideSnapshots(r.stack);
   hideSnapshots(r.delayed);
+  hideSnapshots(r.effects);
   r.seed = 0;
   r.rng = 0;
   r.task = null;

@@ -1,3 +1,5 @@
+import { simultaneousZoneChanges } from '../engine/state';
+import { queueAbility } from '../engine/effects';
 import { tap } from '../engine/effects';
 // The rest of the cube (cards not yet drafted), part 2.
 import type { CardDef, Ctx } from '../engine/def';
@@ -66,13 +68,7 @@ export const CUBE2: CardDef[] = [
       if (sac === undefined) return;
       const power = chars(c.s, obj(c.s, sac)).power;
       sacrifice(c.s, sac);
-      const victims = c.s.battlefield.filter((id) => id !== c.sourceId && isCreatureObj(c.s, c.s.objects[id]));
-      const [v] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Bolg deals ${power} damage to another creature`, options: victims, min: victims.length ? 1 : 0, max: Math.min(1, victims.length) });
-      if (v === undefined) return;
-      const vo = obj(c.s, v);
-      const lethal = Math.max(0, chars(c.s, vo).toughness - vo.damage);
-      dealDamage(c.s, srcSnap(c), { kind: 'object', id: v }, power);
-      if (power > lethal) amass(c, 'Goblin', power - lethal);
+      queueAbility(c, 'bolgDamage', { power });
     })],
   }),
   card('hob-149', { // Bolg's Company
@@ -178,9 +174,11 @@ etb('When Smaug enters, create X tapped Treasures, where X is the number of arti
     triggers: [{ text: 'Whenever you attack, recruit.', on: (_s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length > 0, resolve: (c) => recruitC(c) }],
   }),
   card('hob-44', { // Lake-town Mariners // Gone Fishing
-    statics: [{ text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 2); } }],
+    statics: [{ text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardCosts.push(2); c.ward += 2; } }],
     adventure: { spell: { targets: [{ ...T.where('Two target creatures and/or lands you control', (s, o, ctl) => o.controller === ctl && (isCreatureObj(s, o) || hasType(o, 'Land'))), min: 2, max: 2 }], resolve: (c) => {
-      for (const t of allTargets(c)) { if (t.kind !== 'object' || !exists(c.s, t.id, 'battlefield')) continue; const owner = obj(c.s, t.id).owner; const n = moveObject(c.s, t.id, 'exile'); if (n !== null) moveObject(c.s, n, 'battlefield', { controller: owner }); }
+      const ids = allTargets(c).filter(t => t.kind === 'object' && exists(c.s, t.id, 'battlefield')).map(t => t.id);
+      const exiled = simultaneousZoneChanges(c.s, ids, () => ids.map(id => moveObject(c.s, id, 'exile')).filter((id): id is ObjId => id !== null));
+      simultaneousZoneChanges(c.s, [], () => { for (const id of exiled) moveObject(c.s, id, 'battlefield', { controller: obj(c.s, id).owner }); });
     } } },
   }),
   card('hob-46', { costReduction: (s, p) => controls(s, p, (o) => isCreatureObj(s, o) && chars(s, o).keywords.has('flying')).reduce((n, o) => n + chars(s, o).power, 0) }), // The Lord of the Eagles
@@ -214,7 +212,7 @@ etb('When Smaug enters, create X tapped Treasures, where X is the number of arti
   }),
   card('hob-66', { costReduction: (s) => (creatureDiedThisTurn(s) ? 3 : 0) }), // Dreaded Bat-Cloud
   card('hob-67', { triggers: [dies('When this creature dies, target creature an opponent controls gets -1/-1 until end of turn.', (c) => { const t = firstObj(c); if (t !== undefined) pump(c.s, [t], -1, -1); }, { targets: [T.creatureOpponentControls()] })] }), // Front Porch Sentries
-  card('hob-73', { triggers: [{ text: 'Whenever one or more other creatures die, scry 1.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.types.includes('Creature'), resolve: (c) => scry(c, 1) }] }), // Great Fierce Bee
+  card('hob-73', { triggers: [{ oneOrMore: true, text: 'Whenever one or more other creatures die, scry 1.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.types.includes('Creature'), resolve: (c) => scry(c, 1) }] }), // Great Fierce Bee
   card('hob-81', { spell: { modes: [ // Reverent Howl
     { text: 'Target player draws two cards and loses 2 life.', targets: [T.player()], resolve: (c) => { const p = firstPlayer(c); if (p !== undefined) { draw(c.s, p, 2); loseLife(c.s, p, 2); } } },
     { text: 'Target creature gets +2/+2 and gains lifelink until end of turn.', targets: [T.creature()], resolve: (c) => { const t = firstObj(c)!; pump(c.s, [t], 2, 2); grant(c.s, [t], ['lifelink']); } },
@@ -241,12 +239,12 @@ etb('When Smaug enters, create X tapped Treasures, where X is the number of arti
   } } }), // Supper for Spiders
   card('hob-9', { activated: [{ text: '{3}{W}: Creatures you control get +1/+1 until end of turn.', cost: { mana: '{3}{W}' }, resolve: (c) => pump(c.s, creaturesOf(c.s, c.controller), 1, 1) }] }), // Dwarven Provisioner
   card('hob-97', { triggers: [etb('When Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.', (c) => { // Gandalf, Spark Starter
-    const ts = allTargets(c);
-    if (!ts.length) return;
-    let split = [3];
-    if (ts.length > 1) split = c.ask<number[]>(c.controller, { kind: 'divide', prompt: 'Divide 3 damage among the targets', source: c.sourceId, options: ts, lethal: ts.map(() => 1), total: 3 });
-    ts.forEach((t: Target, i) => { if (split[i] > 0) dealDamage(c.s, srcSnap(c), t, split[i]); });
-  }, { targets: [{ ...TT.any('One, two, or three targets'), min: 1, max: 3 }] })] }),
+    const original = c.item!.targets[0];
+    for (const t of allTargets(c)) {
+      const i = original.findIndex(x => x.kind === t.kind && x.id === t.id);
+      dealDamage(c.s, srcSnap(c), t, c.item?.division?.[i] ?? 0);
+    }
+  }, { divide: 3, targets: [{ ...TT.any('One, two, or three targets'), min: 1, max: 3 }] })] }),
   card('hoc-164', { // Eagles of the North
     triggers: [etb('When this enters, creatures you control get +1/+0 and gain first strike until end of turn.', (c) => { const ids = creaturesOf(c.s, c.controller); pump(c.s, ids, 1, 0); grant(c.s, ids, ['first strike']); })],
     activated: [landcycling('Plains', '{1}')],

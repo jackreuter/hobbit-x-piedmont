@@ -1,3 +1,4 @@
+import { queueAbility } from '../engine/effects';
 import { canAttach } from '../engine/protection';
 import { sacrifice } from '../engine/effects';
 import { tap } from '../engine/effects';
@@ -12,7 +13,7 @@ import { payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { getDef, register } from '../engine/registry';
 import { shuffle } from '../engine/rng';
-import { chars, exists, log, moveObject, obj, opponent } from '../engine/state';
+import { chars, exists, log, moveObject, obj, opponent, snapshot } from '../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../engine/types';
 import {
   allTargets, anotherEnters, atYour, attacks, card, controls, counterTargetSpell, dies, equip, equipped, etb, fight,
@@ -207,17 +208,12 @@ export const OCT_A: CardDef[] = [
       // Only Equipment that actually becomes attached counts (one already on that creature doesn't).
       const eq = allTargets(c, 0).filter((t) => t.kind === 'object' && c.s.objects[t.id]?.attachedTo !== host).map((t) => (t as { id: ObjId }).id);
       for (const e of eq) attach(c.s, e, host);
-      const victim = firstObj(c, 2);
-      if (eq.length && victim !== undefined && exists(c.s, host, 'battlefield')) dealDamage(c.s, { ...srcSnap(c), id: host, def: obj(c.s, host).def, keywords: [...chars(c.s, obj(c.s, host)).keywords] }, { kind: 'object', id: victim }, chars(c.s, obj(c.s, host)).power);
-    }, { targets: [T.where('Any number of target Equipment you control', (_s, o, ctl) => o.controller === ctl && hasSubtype(o, 'Equipment'), { min: 0, max: Number.MAX_SAFE_INTEGER }), T.creatureYouControl(), TT.upTo(T.creature('Up to one target creature to be dealt damage'))] })],
+      if (eq.some(id => c.s.objects[id]?.attachedTo === host)) queueAbility(c, 'equippedCreatureDamage', { from: host, source: snapshot(c.s, obj(c.s, host)) });
+    }, { targets: [T.where('Any number of target Equipment you control', (_s, o, ctl) => o.controller === ctl && hasSubtype(o, 'Equipment'), { min: 0, max: Number.MAX_SAFE_INTEGER }), T.creatureYouControl()] })],
   }),
   card('hob-120', { // Beorn's Hospitality
     triggers: [landfall('Landfall — put a +1/+1 counter on target creature you control.', (c) => counterOn(c.s, firstObj(c)), { targets: [T.creatureYouControl()] })],
-    activated: [{ text: '{5}{G}{G}: This becomes a Bear creature with power and toughness each equal to the number of lands you control.', cost: { mana: '{5}{G}{G}' }, resolve: (c) => { const o = c.s.objects[c.sourceId]; if (o) o.memory = { ...(o.memory ?? {}), bear: 1 }; } }],
-    statics: [
-      { text: 'A Bear creature (once animated).', layer: 4, affects: (_s, self, o) => self.id === o.id && !!self.memory?.bear, apply: (c) => { if (!c.types.includes('Creature')) c.types.push('Creature'); c.subtypes.push('Bear'); } },
-      { text: 'Power and toughness equal to the number of lands you control.', layer: '7b', affects: (_s, self, o) => self.id === o.id && !!self.memory?.bear, apply: (c, s, self) => { c.power = c.toughness = landsOfP(s, self.controller); } },
-    ],
+    activated: [{ text: '{5}{G}{G}: This becomes a Bear creature with power and toughness each equal to the number of lands you control.', cost: { mana: '{5}{G}{G}' }, resolve: (c) => { const o = c.s.objects[c.sourceId]; if (o) o.memory = { ...(o.memory ?? {}), bear: 1, bearTimestamp: c.s.timestamp++ }; } }],
   }),
   card('hob-123', { // Dancing from Dark to Dawn
     triggers: [
@@ -300,7 +296,7 @@ export const OCT_A: CardDef[] = [
   }),
   card('hob-147', { // Bifur, Melodic Rider
     storied: true,
-    doublesTriggers: (s, self, source) => enduring(s, self.controller) && chars(s, source).subtypes.includes('Dwarf'),
+    doublesTriggers: (s, self, source) => enduring(s, self.controller) && ('power' in source ? source.subtypes : chars(s, source).subtypes).includes('Dwarf'),
     triggers: [
       etb('Whenever Bifur enters or attacks, put a +1/+1 counter on target creature.', (c) => counterOn(c.s, firstObj(c)), { targets: [T.creature()] }),
       attacks('Whenever Bifur enters or attacks, put a +1/+1 counter on target creature.', (c) => counterOn(c.s, firstObj(c)), { targets: [T.creature()] }),

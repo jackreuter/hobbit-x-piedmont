@@ -187,12 +187,15 @@ export const NOV1_B: CardDef[] = [
   }),
   card('ltc-492', { // Aragorn, Hornburg Hero
     statics: [{ text: 'Attacking creatures you control have first strike and renown 1.', layer: 6, affects: (s, self, o) => o.controller === self.controller && !!s.combat?.attackers.includes(o.id), apply: (c) => c.keywords.add('first strike') }],
-    triggers: [
+    grantsTriggersTo: (s, provider, host) => host.controller === provider.controller && !!s.combat?.attackers.includes(host.id),
+    grantedTriggers: [
       {
         text: 'Renown 1: when an attacking creature you control deals combat damage to a player, if it isn\'t renowned, put a +1/+1 counter on it and it becomes renowned.',
-        on: (s, e, self) => yourCreatureHitsPlayer((st, o) => !!st.combat?.attackers.includes(o.id) && !o.memory?.renowned)(s, e, self),
+        on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id && !self.memory?.renowned,
         resolve: (c) => { if (c.event?.kind !== 'damage') return; const o = c.s.objects[c.event.source.id]; if (o && !o.memory?.renowned) { addCounters(c.s, o.id, '+1/+1', 1); o.memory = { ...(o.memory ?? {}), renowned: 1 }; } },
       },
+    ],
+    triggers: [
       {
         text: 'Whenever a renowned creature you control deals combat damage to a player, double the number of +1/+1 counters on it.',
         on: yourCreatureHitsPlayer((_s, o) => !!o.memory?.renowned),

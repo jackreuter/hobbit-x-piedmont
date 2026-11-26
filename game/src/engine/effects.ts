@@ -1,3 +1,4 @@
+import { simultaneousZoneChanges } from './state';
 // Building blocks that card effects are written with.
 import { canAttach, protectedFrom } from './protection';
 import type { Ctx, TargetSpec } from './def';
@@ -13,8 +14,8 @@ export function draw(s: GameState, p: PlayerId, n = 1): void {
     // Bard, King of Dale: every draw except the first in your draw step becomes two.
     const firstInDrawStep = s.step === 'draw' && s.active === p && !s.turnFlags[`drawStep:${p}`];
     if (s.step === 'draw' && s.active === p) s.turnFlags[`drawStep:${p}`] = true;
-    const doubled = !firstInDrawStep && s.battlefield.some((id) => s.objects[id].controller === p && getDef(s.objects[id].def).drawsTwo && !chars(s, s.objects[id]).noAbilities);
-    for (let k = 0; k < (doubled ? 2 : 1); k++) {
+    const doublers = firstInDrawStep ? 0 : s.battlefield.filter(id => s.objects[id].controller === p && getDef(s.objects[id].def).drawsTwo && !chars(s, s.objects[id]).noAbilities).length;
+    for (let k = 0; k < 2 ** doublers; k++) {
       const pl = s.players[p];
       if (pl.library.length === 0) {
         pl.drewFromEmpty = true;
@@ -94,7 +95,7 @@ export function sacrificeQuiet(s: GameState, id: ObjId): ObjId | null {
   const o = obj(s, id);
   const snap = snapshot(s, o);
   const n = moveObject(s, id, 'graveyard');
-  emit(s, { kind: 'sacrifice', obj: snap, controller: o.controller });
+  emit(s, { kind: 'sacrifice', obj: snap, controller: o.controller, newId: n });
   return n;
 }
 
@@ -139,7 +140,7 @@ export function makeTokens(s: GameState, def: string, p: PlayerId, n = 1, opts: 
     const m = getDef(o.def).tokenMultiplier;
     if (m && o.controller === p && !chars(s, o).noAbilities) n *= m;
   }
-  for (let i = 0; i < n; i++) ids.push(createToken(s, def, p, opts).id);
+  simultaneousZoneChanges(s, [], () => { for (let i = 0; i < n; i++) ids.push(createToken(s, def, p, opts).id); });
   if (n > 0) log(s, `${s.players[p].name} creates ${n} ${getDef(def).name}`);
   return ids;
 }

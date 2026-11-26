@@ -180,7 +180,7 @@ export function stackText(s: GameState, it: StackItem): string {
   const d = getDef(it.def);
   if (it.special) return `${d.name}: ${getSpecial(it.special.name).text(it.special.data)}`;
   if (it.kind === 'spell') return d.spell?.modes && it.mode !== undefined ? `${d.name} — ${d.spell.modes[it.mode].text}` : d.name;
-  const ab = it.abilityKind === 'triggered' ? d.triggers?.[it.ability!] : (it.abilityRef && abilityByRef(it.abilityRef)) || d.activated?.[it.ability!];
+  const ab = it.abilityKind === 'triggered' ? (it.granted ? d.grantedTriggers : d.triggers)?.[it.ability!] : (it.abilityRef && abilityByRef(it.abilityRef)) || d.activated?.[it.ability!];
   return `${d.name}: ${ab?.text ?? 'ability'}`;
 }
 

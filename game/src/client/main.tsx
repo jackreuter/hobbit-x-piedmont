@@ -1375,7 +1375,7 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
   const [split, setSplit] = useState<number[]>(start);
   const used = split.reduce((a, b) => a + b, 0);
   const killedAll = q.lethal.slice(0, -1).every((l, i) => split[i] >= l);
-  const ok = used === q.total && (!q.mustKillFirst || split[split.length - 1] === 0 || killedAll);
+  const ok = used === q.total && split.every(n => n >= (q.minimum ?? 0)) && (!q.mustKillFirst || split[split.length - 1] === 0 || killedAll);
   const bump = (i: number, d: number) => {
     const next = [...split];
     next[i] = Math.max(0, next[i] + d);

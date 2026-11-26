@@ -1,3 +1,4 @@
+import { simultaneousZoneChanges } from '../engine/state';
 import { changeController } from '../engine/effects';
 import { queueAbility } from '../engine/effects';
 import { tap } from '../engine/effects';
@@ -114,14 +115,14 @@ export const CUBE3: CardDef[] = [
     } },
   }),
   card('ltc-505', { // Rammas Echor, Ancient Shield
+    grantedTriggers: [{ text: 'Exalted', on: (_s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length === 1, resolve: c => { if (c.event?.kind === 'attackersDeclared') pump(c.s, c.event.attackers, 1, 1); } }],
     triggers: [
       atYour('beginCombat', 'At the beginning of combat on your turn, creatures you control with defender gain exalted until end of turn.', (c) => {
         const ids = controls(c.s, c.controller, (o) => isCreatureObj(c.s, o) && chars(c.s, o).keywords.has('defender')).map((o) => o.id);
-        const me = c.s.objects[c.sourceId];
-        if (me) me.memory = { ...(me.memory ?? {}), exalted: ids.join(','), exaltedTurn: c.s.turn };
+        c.s.effects.push({ id: c.s.nextId++, kind: 'trigger', objs: ids, def: 'ltc-505', ability: 0, until: 'eot', timestamp: c.s.timestamp++ });
       }),
       { text: 'Whenever you cast your second spell each turn, draw a card, then create a 0/3 Wall with defender.', on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && spellsCastThisTurn(s, self.controller) === 2, resolve: (c) => { draw(c.s, c.controller); makeTokens(c.s, 'token-wall', c.controller); } },
-      { text: 'Exalted — whenever a creature you control attacks alone, it gets +1/+1 for each instance of exalted.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.length === 1 && exaltedCount(s, self.id) > 0, resolve: (c) => { if (c.event?.kind !== 'attackersDeclared') return; const n = exaltedCount(c.s, c.sourceId); pump(c.s, c.event.attackers, n, n); } },
+
     ],
   }),
   card('ltc-506', { // Courageous Resolve
@@ -150,21 +151,22 @@ export const CUBE3: CardDef[] = [
   } } }),
   card('ltc-510', { // Nazgûl Battle-Mace
     statics: [equipped(0, 0, (c) => { c.keywords.add('menace'); c.keywords.add('deathtouch'); })], activated: [equip('{3}')],
-    triggers: [{ text: 'Annihilator 1 — whenever equipped creature attacks, defending player sacrifices a permanent.', on: (s, e, self) => e.kind === 'attacks' && s.objects[self.id]?.attachedTo === e.attacker, resolve: (c) => {
+    grantsTriggersTo: (_s, provider, host) => provider.attachedTo === host.id,
+    grantedTriggers: [{ text: 'Annihilator 1 — whenever equipped creature attacks, defending player sacrifices a permanent.', on: (s, e, self) => e.kind === 'attacks' && self.id === e.attacker, resolve: (c) => {
       const opp = opponent(c.controller);
       const opts = c.s.battlefield.filter((id) => c.s.objects[id].controller === opp);
       const [pick] = c.ask<ObjId[]>(opp, { kind: 'objects', prompt: 'Sacrifice a permanent', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
       if (pick !== undefined) sacrifice(c.s, pick);
     } }, {
       text: 'Equipped creature has "Whenever an opponent sacrifices a nontoken permanent, put that card onto the battlefield under your control unless that player pays 3 life."',
-      on: (s, e, self) => e.kind === 'sacrifice' && e.controller !== self.controller && !e.obj.token && s.objects[self.id]?.attachedTo != null,
+      on: (s, e, self) => e.kind === 'sacrifice' && e.controller !== self.controller && !e.obj.token,
       resolve: (c) => {
         if (c.event?.kind !== 'sacrifice') return;
         const ev = c.event;
         const opp = ev.controller;
-        const card = c.s.players[ev.obj.owner].graveyard.slice().reverse().find((id) => c.s.objects[id].def === ev.obj.def);
-        if (card === undefined) return;
-        if (c.s.players[opp].life >= 3 && c.ask<boolean>(opp, { kind: 'yesno', prompt: `Pay 3 life to keep ${getDef(ev.obj.def).name} from the Battle-Mace's wielder?` })) { loseLife(c.s, opp, 3); return; }
+        const card = ev.newId;
+        if (card == null || !exists(c.s, card, 'graveyard')) return;
+        if (c.s.players[opp].life >= 3 && !c.s.turnFlags[`noLifeLoss:${opp}`] && c.ask<boolean>(opp, { kind: 'yesno', prompt: `Pay 3 life to keep ${getDef(ev.obj.def).name} from the Battle-Mace's wielder?` })) { loseLife(c.s, opp, 3); return; }
         moveObject(c.s, card, 'battlefield', { controller: c.controller });
       },
     }],
@@ -173,7 +175,7 @@ export const CUBE3: CardDef[] = [
     triggers: [
       { text: 'Whenever you attack with one or more Wraiths, exile the top X cards (their total power). You may play them this turn.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.some((id) => chars(s, obj(s, id)).subtypes.includes('Wraith')), resolve: (c) => {
         if (c.event?.kind !== 'attackersDeclared') return;
-        const x = c.event.attackers.filter((id) => exists(c.s, id, 'battlefield') && chars(c.s, obj(c.s, id)).subtypes.includes('Wraith')).reduce((n, id) => n + chars(c.s, obj(c.s, id)).power, 0);
+        const x = (c.event.attackerSnapshots ?? []).filter(o => o.subtypes.includes('Wraith')).reduce((n, o) => n + (exists(c.s, o.id, 'battlefield') ? chars(c.s, obj(c.s, o.id)).power : (c.item?.lastKnownObjects?.[o.id] ?? o).power), 0);
         exileTopMayPlay(c, x, c.s.turn);
       } },
       dies('Undying (if it had no +1/+1 counters, return it with one).', (c) => {
@@ -200,7 +202,7 @@ export const CUBE3: CardDef[] = [
     asEnters: c => {
       const opts = creaturesOf(c.s, c.controller);
       const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Devour: sacrifice any number of creatures', options: opts, min: 0, max: opts.length });
-      for (const id of pick) sacrifice(c.s, id);
+      simultaneousZoneChanges(c.s, pick, () => { for (const id of pick) sacrifice(c.s, id); });
       c.s.objects[c.sourceId].counters['+1/+1'] = pick.length;
     },
     triggers: [
@@ -248,7 +250,8 @@ export const CUBE3: CardDef[] = [
   card('ltr-189', { spell: { targets: [T.creatureYouControl(), T.where("Target creature you don't control", (s, o, ctl) => isCreatureObj(s, o) && o.controller !== ctl)], resolve: (c) => { const b = firstObj(c, 1); biteDamage(c, firstObj(c, 0), b !== undefined ? { kind: 'object', id: b } : undefined); food(c.s, c.controller); } } }), // Stew the Coneys
   card('ltr-190', { activated: [manaAny(), { text: '{6}{G}, {T}: Another target creature gets +3/+3 and gains trample until end of turn.', cost: { mana: '{6}{G}', tap: true }, targets: [T.where('Another target creature', (s, o, _ctl, src) => isCreatureObj(s, o) && o.id !== src)], resolve: (c) => { const t = firstObj(c)!; pump(c.s, [t], 3, 3); grant(c.s, [t], ['trample']); } }] }), // Wose Pathfinder
   card('ltr-2', { spell: { resolve: (c) => { // The Battle of Bywater
-    for (const id of c.s.battlefield.filter((x) => isCreatureObj(c.s, c.s.objects[x]) && chars(c.s, c.s.objects[x]).power >= 3)) destroy(c.s, id);
+    const dying = c.s.battlefield.filter(x => isCreatureObj(c.s, c.s.objects[x]) && chars(c.s, c.s.objects[x]).power >= 3);
+    simultaneousZoneChanges(c.s, dying, () => { for (const id of dying) destroy(c.s, id); });
     makeTokens(c.s, 'token-food', c.controller, creaturesOf(c.s, c.controller).length);
   } } }),
   card('ltr-204', { spell: { // Friendly Rivalry
@@ -294,8 +297,8 @@ export const CUBE3: CardDef[] = [
       },
     }],
     statics: [
-      { text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 2); } },
-      { text: 'Other Spiders you control have deathtouch and ward {2}.', layer: 6, affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && chars(s, o).subtypes.includes('Spider'), apply: (c) => { c.keywords.add('deathtouch'); c.ward = Math.max(c.ward, 2); } },
+      { text: 'Ward {2}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardCosts.push(2); c.ward += 2; } },
+      { text: 'Other Spiders you control have deathtouch and ward {2}.', layer: 6, affects: (s, self, o) => o.id !== self.id && o.controller === self.controller && chars(s, o).subtypes.includes('Spider'), apply: (c) => { c.keywords.add('deathtouch'); c.wardCosts.push(2); c.ward += 2; } },
     ],
   }),
   card('ltr-232', { triggers: [landfall('Landfall — target creature gets +1/+1 until end of turn; then if its power is 4 or greater, it gains first strike.', (c) => { const t = firstObj(c); if (t === undefined) return; pump(c.s, [t], 1, 1); if (chars(c.s, obj(c.s, t)).power >= 4) grant(c.s, [t], ['first strike']); }, { targets: [T.creature()] })] }), // Strider
@@ -442,14 +445,6 @@ export function stormTrigger(): NonNullable<CardDef['triggers']>[number] {
       for (let i = 0; i < n; i++) copySpell(c, id, c.controller);
     },
   };
-}
-
-/** Instances of exalted from Rammas Echor this turn: the defenders it gave exalted that are still yours. */
-function exaltedCount(s: Parameters<typeof chars>[0], rammas: ObjId): number {
-  const me = s.objects[rammas];
-  if (!me || Number(me.memory?.exaltedTurn) !== s.turn) return 0;
-  const ids = String(me.memory?.exalted ?? '').split(',').filter(Boolean).map(Number);
-  return ids.filter((id) => s.objects[id]?.zone === 'battlefield' && s.objects[id].controller === me.controller).length;
 }
 
 register(...CUBE3);
