@@ -1,7 +1,7 @@
 // Cards from the draft of 2026-11-01 (part 2).
 import type { CardDef, TriggerDef } from '../engine/def';
 import {
-  addCounters, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
+  addCounters, addMana, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
   loseLife, makeTokens, phaseOut, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
 import { castWithoutPaying, copySpell, payMana } from '../engine/engine';
@@ -133,6 +133,7 @@ export const NOV1_B: CardDef[] = [
   }),
   card('hob-95', { equipDiscount: 2 }), // Dwarven Mauler
   card('hob-99', { // Glóin the Mighty // Easy Pickings
+    triggers: [atYour('main1', 'At the beginning of your first main phase, add {R}{R}.', (c) => addMana(c.s, c.controller, 'R', 2))],
     adventure: {
       spell: { resolve: (c) => { for (const id of creaturesOf(c.s, opponent(c.controller))) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, 1); } },
     },

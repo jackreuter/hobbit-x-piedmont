@@ -82,6 +82,31 @@ describe('Nov 1 cards (part 2)', () => {
     expect(obj(s, on(s, 0, 'hob-177')).attachedTo).toBe(on(s, 0, 'hob-95'));
   });
 
+  it.each([0, 1] as const)('Glóin: adds two red only in controller %i’s first main phase', (controller) => {
+    let s = scenario({ active: controller, p0: { battlefield: controller === 0 ? ['hob-99'] : [] }, p1: { battlefield: controller === 1 ? ['hob-99'] : [] } });
+    // Enter the phase through the real turn progression, rather than emitting a synthetic event.
+    s.step = 'draw';
+    s = passUntil(s, (x) => x.step === 'main1');
+    expect(s.stack).toHaveLength(1);
+    expect(s.players[controller].manaPool.R).toBe(0);
+    s = settle(s);
+    expect(s.players[controller].manaPool.R).toBe(2);
+    expect(s.players[1 - controller].manaPool.R).toBe(0);
+    s = passUntil(s, (x) => x.step === 'main2', 200, true);
+    expect(s.step).toBe('main2');
+    expect(s.stack).toHaveLength(0);
+    expect(s.players[controller].manaPool.R).toBe(0);
+    s = passUntil(s, (x) => x.step === 'main1', 200, true);
+    expect(s.active).not.toBe(controller);
+    expect(s.stack).toHaveLength(0);
+    expect(s.players[controller].manaPool.R).toBe(0);
+    s = passUntil(s, (x) => x.active === controller && x.step === 'main1', 200, true);
+    expect(s.active).toBe(controller);
+    expect(s.step).toBe('main1');
+    s = settle(s);
+    expect(s.players[controller].manaPool.R).toBe(2);
+  });
+
   it('Glóin // Easy Pickings: 1 damage to each opposing creature', () => {
     let s = scenario({ p0: { battlefield: [R, R, R] , hand: ['hob-99'] }, p1: { battlefield: ['hob-130', 'hob-18'] } });
     s = settle(cast(s, 0, 'hob-99', { adventure: true }));
