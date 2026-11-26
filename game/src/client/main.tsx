@@ -479,7 +479,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // A new turn: announce it, untap the active player's cards one after another, then draw.
     let drawDelay = 0;
     if (prev.turn !== s.turn) {
-      setBanner({ turn: s.turn, text: `Turn ${s.turn} · ${s.players[s.active].name}` });
+      setBanner({ turn: s.turn, text: `Turn ${Math.ceil(s.turn / 2)} · ${s.players[s.active].name}` });
       setTimeout(() => setBanner((b) => (b?.turn === s.turn ? null : b)), 1700);
       let i = 0;
       for (const id of s.battlefield) {
@@ -1464,7 +1464,7 @@ function GameResult({ s, winner, you, online, onLook, onQuit }: {
               </div>
             ))}
           </div>
-          <div class="result-turn">After {s.turn} turn{s.turn === 1 ? '' : 's'}</div>
+          <div class="result-turn">After {Math.ceil(s.turn / 2)} turn{s.turn <= 2 ? '' : 's'}</div>
           <div class="row">
             <button class="primary" onClick={onQuit}>{online ? 'Leave game' : 'New game'}</button>
             <button onClick={onLook}>Look at the table</button>
@@ -1479,7 +1479,7 @@ function GameResult({ s, winner, you, online, onLook, onQuit }: {
 function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onToggle: (side: 'mine' | 'theirs', step: Step) => void }) {
   return (
     <div class="phases">
-      <span class="turn">Turn {s.turn} · {s.players[s.active].name}</span>
+      <span class="turn">Turn {Math.ceil(s.turn / 2)} · {s.players[s.active].name}</span>
       {STOP_STEPS.map((st) => (
         <span key={st} class={`phase ${s.step === st || (st === 'combatDamage' && s.step === 'firstStrikeDamage') ? 'on' : ''}`}>
           <i class={`stop mine ${stops.mine.includes(st) ? 'set' : ''}`} title={`${stops.mine.includes(st) ? 'Stops' : "Doesn't stop"} here on your turn (click to change)`}
