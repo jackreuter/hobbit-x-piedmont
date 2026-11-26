@@ -324,7 +324,7 @@ button.mana { min-width: 34px; }
 .tc-name { font-weight: 700; } .tc-type { opacity: .7; flex: 1; } .tc-pt { align-self: flex-end; font-weight: 700; }
 .pt { position: absolute; right: 3px; bottom: 3px; background: rgba(43,36,24,.9); color: var(--page); font: 700 12px var(--label); padding: 0 5px; border-radius: 4px; }
 .pt.mod { background: var(--gold); color: var(--ink); }
-.sick { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); width: 66%; aspect-ratio: 1; pointer-events: none; opacity: .88; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
+.sick { position: absolute; z-index: 3; left: 50%; top: 15%; transform: translateX(-50%); width: 66%; aspect-ratio: 1; pointer-events: none; opacity: .88; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
 .sick img { display: block; width: 100%; height: 100%; }
 .partial { position: absolute; top: 3px; right: 3px; background: var(--red); color: var(--page); width: 16px; height: 16px; border-radius: 50%; font-size: 11px; font-weight: 700; text-align: center; }
 .mini { width: 30px; border-radius: 3px; }
