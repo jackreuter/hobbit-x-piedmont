@@ -35,6 +35,16 @@ export function redact(s: GameState, you: PlayerId): GameState {
   if (pend?.kind === 'question' && pend.player !== you) {
     r.pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: 'Opponent is deciding' } };
   }
+  for (const o of Object.values(r.objects)) if (o.faceDown && o.controller !== you) { o.def = 'token-manifest'; delete o.memory; }
+  const hideSnapshots = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    const record = value as Record<string, unknown>;
+    if (record.faceDown && record.controller !== you) { record.def = 'token-manifest'; delete record.memory; }
+    for (const child of Object.values(record)) hideSnapshots(child);
+  };
+  hideSnapshots(r.turnLog);
+  hideSnapshots(r.stack);
+  hideSnapshots(r.delayed);
   r.seed = 0;
   r.rng = 0;
   r.task = null;

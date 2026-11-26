@@ -298,7 +298,7 @@ describe('cube cards (part 4)', () => {
 
   it('Relentless Pursuit keeps a creature and a land', () => {
     let s = scenario({ p0: { battlefield: lands(G, 3), hand: ['thb-195'], library: ['hob-130', G, 'thb-133', W] } });
-    s = settle(cast(s, 0, 'thb-195'), [(q: { options: number[] }) => q.options.slice(0, 2)]);
+    s = settle(cast(s, 0, 'thb-195'), [(q: { options: number[] }) => q.options.slice(0, 1), (q: { options: number[] }) => q.options.slice(0, 1)]);
     expect(s.players[0].hand.length).toBe(2);
     expect(s.players[0].graveyard.length).toBe(3);
   });

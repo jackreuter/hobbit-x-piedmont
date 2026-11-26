@@ -1,3 +1,4 @@
+import { crewPower } from '../engine/state';
 import { DeckEditor } from './deck-editor';
 import { render } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -712,7 +713,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (!candKeys.has(key(t))) return false;
     if (need === 'sacrifice' && t.kind === 'object') {
       const sac = build.sacrifice.includes(t.id) ? build.sacrifice.filter((x) => x !== t.id) : [...build.sacrifice, t.id];
-      const crewSum = build.crew !== undefined ? sac.reduce((n, id) => n + chars(s, s.objects[id]).power, 0) : undefined;
+      const crewSum = build.crew !== undefined ? sac.reduce((n, id) => n + crewPower(s, s.objects[id]), 0) : undefined;
       advanceBuild({ ...build, sacrifice: sac, ...(crewSum !== undefined ? { crewSum } : {}) });
       return true;
     }
@@ -1032,7 +1033,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const { s } = p;
   const o = s.objects[id];
   if (!o) return <div class={`card back ${size}`} />;
-  const d = getDef(o.def);
+  const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const onBf = o.zone === 'battlefield';
   const pt = onBf ? ptOf(s, id) : null;
   // Mark creatures that have not been controlled since their controller's turn began.

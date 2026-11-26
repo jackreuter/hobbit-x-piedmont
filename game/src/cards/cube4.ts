@@ -1,3 +1,4 @@
+import { queueAbility } from '../engine/effects';
 // The rest of the cube (cards not yet drafted), part 4.
 import type { CardDef, Ctx } from '../engine/def';
 import {
@@ -150,9 +151,8 @@ export const CUBE4: CardDef[] = [
     activated: [{ text: "{T}: Add X mana of any one color, where X is this creature's power.", cost: { tap: true }, mana: { produce: 'any', amount: (s, self) => Math.max(0, chars(s, self).power) } }],
   }),
   card('soc-344', { triggers: [{ text: 'Whenever you discard a card, you may exile it from your graveyard. If you do, you may play it this turn.', optional: 'Exile the discarded card to play it this turn?', on: (_s, e, self) => e.kind === 'discard' && e.player === self.controller, resolve: (c) => { // Containment Construct
-    const g = c.s.players[c.controller].graveyard;
-    const id = g[g.length - 1];
-    if (id === undefined) return;
+    const id = c.event?.kind === 'discard' ? c.event.newId : undefined;
+    if (id == null || !exists(c.s, id, 'graveyard')) return;
     const n = moveObject(c.s, id, 'exile');
     if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: c.s.turn });
   } }] }),
@@ -176,7 +176,7 @@ export const CUBE4: CardDef[] = [
     statics: [{ text: 'During your turn, Shocker has first strike.', layer: 6, affects: (s, self, o) => self.id === o.id && s.active === self.controller, apply: (c) => c.keywords.add('first strike') }],
     triggers: [etb("When Shocker enters, he deals 2 damage to target creature and 2 damage to that creature's controller.", (c) => { const t = firstObj(c); if (t === undefined) return; const ctl = obj(c.s, t).controller; dealDamage(c.s, srcSnap(c), { kind: 'object', id: t }, 2); dealDamage(c.s, srcSnap(c), { kind: 'player', id: ctl }, 2); }, { targets: [T.creature()] })],
   }),
-  card('stx-79', { activated: [{ text: '{1}, Sacrifice another creature: Put a +1/+1 counter on target creature. Sorcery speed.', sorcery: true, cost: { mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice another creature', filter: (s, o) => isCreatureObj(s, o) } }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c)) }] }), // Novice Dissector
+  card('stx-79', { activated: [{ text: '{1}, Sacrifice another creature: Put a +1/+1 counter on target creature. Sorcery speed.', sorcery: true, cost: { mana: '{1}', sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature', filter: (s, o) => isCreatureObj(s, o) } }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c)) }] }), // Novice Dissector
   card('tdc-278', { activated: [{ text: 'Put a -0/-1 counter on this creature: Add {G}. Activate only once each turn.', cost: { addCounter: { counter: '-0/-1', count: 1 } }, oncePerTurn: true, mana: { produce: ['G'] } }] }), // Wall of Roots
   card('tdm-191', { activated: [{ text: '{1}, Sacrifice a token: Draw a card.', cost: { mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice a token', filter: (_s, o) => o.token } }, resolve: (c) => draw(c.s, c.controller) }] }), // Hardened Tactician
   card('tdm-234', { // Whirlwing Stormbrood // Dynamic Soar
@@ -187,10 +187,9 @@ export const CUBE4: CardDef[] = [
   card('thb-103', { activated: [{ text: '{1}, Sacrifice a creature: Each opponent loses 1 life and you gain 1 life.', cost: { mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice a creature', filter: (s, o) => isCreatureObj(s, o) } }, resolve: (c) => { loseLife(c.s, opponent(c.controller), 1); gainLife(c.s, c.controller, 1); } }] }), // Lampad of Death's Vigil
   card('thb-195', { spell: { resolve: (c) => { // Relentless Pursuit
     const top = c.s.players[c.controller].library.slice(0, 4);
-    const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may put a creature card and/or a land card into your hand', options: top.filter((id) => hasType(c.s.objects[id], 'Creature') || hasType(c.s.objects[id], 'Land')), min: 0, max: 2, reveal: top });
-    const creatures = pick.filter((id) => hasType(c.s.objects[id], 'Creature'));
-    const lands = pick.filter((id) => hasType(c.s.objects[id], 'Land') && !creatures.includes(id));
-    const keep = [...creatures.slice(0, 1), ...lands.slice(0, 1)];
+    const creatures = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may put a creature card into your hand', options: top.filter(id => hasType(c.s.objects[id], 'Creature')), min: 0, max: 1, reveal: top });
+    const lands = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may put a land card into your hand', options: top.filter(id => !creatures.includes(id) && hasType(c.s.objects[id], 'Land')), min: 0, max: 1, reveal: top });
+    const keep = [...creatures, ...lands];
     for (const id of top) moveObject(c.s, id, keep.includes(id) ? 'hand' : 'graveyard');
   } } }),
   card('tla-126', { // The Cave of Two Lovers
@@ -203,21 +202,21 @@ export const CUBE4: CardDef[] = [
         const o = obj(c.s, t);
         o.memory = { ...(o.memory ?? {}), earthbent: 1 };
         counterOn(c.s, t, 3);
-        grant(c.s, [t], ['haste']);
+        o.memory.earthbendTimestamp = c.s.timestamp++;
       } },
     ],
-    statics: [{ text: 'Earthbent lands are 0/0 creatures.', layer: 4, affects: (_s, _self, o) => !!o.memory?.earthbent, apply: (c) => { if (!c.types.includes('Creature')) c.types.push('Creature'); c.power = 0; c.toughness = 0; } }],
   }),
   card('tla-172', { // The Earth King
     triggers: [
       etb('When The Earth King enters, create a 4/4 green Bear.', (c) => void makeTokens(c.s, 'token-bear4', c.controller)),
       { text: 'Whenever one or more creatures you control with power 4 or greater attack, search for up to that many basic lands and put them onto the battlefield tapped.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.some((id) => chars(s, obj(s, id)).power >= 4), resolve: (c) => {
         if (c.event?.kind !== 'attackersDeclared') return;
-        const n = c.event.attackers.filter((id) => exists(c.s, id, 'battlefield') && chars(c.s, obj(c.s, id)).power >= 4).length;
+        const n = (c.event.attackerSnapshots ?? []).filter(o => o.power >= 4).length;
         const lib = c.s.players[c.controller].library;
         const basics = lib.filter((id) => isBasicLand(c.s.objects[id]));
         const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Search for up to ${n} basic land cards`, options: basics, min: 0, max: Math.min(n, basics.length), reveal: basics });
-        for (const id of pick) { const x = moveObject(c.s, id, 'battlefield', { controller: c.controller }); if (x !== null) c.s.objects[x].tapped = true; }
+        for (const id of pick) moveObject(c.s, id, 'battlefield', { controller: c.controller, tapped: true });
+        shuffle(c.s, lib);
       } },
     ],
   }),
@@ -228,9 +227,7 @@ export const CUBE4: CardDef[] = [
       if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Exile Sandbender Scavengers to return a creature card?' })) return;
       const power = c.event.obj.power;
       moveObject(c.s, c.event.newId, 'exile');
-      const opts = c.s.players[c.controller].graveyard.filter((id) => hasType(c.s.objects[id], 'Creature') && chars(c.s, obj(c.s, id)).manaValue <= power);
-      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Return a creature card to the battlefield', options: opts, min: opts.length ? 1 : 0, max: Math.min(1, opts.length) });
-      if (pick !== undefined) moveObject(c.s, pick, 'battlefield', { controller: c.controller });
+      queueAbility(c, 'returnFromGraveyard', { maxManaValue: power });
     }),
   ] }),
   card('tmt-114', { activated: [manaAny(), { text: '{2}: This creature gains reach until end of turn.', cost: { mana: '{2}' }, resolve: (c) => grant(c.s, [c.sourceId], ['reach']) }] }), // Frog Butler

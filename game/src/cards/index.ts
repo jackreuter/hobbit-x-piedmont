@@ -112,7 +112,7 @@ const tim: CardDef[] = [
   card('hob-112', { // Snowslope Hunter
     activated: [{
       text: 'Sacrifice another creature or artifact: Exile the top card of your library. You may play it until the end of your next turn.',
-      cost: { sacrifice: { count: 1, prompt: 'Sacrifice another creature or artifact', filter: (s, o) => chars(s, o).types.includes('Creature') || chars(s, o).types.includes('Artifact') } },
+      cost: { sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature or artifact', filter: (s, o) => chars(s, o).types.includes('Creature') || chars(s, o).types.includes('Artifact') } },
       condition: (s, self) => s.active === self.controller, oncePerTurn: true,
       resolve: (c) => {
         const top = c.s.players[c.controller].library[0];
@@ -449,9 +449,9 @@ const eric: CardDef[] = [
       {
         text: 'Mobilize 1 — create a tapped and attacking 1/1 red Warrior; sacrifice it at the next end step.', on: on.selfAttacks,
         resolve: (c) => {
-          const [id] = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
-          c.s.combat?.attackers.push(id);
-          atNextEndStep(c, { name: 'sacrifice', data: { ids: [id] } });
+          const ids = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
+          c.s.combat?.attackers.push(...ids);
+          atNextEndStep(c, { name: 'sacrifice', data: { ids } });
         },
       },
       { text: 'When this enters, surveil 1.', on: on.selfEnters, resolve: (c) => surveil(c, 1) },
@@ -480,7 +480,7 @@ const eric: CardDef[] = [
   card('iko-77', { // Bushmeat Poacher
     activated: [{
       text: "{1}, {T}, Sacrifice another creature: gain life equal to its toughness, draw a card.",
-      cost: { tap: true, mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice another creature', filter: (s, o) => chars(s, o).types.includes('Creature') } },
+      cost: { tap: true, mana: '{1}', sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature', filter: (s, o) => chars(s, o).types.includes('Creature') } },
       resolve: (c) => { gainLife(c.s, c.controller, Math.max(0, c.item?.extra?.sacrificedToughness ?? 0)); draw(c.s, c.controller); },
     }],
   }),

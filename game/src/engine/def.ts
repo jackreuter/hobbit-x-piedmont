@@ -21,6 +21,7 @@ export interface Ctx {
 }
 
 export interface TargetSpec {
+  selectionFilter?: (s: GameState, t: Target, groups: Target[][]) => boolean;
   prompt: string;
   min?: number; // default 1
   max?: number; // default 1
@@ -32,9 +33,10 @@ export interface TargetSpec {
 
 export interface SacrificeSpec {
   count: number;
+  another?: boolean;
   prompt: string;
   /** Choose from your hand instead of the battlefield (a discard cost). */
-  zone?: 'hand';
+  zone?: 'hand' | 'graveyard';
   filter: (s: GameState, o: GameObject, sourceId: ObjId) => boolean;
 }
 
@@ -44,6 +46,8 @@ export interface CostSpec {
   sacrificeSelf?: boolean;
   discardSelf?: boolean;
   exileSelf?: boolean;
+  /** Exile chosen cards from your graveyard as an activation cost. */
+  exile?: SacrificeSpec;
   payLife?: number;
   removeCounter?: { counter: string; count: number };
   /** Sacrifice other permanents as a cost; chosen in the activate action. */
@@ -57,6 +61,7 @@ export interface CostSpec {
 }
 
 export interface ActivatedDef {
+  targetPowerX?: boolean;
   text: string;
   cost: CostSpec;
   /** Zone the ability works from (default battlefield). */
@@ -85,6 +90,9 @@ export interface ActivatedDef {
 
 export interface TriggerDef {
   text: string;
+  modes?: ModeDef[];
+  modeOnce?: 'source' | 'turn';
+  targetsFor?: (event: GameEvent | undefined) => TargetSpec[];
   /** Does event e trigger this ability on `self`? */
   on: (s: GameState, e: GameEvent, self: GameObject | Snapshot) => boolean;
   /** Check this trigger on the object's last known information after it leaves the battlefield. */
@@ -129,7 +137,7 @@ export interface Chars {
 
 export interface StaticDef {
   text: string;
-  layer: 4 | 6 | '7b' | '7c';
+  layer: 4 | 6 | '7a' | '7b' | '7c';
   affects: (s: GameState, self: GameObject, o: GameObject) => boolean;
   apply: (c: Chars, s: GameState, self: GameObject, o: GameObject) => void;
 }
@@ -177,11 +185,16 @@ export interface CardDef {
   text?: string;
   image?: string;
   token?: boolean;
+  crewBonus?: number;
+  enlist?: boolean;
+  exertOnAttack?: boolean;
+  /** X/X token: X is a copiable base value, not an ability. */
+  variableTokenPT?: boolean;
   /** Not fully implemented: shown in the UI so players know to use manual overrides. */
   partial?: string;
 
   /** Instants and sorceries, and the "enchant" target of Auras. */
-  spell?: { targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
+  spell?: { targetsFor?: (extra: { kicked?: number; x?: number }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
   triggers?: TriggerDef[];
   activated?: ActivatedDef[];
   statics?: StaticDef[];
@@ -197,6 +210,8 @@ export interface CardDef {
   removesAbilities?: (s: GameState, self: GameObject, o: GameObject) => boolean;
   /** "As an additional cost to cast this spell, sacrifice ..." */
   additionalCost?: { sacrifice: SacrificeSpec };
+  castingCost?: (ctx: Ctx) => Record<string, number>;
+  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId) => boolean;
   /** Alternative costs, e.g. freerunning. */
   altCosts?: {
     name: string; cost: string; condition: (s: GameState, p: PlayerId) => boolean;
@@ -211,8 +226,11 @@ export interface CardDef {
   }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;
+  ascend?: boolean;
   entersTapped?: boolean | ((s: GameState, controller: PlayerId) => boolean);
   entersWithCounters?: Record<string, number>;
+  kickerCounter?: string;
+  asEnters?: (ctx: Ctx) => void;
   /** Flashback cost: may be cast from the graveyard for this cost, then exiled. */
   flashback?: string;
   /** Mayhem cost: may be cast from the graveyard for this cost if discarded this turn. */
@@ -224,6 +242,8 @@ export interface CardDef {
     name: string; cost: string; types: CardType[]; text?: string;
     spell: { targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
     additionalCost?: { sacrifice: SacrificeSpec };
+  castingCost?: (ctx: Ctx) => Record<string, number>;
+  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId) => boolean;
   };
   /** Runs as this permanent spell enters the battlefield, with what was paid (X, kicker). */
   onResolve?: (s: GameState, id: ObjId, item: StackItem) => void;

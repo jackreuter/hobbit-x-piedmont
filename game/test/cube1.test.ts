@@ -122,7 +122,7 @@ describe('cube cards (part 1)', () => {
     let s = scenario({ p0: { battlefield: lands(R, 5) }, p1: {} });
     s = scenario({ p0: { battlefield: lands(R, 5), hand: ['cns-151'] } });
     s = settle(cast(s, 0, 'cns-151', { kicked: 2 }));
-    expect(pt(s, on(s, 0, 'cns-151'))).toEqual([4, 4]);
+    expect(pt(s, on(s, 0, 'cns-151'))).toEqual([3, 3]);
   });
 
   it('Jori En draws on your second spell each turn', () => {
@@ -252,7 +252,7 @@ describe('cube cards (part 1)', () => {
 
   it('Primal Witchstalker returns a land from the milled cards', () => {
     let s = scenario({ p0: { battlefield: [...lands(B, 2), G], hand: ['fra-144'], library: [W, 'hob-133', G, W] } });
-    s = settle(cast(s, 0, 'fra-144'), [first]);
+    s = settle(cast(s, 0, 'fra-144'));
     expect(s.battlefield.filter((id) => obj(s, id).controller === 0 && obj(s, id).tapped).length).toBeGreaterThanOrEqual(4);
   });
 

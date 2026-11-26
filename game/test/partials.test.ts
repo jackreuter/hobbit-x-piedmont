@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { chars, obj } from '../src/engine/state';
 import { act, fails, find, passUntil, scenario } from './helpers';
-import { activate, B, cast, count, G, inZone, on, player, R, settle, tgt, U, W } from './cardkit';
+import { activate, B, cast, count, G, inZone, on, pick, player, R, settle, tgt, U, W } from './cardkit';
 
 const lands = (c: string, n: number) => Array(n).fill(c);
 
@@ -18,7 +18,7 @@ describe('formerly partial cards', () => {
 
   it('Planetarium of Wan Shi Tong casts the top card free after you scry, once a turn', () => {
     let s = scenario({ p0: { battlefield: ['tla-259', W], library: ['hob-133', W, W] } });
-    s = settle(activate(s, 0, 'tla-259', 0), [[], (q: { options: number[] }) => q.options]);
+    s = settle(activate(s, 0, 'tla-259', 0), [[], (q: { options: number[] }) => q.options, (q: { options: number[] }) => q.options]);
     expect(count(s, 0, 'hob-133')).toBe(1);
   });
 
@@ -304,7 +304,7 @@ describe('simultaneous deaths', () => {
       expect(obj(s, on(s, 0, 'hob-133')).tapped).toBe(false);
       const victim = on(s, 1, 'hob-130');
       s = act(toAttack(s), 0, { type: 'attack', attackers: [on(s, 0, 'hob-133')] });
-      s = settle(s, [[victim]]);
+      s = settle(s, [pick(victim)]);
       expect(count(s, 1, 'hob-130')).toBe(0);
     });
 
@@ -313,7 +313,7 @@ describe('simultaneous deaths', () => {
       s = settle(cast(s, 0, 'ltc-500', { targets: [[tgt(on(s, 1, 'hob-130'))], []] }));
       expect(count(s, 1, 'hob-130')).toBe(0);
       expect(s.phased?.length).toBe(1);
-      s = settle(cast(s, 0, 'ltc-500', { kicked: 1, targets: [[tgt(on(s, 1, 'hob-133'))], [player(1)]] }));
+      s = settle(cast(s, 0, 'ltc-500', { kicked: 1, targets: [[], [player(1)]] }));
       expect(count(s, 1, 'hob-133')).toBe(0);
       s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 200, true);
       expect(count(s, 1, 'hob-130')).toBe(1);

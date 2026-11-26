@@ -1,3 +1,4 @@
+import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
 import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
 import { xCount } from './mana';
@@ -38,7 +39,7 @@ export function randomAnswer(q: Question, r: Rnd): unknown {
 function randomTargets(s: GameState, specs: TargetSpec[], p: PlayerId, source: ObjId, r: Rnd): Target[][] | null {
   const out: Target[][] = [];
   for (const spec of specs) {
-    const c = targetCandidates(s, spec, p, source);
+    const c = targetCandidates(s, spec, p, source, out);
     const min = spec.min ?? 1;
     if (c.length < min) return null;
     out.push(sample(c, min, spec.max ?? 1, r));
@@ -76,9 +77,10 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     }
     case 'priority': {
       const actions: Action[] = [];
+      for (const id of s.battlefield) { const o = obj(s, id); if (o.controller === p && o.faceDown && getDef(o.def).types.includes('Creature')) actions.push({ type: 'turnFaceUp', card: id }); }
       const sacFor = (spec: SacrificeSpec | undefined, source: ObjId): ObjId[] | undefined | null => {
         if (!spec) return undefined;
-        const opts = s.battlefield.filter((x) => x !== source && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
+        const opts = s.battlefield.filter((x) => (!spec.another || x !== source) && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
         return opts.length < spec.count ? null : sample(opts, spec.count, spec.count, r);
       };
       const playable = [
@@ -98,13 +100,13 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const adventure = !!def.adventure && o.zone === 'hand' && r() < 0.5;
         const sp = adventure ? def.adventure!.spell : def.spell;
         const mode = sp?.modes ? Math.floor(r() * sp.modes.length) : undefined;
-        const specs = (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
+        const kicked = !adventure && def.kicker && o.zone !== 'graveyard' && r() < 0.5 ? 1 + Math.floor(r() * (def.kicker.multi ? 3 : 1)) : undefined;
+        const specs = (!adventure ? def.spell?.targetsFor?.({ kicked }) : undefined) ?? (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
         const t = randomTargets(s, specs, p, id, r);
         const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
         const sacrifice = sacFor(altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice, id);
         const returned = sacFor(altDef?.returnPermanent, id);
         if (!t || sacrifice === null || returned === null) continue;
-        const kicked = !adventure && def.kicker && o.zone !== 'graveyard' && r() < 0.5 ? 1 + Math.floor(r() * (def.kicker.multi ? 3 : 1)) : undefined;
         const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;
         actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined });
       }
@@ -119,6 +121,9 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
           const hand = s.players[p].hand.filter((x) => x !== id);
           if (ab.cost.discard && hand.length < ab.cost.discard) return;
           const discard = ab.cost.discard ? sample(hand, ab.cost.discard, ab.cost.discard, r) : undefined;
+          const exileOptions = ab.cost.exile ? s.players[p].graveyard.filter(x => ab.cost.exile!.filter(s, obj(s, x), id)) : [];
+          if (ab.cost.exile && exileOptions.length < ab.cost.exile.count) return;
+          const exile = ab.cost.exile ? sample(exileOptions, ab.cost.exile.count, ab.cost.exile.count, r) : undefined;
           let crew: ObjId[] | undefined;
           if (ab.cost.tapPower) {
             crew = [];
@@ -126,12 +131,12 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
             for (const x of s.battlefield) {
               const xo = obj(s, x);
               if (sum >= ab.cost.tapPower) break;
-              if (x !== id && xo.controller === p && !xo.tapped && chars(s, xo).types.includes('Creature')) { crew.push(x); sum += chars(s, xo).power; }
+              if (x !== id && xo.controller === p && !xo.tapped && chars(s, xo).types.includes('Creature')) { crew.push(x); sum += crewPower(s, xo); }
             }
             if (sum < ab.cost.tapPower) return;
           }
           const color = ab.mana && ab.mana.produce !== 'any' ? pick(ab.mana.produce, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
-          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, crew });
+          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, exile, crew });
         });
       }
       return { player: p, actions };

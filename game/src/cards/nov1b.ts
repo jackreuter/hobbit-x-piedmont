@@ -1,13 +1,14 @@
+import { copyPermanent } from '../engine/effects';
 // Cards from the draft of 2026-11-01 (part 2).
 import type { CardDef, TriggerDef } from '../engine/def';
 import {
   addCounters, addMana, amass, attach, creaturesOf, dealDamage, destroy, discard, draw, firstObj, firstPlayer, gainLife, grant,
-  loseLife, makeTokens, phaseOut, pump, sacrifice, scry, searchLibrary, surveil, T,
+  loseLife, makeTokens, queueAbility, phaseOut, pump, sacrifice, scry, searchLibrary, surveil, T,
 } from '../engine/effects';
 import { castWithoutPaying, copySpell, payMana } from '../engine/engine';
 import { stormTrigger } from './cube3';
 import { parseCost } from '../engine/mana';
-import { getDef, register } from '../engine/registry';
+import { getDef, register, registerSpecial } from '../engine/registry';
 import { shuffle } from '../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../engine/types';
@@ -40,17 +41,17 @@ const webSlinging = (cost: string) => [{
 /** "Spells you cast this turn" before the spell on the stack with this id (for storm). */
 const spellsCastBefore = (s: GameState, stackId: number) => s.turnLog.filter((e) => e.kind === 'cast' && e.stackId < stackId).length;
 /** Did a creature die this turn? */
-const creatureDiedThisTurn = (s: GameState) => s.turnLog.some((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && getDef(e.obj.def).types.includes('Creature'));
-const enteredThisTurnUnder = (s: GameState, p: PlayerId) => s.turnLog.filter((e) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && s.objects[e.newId]?.controller === p && getDef(e.obj.def).types.includes('Creature')).length;
+const creatureDiedThisTurn = (s: GameState) => s.turnLog.some((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.types.includes('Creature'));
+const enteredThisTurnUnder = (s: GameState, p: PlayerId) => s.turnLog.filter((e) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && s.objects[e.newId]?.controller === p && e.obj.types.includes('Creature')).length;
 
 export const NOV1_B: CardDef[] = [
   card('hob-70', { // Gollum, Riddle Master
-    triggers: [
-      etb('As Gollum enters, choose odd or even.', (c) => {
+    asEnters: (c) => {
         const i = c.ask<number>(c.controller, { kind: 'option', prompt: 'Gollum: choose odd or even (zero is even)', options: ['Odd', 'Even'] });
         const o = c.s.objects[c.sourceId];
         if (o) o.memory = { ...(o.memory ?? {}), parity: i };
-      }),
+    },
+    triggers: [
       {
         text: 'Whenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn\'t been chosen.',
         on: (s, e, self) => {
@@ -59,19 +60,12 @@ export const NOV1_B: CardDef[] = [
           const mv = chars(s, obj(s, e.card)).manaValue;
           return (mv % 2 === 1 ? 0 : 1) === o.memory.parity;
         },
-        resolve: (c) => {
-          const o = c.s.objects[c.sourceId];
-          if (!o) return;
-          const used = String(o.memory?.used ?? '');
-          const all = ['Put a +1/+1 counter on Gollum.', 'Each opponent loses 2 life and you gain 2 life.', 'Draw a card.'];
-          const open = all.map((t, i) => ({ t, i })).filter((x) => !used.includes(String(x.i)));
-          if (!open.length) return;
-          const k = open[c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose one that hasn\'t been chosen', options: open.map((x) => x.t) })].i;
-          o.memory = { ...(o.memory ?? {}), used: used + k };
-          if (k === 0) counterOn(c.s, o.id);
-          else if (k === 1) { loseLife(c.s, opponent(c.controller), 2); gainLife(c.s, c.controller, 2); }
-          else draw(c.s, c.controller);
-        },
+        modeOnce: 'source',
+        modes: [
+          { text: 'Put a +1/+1 counter on Gollum.', resolve: c => counterOn(c.s, c.sourceId) },
+          { text: 'Each opponent loses 2 life and you gain 2 life.', resolve: c => { loseLife(c.s, opponent(c.controller), 2); gainLife(c.s, c.controller, 2); } },
+          { text: 'Draw a card.', resolve: c => draw(c.s, c.controller) },
+        ], resolve: () => {},
       },
     ],
   }),
@@ -120,11 +114,10 @@ export const NOV1_B: CardDef[] = [
   }),
   card('hob-91', { // Dáin Ironfoot
     triggers: [
-      etb('When Dáin enters, create an Axe Equipment token and attach it to target creature you control.', (c) => {
-        const [axe] = makeTokens(c.s, 'token-axe', c.controller);
-        const t = firstObj(c);
-        if (t !== undefined && axe !== undefined) attach(c.s, axe, t);
-      }, { targets: [T.creatureYouControl()] }),
+      etb('When Dáin enters, create an Axe Equipment token. When you do, attach it to target creature you control.', (c) => {
+        const ids = makeTokens(c.s, 'token-axe', c.controller);
+        if (ids.length) queueAbility(c, 'attachCreatedEquipment', { ids });
+      }),
       attacks('Whenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.', (c) => {
         const atk = c.s.combat?.attackers ?? [];
         grant(c.s, atk.filter((id) => c.s.battlefield.some((x) => c.s.objects[x].attachedTo === id && hasSubtype(c.s.objects[x], 'Equipment'))), ['double strike']);
@@ -180,7 +173,7 @@ export const NOV1_B: CardDef[] = [
       resolve: (c) => dealDamage(c.s, srcSnap(c), c.targets[0][0], 4),
     },
   }),
-  card('ltc-491', { // Andúril, Narsil Reforged
+  card('ltc-491', { ascend: true, // Andúril, Narsil Reforged
     activated: [equip('{3}')],
     triggers: [{
       text: "Ascend. Whenever equipped creature attacks, put a +1/+1 counter on each creature you control (two with the city's blessing).",
@@ -208,29 +201,27 @@ export const NOV1_B: CardDef[] = [
     ],
   }),
   card('ltc-496', { // Rohirrim Chargers
-    triggers: [attacks('You may exert this as it attacks. Whenever you exert a creature, reveal until an Equipment and put it onto the battlefield attached to it.', (c) => {
-      const o = c.s.objects[c.sourceId];
-      if (!o) return;
-      o.memory = { ...(o.memory ?? {}), exerted: c.s.turn };
-      log(c.s, `${getDef(o.def).name} is exerted`);
-      const lib = c.s.players[c.controller].library;
-      const i = lib.findIndex((id) => hasSubtype(c.s.objects[id], 'Equipment'));
-      const revealed = i < 0 ? [...lib] : lib.slice(0, i);
-      if (i >= 0) {
-        const n = moveObject(c.s, lib[i], 'battlefield', { controller: c.controller });
-        if (n !== null) attach(c.s, n, o.id);
-      }
-      const rest = revealed.filter((id) => lib.includes(id));
-      shuffle(c.s, rest);
-      for (const id of rest) { lib.splice(lib.indexOf(id), 1); lib.push(id); }
-    }, { optional: 'Exert Rohirrim Chargers? (it won\'t untap during your next untap step)' })],
-    statics: [{ text: "Exerted: doesn't untap during your next untap step.", layer: 6, affects: (s, self, o) => self.id === o.id && self.memory?.exerted !== undefined && s.turn === Number(self.memory.exerted) + 2, apply: (c) => { c.noUntap = true; } }],
+    exertOnAttack: true,
+    triggers: [{
+      text: 'Whenever you exert a creature, reveal until an Equipment and put it onto the battlefield attached to that creature.',
+      on: (_s, e, self) => e.kind === 'exert' && e.controller === self.controller,
+      resolve: c => {
+        if (c.event?.kind !== 'exert') return;
+        const creature = c.event.source.id;
+        const lib = c.s.players[c.controller].library;
+        const i = lib.findIndex(id => hasSubtype(obj(c.s, id), 'Equipment'));
+        const revealed = i < 0 ? [...lib] : lib.slice(0, i);
+        if (i >= 0) { const n = moveObject(c.s, lib[i], 'battlefield', { controller: c.controller }); if (n !== null) attach(c.s, n, creature); }
+        const rest = revealed.filter(id => lib.includes(id)); shuffle(c.s, rest);
+        for (const id of rest) { lib.splice(lib.indexOf(id), 1); lib.push(id); }
+      },
+    }],
   }),
   card('ltc-497', { // Arboreal Alliance
     triggers: [
       etb('When this enters, create an X/X green Treefolk.', (c) => {
-        const x = Number(c.s.objects[c.sourceId]?.memory?.x ?? 0);
-        for (const id of makeTokens(c.s, 'token-treefolk', c.controller)) c.s.objects[id].memory = { x };
+        const x = Number(c.source.memory?.x ?? 0);
+        makeTokens(c.s, 'token-treefolk', c.controller, 1, { memory: { x } });
       }),
       { text: 'Whenever you attack with one or more Elves, populate.', on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && e.attackers.some((id) => chars(s, obj(s, id)).subtypes.includes('Elf')), resolve: (c) => populateCopy(c) },
     ],
@@ -239,23 +230,17 @@ export const NOV1_B: CardDef[] = [
     triggers: [{
       text: 'Alliance — Whenever another creature you control enters, choose one that hasn\'t been chosen this turn.',
       on: anotherEnters((s, o) => isCreatureObj(s, o)),
-      resolve: (c) => {
-        const key = `galadriel:${c.sourceId}`;
-        const used = String(c.s.turnFlags[key] ?? '');
-        const all = ['Add {G}{G}{G}.', 'Put a +1/+1 counter on each creature you control.', 'Scry 2, then draw a card.'];
-        const open = all.map((t, i) => ({ t, i })).filter((x) => !used.includes(String(x.i)));
-        if (!open.length) return;
-        const k = open[c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose one that hasn\'t been chosen this turn', options: open.map((x) => x.t) })].i;
-        c.s.turnFlags[key] = (used + k) as never;
-        if (k === 0) c.s.players[c.controller].manaPool.G += 3;
-        else if (k === 1) for (const id of creaturesOf(c.s, c.controller)) counterOn(c.s, id);
-        else { scry(c, 2); draw(c.s, c.controller); }
-      },
+      modeOnce: 'turn',
+      modes: [
+        { text: 'Add {G}{G}{G}.', resolve: c => { c.s.players[c.controller].manaPool.G += 3; } },
+        { text: 'Put a +1/+1 counter on each creature you control.', resolve: c => { for (const id of creaturesOf(c.s, c.controller)) counterOn(c.s, id); } },
+        { text: 'Scry 2, then draw a card.', resolve: c => { scry(c, 2); draw(c.s, c.controller); } },
+      ], resolve: () => {},
     }],
   }),
   card('ltc-500', { // Galadriel's Dismissal
     kicker: { cost: '{2}{W}' },
-    spell: { targets: [T.creature(), TT.upTo(T.player())], resolve: (c) => {
+    spell: { targetsFor: extra => extra.kicked ? [{ ...T.creature(), min: 0, max: 0 }, T.player()] : [T.creature(), { ...T.player(), min: 0, max: 0 }], resolve: (c) => {
       const pl = c.targets[1]?.[0];
       const kicked = !!c.item?.extra?.kicked && pl?.kind === 'player';
       if (kicked) { for (const id of creaturesOf(c.s, pl.id)) phaseOut(c.s, id); return; }
@@ -297,20 +282,13 @@ export const NOV1_B: CardDef[] = [
       },
     },
   }),
-  card('ltr-128', { // Foray of Orcs
-    spell: {
-      targets: [T.creatureOpponentControls()],
-      resolve: (c) => {
-        const army = amass(c, 'Orc', 2);
-        const t = firstObj(c);
-        if (t !== undefined && exists(c.s, army, 'battlefield')) dealDamage(c.s, srcSnap(c), { kind: 'object', id: t }, chars(c.s, obj(c.s, army)).power);
-      },
-    },
+  card('ltr-128', { // Foray of Orcs: target belongs to the reflexive trigger.
+    spell: { resolve: c => { const army = amass(c, 'Orc', 2); queueAbility(c, 'forayDamage', { army, power: chars(c.s, obj(c.s, army)).power }); } },
   }),
   card('ltr-129', { // Gimli, Counter of Kills
     triggers: [{
       text: "Whenever a creature an opponent controls dies, Gimli deals 1 damage to that creature's controller.",
-      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller !== self.controller && getDef(e.obj.def).types.includes('Creature'),
+      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller !== self.controller && e.obj.types.includes('Creature'),
       resolve: (c) => { if (c.event?.kind === 'zoneChange') dealDamage(c.s, srcSnap(c), { kind: 'player', id: c.event.obj.controller }, 1); },
     }],
   }),
@@ -337,14 +315,7 @@ export const NOV1_B: CardDef[] = [
     triggers: [{
       text: "Whenever the final chapter ability of a Saga you control resolves, reveal until a Saga and put it onto the battlefield. This ability triggers only once each turn.",
       oncePerTurn: true,
-      on: (s, e, self) => {
-        if (e.kind !== 'counters' || e.counter !== 'lore') return false;
-        const o = s.objects[e.obj];
-        const d = o && getDef(o.def);
-        if (!d?.saga || o.controller !== self.controller) return false;
-        const last = Math.max(...d.saga.flatMap((ch) => ch.at));
-        return e.before < last && e.before + e.amount >= last;
-      },
+      on: (_s, e, self) => e.kind === 'chapterResolved' && e.controller === self.controller && e.final,
       resolve: (c) => {
         const lib = c.s.players[c.controller].library;
         const i = lib.findIndex((id) => !!getDef(c.s.objects[id].def).saga);
@@ -425,7 +396,7 @@ export const NOV1_B: CardDef[] = [
   card('nec-147', { // Bonehoard
     statics: [{
       text: 'Equipped creature gets +X/+X, where X is the number of creature cards in all graveyards.', layer: '7c', affects: (_s, self, o) => self.attachedTo === o.id,
-      apply: (c, s) => { const n = s.players.flatMap((p) => p.graveyard).filter((id) => getDef(s.objects[id].def).types.includes('Creature')).length; c.power += n; c.toughness += n; },
+      apply: (c, s, self) => { const n = s.players.flatMap((p) => p.graveyard).filter((id) => getDef(s.objects[id].def).types.includes('Creature')).length; c.power += n + (self.counters.hone ?? 0); c.toughness += n; },
     }],
     activated: [equip('{2}')],
     triggers: [etb('Living weapon (create a 0/0 Germ and attach this to it).', (c) => { const [g] = makeTokens(c.s, 'token-germ', c.controller); if (g !== undefined) attach(c.s, c.sourceId, g); })],
@@ -485,19 +456,13 @@ export const NOV1_B: CardDef[] = [
         sacrifice(c.s, pick);
       }),
     ],
-    statics: [{ text: 'Molten Man gets +1/+1 for each Mountain you control.', layer: '7c', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { const n = controls(s, self.controller, (o) => hasSubtype(o, 'Mountain')).length; c.power += n; c.toughness += n; } }],
+    statics: [{ text: 'Molten Man gets +1/+1 for each Mountain you control.', layer: '7c', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { const n = controls(s, self.controller, (o) => hasSubtype(o, 'Mountain')).length; c.power += n + (self.counters.hone ?? 0); c.toughness += n; } }],
   }),
   card('stx-117', { // Tome Shredder
     activated: [{
-      text: '{T}, Exile an instant or sorcery card from your graveyard: Put a +1/+1 counter on this creature.', cost: { tap: true },
-      condition: (s, self) => s.players[self.controller].graveyard.some((id) => isInstantOrSorcery(s.objects[id])),
-      resolve: (c) => {
-        const opts = c.s.players[c.controller].graveyard.filter((id) => isInstantOrSorcery(c.s.objects[id]));
-        if (!opts.length) return;
-        const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Exile an instant or sorcery card from your graveyard', options: opts, min: 1, max: 1 });
-        moveObject(c.s, pick, 'exile');
-        counterOn(c.s, c.sourceId);
-      },
+      text: '{T}, Exile an instant or sorcery card from your graveyard: Put a +1/+1 counter on this creature.',
+      cost: { tap: true, exile: { count: 1, zone: 'graveyard', prompt: 'Exile an instant or sorcery card from your graveyard', filter: (_s, o) => isInstantOrSorcery(o) } },
+      resolve: (c) => counterOn(c.s, c.sourceId),
     }],
   }),
   card('tdm-263', { ...tappedLand(), activated: [mana('R', 'W', 'B')] }), // Nomad Outpost
@@ -513,6 +478,7 @@ export const NOV1_B: CardDef[] = [
       text: 'Whenever you scry or surveil, look at the top card of your library. You may cast that card without paying its mana cost. Do this only once each turn.',
       on: (s, e, self) => e.kind === 'scry' && e.player === self.controller && !s.turnFlags[`planetarium:${self.id}`],
       resolve: (c) => {
+        if (c.s.turnFlags[`planetarium:${c.sourceId}`]) return;
         const top = c.s.players[c.controller].library[0];
         if (top === undefined) return;
         const d = getDef(c.s.objects[top].def);
@@ -552,7 +518,7 @@ export const NOV1_B: CardDef[] = [
       text: 'Whenever Donatello deals combat damage to a player, create a token that\'s a copy of target artifact you control.',
       on: (_s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === self.id,
       targets: [T.where('Target artifact you control', (s, o, ctl) => o.controller === ctl && isArtifactObj(s, o))],
-      resolve: (c) => { const id = firstObj(c); if (id !== undefined) makeTokens(c.s, c.s.objects[id].def, c.controller); },
+      resolve: (c) => { const id = firstObj(c); if (id !== undefined) copyPermanent(c.s, c.s.objects[id], c.controller); },
     }],
   }),
   card('tmt-38', { triggers: [{ text: 'Whenever an artifact you control enters, put a +1/+1 counter on Donatello.', on: anotherEnters((s, o) => isArtifactObj(s, o)), resolve: (c) => counterOn(c.s, c.sourceId) }] }), // Donatello, Way with Machines
@@ -584,9 +550,15 @@ function populateCopy(c: Parameters<typeof connive>[0]): void {
   if (!toks.length) return;
   const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Populate: choose a creature token to copy', options: toks, min: 1, max: 1 });
   const src = c.s.objects[pick];
-  for (const id of makeTokens(c.s, src.def, c.controller)) if (src.memory) c.s.objects[id].memory = { ...src.memory };
+  copyPermanent(c.s, src, c.controller);
 }
 
 register(...NOV1_B);
 
 void [allTargets, castThisTurn, equipped];
+
+registerSpecial('forayDamage', {
+  text: () => 'Foray of Orcs: the amassed Army deals its power in damage',
+  targets: () => [T.creatureOpponentControls()],
+  resolve: (c, data) => { const army = Number(data.army); dealDamage(c.s, srcSnap(c), c.targets[0][0], exists(c.s, army, 'battlefield') ? chars(c.s, obj(c.s, army)).power : Number(data.power)); },
+});

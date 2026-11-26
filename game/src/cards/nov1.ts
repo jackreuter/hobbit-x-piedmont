@@ -1,3 +1,4 @@
+import { changeController } from '../engine/effects';
 // Cards from the draft of 2026-11-01 (part 1), plus the tokens they make.
 import type { CardDef, StaticDef, TriggerDef } from '../engine/def';
 import {
@@ -30,7 +31,7 @@ export const NOV1_TOKENS: CardDef[] = [
   tok('token-stone-boulder', 'Stone Boulder', [], ['Artifact', 'Creature'], ['Wall'], 3, 1, { keywords: ['defender'] }),
   // An X/X token: its size is remembered when it's made.
   tok('token-treefolk', 'Treefolk', ['G'], ['Creature'], ['Treefolk'], 0, 0, {
-    statics: [{ text: 'X/X', layer: '7b', affects: (_s, self, o) => self.id === o.id, apply: (c, _s, self) => { c.power = Number(self.memory?.x ?? 0); c.toughness = Number(self.memory?.x ?? 0); } }],
+    variableTokenPT: true,
   }),
   tok('token-clue', 'Clue', [], ['Artifact'], ['Clue'], undefined, undefined, {
     activated: [{ text: '{2}, Sacrifice this token: Draw a card.', cost: { mana: '{2}', sacrificeSelf: true }, resolve: (c) => draw(c.s, c.controller) }],
@@ -63,14 +64,6 @@ const equippedAttacks = (text: string, resolve: Parameters<typeof attacks>[1]): 
   text, on: (s, e, self) => e.kind === 'attacks' && s.objects[self.id]?.attachedTo === e.attacker, resolve,
 });
 /** Sharing a creature type (changelings have them all). */
-const creatureTypes = (o: GameObject): string[] | 'all' => (getDef(o.def).text ?? '').startsWith('Changeling') ? 'all' : [...(getDef(o.def).subtypes ?? []), ...(o.extraSubtypes ?? [])];
-const shareType = (a: GameObject, b: GameObject) => {
-  const x = creatureTypes(a), y = creatureTypes(b);
-  if (x === 'all') return y === 'all' || y.length > 0;
-  if (y === 'all') return x.length > 0;
-  return x.some((t) => y.includes(t));
-};
-
 // ---------- the cards ----------
 
 export const NOV1_A: CardDef[] = [
@@ -120,7 +113,7 @@ export const NOV1_A: CardDef[] = [
       text: 'Each creature gets +1/+1 for each other creature that shares a creature type with it.', layer: '7c',
       affects: (s, _self, o) => isCreatureObj(s, o),
       apply: (c, s, _self, o) => {
-        const n = s.battlefield.filter((id) => id !== o.id && getDef(s.objects[id].def).types.includes('Creature') && shareType(o, s.objects[id])).length;
+        const n = s.battlefield.filter((id) => id !== o.id && chars(s, s.objects[id]).types.includes('Creature') && c.subtypes.some(t => chars(s, s.objects[id]).subtypes.includes(t))).length;
         c.power += n; c.toughness += n;
       },
     }],
@@ -148,7 +141,7 @@ export const NOV1_A: CardDef[] = [
   }),
   card('eoc-137', { // Everflowing Chalice
     kicker: { cost: '{2}', multi: true },
-    onResolve: (s, id, item) => { if (item.extra?.kicked) addCounters(s, id, 'charge', item.extra.kicked); },
+    kickerCounter: 'charge',
     activated: [{ text: '{T}: Add {C} for each charge counter on this artifact.', cost: { tap: true }, mana: { produce: ['C'], amount: (_s, self) => self.counters.charge ?? 0 } }],
   }),
   card('fra-199', { // Koth of the Homestead
@@ -209,7 +202,7 @@ export const NOV1_A: CardDef[] = [
     }],
   }),
   card('hob-13', { // Esgaroth Garrison
-    statics: [{ text: 'Power equal to the number of creatures you control', layer: '7b', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = s.battlefield.filter((id) => s.objects[id].controller === self.controller && getDef(s.objects[id].def).types.includes('Creature')).length; } }],
+    statics: [{ text: 'Power equal to the number of creatures you control', layer: '7a', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = s.battlefield.filter((id) => s.objects[id].controller === self.controller && chars(s, s.objects[id]).types.includes('Creature')).length; } }],
     triggers: [etb('When this creature enters, recruit.', (c) => recruit(c))],
   }),
   card('hob-130', { // Nasty Little Rabbit
@@ -364,21 +357,20 @@ export const NOV1_A: CardDef[] = [
     }],
     adventure: {
       spell: {
-        targets: [T.where('Target nonland permanent', (s, o) => !isLandObj(s, o)), T.where('Another target nonland permanent that shares a card type', (s, o) => !isLandObj(s, o))],
+        targets: [T.where('Target nonland permanent', (s, o) => !isLandObj(s, o)), { ...T.where('Another target nonland permanent that shares a card type', (s, o) => !isLandObj(s, o)), selectionFilter: (s, t, groups) => { const a = groups[0]?.[0]; return !!a && a.kind === 'object' && t.kind === 'object' && a.id !== t.id && !!s.objects[a.id] && !!s.objects[t.id] && chars(s, obj(s, a.id)).types.some(type => chars(s, obj(s, t.id)).types.includes(type)); } }],
         resolve: (c) => {
           const a = firstObj(c, 0), b = firstObj(c, 1);
           if (a === undefined || b === undefined || a === b) return;
           const A = obj(c.s, a), B = obj(c.s, b);
           if (!chars(c.s, A).types.some((t) => chars(c.s, B).types.includes(t))) return;
           const ca = A.controller;
-          A.controller = B.controller; B.controller = ca;
-          A.controlSince = c.s.turn; B.controlSince = c.s.turn;
+          changeController(c.s, a, B.controller); changeController(c.s, b, ca);
         },
       },
     },
   }),
   card('hob-45', { triggers: [etb('When this creature enters, recruit.', (c) => recruit(c))] }), // Long Lake Nuisance
-  card('hob-49', { // Most Decrepit Old Bird // Speak Secrets
+  card('hob-49', { statics: [{ text: 'Threshold — +1/+1', layer: '7c', affects: (s, self, o) => self.id === o.id && s.players[self.controller].graveyard.length >= 7, apply: c => { c.power++; c.toughness++; } }], // Most Decrepit Old Bird // Speak Secrets
     adventure: {
       spell: {
         resolve: (c) => {
@@ -409,7 +401,7 @@ export const NOV1_A: CardDef[] = [
       etb('When this enters, return target creature card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targets: [TT.creatureCardInYourGraveyard()] }),
       {
         text: 'Whenever a creature card leaves your graveyard, amass Goblins 1.',
-        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'graveyard' && e.obj.owner === self.controller && getDef(e.obj.def).types.includes('Creature'),
+        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'graveyard' && e.obj.owner === self.controller && e.obj.types.includes('Creature'),
         resolve: (c) => void amass(c, 'Goblin', 1),
       },
     ],

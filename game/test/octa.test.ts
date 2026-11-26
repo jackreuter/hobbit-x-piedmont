@@ -1,3 +1,4 @@
+import type { Question } from '../src/engine/types';
 // One test per card: the October drafts, part 1.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
@@ -96,7 +97,9 @@ describe('October cards (part 1)', () => {
   it('Twist Reality: counter a spell, or manifest dread (a 2/2)', () => {
     let s = scenario({ p0: { battlefield: [U, U, U], hand: ['dsk-77'], library: ['hob-133', W] } });
     s = settle(cast(s, 0, 'dsk-77', { mode: 1 }), [first]);
-    expect(count(s, 0, 'token-manifest')).toBe(1);
+    expect(count(s, 0, 'hob-133')).toBe(1);
+    expect(obj(s, on(s, 0, 'hob-133')).faceDown).toBe(true);
+    expect(pt(s, on(s, 0, 'hob-133'))).toEqual([2, 2]);
     expect(s.players[0].graveyard.length).toBe(2);
   });
 
@@ -303,7 +306,7 @@ describe('October cards (part 1)', () => {
     let s = scenario({ p0: { battlefield: [W, W, W, W, W, W, W, W, W], hand: ['hob-29'] } });
     s = settle(cast(s, 0, 'hob-29', { adventure: true, x: 2 }));
     expect(count(s, 0, 'token-dwarf')).toBe(2);
-    s = settle(act(s, 0, { type: 'cast', card: s.players[0].exile[0] }), [0]); // choose Dwarf
+    s = settle(act(s, 0, { type: 'cast', card: s.players[0].exile[0] }), [(q: Question) => q.kind === 'option' ? q.options.indexOf('Dwarf') : 0]); // choose Dwarf
     expect(pt(s, mine(s, 0, 'token-dwarf')[0])).toEqual([4, 4]);
   });
 

@@ -18,7 +18,7 @@ describe('Nov 1 cards (part 2)', () => {
     s = settle(cast(s, 0, 'hob-70'), [0]); // odd
     s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 200, true);
     s = cast(s, 1, 'cn2-157', { targets: [[tgt(on(s, 0, 'hob-70'))]] });
-    s = act(s, 1, { type: 'pass' });
+    expect(s.pending?.kind).toBe('question'); // choose the mode before responses
     s = settle(s, [1]); // drain 2
     expect(s.players[1].life).toBe(18);
   });
@@ -203,7 +203,7 @@ describe('Nov 1 cards (part 2)', () => {
 
   it('Foray of Orcs: amass Orcs 2, then that much damage', () => {
     let s = scenario({ p0: { battlefield: [R, R, R, R], hand: ['ltr-128'] }, p1: { battlefield: ['hob-130'] } });
-    s = settle(cast(s, 0, 'ltr-128', { targets: [[tgt(on(s, 1, 'hob-130'))]] }));
+    s = settle(cast(s, 0, 'ltr-128'), [pick(on(s, 1, 'hob-130'))]);
     expect(count(s, 1, 'hob-130')).toBe(0);
     expect(pt(s, on(s, 0, 'token-army'))).toEqual([2, 2]);
   });
@@ -389,7 +389,10 @@ describe('Nov 1 cards (part 2)', () => {
 
   it('Tome Shredder: exile an instant or sorcery from the graveyard for a counter', () => {
     let s = scenario({ p0: { battlefield: ['stx-117'], graveyard: ['cn2-157'] } });
-    s = settle(activate(s, 0, 'stx-117', 0));
+    s = activate(s, 0, 'stx-117', 0, { exile: [find(s, 0, 'graveyard', 'cn2-157')] });
+    expect(s.players[0].graveyard).toHaveLength(0);
+    expect(s.players[0].exile).toHaveLength(1);
+    s = settle(s);
     expect(obj(s, on(s, 0, 'stx-117')).counters['+1/+1']).toBe(1);
     expect(inZone(s, 0, 'exile', 'cn2-157')).toBe(true);
   });

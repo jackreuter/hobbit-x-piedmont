@@ -32,14 +32,14 @@ describe('spell copies', () => {
     let s = scenario({ p0: { battlefield: [...lands(G, 2), ...lands(U, 2), 'hob-133', 'hob-130', 'hob-130'] } });
     s = scenario({ p0: { battlefield: [...lands(G, 2), ...lands(U, 2), 'hob-133', 'hob-130', 'hob-130'], hand: ['ltc-499'] } });
     const rabbits = mine(s, 0, 'hob-130');
-    s = settle(cast(s, 0, 'ltc-499', { targets: [[tgt(on(s, 0, 'hob-133'))]] }), [rabbits, false]);
+    s = settle(cast(s, 0, 'ltc-499', { targets: [[tgt(on(s, 0, 'hob-133'))]] }), [true, rabbits, false]);
     expect(count(s, 0, 'hob-133')).toBe(3);
     expect(rabbits.every((id) => obj(s, id).tapped)).toBe(true);
   });
 
   it('Rally the Galadhrim: declining conspire makes one copy', () => {
     let s = scenario({ p0: { battlefield: [...lands(G, 2), ...lands(U, 2), 'hob-133', 'hob-130', 'hob-130'], hand: ['ltc-499'] } });
-    s = settle(cast(s, 0, 'ltc-499', { targets: [[tgt(on(s, 0, 'hob-133'))]] }), [[]]);
+    s = settle(cast(s, 0, 'ltc-499', { targets: [[tgt(on(s, 0, 'hob-133'))]] }), [false]);
     expect(count(s, 0, 'hob-133')).toBe(2);
   });
 

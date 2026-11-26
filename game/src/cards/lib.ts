@@ -1,10 +1,13 @@
+import { orderCards } from '../engine/effects';
+import { copyPermanent } from '../engine/effects';
+import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
 import type { ActivatedDef, CardDef, Chars, Ctx, StaticDef, TargetSpec, TriggerDef } from '../engine/def';
 import { addCounters, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
 import { payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { shuffle } from '../engine/rng';
-import { getDef } from '../engine/registry';
+import { getDef, registerSpecial } from '../engine/registry';
 import { chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
 import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
 import data from './data.json';
@@ -40,7 +43,7 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
 // ---------- shared pieces ----------
 
 /** Subtype check on printed types (safe to use inside static abilities). */
-export const hasSubtype = (o: GameObject, t: string) => (getDef(o.def).subtypes ?? []).includes(t) || (o.extraSubtypes ?? []).includes(t);
+export const hasSubtype = (o: GameObject, t: string) => (/^Changeling\b/.test(getDef(o.def).text ?? '') && CREATURE_TYPES.includes(t)) || (getDef(o.def).subtypes ?? []).includes(t) || (o.extraSubtypes ?? []).includes(t);
 export const controls = (s: GameState, p: PlayerId, pred: (o: GameObject) => boolean) =>
   s.battlefield.map((id) => s.objects[id]).filter((o) => o.controller === p && pred(o));
 
@@ -138,7 +141,7 @@ export function populate(c: Ctx): void {
   const toks = c.s.battlefield.filter((id) => { const o = c.s.objects[id]; return o.token && o.controller === c.controller && isCreatureObj(c.s, o); });
   if (!toks.length) return;
   const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Populate: choose a creature token to copy', options: toks, min: 1, max: 1 });
-  makeTokens(c.s, c.s.objects[pick].def, c.controller);
+  copyPermanent(c.s, c.s.objects[pick], c.controller);
 }
 
 /** Mill n cards. Returns the cards milled (their new ids). */
@@ -215,7 +218,7 @@ export const hasType = (o: GameObject, t: string) => getDef(o.def).types.include
 export const counterOn = (s: GameState, id: ObjId | undefined | null, n = 1, kind = '+1/+1') => { if (id != null && exists(s, id, 'battlefield')) addCounters(s, id, kind, n); };
 export const landCount = (s: GameState, p: PlayerId) => s.battlefield.filter((id) => s.objects[id].controller === p && hasType(s.objects[id], 'Land')).length;
 export const ferocious = (s: GameState, p: PlayerId) => controls(s, p, (o) => isCreatureObj(s, o) && chars(s, o).power >= 4).length > 0;
-export const creatureDiedThisTurn = (s: GameState) => s.turnLog.some((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && getDef(e.obj.def).types.includes('Creature'));
+export const creatureDiedThisTurn = (s: GameState) => s.turnLog.some((e) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.types.includes('Creature'));
 export const spellsCastThisTurn = (s: GameState, p: PlayerId) => s.turnLog.filter((e) => e.kind === 'cast' && e.controller === p).length;
 /** A card's printed mana value. */
 export function mvOf(def: string): number {
@@ -231,13 +234,14 @@ export function toBottomRandom(s: GameState, p: PlayerId, ids: ObjId[]): void {
 }
 
 /** Look at the top n; you may take up to `take` matching cards into your hand; the rest go to the bottom (or graveyard). */
-export function lookAndTake(c: Ctx, n: number, pred: (o: GameObject) => boolean, prompt: string, take = 1, rest: 'bottom' | 'graveyard' = 'bottom'): ObjId[] {
+export function lookAndTake(c: Ctx, n: number, pred: (o: GameObject) => boolean, prompt: string, take = 1, rest: 'bottom' | 'graveyard' | 'ordered-bottom' = 'bottom', mandatory = false): ObjId[] {
   const top = c.s.players[c.controller].library.slice(0, n);
   const ok = top.filter((id) => pred(c.s.objects[id]));
-  const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt, options: ok, min: 0, max: Math.min(take, ok.length), reveal: top });
+  const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt, options: ok, min: mandatory ? Math.min(take, ok.length) : 0, max: Math.min(take, ok.length), reveal: top });
   for (const id of pick) moveObject(c.s, id, 'hand');
   const others = top.filter((id) => !pick.includes(id));
   if (rest === 'graveyard') for (const id of others) moveObject(c.s, id, 'graveyard');
+  else if (rest === 'ordered-bottom') { const lib = c.s.players[c.controller].library; for (const id of orderCards(c, others, 'Order the remaining cards on the bottom (topmost first)')) { lib.splice(lib.indexOf(id), 1); lib.push(id); } }
   else toBottomRandom(c.s, c.controller, others);
   return pick;
 }
@@ -294,7 +298,7 @@ export function counterUnlessPays(c: Ctx, n: number, i = 0): void {
 
 /** Exile a permanent until the source leaves the battlefield (remembered on the source). */
 export function exileUntilLeaves(c: Ctx, id: ObjId | undefined): void {
-  if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+  if (id === undefined || !exists(c.s, id, 'battlefield') || !exists(c.s, c.sourceId, 'battlefield')) return;
   const owner = obj(c.s, id).owner;
   const n = moveObject(c.s, id, 'exile');
   const src = c.s.objects[c.sourceId];
@@ -311,7 +315,7 @@ export function returnHeld(c: Ctx): void {
 /** "Exile ... until this leaves the battlefield" as a pair of triggers. */
 export const oRing = (text: string, spec: TargetSpec): TriggerDef[] => [
   etb(text, (c) => exileUntilLeaves(c, firstObj(c)), { targets: [spec] }),
-  leaves('When this leaves the battlefield, the exiled card returns.', (c) => returnHeld(c)),
+
 ];
 
 /** A one-shot "damage from your creature" (bite): the creature is the source. */
@@ -335,3 +339,24 @@ export function sneak(cost: string): NonNullable<CardDef['altCosts']> {
 }
 /** Did this permanent enter by having its sneak cost paid (this turn)? */
 export function wasSneaked(s: GameState, o: GameObject | undefined): boolean { return !!o && o.memory?.sneaked === s.turn; }
+
+// Reflexive abilities are put on the stack independently after the parent effect resolves.
+registerSpecial('returnFromGraveyard', {
+  text: () => 'Return target card from your graveyard to the battlefield',
+  targets: data => [TT.cardInGraveyard('Target card to return', (s, o, ctl) => o.owner === ctl &&
+    chars(s, o).types.includes(data.land ? 'Land' : 'Creature') &&
+    (data.maxPower === undefined || chars(s, o).power <= Number(data.maxPower)) &&
+    (data.maxManaValue === undefined || chars(s, o).manaValue <= Number(data.maxManaValue)))],
+  resolve: (c, data) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'battlefield', { controller: c.controller, tapped: !!data.tapped }); },
+});
+registerSpecial('attachCreatedEquipment', {
+  text: () => 'Attach the created Equipment to target creature you control',
+  targets: () => [T.creatureYouControl()],
+  resolve: (c, data) => { const id = firstObj(c); if (id !== undefined) for (const equipment of data.ids as ObjId[]) attach(c.s, equipment, id); },
+});
+
+registerSpecial('shirriffExile', {
+  text: () => 'Exile target creature an opponent controls until Shire Shirriff leaves',
+  targets: () => [T.where('Target creature an opponent controls', (s, o, ctl) => o.controller !== ctl && isCreatureObj(s, o))],
+  resolve: c => exileUntilLeaves(c, firstObj(c)),
+});

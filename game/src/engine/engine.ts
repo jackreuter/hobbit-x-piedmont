@@ -1,9 +1,10 @@
+import { crewPower } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import { spellParts, spellTargets } from './spells';
 import { canAttach, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, phaseIn, sacrificeQuiet } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, phaseIn, sacrificeQuiet, tap } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
@@ -11,7 +12,7 @@ import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
   chars, createObject, emit, leavingTogether, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
-  snapshot, summoningSick,
+  snapshot, summoningSick, withEntryChoices,
 } from './state';
 import type {
   Decision, GameObject, GameState, ManaRestriction, ManaType, ObjId, PendingTrigger, PlayerId, Question, StackItem, Step, Target, Task, ZoneName,
@@ -28,7 +29,8 @@ export type Action =
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
   }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; crew?: ObjId[] }
+  | { type: 'turnFaceUp'; card: ObjId; pay?: ManaPay }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
   | { type: 'attack'; attackers: ObjId[] }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
@@ -100,6 +102,8 @@ class NeedAnswer {
 type Ask = <T>(p: PlayerId, q: Question) => T;
 
 const TASKS: Record<Task['kind'], (s: GameState, ask: Ask, task: Task) => void> = {
+  declareAttackers: (s, ask, task) => { const err = declareAttackers(s, task.attack!.ids, task.attack!.options, ask); if (err) throw new Error(err); },
+  override: (s, _ask, task) => { const err = applyOverride(s, task.override!.player, task.override!.action); if (err) throw new Error(err); },
   cast: castTask,
   mulligan: mulliganTask,
   putTriggers: putTriggersTask,
@@ -140,7 +144,7 @@ function runTask(s: GameState): void {
       throw new NeedAnswer(p, q);
     };
     try {
-      TASKS[task.kind](draft, ask, task);
+      withEntryChoices(draft, ask, () => TASKS[task.kind](draft, ask, task));
     } catch (e) {
       if (!(e instanceof NeedAnswer)) throw e;
       const forced = forcedAnswer(e.question);
@@ -247,16 +251,27 @@ function putTriggersTask(s: GameState, ask: Ask): void {
         });
       }
       const t = mine.splice(i, 1)[0];
-      const specs = t.special ? [] : getDef(t.def).triggers![t.ability].targets ?? [];
+      const trigger = t.special ? undefined : getDef(t.def).triggers![t.ability];
+      let mode: number | undefined;
+      let modeKey: string | undefined;
+      if (trigger?.modes) {
+        modeKey = trigger.modeOnce ? `${t.sourceId}:${t.ability}:${trigger.modeOnce === 'turn' ? s.turn : 'source'}` : undefined;
+        const used = modeKey ? s.modalChoices?.[modeKey] ?? [] : [];
+        const options = trigger.modes.map((m, i) => ({ m, i })).filter(({ m, i }) => !used.includes(i) && (m.targets ?? []).every(spec => targetCandidates(s, spec, t.controller, t.sourceId).length >= (spec.min ?? 1)));
+        if (!options.length) continue;
+        mode = options[ask<number>(t.controller, { kind: 'option', prompt: 'Choose one', options: options.map(x => x.m.text) })].i;
+      }
+      const specs = t.special ? getSpecial(t.special.name).targets?.(t.special.data) ?? [] : (mode !== undefined ? trigger!.modes![mode].targets : trigger!.targetsFor?.(t.event) ?? trigger!.targets) ?? [];
       const targets = chooseTargets(s, ask, specs, t.controller, t.sourceId, { def: t.def, text: triggerText(t) });
       if (!targets) {
         log(s, `${triggerText(t).replace(/\.$/, '')}: no legal targets, so it does nothing`);
         continue;
       }
+      if (modeKey && mode !== undefined) { s.modalChoices ??= {}; (s.modalChoices[modeKey] ??= []).push(mode); }
       const id = s.nextId++;
       s.stack.push({
         id, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
-        controller: t.controller, targets, source: t.source, event: t.event, special: t.special,
+        controller: t.controller, targets, mode, source: t.source, event: t.event, special: t.special,
       });
       log(s, `${triggerText(t)} (triggered)`);
       emitTargeted(s, id, t.controller, targets);
@@ -269,15 +284,27 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
   if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
 }
 
+registerSpecial('enlistPower', {
+  text: () => 'Enlist — add the enlisted creature’s power until end of turn',
+  resolve: (c, data) => {
+    const enlisted = c.s.objects[Number(data.creature)];
+    const power = enlisted?.zone === 'battlefield' ? chars(c.s, enlisted).power : Number(data.power);
+    if (exists(c.s, c.sourceId, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'pt', objs: [c.sourceId], power: Math.max(0, power), toughness: 0, until: 'eot', timestamp: c.s.timestamp++ });
+  },
+});
+
+registerSpecial('conspireCopy', {
+  text: () => 'Conspire — copy this spell; you may choose new targets',
+  resolve: (c, data) => { copySpell(c, Number(data.stackId), c.controller); },
+});
+
 registerSpecial('quickReflexes', {
   text: () => 'Whenever this creature becomes tapped, it deals damage equal to its power to up to one target creature',
-  resolve: (ctx, d) => {
-    const id = Number(d.id);
-    const o = ctx.s.objects[id];
-    if (!o || o.zone !== 'battlefield') return;
-    const opts = ctx.s.battlefield.filter((x) => { const t = ctx.s.objects[x]; return chars(ctx.s, t).types.includes('Creature') && !protectedFrom(ctx.s, t, ctx.controller) && (t.controller === ctx.controller || !hasKw(ctx.s, t, 'hexproof')); });
-    const [pick] = ctx.ask<ObjId[]>(ctx.controller, { kind: 'objects', prompt: `${getDef(o.def).name} deals ${chars(ctx.s, o).power} damage to up to one target creature`, options: opts, min: 0, max: Math.min(1, opts.length) });
-    if (pick !== undefined) dealDamage(ctx.s, snapshot(ctx.s, o), { kind: 'object', id: pick }, chars(ctx.s, o).power);
+  targets: () => [{ prompt: 'Up to one target creature', min: 0, max: 1, filter: (s, t) => t.kind === 'object' && !!s.objects[t.id] && isCreature(s, obj(s, t.id)) }],
+  resolve: (ctx) => {
+    const source = 'tapped' in ctx.source ? snapshot(ctx.s, ctx.source) : ctx.source;
+    const target = ctx.targets[0]?.[0];
+    if (target) dealDamage(ctx.s, source, target, source.power);
   },
 });
 
@@ -313,7 +340,7 @@ registerSpecial('ward', {
 function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: PlayerId, sourceId: ObjId, from?: { def: string; text: string }): Target[][] | null {
   const out: Target[][] = [];
   for (const spec of specs) {
-    const cands = targetCandidates(s, spec, controller, sourceId);
+    const cands = targetCandidates(s, spec, controller, sourceId, out);
     const min = spec.min ?? 1;
     const max = spec.max ?? 1;
     if (cands.length < min) return null;
@@ -336,6 +363,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   if (item.special) {
     const sp = getSpecial(item.special.name);
     const data = item.special.data;
+    specs = sp.targets?.(data) ?? [];
     fn = (ctx) => sp.resolve(ctx, data);
   } else if (item.kind === 'spell') {
     const sp = spellFace(d, !!item.extra?.adventure).spell;
@@ -344,15 +372,16 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     fn = (mode ?? sp)?.resolve;
   } else if (item.abilityKind === 'triggered') {
     const t = d.triggers![item.ability!];
-    specs = t.targets ?? [];
-    fn = t.resolve;
+    const mode = t.modes?.[item.mode ?? 0];
+    specs = mode?.targets ?? t.targetsFor?.(item.event) ?? t.targets ?? [];
+    fn = (mode ?? t).resolve;
     optional = t.optional;
   } else {
     const a = (item.abilityRef && abilityByRef(item.abilityRef)) || d.activated![item.ability!];
     specs = a.targets ?? [];
     fn = a.resolve;
   }
-  const legal = specs.map((sp, i) => (item.targets[i] ?? []).filter((t) => targetLegal(s, sp, t, item.controller, item.obj)));
+  const legal = specs.map((sp, i) => (item.targets[i] ?? []).filter((t) => targetLegal(s, sp, t, item.controller, item.obj, item.targets)));
   const hadTargets = item.targets.some((l) => l.length > 0);
   const fizzle = hadTargets && legal.every((l) => l.length === 0);
   s.stack.pop();
@@ -392,7 +421,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
       log(s, `${d.name} resolves`);
       const host = legal[0]?.[0];
       if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.entersAttacking) s.turnFlags[`sneak:${item.obj}`] = true; // "if its sneak cost was paid"
-      const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller });
+      const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller, memory: { x: item.extra?.x ?? 0, kicked: item.extra?.kicked ?? 0, ...(item.extra?.nonlegendary ? { nonlegendary: 1 } : {}) }, ...(d.subtypes?.includes('Aura') && host?.kind === 'object' ? { attachedTo: host.id } : {}) });
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object' && canAttach(s, s.objects[n], obj(s, host.id))) s.objects[n].attachedTo = host.id;
       if (n !== null) {
         const o = s.objects[n];
@@ -422,6 +451,10 @@ function resolveTopTask(s: GameState, ask: Ask): void {
     }
   } else if (!fizzle) {
     if (!optional || ask<boolean>(item.controller, { kind: 'yesno', prompt: optional })) fn?.(ctx);
+    if (d.saga && item.abilityKind === 'triggered' && item.ability !== undefined) {
+      const chapter = d.saga[item.ability - ((d.triggers?.length ?? 0) - d.saga.length)];
+      if (chapter) emit(s, { kind: 'chapterResolved', source: item.source!, controller: item.controller, final: chapter.at.includes(sagaFinal(d)) });
+    }
   }
   s.priority = s.active;
   s.passes = 0;
@@ -489,7 +522,8 @@ function beginStep(s: GameState): void {
       phaseIn(s, a);
       for (const id of s.battlefield) {
         const o = s.objects[id];
-        if (o.controller === a && !chars(s, o).noUntap) o.tapped = false;
+        if (o.controller === a && !chars(s, o).noUntap && o.memory?.skipUntapPlayer !== a) o.tapped = false;
+        if (o.memory?.skipUntapPlayer === a) delete o.memory.skipUntapPlayer;
       }
       nextStep(s);
       return;
@@ -557,7 +591,7 @@ function beginStep(s: GameState): void {
 }
 
 function nextStep(s: GameState): void {
-  for (const p of s.players) { p.manaPool = emptyPool(); p.restricted = undefined; }
+  for (const p of s.players) { p.manaPool = emptyPool(); p.restricted = undefined; p.treasurePool = undefined; }
   for (const p of [0, 1]) delete s.turnFlags[`treasureMana:${p}`];
   if (s.step === 'endCombat') s.combat = null;
   if (s.step === 'endCombat' && s.extraCombats > 0) {
@@ -598,6 +632,11 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
   }
   if (a.type === 'override') {
     if (s.over) return 'game is over';
+    if (a.override.op === 'move' && a.override.to === 'battlefield' && s.objects[a.override.obj] && getDef(s.objects[a.override.obj].def).asEnters) {
+      if (s.task) return 'finish the current choice first';
+      s.task = { kind: 'override', answers: [], override: { player: p, action: a.override } };
+      s.pending = null; return;
+    }
     const err = applyOverride(s, p, a.override);
     if (err) return err;
     // Let state-based actions and triggers react, then priority returns to whoever had it.
@@ -621,6 +660,13 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
     }
     case 'attackers': {
       if (a.type !== 'attack') return 'declare attackers first';
+      if (a.attackers.some(id => s.objects[id] && (getDef(obj(s, id).def).enlist || getDef(obj(s, id).def).exertOnAttack) && !lostAbilities(s, obj(s, id)))) {
+        const err = declareAttackers(structuredClone(s), a.attackers, pend.options);
+        if (err) return err;
+        s.task = { kind: 'declareAttackers', answers: [], attack: { ids: a.attackers, options: pend.options } };
+        s.pending = null;
+        return;
+      }
       return declareAttackers(s, a.attackers, pend.options);
     }
     case 'blockers': {
@@ -643,6 +689,13 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
         case 'playLand': err = playLand(s, p, a.card); break;
         case 'cast': err = cast(s, p, a); break;
         case 'activate': err = activate(s, p, a); break;
+        case 'turnFaceUp': {
+          const o = s.objects[a.card];
+          if (!o || o.zone !== 'battlefield' || o.controller !== p || !o.faceDown || !getDef(o.def).types.includes('Creature')) return 'only a manifested creature card can turn face up';
+          err = payWith(s, p, parseCost(getDef(o.def).cost), a.pay);
+          if (!err) { o.faceDown = false; log(s, `${s.players[p].name} turns ${getDef(o.def).name} face up`); }
+          break;
+        }
         default: return `can't ${a.type} now`;
       }
       if (err) return err;
@@ -690,7 +743,7 @@ function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | unde
   if (ids.length !== spec.count || new Set(ids).size !== ids.length) return spec.prompt;
   for (const id of ids) {
     const so = s.objects[id];
-    if (!so || so.zone !== 'battlefield' || so.controller !== p || id === sourceId || !spec.filter(s, so, sourceId)) return spec.prompt;
+    if (!so || so.zone !== 'battlefield' || so.controller !== p || (spec.another && id === sourceId) || !spec.filter(s, so, sourceId)) return spec.prompt;
   }
   return;
 }
@@ -712,14 +765,16 @@ function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[]
 
 function castTask(s: GameState, ask: Ask, task: Task): void {
   const { player: p, action } = task.cast!;
+  const o = obj(s, action.card), d = getDef(o.def);
+  const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask }) ?? {} : {};
   const selected = chooseSplices(s, ask, p, action.card, (parts) => {
     const trial = structuredClone(s);
     trial.autoPay = true;
-    return !cast(trial, p, { ...action, pay: undefined, splices: parts });
+    return !cast(trial, p, { ...action, pay: undefined, splices: parts }, paid);
   });
   const autoPay = s.autoPay;
   if (selected.length) s.autoPay = true;
-  const error = cast(s, p, { ...action, ...(selected.length ? { pay: undefined } : {}), splices: selected });
+  const error = cast(s, p, { ...action, ...(selected.length ? { pay: undefined } : {}), splices: selected }, paid);
   s.autoPay = autoPay;
   if (error) throw new Error(`Validated cast failed: ${error}`);
 }
@@ -749,7 +804,7 @@ function chooseSplices(s: GameState, ask: Ask, p: PlayerId, source: ObjId,
   return selected;
 }
 
-function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): string | undefined {
+function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, paidCastingCost?: Record<string, number>): string | undefined {
   const o = s.objects[a.card];
   if (!o || !playableZone(s, p, o)) return "you can't cast that card";
   const d = getDef(o.def);
@@ -766,7 +821,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   if (face.spell?.modes) {
     if (a.mode === undefined || !face.spell.modes[a.mode]) return 'choose a mode';
     specs = face.spell.modes[a.mode].targets ?? [];
-  } else specs = face.spell?.targets ?? [];
+  } else specs = ('targetsFor' in (face.spell ?? {}) ? (face.spell as NonNullable<CardDef['spell']>).targetsFor?.(a) : undefined) ?? face.spell?.targets ?? [];
   const targets = a.targets ?? specs.map(() => []);
   const terr = validateTargets(s, specs, targets, p, o.id);
   if (terr) return terr;
@@ -787,6 +842,13 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   const rerr = validateSacrifice(s, p, alt?.returnPermanent, returned, o.id);
   if (rerr) return rerr;
 
+  if (!a.adventure && d.canPayCastingCost && !d.canPayCastingCost(s, p, o.id)) return 'cannot pay the additional casting cost';
+  if (!a.adventure && d.castingCost && paidCastingCost === undefined) {
+    const err = cast(structuredClone(s), p, { ...a, splices: [] }, {});
+    if (err) return err;
+    s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
+    return;
+  }
   if (a.splices === undefined && face.types.some((t) => t === 'Instant' || t === 'Sorcery')
     && s.players[p].hand.some((id) => id !== a.card && getDef(s.objects[id].def).splice)) {
     // Validate payment before starting a resumable casting decision. No cast event or priority yet.
@@ -813,13 +875,14 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p); // (read before it's used up)
   s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id && !(permit?.group && m.group === permit.group));
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
-  const extra: Record<string, number> = {};
+  const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
+  const treasureBefore = s.players[p].treasureSpent ?? 0;
   const perr = payWith(s, p, cost, a.pay, (r) => (r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
   if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) delete s.turnFlags[`affinity:${p}`];
@@ -838,7 +901,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>): 
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
   const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
-  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: face.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
+  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   emitTargeted(s, item.id, p, item.targets);
   return;
 }
@@ -854,6 +918,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const zone = ab.zone ?? 'battlefield';
   if (o.zone !== zone) return "that ability can't be activated from there";
   if (zone === 'battlefield' ? o.controller !== p : o.owner !== p) return "that isn't yours";
+  if (zone === 'battlefield' && Number(o.memory?.detainedUntil ?? -1) >= s.turn) return 'it is detained';
   if (zone === 'battlefield' && chars(s, o).noAbilities) return 'it has no abilities';
   if (ab.sorcery && !sorcerySpeed(s, p)) return 'sorcery speed only';
   if (ab.condition && !ab.condition(s, o)) return "can't activate that now";
@@ -868,14 +933,19 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const sac = a.sacrifice ?? [];
   const serr = validateSacrifice(s, p, c.sacrifice, sac, o.id);
   if (serr) return serr;
-  if (c.payLife && s.players[p].life < c.payLife) return 'not enough life';
+  if (c.payLife && (s.players[p].life < c.payLife || s.turnFlags[`noLifeLoss:${p}`])) return 'not enough life';
   // Crew: tap creatures with enough total power.
   const crew = a.crew ?? [];
   if (c.tapPower) {
     if (new Set(crew).size !== crew.length) return 'choose different creatures to crew';
     for (const id of crew) { const x = s.objects[id]; if (!x || x.zone !== 'battlefield' || x.controller !== p || x.tapped || id === o.id || !isCreature(s, x)) return 'crew with untapped creatures you control'; }
-    if (crew.reduce((n, id) => n + chars(s, obj(s, id)).power, 0) < c.tapPower) return `crew ${c.tapPower}: tap creatures with total power ${c.tapPower} or more`;
+    if (crew.reduce((n, id) => n + crewPower(s, obj(s, id)), 0) < c.tapPower) return `crew ${c.tapPower}: tap creatures with total power ${c.tapPower} or more`;
   } else if (crew.length) return 'there is no crew cost';
+  const toExile = a.exile ?? [];
+  if (c.exile) {
+    if (toExile.length !== c.exile.count || new Set(toExile).size !== toExile.length) return c.exile.prompt;
+    if (toExile.some(id => !s.objects[id] || s.objects[id].zone !== 'graveyard' || s.objects[id].owner !== p || !c.exile!.filter(s, s.objects[id], o.id))) return c.exile.prompt;
+  } else if (toExile.length) return 'there is no exile cost';
   const toDiscard = a.discard ?? [];
   if (c.discard) {
     if (toDiscard.length !== c.discard || new Set(toDiscard).size !== toDiscard.length) return `discard ${c.discard} card${c.discard > 1 ? 's' : ''}`;
@@ -898,13 +968,15 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const source = snapshot(s, o);
   const creature = zone === 'battlefield' && isCreature(s, o);
   const extra: Record<string, number> = {};
-  if (c.tap) { o.tapped = true; emit(s, { kind: 'tapped', id: o.id }); }
+  if (ab.targetPowerX) { const target = targets[0]?.[0]; if (target?.kind === 'object') extra.x = chars(s, obj(s, target.id)).power; }
+  if (c.tap) tap(s, o.id);
   if (c.mana || ab.costFor) {
     const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => r === 'elf' && chars(s, o).subtypes.includes('Elf'));
     if (perr) return perr;
   }
   if (ab.isEquip) s.turnFlags[`equipped:${p}`] = true; // (after paying: Kíli makes the first one free)
-  if (c.payLife) s.players[p].life -= c.payLife;
+  if (c.payLife) { s.players[p].life -= c.payLife; emit(s, { kind: 'lifeLoss', player: p, amount: c.payLife }); }
+  for (const id of toExile) moveObject(s, id, 'exile');
   for (const id of toDiscard) discard(s, id);
   if (c.removeCounter) o.counters[c.removeCounter.counter] -= c.removeCounter.count;
   for (const id of sac) {
@@ -914,13 +986,13 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     sacrificeQuiet(s, id);
   }
   if (c.addCounter) o.counters[c.addCounter.counter] = (o.counters[c.addCounter.counter] ?? 0) + c.addCounter.count;
-  for (const id of crew) obj(s, id).tapped = true;
+  for (const id of crew) tap(s, id);
   if (c.sacrificeSelf) sacrificeQuiet(s, o.id);
   let cycled: ObjId | null = null;
   if (c.discardSelf) {
     log(s, `${s.players[p].name} discards ${d.name}`);
     cycled = moveObject(s, o.id, 'graveyard');
-    emit(s, { kind: 'discard', player: p, card: source });
+    emit(s, { kind: 'discard', player: p, card: source, newId: cycled });
   }
   if (c.exileSelf) { const n = moveObject(s, o.id, 'exile'); if (n !== null) extra.exiledAs = n; }
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
@@ -934,10 +1006,10 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     const pl = s.players[p];
     const add = (k: ManaType, n: number) => {
       pl.manaPool[k] += n;
+      if (c.sacrificeSelf && source.subtypes.includes('Treasure')) { pl.treasurePool ??= {}; pl.treasurePool[k] = (pl.treasurePool[k] ?? 0) + n; }
       if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
     };
     if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
-    if (c.sacrificeSelf && source.subtypes?.includes('Treasure')) s.turnFlags[`treasureMana:${p}`] = true; // Smaug, Wicked Worm
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -956,7 +1028,8 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
 // ---------------------------------------------------------------------------
 // Targeting
 
-export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controller: PlayerId, sourceId: ObjId): boolean {
+export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controller: PlayerId, sourceId: ObjId, groups: Target[][] = []): boolean {
+  if (groups.length && spec.selectionFilter && !spec.selectionFilter(s, t, groups)) return false;
   if (t.kind === 'object') {
     const o = s.objects[t.id];
     if (!o) return false;
@@ -1010,12 +1083,21 @@ export function castWithoutPaying(c: Ctx, id: ObjId, opts: { exileAfter?: boolea
   const d = getDef(o.def);
   if (d.types.includes('Land')) return false;
   const p = c.controller;
+  if (d.canPayCastingCost && !d.canPayCastingCost(s, p, id)) return false;
   const sp = d.spell;
   let mode: number | undefined;
   if (sp?.modes) mode = c.ask<number>(p, { kind: 'option', prompt: `${d.name}: choose a mode`, options: sp.modes.map((m) => m.text) });
-  const specs = (sp?.modes ? sp.modes[mode ?? 0].targets : sp?.targets) ?? [];
+  const specs = (sp?.modes ? sp.modes[mode ?? 0].targets : sp?.targetsFor?.({}) ?? sp?.targets) ?? [];
   const targets = chooseTargets(s, c.ask, specs, p, id, undefined);
   if (!targets) { log(s, `${d.name} has no legal targets, so it can't be cast`); return false; }
+  const additional = d.castingCost?.({ ...c, source: o, sourceId: id, targets }) ?? {};
+  if (d.additionalCost?.sacrifice) {
+    const spec = d.additionalCost.sacrifice;
+    const options = s.battlefield.filter(x => obj(s, x).controller === p && (!spec.another || x !== id) && spec.filter(s, obj(s, x), id));
+    if (options.length < spec.count) return false;
+    const chosen = c.ask<ObjId[]>(p, { kind: 'objects', prompt: spec.prompt, options, min: spec.count, max: spec.count });
+    for (const x of chosen) sacrificeQuiet(s, x);
+  }
   const canSplice = d.types.some((t) => t === 'Instant' || t === 'Sorcery');
   const spliceCost = (parts: NonNullable<CastAction['splices']>) => {
     let cost = parseCost('');
@@ -1030,34 +1112,36 @@ export function castWithoutPaying(c: Ctx, id: ObjId, opts: { exileAfter?: boolea
   }) : [];
   const autoPay = s.autoPay;
   s.autoPay = true;
+  const treasureBefore = s.players[p].treasureSpent ?? 0;
   const paid = payMana(s, p, spliceCost(parts));
   s.autoPay = autoPay;
   if (!paid) return false;
   const splices = parts.map((part) => ({ def: s.objects[part.card].def, mode: part.mode }));
   const card = moveObject(s, id, 'stack', { controller: p })!;
-  const extra: Record<string, number> = { free: 1, ...(d.cost?.includes('{X}') ? { x: 0 } : {}) };
+  const extra: Record<string, number> = { ...additional, free: 1, ...(d.cost?.includes('{X}') ? { x: 0 } : {}) };
   if (opts.exileAfter) extra.flashback = 1; // "if it would be put into a graveyard, exile it instead"
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...parts.flatMap((part) => part.targets)], splices, mode, extra };
   s.stack.push(item);
   for (const part of splices) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${d.name}`);
   log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost`);
-  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types });
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(spliceCost(parts)), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
+  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   emitTargeted(s, item.id, p, item.targets);
   return true;
 }
 
-export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId): Target[] {
+export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][] = []): Target[] {
   const out: Target[] = [];
   for (const p of [0, 1] as PlayerId[]) {
     const t: Target = { kind: 'player', id: p };
-    if (targetLegal(s, spec, t, controller, sourceId)) out.push(t);
+    if (targetLegal(s, spec, t, controller, sourceId, groups)) out.push(t);
   }
   const pool = spec.zone === 'graveyard'
     ? [...s.players[0].graveyard, ...s.players[1].graveyard]
     : spec.zone === 'stack' ? s.stack.filter((i) => i.kind === 'spell').map((i) => i.obj) : s.battlefield;
   for (const id of pool) {
     const t: Target = { kind: 'object', id };
-    if (targetLegal(s, spec, t, controller, sourceId)) out.push(t);
+    if (targetLegal(s, spec, t, controller, sourceId, groups)) out.push(t);
   }
   return out;
 }
@@ -1072,7 +1156,7 @@ function validateTargets(s: GameState, specs: TargetSpec[], given: Target[][], p
     if (list.length < min || list.length > max) return `${spec.prompt}: choose ${min === max ? min : `${min}-${max}`}`;
     const keys = list.map((t) => `${t.kind}:${t.id}`);
     if (new Set(keys).size !== keys.length) return 'same target chosen twice';
-    for (const t of list) if (!targetLegal(s, spec, t, p, sourceId)) return `illegal target for "${spec.prompt}"`;
+    for (const t of list) if (!targetLegal(s, spec, t, p, sourceId, given)) return `illegal target for "${spec.prompt}"`;
   }
   return;
 }
@@ -1087,7 +1171,7 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
   const out: ManaSource[] = [];
   for (const id of s.battlefield) {
     const o = s.objects[id];
-    if (o.controller !== p || o.tapped) continue;
+    if (o.controller !== p || o.tapped || Number(o.memory?.detainedUntil ?? -1) >= s.turn) continue;
     if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) continue;
     if (chars(s, o).noAbilities) continue;
     for (const { ab } of activatedOf(s, o)) {
@@ -1151,6 +1235,7 @@ export function manaCostOf(s: GameState, p: PlayerId, a: Action): ManaCost | nul
     const specs = (sp?.modes ? sp.modes[a.mode ?? 0]?.targets : sp?.targets) ?? [];
     return castCost(s, p, d, a, a.targets ?? specs.map(() => []));
   }
+  if (a.type === 'turnFaceUp') return s.objects[a.card] ? parseCost(getDef(s.objects[a.card].def).cost) : null;
   if (a.type === 'activate') {
     const o = s.objects[a.source];
     const ab = o && activatedOf(s, o)[a.ability]?.ab;
@@ -1212,7 +1297,9 @@ function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | u
   }
   const left = payFrom(use, cost);
   if (!left || Object.values(left).some((n) => n > 0)) return "that mana doesn't pay the cost exactly";
+  const before = { ...pool };
   for (const k of Object.keys(use) as ManaType[]) pool[k] -= use[k];
+  recordManaSpent(s, p, before, pool);
   return;
 }
 
@@ -1220,6 +1307,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   const pl = s.players[p];
   const direct = payFrom(pl.manaPool, cost);
   if (direct) {
+    recordManaSpent(s, p, pl.manaPool, direct);
     pl.manaPool = direct;
     return true;
   }
@@ -1256,7 +1344,10 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   for (let k = 1; k <= Math.min(need, sources.length); k++) {
     const left = search(0, k);
     if (left) {
-      for (const c of chosen) s.objects[c.id].tapped = true;
+      for (const c of chosen) tap(s, c.id);
+      const available = { ...pl.manaPool };
+      for (const c of chosen) available[c.m] += c.amount;
+      recordManaSpent(s, p, available, left);
       pl.manaPool = left;
       return true;
     }
@@ -1291,7 +1382,7 @@ export function possibleBlockers(s: GameState): ObjId[] {
   });
 }
 
-function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string | undefined {
+function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: Ask): string | undefined {
   if (new Set(ids).size !== ids.length) return 'duplicate attacker';
   for (const id of ids) if (!options.includes(id)) return `${nameOf(s, id)} can't attack`;
   // Goad (Fell Beast's Shriek): a goaded creature attacks each combat if able.
@@ -1312,11 +1403,27 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[]): string 
     const o = obj(s, id);
     if (!hasKw(s, o, 'vigilance')) { o.tapped = true; emit(s, { kind: 'tapped', id }); }
   }
+  if (ask) for (const id of ids) {
+    const o = obj(s, id), d = getDef(o.def);
+    if (lostAbilities(s, o)) continue;
+    if (d.exertOnAttack && ask<boolean>(o.controller, { kind: 'yesno', prompt: `Exert ${d.name}?` })) {
+      o.memory = { ...(o.memory ?? {}), skipUntapPlayer: o.controller };
+      emit(s, { kind: 'exert', source: snapshot(s, o), controller: o.controller });
+    }
+    if (d.enlist) {
+      const options = s.battlefield.filter(x => { const candidate = obj(s, x); return !ids.includes(x) && candidate.controller === o.controller && !candidate.tapped && isCreature(s, candidate) && (!summoningSick(s, candidate) || hasKw(s, candidate, 'haste')); });
+      const [chosen] = ask<ObjId[]>(o.controller, { kind: 'objects', prompt: 'Enlist: you may tap a nonattacking creature', options, min: 0, max: Math.min(1, options.length) });
+      if (chosen !== undefined) {
+        tap(s, chosen);
+        s.triggerQueue.push({ def: o.def, ability: -1, controller: o.controller, sourceId: id, source: snapshot(s, o), event: { kind: 'attacks', attacker: id, controller: o.controller }, special: { name: 'enlistPower', data: { creature: chosen, power: chars(s, obj(s, chosen)).power } } });
+      }
+    }
+  }
   if (ids.length) log(s, `${s.players[s.active].name} attacks with ${ids.map((i) => nameOf(s, i)).join(', ')}`);
   for (const id of ids) emit(s, { kind: 'attacks', attacker: id, controller: s.active });
   if (ids.length) {
     const totalPower = ids.reduce((n, id) => n + chars(s, obj(s, id)).power, 0);
-    emit(s, { kind: 'attackersDeclared', controller: s.active, attackers: [...ids], totalPower });
+    emit(s, { kind: 'attackersDeclared', controller: s.active, attackers: [...ids], totalPower, attackerSnapshots: ids.map(id => snapshot(s, obj(s, id))) });
   }
   return;
 }
@@ -1516,3 +1623,14 @@ function checkSBA(s: GameState): boolean {
 }
 
 export type { Decision };
+
+/** Mana identity survives floating; spend Treasure mana first within each chosen color. */
+function recordManaSpent(s: GameState, p: PlayerId, before: Record<ManaType, number>, after: Record<ManaType, number>): void {
+  const pl = s.players[p];
+  if (!pl.treasurePool) return;
+  for (const k of Object.keys(before) as ManaType[]) {
+    const spent = Math.min(pl.treasurePool[k] ?? 0, Math.max(0, before[k] - after[k]));
+    pl.treasurePool[k] = (pl.treasurePool[k] ?? 0) - spent;
+    pl.treasureSpent = (pl.treasureSpent ?? 0) + spent;
+  }
+}

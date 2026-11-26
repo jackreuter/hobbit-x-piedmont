@@ -43,37 +43,37 @@ export function loseLife(s: GameState, p: PlayerId, n: number): void {
   emit(s, { kind: 'lifeLoss', player: p, amount: n });
 }
 
-export function dealDamage(s: GameState, source: Snapshot, target: Target, amount: number, combat = false): void {
-  if (amount <= 0) return;
+export function dealDamage(s: GameState, source: Snapshot, target: Target, amount: number, combat = false): number {
+  if (amount <= 0) return 0;
   const live = s.objects[source.id];
-  if (live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return; // prevented
-  if (s.turnFlags[`preventFrom:${source.controller}`] && (live ? chars(s, live).types : source.types).includes('Creature')) return; // Thwart the Enemy
+  if (!s.turnFlags.noPrevention && live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return 0; // prevented
+  if (!s.turnFlags.noPrevention && s.turnFlags[`preventFrom:${source.controller}`] && (live ? chars(s, live).types : source.types).includes('Creature')) return 0; // Thwart the Enemy
   // Isengard Unleashed: triple damage to an opponent or their permanents.
   if (s.turnFlags[`triple:${source.controller}`]) {
     const victim = target.kind === 'player' ? target.id : s.objects[target.id]?.controller;
     if (victim !== undefined && victim !== source.controller) amount *= 3;
   }
   // Protection prevents the damage event and any consequences of dealing damage.
-  if (target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller)) return;
+  if (!s.turnFlags.noPrevention && target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller)) return 0;
   // Shelob: remember creatures a Spider damaged this turn (and whose Spider it was).
   if (target.kind === 'object' && s.objects[target.id] && (live ? chars(s, live).subtypes : source.subtypes ?? []).includes('Spider')) {
     const t = s.objects[target.id];
     t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
   }
-  if (target.kind === 'player' && s.turnFlags[`noLifeLoss:${target.id}`]) return;
   if (target.kind === 'player') {
-    s.players[target.id].life -= amount;
-    log(s, `${getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
-    emit(s, { kind: 'lifeLoss', player: target.id, amount });
+    if (!s.turnFlags[`noLifeLoss:${target.id}`]) s.players[target.id].life -= amount;
+    log(s, `${source.faceDown ? 'Face-down creature' : getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
+    if (!s.turnFlags[`noLifeLoss:${target.id}`]) emit(s, { kind: 'lifeLoss', player: target.id, amount });
   } else {
-    if (!exists(s, target.id, 'battlefield')) return;
+    if (!exists(s, target.id, 'battlefield')) return 0;
     const o = obj(s, target.id);
     o.damage += amount;
     if (source.keywords.includes('deathtouch')) o.deathtouchDamage = true;
-    log(s, `${getDef(source.def).name} deals ${amount} to ${nameOf(s, o.id)}`);
+    log(s, `${source.faceDown ? 'Face-down creature' : getDef(source.def).name} deals ${amount} to ${nameOf(s, o.id)}`);
   }
   if (source.keywords.includes('lifelink')) gainLife(s, source.controller, amount);
   emit(s, { kind: 'damage', source, target, amount, combat });
+  return amount;
 }
 
 export function destroy(s: GameState, id: ObjId): void {
@@ -109,7 +109,7 @@ export function discard(s: GameState, id: ObjId): void {
   log(s, `${s.players[o.owner].name} discards ${nameOf(s, id)}`);
   const n = moveObject(s, id, 'graveyard');
   if (n !== null) s.turnFlags[`discarded:${n}`] = true; // for mayhem
-  emit(s, { kind: 'discard', player: o.owner, card: snap });
+  emit(s, { kind: 'discard', player: o.owner, card: snap, newId: n });
 }
 
 export function addCounters(s: GameState, id: ObjId, counter: string, n: number): void {
@@ -123,6 +123,7 @@ export function addCounters(s: GameState, id: ObjId, counter: string, n: number)
   }
   const before = o.counters[counter] ?? 0;
   o.counters[counter] = before + n;
+  o.memory = { ...(o.memory ?? {}), [`counterAt:${counter}`]: s.timestamp++ };
   emit(s, { kind: 'counters', obj: id, counter, amount: n, before });
 }
 
@@ -130,7 +131,7 @@ export function addMana(s: GameState, p: PlayerId, type: ManaType, n = 1): void 
   s.players[p].manaPool[type] += n;
 }
 
-export function makeTokens(s: GameState, def: string, p: PlayerId, n = 1, opts: { tapped?: boolean } = {}): ObjId[] {
+export function makeTokens(s: GameState, def: string, p: PlayerId, n = 1, opts: { tapped?: boolean; memory?: GameObject['memory']; extraSubtypes?: string[] } = {}): ObjId[] {
   const ids: ObjId[] = [];
   // Token doublers (Bard, King of Dale).
   for (const id of s.battlefield) {
@@ -155,19 +156,23 @@ export function creaturesOf(s: GameState, p: PlayerId): ObjId[] {
   return s.battlefield.filter((id) => s.objects[id].controller === p && isCreature(s, s.objects[id]));
 }
 
-/** Look at the top n; choose any to put on the bottom. (Order of the rest is kept.) */
+/** Choose an explicit card order, first selected is closest to the top. */
+export function orderCards(ctx: Ctx, ids: ObjId[], prompt: string): ObjId[] {
+  return ids.length < 2 || new Set(ids.map(id => ctx.s.objects[id].def)).size === 1 ? ids : ctx.ask<ObjId[]>(ctx.controller, { kind: 'objects', prompt, options: ids, min: ids.length, max: ids.length, reveal: ids });
+}
+
+/** Scry: both retained and bottomed cards can be ordered. */
 export function scry(ctx: Ctx, n: number): void {
+  if (n <= 0) return;
   const { s, controller: p } = ctx;
-  const top = s.players[p].library.slice(0, n);
-  if (!top.length) return;
-  const bottom = ctx.ask<ObjId[]>(p, {
-    kind: 'objects', prompt: `Scry ${n}: choose cards to put on the bottom`, options: top, min: 0, max: top.length, reveal: top,
-  });
-  for (const id of bottom) {
-    const lib = s.players[p].library;
-    lib.splice(lib.indexOf(id), 1);
-    lib.push(id);
-  }
+  const lib = s.players[p].library;
+  const top = lib.slice(0, n);
+  const bottom = top.length ? ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: `Scry ${n}: choose cards to put on the bottom`, options: top, min: 0, max: top.length, reveal: top }) : [];
+  const keep = orderCards(ctx, top.filter(id => !bottom.includes(id)), 'Order the cards to keep on top (top card first)');
+  const orderedBottom = orderCards(ctx, bottom, 'Order the cards on the bottom (topmost first)');
+  lib.splice(0, top.length);
+  lib.unshift(...keep);
+  lib.push(...orderedBottom);
   scried(s, p, false);
 }
 
@@ -179,21 +184,22 @@ function scried(s: GameState, p: PlayerId, surveil: boolean): void {
 
 /** Look at the top n; choose any to put into your graveyard. */
 export function surveil(ctx: Ctx, n: number): void {
+  if (n <= 0) return;
   const { s, controller: p } = ctx;
   const top = s.players[p].library.slice(0, n);
-  if (!top.length) return;
-  const toGy = ctx.ask<ObjId[]>(p, {
-    kind: 'objects', prompt: `Surveil ${n}: choose cards to put into your graveyard`, options: top, min: 0, max: top.length, reveal: top,
-  });
+  const toGy = top.length ? ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: `Surveil ${n}: choose cards to put into your graveyard`, options: top, min: 0, max: top.length, reveal: top }) : [];
+  const keep = orderCards(ctx, top.filter(id => !toGy.includes(id)), 'Order the cards to keep on top (top card first)');
   for (const id of toGy) moveObject(s, id, 'graveyard');
+  s.players[p].library.splice(0, keep.length, ...keep);
   scried(s, p, true);
 }
 
 /** Amass [type] N. */
 export function amass(ctx: Ctx, subtype: string, n: number): ObjId {
   const { s, controller: p } = ctx;
-  let army = s.battlefield.find((id) => s.objects[id].controller === p && chars(s, s.objects[id]).subtypes.includes('Army'));
-  if (army === undefined) army = createToken(s, 'token-army', p).id;
+  let armies = s.battlefield.filter(id => s.objects[id].controller === p && chars(s, s.objects[id]).subtypes.includes('Army'));
+  if (!armies.length) { makeTokens(s, 'token-army', p, 1, { extraSubtypes: [subtype] }); armies = s.battlefield.filter(id => s.objects[id].controller === p && chars(s, s.objects[id]).subtypes.includes('Army')); }
+  const army = armies.length === 1 ? armies[0] : ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: 'Choose an Army to amass', options: armies, min: 1, max: 1 })[0];
   const o = obj(s, army);
   if (!chars(s, o).subtypes.includes(subtype)) o.extraSubtypes = [...(o.extraSubtypes ?? []), subtype];
   addCounters(s, army, '+1/+1', n);
@@ -251,7 +257,7 @@ export function untap(s: GameState, id: ObjId): void {
 }
 
 export function tap(s: GameState, id: ObjId): void {
-  if (exists(s, id, 'battlefield')) obj(s, id).tapped = true;
+  if (exists(s, id, 'battlefield') && !obj(s, id).tapped) { obj(s, id).tapped = true; emit(s, { kind: 'tapped', id }); }
 }
 
 /** Attach an Equipment or Aura to a permanent. */
@@ -404,4 +410,32 @@ export function phaseIn(s: GameState, p: PlayerId): void {
     o.zone = 'battlefield';
     s.battlefield.push(x);
   }
+}
+
+/** Queue a reflexive/delayed ability after this resolution, preserving its source and event. */
+export function queueAbility(c: Ctx, name: string, data: Record<string, unknown> = {}): void {
+  const source = 'tapped' in c.source ? snapshot(c.s, c.source) : c.source;
+  c.s.triggerQueue.push({ def: source.def, ability: -1, controller: c.controller, sourceId: c.sourceId, source,
+    event: c.event ?? { kind: 'lifeGain', player: c.controller, amount: 0 }, special: { name, data } });
+}
+
+export function copyPermanent(s: GameState, source: GameObject | Snapshot, p: PlayerId, n = 1): ObjId[] {
+  if (source.faceDown) return makeTokens(s, 'token-manifest', p, n);
+  const memory: Record<string, string | number> = {};
+  for (const k of ['food', 'foodCopy', 'nonlegendary']) if (source.memory?.[k]) memory[k] = source.memory[k];
+  if (source.def === 'token-treefolk') memory.x = source.memory?.x ?? 0;
+  return makeTokens(s, source.def, p, n, { memory });
+}
+
+/** Changing control removes a permanent from combat even when it remains tapped. */
+export function changeController(s: GameState, id: ObjId, controller: PlayerId): void {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'battlefield' || o.controller === controller) return;
+  o.controller = controller;
+  o.controlSince = s.turn;
+  if (s.combat) {
+    s.combat.attackers = s.combat.attackers.filter(x => x !== id);
+    s.combat.blocks = s.combat.blocks.filter(b => b.attacker !== id && b.blocker !== id);
+  }
+  s.mayPlay = s.mayPlay.filter(m => !m.whileControls || m.whileControls !== id || m.player === controller);
 }

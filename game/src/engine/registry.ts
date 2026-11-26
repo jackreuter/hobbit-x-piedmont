@@ -1,4 +1,4 @@
-import type { CardDef, Ctx, TriggerDef } from './def';
+import type { CardDef, Ctx, TriggerDef, TargetSpec } from './def';
 import type { Color } from './types';
 
 const defs = new Map<string, CardDef>();
@@ -50,6 +50,7 @@ export function defColors(d: CardDef): Color[] {
 
 // Engine-defined abilities: ward, delayed triggers and similar.
 export interface SpecialDef {
+  targets?: (data: Record<string, unknown>) => TargetSpec[];
   text: (data: Record<string, unknown>) => string;
   resolve: (ctx: Ctx, data: Record<string, unknown>) => void;
 }

@@ -22,6 +22,7 @@ export type Step =
   | 'end' | 'cleanup';
 
 export interface GameObject {
+  faceDown?: boolean;
   id: ObjId;
   def: string;               // card definition key
   owner: PlayerId;
@@ -42,6 +43,8 @@ export interface GameObject {
 
 /** Last known information about an object, frozen when it changed zones. */
 export interface Snapshot {
+  faceDown?: boolean;
+  lastTapped?: boolean;
   id: ObjId;
   def: string;
   owner: PlayerId;
@@ -49,6 +52,7 @@ export interface Snapshot {
   zone: ZoneName;
   token: boolean;
   counters: Record<string, number>;
+  attachedTo?: ObjId | null;
   power: number;
   toughness: number;
   types: CardType[];
@@ -67,7 +71,10 @@ export interface PlayerState {
   graveyard: ObjId[];        // last = top
   exile: ObjId[];
   manaPool: Record<ManaType, number>;
+  treasurePool?: Partial<Record<ManaType, number>>;
+  treasureSpent?: number;
   landsPlayed: number;
+  citysBlessing?: boolean;
   drewFromEmpty: boolean;
   mulligans: number;
   /** Mana in the pool that can only be spent on some things (Woodland Weavemaster, Humble Naturalist, Great Hall). */
@@ -148,17 +155,19 @@ export type ContinuousEffect =
   | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number };
 
 export type GameEvent =
+  | { kind: 'exert'; source: Snapshot; controller: PlayerId }
+  | { kind: 'chapterResolved'; source: Snapshot; controller: PlayerId; final: boolean }
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
-  | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[] }
+  | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[]; manaValue?: number; manaSpent?: number; treasureSpent?: number }
   | { kind: 'attacks'; attacker: ObjId; controller: PlayerId }
-  | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number }
+  | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number; attackerSnapshots?: Snapshot[] }
   | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[] }
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
   | { kind: 'scry'; player: PlayerId; surveil: boolean }
   | { kind: 'tapped'; id: ObjId }
-  | { kind: 'discard'; player: PlayerId; card: Snapshot }
+  | { kind: 'discard'; player: PlayerId; card: Snapshot; newId?: ObjId | null }
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
   | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
@@ -213,7 +222,9 @@ export type Decision =
  * recorded so far, which keeps state serializable even when an effect stops to ask a question.
  */
 export interface Task {
-  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast';
+  kind: 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast' | 'override' | 'declareAttackers';
+  attack?: { ids: ObjId[]; options: ObjId[] };
+  override?: { player: PlayerId; action: import('./manual').Override };
   cast?: { player: PlayerId; action: import('./engine').CastAction };
   answers: unknown[];
   /** State as it was when the task started; the task re-runs from here with the answers so far. */
@@ -223,6 +234,7 @@ export interface Task {
 export type Flow = 'beginStep' | 'priority';
 
 export interface GameState {
+  modalChoices?: Record<string, number[]>;
   /** Phased-out permanents: treated as though they don't exist until their controller's next untap. */
   phased?: ObjId[];
   seed: number;

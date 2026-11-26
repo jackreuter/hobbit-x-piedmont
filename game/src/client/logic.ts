@@ -20,7 +20,7 @@ export interface MenuItem {
 /** An action being assembled: color → sacrifice → targets (one spec at a time) → submit. */
 export interface Build {
   label: string;
-  action: Extract<Action, { type: 'cast' | 'activate' }>;
+  action: Extract<Action, { type: 'cast' | 'activate' | 'turnFaceUp' }>;
   sourceId: ObjId;
   colors?: ManaType[];          // needs a color choice
   pair?: boolean;               // two colors (Great Hall: two mana in any combination)
@@ -30,6 +30,7 @@ export interface Build {
   returnInstead?: boolean;
   /** The chosen cards are discarded from hand (a discard cost) rather than sacrificed. */
   discardInstead?: boolean;
+  exileInstead?: boolean;
   /** Crew N: the chosen creatures are tapped; done once their total power reaches N. */
   crew?: number;
   crewSum?: number;
@@ -49,6 +50,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   if (!o) return [];
   const d = getDef(o.def);
   const items: MenuItem[] = [];
+  if (o.faceDown && o.controller === p && o.zone === 'battlefield' && d.types.includes('Creature')) items.push({ group: 'ability', label: `Turn face up ${d.cost ?? '{0}'}`, build: newBuild('Turn face up', { type: 'turnFaceUp', card: id }, id, []) });
   const permitted = (o.zone === 'exile' || o.zone === 'graveyard') && s.mayPlay.some((m) => m.id === id && m.player === p && m.untilTurn >= s.turn);
   const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) : undefined;
   const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined;
@@ -83,7 +85,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
           items.push({ group: 'cast', label, build: b });
         };
         if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, m.targets ?? []));
-        else mk(v.label, undefined, d.spell?.targets ?? []);
+        else mk(v.label, undefined, d.spell?.targetsFor?.(v.extra) ?? d.spell?.targets ?? []);
       }
       // The Adventure half (from your hand only).
       if (d.adventure && o.zone === 'hand') {
@@ -105,11 +107,12 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   activatedOf(s, o).forEach(({ ab }, i) => {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
-    const discardSpec = ab.cost.discard ? { count: ab.cost.discard, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
-    const crewSpec = ab.cost.tapPower ? { count: 99, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
-    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
+    const discardSpec = ab.cost.discard ? { count: ab.cost.discard, another: true, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
+    const crewSpec = ab.cost.tapPower ? { count: 99, another: true, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
+    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.exile ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
     if (ab.mana?.pair) b.pair = true;
     if (discardSpec) b.discardInstead = true;
+    if (ab.cost.exile) b.exileInstead = true;
     if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
     items.push({ group: 'ability', label: ab.text, build: b });
   });
@@ -144,12 +147,12 @@ export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready'
 export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
   const need = buildNeed(b);
   if (need === 'sacrifice') {
-    const pool = b.sac!.zone === 'hand' ? s.players[p].hand : s.battlefield;
-    return pool.filter((id) => id !== b.sourceId && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
+    const pool = b.sac!.zone ? s.players[p][b.sac!.zone] : s.battlefield;
+    return pool.filter((id) => (!b.sac!.another || id !== b.sourceId) && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
       .map((id) => ({ kind: 'object', id }));
   }
   if (need === 'targets') {
-    return targetCandidates(s, b.specs[b.step], p, b.sourceId);
+    return targetCandidates(s, b.specs[b.step], p, b.sourceId, b.targets);
   }
   return [];
 }
@@ -157,8 +160,10 @@ export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
 export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {
+  if (b.action.type === 'turnFaceUp') return b.action;
   if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
+  if (b.exileInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, exile: b.sacrifice };
   if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };
   if (b.crew !== undefined && b.action.type === 'activate') return { ...b.action, targets: b.targets, crew: b.sacrifice };
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
@@ -316,7 +321,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem): boolean 
   try {
     const targets = b.specs.map((sp) => targetCandidates(s, sp, p, b.sourceId).slice(0, sp.min ?? 1));
     if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
-    const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && x !== b.sourceId && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
+    const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && (!b.sac!.another || x !== b.sourceId) && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
     const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}) } : a;
     const err = apply(s, p, withColor).error;

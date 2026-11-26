@@ -2,7 +2,7 @@
 
 **Result: the cards are not all correctly implemented.** All stored cards are registered, but several abilities are missing and many implementations approximate timing, targeting, costs, or shared rules. The old claim that every card was fully automated was too strong.
 
-Audited gameplay revision: `90088d0` (includes the deployed Glóin fix). This audit changes no gameplay code and does not deploy anything.
+Audited gameplay revision: `90088d0` (includes the deployed Glóin fix). The original audit changed no gameplay code. Remediation is now in progress; see `remediation` and `resolution` in the findings ledger. No remediation has been deployed.
 
 ## Scope and evidence
 
@@ -30,7 +30,7 @@ npx vitest run --config audit/vitest.config.ts
 npm run test:fast
 ```
 
-The second command **currently exits 1 with 12 failed tests**, deliberately exposing defects. They are ordinary assertions of desired behavior, not tests that expect bugs. When fixing each defect, move its test into the normal regression suite. The filename and separate config keep them out of routine release tests. Regenerating the inventory updates locations and test references; it does not perform a new human review or advance the dated review baseline.
+The original 12 failures now pass and live in `test/audit-regressions.test.ts`, included in the normal release suite. The separate audit command remains a compatibility entry point. Ledger status `implemented` records a code change, not a claim that all interactions are formally verified; `partial` and `open` identify remaining work. Regenerating the inventory updates locations and test references; it does not perform a new human review or advance the dated review baseline.
 
 Validation of this audit: inventory generation completed with zero missing registrations; all **537 existing fast tests passed in 4.65 seconds**; the audit scripts/config/reproductions passed a strict TypeScript check; `git diff --check` passed. The long fuzz tournament was not rerun for this documentation/test-only change.
 

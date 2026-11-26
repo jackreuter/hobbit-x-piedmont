@@ -1,4 +1,4 @@
 import { defineConfig } from 'vitest/config';
 
-// Intentionally separate from the release suite: these assert correct rules and currently fail.
+// Compatibility command for the original audit reproductions; also included in the release suite.
 export default defineConfig({ test: { include: ['audit/reproductions.ts'] } });

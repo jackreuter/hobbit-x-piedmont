@@ -19,7 +19,7 @@ const isInstantOrSorcery = (o: GameObject) => getDef(o.def).types.some((t) => t 
 const spellsIn = (s: GameState, p: PlayerId, zones: ('graveyard' | 'exile')[]) => zones.flatMap((z) => s.players[p][z]).filter((id) => isInstantOrSorcery(s.objects[id]) && s.objects[id].owner === p).length;
 const landsOfP = (s: GameState, p: PlayerId) => s.battlefield.filter((id) => s.objects[id].controller === p && chars(s, s.objects[id]).types.includes('Land')).length;
 const ferocious = (s: GameState, p: PlayerId) => controls(s, p, (o) => isCreatureObj(s, o) && chars(s, o).power >= 4).length > 0;
-const castMV4ThisTurn = (s: GameState, p: PlayerId) => s.turnLog.some((e) => e.kind === 'cast' && e.controller === p && mvOfDef(e.def) >= 4);
+const castMV4ThisTurn = (s: GameState, p: PlayerId) => s.turnLog.some((e) => e.kind === 'cast' && e.controller === p && (e.manaValue ?? mvOfDef(e.def)) >= 4);
 function mvOfDef(def: string): number {
   return (getDef(def).cost ?? '').match(/\{[^}]+\}/g)?.reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : sym === '{X}' ? 0 : 1), 0) ?? 0;
 }
@@ -96,9 +96,8 @@ export const OCT_B: CardDef[] = [
     statics: [{ text: 'Ward {3}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.ward = Math.max(c.ward, 3); } }],
     activated: [{ text: "{6}: Gandalf's owner shuffles him into their library and draws three cards.", cost: { mana: '{6}' }, resolve: (c) => {
       const o = c.s.objects[c.sourceId];
-      if (!o || o.zone !== 'battlefield') return;
-      const owner = o.owner;
-      moveObject(c.s, o.id, 'library');
+      const owner = c.source.owner;
+      if (o?.zone === 'battlefield') moveObject(c.s, o.id, 'library');
       shuffle(c.s, c.s.players[owner].library);
       draw(c.s, owner, 3);
     } }],
@@ -128,7 +127,8 @@ export const OCT_B: CardDef[] = [
       resolve: (c) => {
         const id = firstObj(c);
         if (id === undefined) return;
-        const permanent = getDef(c.s.objects[id].def).types.some((t) => t !== 'Instant' && t !== 'Sorcery');
+        if (chars(c.s, obj(c.s, id)).keywords.has("can't be countered")) return;
+        const permanent = chars(c.s, obj(c.s, id)).types.some((t) => t !== 'Instant' && t !== 'Sorcery');
         const it = c.s.stack.find((x) => x.kind === 'spell' && x.obj === id);
         if (!permanent || !it) { counterTargetSpell(c); return; }
         c.s.stack = c.s.stack.filter((x) => x !== it);
@@ -228,11 +228,11 @@ export const OCT_B: CardDef[] = [
     statics: [{ text: 'Enchanted creature has lifelink.', layer: 6, affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => c.keywords.add('lifelink') }],
     triggers: [{
       text: 'Whenever a creature an opponent controls dies, put a +1/+1 counter on enchanted creature.',
-      on: (s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && getDef(e.obj.def).types.includes('Creature') && e.obj.controller !== s.objects[self.id]?.controller,
+      on: (s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.types.includes('Creature') && e.obj.controller !== s.objects[self.id]?.controller,
       resolve: (c) => counterOn(c.s, c.s.objects[c.sourceId]?.attachedTo ?? undefined),
     }],
   }),
-  card('mid-40', { triggers: [{ text: 'Whenever another creature you control dies, put a +1/+1 counter on this creature.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }] }), // Unruly Mob
+  card('mid-40', { triggers: [{ text: 'Whenever another creature you control dies, put a +1/+1 counter on this creature.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'), resolve: (c) => counterOn(c.s, c.sourceId) }] }), // Unruly Mob
   card('moc-309', { // Return to Nature
     spell: {
       modes: [
@@ -266,11 +266,11 @@ export const OCT_B: CardDef[] = [
   card('spm-102', { // Guy in the Chair
     activated: [manaAny(), { text: 'Web Support — {2}{G}, {T}: Put a +1/+1 counter on target Spider. Activate only as a sorcery.', sorcery: true, cost: { mana: '{2}{G}', tap: true }, targets: [T.where('Target Spider', (s, o) => chars(s, o).subtypes.includes('Spider'))], resolve: (c) => counterOn(c.s, firstObj(c)) }],
   }),
-  card('spm-132', { statics: [{ text: "Power equal to the greatest mana value among permanents you control.", layer: '7b', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = Math.max(0, ...controls(s, self.controller, (o) => !o.token).map((o) => mvOfDef(o.def))); } }] }), // Kraven, Proud Predator
+  card('spm-132', { statics: [{ text: "Power equal to the greatest mana value among permanents you control.", layer: '7a', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = Math.max(0, ...controls(s, self.controller, () => true).map((o) => mvOfDef(o.def))); } }] }), // Kraven, Proud Predator
   card('spm-140', { triggers: [attacks("Whenever Rhino attacks, if you've cast a spell with mana value 4 or greater this turn, draw a card.", (c) => draw(c.s, c.controller), { on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && castMV4ThisTurn(s, self.controller) })] }), // Rhino
   card('spm-148', { // Spider Manifestation
     activated: [mana('R', 'G')],
-    triggers: [{ text: 'Whenever you cast a spell with mana value 4 or greater, untap this creature.', on: youCast((_s, e) => mvOfDef(e.def) >= 4), resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) obj(c.s, c.sourceId).tapped = false; } }],
+    triggers: [{ text: 'Whenever you cast a spell with mana value 4 or greater, untap this creature.', on: youCast((_s, e) => (e.manaValue ?? mvOfDef(e.def)) >= 4), resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) obj(c.s, c.sourceId).tapped = false; } }],
   }),
   card('spm-67', { // Spider-Man Noir
     triggers: [{
@@ -311,10 +311,9 @@ export const OCT_B: CardDef[] = [
   }),
   card('tdm-9', { // Dragonback Lancer
     triggers: [attacks('Mobilize 1 — create a tapped and attacking 1/1 red Warrior; sacrifice it at the next end step.', (c) => {
-      const [id] = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
-      if (id === undefined) return;
-      c.s.combat?.attackers.push(id);
-      atNextEndStep(c, { name: 'sacrifice', data: { ids: [id] } });
+      const ids = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
+      c.s.combat?.attackers.push(...ids);
+      atNextEndStep(c, { name: 'sacrifice', data: { ids } });
     })],
   }),
   card('thb-133', { spell: { targets: [TT.any()], resolve: (c) => { dealDamage(c.s, srcSnap(c), c.targets[0][0], 3); scry(c, 1); } } }), // Fateful End

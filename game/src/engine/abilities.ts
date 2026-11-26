@@ -1,3 +1,4 @@
+import { chars } from './state';
 // The activated abilities a permanent has right now: its own, plus any it gained (a Food copy's Food
 // ability, a land Emrakul enchanted, Thranduil borrowing Elf abilities from its controller's graveyard).
 import type { ActivatedDef } from './def';
@@ -23,7 +24,7 @@ export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
 
 /** Every activated ability o has, in a stable order (its printed ones first). */
 export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; ref: AbilityRef }[] {
-  const d = getDef(o.def);
+  const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const out: { ab: ActivatedDef; ref: AbilityRef }[] = (d.activated ?? []).map((ab, index) => ({ ab, ref: { def: o.def, index } }));
   if (o.zone !== 'battlefield') return out;
   if (o.memory?.food) out.push({ ab: FOOD_ABILITY, ref: { special: 'food' } });
@@ -32,7 +33,7 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
   if (d.borrowsElfAbilities) {
     for (const id of s.players[o.controller].graveyard) {
       const g = getDef(s.objects[id].def);
-      if (!(g.subtypes ?? []).includes('Elf')) continue;
+      if (!chars(s, s.objects[id]).subtypes.includes('Elf')) continue;
       (g.activated ?? []).forEach((ab, index) => { if ((ab.zone ?? 'battlefield') === 'battlefield') out.push({ ab, ref: { def: g.key, index } }); });
     }
   }

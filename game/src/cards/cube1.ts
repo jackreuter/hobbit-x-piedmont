@@ -1,3 +1,6 @@
+import { queueAbility } from '../engine/effects';
+import { shuffle } from '../engine/rng';
+import { tap } from '../engine/effects';
 // The rest of the cube (cards not yet drafted), part 1.
 import type { CardDef, Ctx } from '../engine/def';
 import { payMana } from '../engine/engine';
@@ -44,7 +47,7 @@ export const CUBE_TOKENS: CardDef[] = [
   { key: 'token-ally', name: 'Ally', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Ally'], power: 1, toughness: 1 },
   { key: 'token-bear4', name: 'Bear', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Bear'], power: 4, toughness: 4 },
   { key: 'token-robot', name: 'Robot', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Robot'], power: 1, toughness: 1 },
-  { key: 'token-pilot', name: 'Pilot', token: true, colors: [], types: ['Creature'], subtypes: ['Pilot'], power: 1, toughness: 1 },
+  { key: 'token-pilot', name: 'Pilot', crewBonus: 2, token: true, colors: [], types: ['Creature'], subtypes: ['Pilot'], power: 1, toughness: 1 },
   {
     key: 'token-mutagen', name: 'Mutagen', token: true, colors: [], types: ['Artifact'], subtypes: ['Mutagen'],
     activated: [{ text: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.', sorcery: true, cost: { mana: '{1}', tap: true, sacrificeSelf: true }, targets: [T.creature()], resolve: (c) => counterOn(c.s, firstObj(c)) }],
@@ -69,14 +72,14 @@ export const CUBE1: CardDef[] = [
       }),
       {
         text: 'Whenever another creature you control dies, put a +1/+1 counter on this creature. It gains haste this turn if it exploited that creature.',
-        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'),
+        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'),
         resolve: (c) => { counterOn(c.s, c.sourceId); const o = c.s.objects[c.sourceId]; if (o?.memory?.exploitTurn === c.s.turn) grant(c.s, [o.id], ['haste']); },
       },
     ],
   }),
   card('2xm-220', { triggers: [etb('When this enters, you may search for an artifact creature card and put it into your hand.', (c) => void fetchCard(c, 'Search for an artifact creature card', (o) => hasType(o, 'Artifact') && hasType(o, 'Creature'), 'hand'))] }), // Sphinx Summoner
   card('2xm-247', { statics: [equipped(2, 0)], activated: [equip('{2}')] }), // Darksteel Axe
-  card('2xm-277', { triggers: [dies('When this creature dies, return another target artifact card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targets: [TT.cardInGraveyard('Another target artifact card in your graveyard', (_s, o, ctl) => o.owner === ctl && hasType(o, 'Artifact'))] })] }), // Myr Retriever
+  card('2xm-277', { triggers: [dies('When this creature dies, return another target artifact card from your graveyard to your hand.', (c) => { const id = firstObj(c); if (id !== undefined) moveObject(c.s, id, 'hand'); }, { targetsFor: event => [TT.cardInGraveyard('Another target artifact card in your graveyard', (_s, o, ctl) => o.owner === ctl && hasType(o, 'Artifact') && (event?.kind !== 'zoneChange' || o.id !== event.newId))] })] }), // Myr Retriever
   card('2xm-78', { costReduction: (s) => (creatureDiedThisTurn(s) ? 3 : 0) }), // Bone Picker
   card('acr-12', { // Assassin Gauntlet
     statics: [equipped(1, 1)], activated: [equip('{2}')],
@@ -84,7 +87,7 @@ export const CUBE1: CardDef[] = [
       etb('When this enters, attach it to up to one target creature you control. Tap all creatures target opponent controls.', (c) => {
         const t = firstObj(c, 0);
         if (t !== undefined) attach(c.s, c.sourceId, t);
-        for (const id of creaturesOf(c.s, opponent(c.controller))) obj(c.s, id).tapped = true;
+        for (const id of creaturesOf(c.s, opponent(c.controller))) tap(c.s, id);
       }, { targets: [TT.upTo(T.creatureYouControl()), T.opponent()] }),
       { text: 'Equipped creature: whenever it deals combat damage to a player, draw a card, then discard a card.', on: (s, e, self) => e.kind === 'damage' && e.combat && e.target.kind === 'player' && e.source.id === s.objects[self.id]?.attachedTo, resolve: (c) => drawDiscard(c, 1, 1) },
     ],
@@ -110,7 +113,7 @@ export const CUBE1: CardDef[] = [
   card('afc-233', { // Desert
     activated: [mana('C'), {
       text: '{T}: This land deals 1 damage to target attacking creature. Activate only during the end of combat step.', cost: { tap: true },
-      condition: (s) => s.step === 'endCombat' || s.step === 'combatDamage',
+      condition: (s) => s.step === 'endCombat',
       targets: [T.where('Target attacking creature', (s, o) => !!s.combat?.attackers.includes(o.id))], resolve: (c) => dealDamage(c.s, srcSnap(c), c.targets[0][0], 1),
     }],
   }),
@@ -119,8 +122,8 @@ export const CUBE1: CardDef[] = [
   card('blb-390', { triggers: [{ text: 'Whenever this creature deals damage to an opponent, draw a card.', on: (_s, e, self) => e.kind === 'damage' && e.target.kind === 'player' && e.target.id !== self.controller && e.source.id === self.id, resolve: (c) => draw(c.s, c.controller) }] }), // Thieving Otter
   card('c16-51', { // Armory Automaton
     triggers: [
-      etb('Whenever this enters or attacks, you may attach any number of target Equipment to it.', (c) => { for (const t of c.targets[0] ?? []) if (t.kind === 'object') attach(c.s, t.id, c.sourceId); }, { targets: [T.where('Any number of target Equipment', (_s, o) => hasSubtype(o, 'Equipment'), { min: 0, max: 20 })] }),
-      attacks('Whenever this enters or attacks, you may attach any number of target Equipment to it.', (c) => { for (const t of c.targets[0] ?? []) if (t.kind === 'object') attach(c.s, t.id, c.sourceId); }, { targets: [T.where('Any number of target Equipment', (_s, o) => hasSubtype(o, 'Equipment'), { min: 0, max: 20 })] }),
+      etb('Whenever this enters or attacks, you may attach any number of target Equipment to it.', (c) => { for (const t of c.targets[0] ?? []) if (t.kind === 'object') attach(c.s, t.id, c.sourceId); }, { targets: [T.where('Any number of target Equipment', (_s, o) => hasSubtype(o, 'Equipment'), { min: 0, max: Number.MAX_SAFE_INTEGER })] }),
+      attacks('Whenever this enters or attacks, you may attach any number of target Equipment to it.', (c) => { for (const t of c.targets[0] ?? []) if (t.kind === 'object') attach(c.s, t.id, c.sourceId); }, { targets: [T.where('Any number of target Equipment', (_s, o) => hasSubtype(o, 'Equipment'), { min: 0, max: Number.MAX_SAFE_INTEGER })] }),
     ],
   }),
   card('clb-119', { spell: { targets: [T.where('Target nonlegendary creature', (s, o) => isCreatureObj(s, o) && !chars(s, o).supertypes.includes('Legendary'))], resolve: (c) => destroy(c.s, firstObj(c)!) } }), // Cast Down
@@ -135,7 +138,7 @@ export const CUBE1: CardDef[] = [
   ] } }),
   card('cmr-340', { activated: [{ text: '{T}: Add {C}{C}.', cost: { tap: true }, mana: { produce: ['C'], amount: 2 } }] }), // Sisay's Ring
   card('cmr-46', { spell: { targets: [T.where('Target creature with power 3 or greater', (s, o) => isCreatureObj(s, o) && chars(s, o).power >= 3)], resolve: (c) => { destroy(c.s, firstObj(c)!); scry(c, 1); } } }), // Skywhaler's Shot
-  card('cns-151', { kicker: { cost: '{1}{R}', multi: true }, entersWithCounters: { '+1/+1': 1 }, onResolve: (s, id, item) => { if (item.extra?.kicked) addCounters(s, id, '+1/+1', item.extra.kicked); } }), // Skitter of Lizards
+  card('cns-151', { kicker: { cost: '{1}{R}', multi: true }, kickerCounter: '+1/+1' }), // Skitter of Lizards
   card('dds-23', { triggers: [{ text: 'Whenever you cast your second spell each turn, draw a card.', on: (s, e, self) => e.kind === 'cast' && e.controller === self.controller && spellsCastThisTurn(s, self.controller) === 2, resolve: (c) => draw(c.s, c.controller) }] }), // Jori En
   card('ddt-49', { activated: [{ text: '{T}: Target creature with power 2 or less can\'t be blocked this turn.', cost: { tap: true }, targets: [T.where('Target creature with power 2 or less', (s, o) => isCreatureObj(s, o) && chars(s, o).power <= 2)], resolve: (c) => grant(c.s, [firstObj(c)!], ['unblockable' as never]) }] }), // Goblin Tunneler
   card('dgm-117', { spell: { targets: [T.creature()], resolve: (c) => { const x = c.s.players[c.controller].hand.length; pump(c.s, [firstObj(c)!], x, -x); } } }), // Warped Physique
@@ -144,16 +147,10 @@ export const CUBE1: CardDef[] = [
     triggers: [attacks('Whenever Radha attacks, you may add {R}{R}.', (c) => { c.s.players[c.controller].manaPool.R += 2; }, { optional: 'Add {R}{R}?' })],
     activated: [mana('G')],
   }),
-  card('dmu-118', { triggers: [attacks('Enlist — as this attacks, you may tap a nonattacking creature you control without summoning sickness; it adds its power to this creature until end of turn.', (c) => { // Coalition Warbrute
-    const opts = creaturesOf(c.s, c.controller).filter((id) => id !== c.sourceId && !obj(c.s, id).tapped && !c.s.combat?.attackers.includes(id) && obj(c.s, id).controlSince < c.s.turn);
-    const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Enlist: you may tap a nonattacking creature to add its power', options: opts, min: 0, max: Math.min(1, opts.length) });
-    if (pick === undefined || !exists(c.s, c.sourceId, 'battlefield')) return;
-    obj(c.s, pick).tapped = true;
-    pump(c.s, [c.sourceId], Math.max(0, chars(c.s, obj(c.s, pick)).power), 0);
-  })] }),
+  card('dmu-118', { enlist: true }), // Coalition Warbrute
   card('dmu-232', { // Inscribed Tablet
     activated: [{ text: '{1}, {T}, Sacrifice: Reveal the top five; a land to hand, the rest on the bottom; if none, draw a card.', cost: { mana: '{1}', tap: true, sacrificeSelf: true }, resolve: (c) => {
-      const got = lookAndTake(c, 5, (o) => hasType(o, 'Land'), 'Put a land card into your hand');
+      const got = lookAndTake(c, 5, (o) => hasType(o, 'Land'), 'Put a land card into your hand', 1, 'bottom', true);
       if (!got.length) draw(c.s, c.controller);
     } }],
   }),
@@ -169,11 +166,13 @@ export const CUBE1: CardDef[] = [
     })],
   }),
   card('dsk-185', { triggers: [atYour('main2', 'Survival — at the beginning of your second main phase, if this is tapped, reveal until a land card; put it into your hand and the rest on the bottom.', (c) => {
+    if (!('tapped' in c.source ? c.source.tapped : c.source.lastTapped)) return;
     const lib = c.s.players[c.controller].library;
     const i = lib.findIndex((id) => hasType(c.s.objects[id], 'Land'));
     const revealed = i < 0 ? [...lib] : lib.slice(0, i);
     if (i >= 0) moveObject(c.s, lib[i], 'hand');
     const rest = revealed.filter((id) => lib.includes(id));
+    shuffle(c.s, rest);
     for (const id of rest) { lib.splice(lib.indexOf(id), 1); lib.push(id); }
   }, { on: (s, e, self) => e.kind === 'step' && e.step === 'main2' && e.active === self.controller && !!s.objects[self.id]?.tapped })] }), // House Cartographer
   card('dsk-266', { entersTapped: (s) => !s.players.some((p) => p.life <= 13), activated: [mana('R', 'W')] }), // Raucous Carnival
@@ -184,13 +183,12 @@ export const CUBE1: CardDef[] = [
     triggers: [atYour('end', 'At the beginning of your end step, you may remove a counter from this; when you do, return target creature card with power 2 or less from your graveyard to the battlefield.', (c) => {
       const o = c.s.objects[c.sourceId];
       if (!o) return;
-      const k = Object.keys(o.counters).find((x) => o.counters[x] > 0);
-      if (!k) return;
-      if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Remove a counter from Slumbering Walker to return a small creature card?' })) return;
+      const kinds = Object.keys(o.counters).filter(k => o.counters[k] > 0);
+      if (!kinds.length || o.zone !== 'battlefield') return;
+      if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Remove a counter from Slumbering Walker?' })) return;
+      const k = kinds.length === 1 ? kinds[0] : kinds[c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose a counter to remove', options: kinds })];
       o.counters[k]--;
-      const opts = c.s.players[c.controller].graveyard.filter((id) => hasType(c.s.objects[id], 'Creature') && (getDef(c.s.objects[id].def).power ?? 0) <= 2);
-      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Return a creature card with power 2 or less', options: opts, min: 0, max: Math.min(1, opts.length) });
-      if (pick !== undefined) moveObject(c.s, pick, 'battlefield', { controller: c.controller });
+      queueAbility(c, 'returnFromGraveyard', { maxPower: 2 });
     })],
   }),
   card('ecl-7', { // Brigid, Clachan's Heart
@@ -214,7 +212,7 @@ export const CUBE1: CardDef[] = [
     altCosts: [{ name: 'warp', cost: '{B}', condition: () => true }],
     triggers: [{
       text: 'Whenever this creature or another creature or artifact you control dies, target opponent loses 1 life and you gain 1 life.', lookBack: true,
-      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller === self.controller && (getDef(e.obj.def).types.includes('Creature') || getDef(e.obj.def).types.includes('Artifact')),
+      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.controller === self.controller && (e.obj.types.includes('Creature') || e.obj.types.includes('Artifact')),
       targets: [T.opponent()], resolve: (c) => { loseLife(c.s, opponent(c.controller), 1); gainLife(c.s, c.controller, 1); },
     }],
   }),
@@ -262,9 +260,7 @@ export const CUBE1: CardDef[] = [
   }),
   card('fra-144', { triggers: [etb('When this enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped.', (c) => {
     mill(c.s, c.controller, 4);
-    const lands = c.s.players[c.controller].graveyard.filter((id) => hasType(c.s.objects[id], 'Land'));
-    const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Return a land card to the battlefield tapped', options: lands, min: lands.length ? 1 : 0, max: Math.min(1, lands.length) });
-    if (pick !== undefined) { const n = moveObject(c.s, pick, 'battlefield', { controller: c.controller }); if (n !== null) c.s.objects[n].tapped = true; }
+    queueAbility(c, 'returnFromGraveyard', { land: true, tapped: true });
   })] }), // Primal Witchstalker
   card('fra-145', { // Proctor of Potential
     triggers: [{ text: 'Whenever this or another creature you control enters, surveil 1.', on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && !!s.objects[e.newId] && s.objects[e.newId].controller === self.controller && isCreatureObj(s, s.objects[e.newId]), resolve: (c) => surveil(c, 1) }],
@@ -284,8 +280,8 @@ export const CUBE1: CardDef[] = [
     ],
   }),
   card('fra-270', { // Edgar, Ancient Bloodlord
-    triggers: [{ text: 'Whenever another creature you control dies, you gain 1 life.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'), resolve: (c) => gainLife(c.s, c.controller, 1) }],
-    activated: [{ text: '{2}, Sacrifice another creature: Put a +1/+1 counter on Edgar. He gains menace until end of turn.', cost: { mana: '{2}', sacrifice: { count: 1, prompt: 'Sacrifice another creature', filter: (s, o) => isCreatureObj(s, o) } }, resolve: (c) => { counterOn(c.s, c.sourceId); if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['menace']); } }],
+    triggers: [{ text: 'Whenever another creature you control dies, you gain 1 life.', on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && e.obj.types.includes('Creature'), resolve: (c) => gainLife(c.s, c.controller, 1) }],
+    activated: [{ text: '{2}, Sacrifice another creature: Put a +1/+1 counter on Edgar. He gains menace until end of turn.', cost: { mana: '{2}', sacrifice: { count: 1, another: true, prompt: 'Sacrifice another creature', filter: (s, o) => isCreatureObj(s, o) } }, resolve: (c) => { counterOn(c.s, c.sourceId); if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['menace']); } }],
   }),
   card('fra-46', { spell: { targets: [T.creature()], resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'hand'); } } }), // Unsummon
   card('hob-103', { // Last Light of Durin's Day
@@ -295,11 +291,13 @@ export const CUBE1: CardDef[] = [
       resolve: (c) => {
         counterOn(c.s, c.sourceId, 1, 'quest');
         const o = c.s.objects[c.sourceId];
-        if (!o || (o.counters.quest ?? 0) < 6) return;
+        if (!o || o.zone !== 'battlefield' || o.controller !== c.controller || (o.counters.quest ?? 0) < 6) return;
         sacrifice(c.s, o.id);
-        const opts = [...c.s.players[c.controller].hand, ...c.s.players[c.controller].library].filter((id) => (getDef(c.s.objects[id].def).subtypes ?? []).includes('Dragon'));
+        const zone = c.ask<number>(c.controller, { kind: 'option', prompt: 'Search your hand or library for a Dragon card', options: ['Hand', 'Library'] }) === 0 ? 'hand' : 'library';
+        const opts = c.s.players[c.controller][zone].filter(id => hasSubtype(obj(c.s, id), 'Dragon'));
         const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put a Dragon card onto the battlefield', options: opts, min: 0, max: Math.min(1, opts.length), reveal: opts });
         if (pick !== undefined) moveObject(c.s, pick, 'battlefield', { controller: c.controller });
+        if (zone === 'library') shuffle(c.s, c.s.players[c.controller].library);
       },
     }],
     activated: [typecycling('Mountaincycling', '{2}', (o) => hasSubtype(o, 'Mountain'))],

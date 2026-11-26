@@ -1,3 +1,7 @@
+import { canAttach } from '../engine/protection';
+import { sacrifice } from '../engine/effects';
+import { tap } from '../engine/effects';
+import { CREATURE_TYPES } from '../engine/creature-types';
 // Cards from the drafts of 2026-10-12 and 2026-10-19 (part 1).
 import type { CardDef, Ctx } from '../engine/def';
 import {
@@ -85,7 +89,7 @@ export const OCT_TOKENS: CardDef[] = [
 export const OCT_A: CardDef[] = [
   card('2x2-42', { // Capture Sphere
     spell: { targets: [T.creature('Enchant creature')] },
-    triggers: [etb('When this Aura enters, tap enchanted creature.', (c) => { const h = c.s.objects[c.sourceId]?.attachedTo; if (h != null && exists(c.s, h, 'battlefield')) obj(c.s, h).tapped = true; })],
+    triggers: [etb('When this Aura enters, tap enchanted creature.', (c) => { const h = c.s.objects[c.sourceId]?.attachedTo; if (h != null && exists(c.s, h, 'battlefield')) tap(c.s, h); })],
     statics: [{ text: "Enchanted creature doesn't untap during its controller's untap step.", layer: 6, affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => { c.noUntap = true; } }],
   }),
   card('acr-36', { // Origin of the Hidden Ones
@@ -120,26 +124,26 @@ export const OCT_A: CardDef[] = [
     entersTapped: true, activated: [manaAny()],
     triggers: [etb('When this land enters, sacrifice it unless you pay {1}.', (c) => {
       const pay = c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay {1} to keep Transguild Promenade? (have the mana floating)' });
-      if (!(pay && payMana(c.s, c.controller, parseCost('{1}')))) moveObject(c.s, c.sourceId, 'graveyard');
+      if (!(pay && payMana(c.s, c.controller, parseCost('{1}'))) && exists(c.s, c.sourceId, 'battlefield') && obj(c.s, c.sourceId).controller === c.controller) sacrifice(c.s, c.sourceId);
     })],
   }),
   card('ddk-14', { statics: [{ text: 'Creature tokens you control get +1/+1.', layer: '7c', affects: (s, self, o) => o.token && o.controller === self.controller && isCreatureObj(s, o), apply: (c) => { c.power += 1; c.toughness += 1; } }] }), // Phantom General
-  card('dds-25', { statics: [{ text: "Power equal to the number of instant and sorcery cards in your graveyard.", layer: '7b', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = spellsInGraveyard(s, self.controller); } }] }), // Spellheart Chimera
+  card('dds-25', { statics: [{ text: "Power equal to the number of instant and sorcery cards in your graveyard.", layer: '7a', affects: (_s, self, o) => self.id === o.id, apply: (c, s, self) => { c.power = spellsInGraveyard(s, self.controller); } }] }), // Spellheart Chimera
   card('dsk-110', { spell: { targets: [T.creature()], resolve: (c) => destroy(c.s, firstObj(c)!) } }), // Murder
   card('dsk-191', { // Monstrous Emergence
-    spell: {
-      targets: [T.creature()],
-      resolve: (c) => {
-        // Choose a creature you control or reveal a creature card from your hand (made at resolution here).
-        const mineIds = creaturesOf(c.s, c.controller);
-        const hand = c.s.players[c.controller].hand.filter((id) => getDef(c.s.objects[id].def).types.includes('Creature'));
-        const opts = [...mineIds, ...hand];
-        if (!opts.length) return;
-        const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Choose a creature you control or reveal a creature card from your hand', options: opts, min: 1, max: 1, reveal: hand });
-        const power = chars(c.s, obj(c.s, pick)).power;
-        dealDamage(c.s, srcSnap(c), c.targets[0][0], power);
-      },
+    canPayCastingCost: (s, p) => creaturesOf(s, p).length > 0 || s.players[p].hand.some(id => chars(s, obj(s, id)).types.includes('Creature')),
+    castingCost: c => {
+      const hand = c.s.players[c.controller].hand.filter(id => chars(c.s, obj(c.s, id)).types.includes('Creature'));
+      const [id] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Additional cost: choose a creature you control or reveal a creature card from your hand', options: [...creaturesOf(c.s, c.controller), ...hand], min: 1, max: 1, reveal: hand });
+      if (hand.includes(id)) log(c.s, `${c.s.players[c.controller].name} reveals ${getDef(obj(c.s, id).def).name}`);
+      return { chosenPowerSource: id, chosenPower: chars(c.s, obj(c.s, id)).power };
     },
+    spell: { targets: [T.creature()], resolve: c => {
+      const id = c.item?.extra?.chosenPowerSource;
+      const o = id === undefined ? undefined : c.s.objects[id];
+      const power = o ? chars(c.s, o).power : c.item?.extra?.chosenPower ?? 0;
+      if (c.targets[0]?.[0]) dealDamage(c.s, srcSnap(c), c.targets[0][0], power);
+    } },
   }),
   card('dsk-262', { entersTapped: dual13, activated: [mana('G', 'U')] }), // Lakeside Shack
   card('dsk-264', { entersTapped: dual13, activated: [mana('W', 'B')] }), // Neglected Manor
@@ -154,11 +158,8 @@ export const OCT_A: CardDef[] = [
             const top = lib.slice(0, 2);
             if (!top.length) return;
             const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Manifest dread: choose the card to put onto the battlefield face down (the other goes to your graveyard)', options: top, min: 1, max: 1, reveal: top });
+            moveObject(c.s, pick, 'battlefield', { controller: c.controller, faceDown: true });
             for (const id of top) if (id !== pick) moveObject(c.s, id, 'graveyard');
-            // The face-down card is represented by a 2/2 token; the real card is set aside in exile.
-            moveObject(c.s, pick, 'exile');
-            makeTokens(c.s, 'token-manifest', c.controller);
-            log(c.s, 'The manifested card waits face down (turning it face up is a manual fix)');
           },
         },
       ],
@@ -166,6 +167,7 @@ export const OCT_A: CardDef[] = [
   }),
   card('eoe-10', { // Dawnstrike Vanguard
     triggers: [atYour('end', 'At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on each other creature you control.', (c) => {
+      if (controls(c.s, c.controller, (o) => isCreatureObj(c.s, o) && o.tapped).length < 2) return;
       for (const id of creaturesOf(c.s, c.controller)) if (id !== c.sourceId) counterOn(c.s, id);
     }, { on: (s, e, self) => e.kind === 'step' && e.step === 'end' && e.active === self.controller && controls(s, self.controller, (o) => isCreatureObj(s, o) && o.tapped).length >= 2 })],
   }),
@@ -207,7 +209,7 @@ export const OCT_A: CardDef[] = [
       for (const e of eq) attach(c.s, e, host);
       const victim = firstObj(c, 2);
       if (eq.length && victim !== undefined && exists(c.s, host, 'battlefield')) dealDamage(c.s, { ...srcSnap(c), id: host, def: obj(c.s, host).def, keywords: [...chars(c.s, obj(c.s, host)).keywords] }, { kind: 'object', id: victim }, chars(c.s, obj(c.s, host)).power);
-    }, { targets: [T.where('Any number of target Equipment you control', (_s, o, ctl) => o.controller === ctl && hasSubtype(o, 'Equipment'), { min: 0, max: 20 }), T.creatureYouControl(), TT.upTo(T.creature('Up to one target creature to be dealt damage'))] })],
+    }, { targets: [T.where('Any number of target Equipment you control', (_s, o, ctl) => o.controller === ctl && hasSubtype(o, 'Equipment'), { min: 0, max: Number.MAX_SAFE_INTEGER }), T.creatureYouControl(), TT.upTo(T.creature('Up to one target creature to be dealt damage'))] })],
   }),
   card('hob-120', { // Beorn's Hospitality
     triggers: [landfall('Landfall — put a +1/+1 counter on target creature you control.', (c) => counterOn(c.s, firstObj(c)), { targets: [T.creatureYouControl()] })],
@@ -219,15 +221,15 @@ export const OCT_A: CardDef[] = [
   }),
   card('hob-123', { // Dancing from Dark to Dawn
     triggers: [
-      { text: 'Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is its mana value.', on: youCast((_s, e) => e.types.includes('Creature')), targets: [T.creatureYouControl()], resolve: (c) => { if (c.event?.kind === 'cast') counterOn(c.s, firstObj(c), manaValueOfDef(c.event.def)); } },
+      { text: 'Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is its mana value.', on: youCast((_s, e) => e.types.includes('Creature')), targets: [T.creatureYouControl()], resolve: (c) => { if (c.event?.kind === 'cast') counterOn(c.s, firstObj(c), c.event.manaValue ?? manaValueOfDef(c.event.def)); } },
       landfall('Landfall — create a 2/2 green Bear.', (c) => void makeTokens(c.s, 'token-bear', c.controller)),
     ],
   }),
   card('hob-125', { // Galion, Elvenking's Butler
     triggers: [attacks("Whenever Galion attacks, choose up to one other target creature you control; its base power and toughness become Galion's until end of turn.", (c) => {
       const t = firstObj(c);
-      if (t === undefined || !exists(c.s, c.sourceId, 'battlefield')) return;
-      const g = chars(c.s, obj(c.s, c.sourceId));
+      if (t === undefined) return;
+      const g = srcSnap(c);
       c.s.effects.push({ id: c.s.nextId++, kind: 'basept', objs: [t], power: g.power, toughness: g.toughness, until: 'eot', timestamp: c.s.timestamp++ });
     }, { targets: [TT.upTo(T.where('Up to one other target creature you control', (s, o, ctl, src) => o.controller === ctl && isCreatureObj(s, o) && o.id !== src))] })],
   }),
@@ -244,7 +246,7 @@ export const OCT_A: CardDef[] = [
     triggers: [{
       text: 'Whenever a nontoken creature you control dies, reveal until a creature card: onto the battlefield if its mana value is at most your land count, else to hand. Once each turn.',
       oncePerTurn: true,
-      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && !e.obj.token && e.obj.controller === self.controller && getDef(e.obj.def).types.includes('Creature'),
+      on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && !e.obj.token && e.obj.controller === self.controller && e.obj.types.includes('Creature'),
       resolve: (c) => {
         const lib = c.s.players[c.controller].library;
         const i = lib.findIndex((id) => getDef(c.s.objects[id].def).types.includes('Creature'));
@@ -331,8 +333,8 @@ export const OCT_A: CardDef[] = [
       resolve: (c) => {
         const t = firstObj(c);
         if (t === undefined || !exists(c.s, c.sourceId, 'graveyard')) return;
-        const n = moveObject(c.s, c.sourceId, 'battlefield', { controller: c.controller });
-        if (n !== null) c.s.objects[n].attachedTo = t;
+        if (!canAttach(c.s, obj(c.s, c.sourceId), obj(c.s, t))) return;
+        moveObject(c.s, c.sourceId, 'battlefield', { controller: c.controller, attachedTo: t });
       },
     }],
   }),
@@ -346,7 +348,7 @@ export const OCT_A: CardDef[] = [
       },
       {
         text: 'Whenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.',
-        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && [...(getDef(e.obj.def).subtypes ?? []), ...((e.obj as { extraSubtypes?: string[] }).extraSubtypes ?? [])].some((t) => ['Goblin', 'Orc', 'Army'].includes(t)),
+        on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id !== self.id && e.obj.controller === self.controller && [...(e.obj.subtypes ?? []), ...((e.obj as { extraSubtypes?: string[] }).extraSubtypes ?? [])].some((t) => ['Goblin', 'Orc', 'Army'].includes(t)),
         resolve: (c) => {
           const top = c.s.players[c.controller].library[0];
           if (top === undefined) return;
@@ -421,12 +423,12 @@ export const OCT_A: CardDef[] = [
     },
   }),
   card('hob-29', { // An Unexpected Party // At the Door
-    triggers: [etb('As this enchantment enters, choose a creature type.', (c) => {
-      const types = ['Dwarf', 'Halfling', 'Human', 'Elf', 'Goblin', 'Bird', 'Soldier', 'Wolf'];
+    asEnters: (c) => {
+      const types = CREATURE_TYPES;
       const i = c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose a creature type', options: types });
       const o = c.s.objects[c.sourceId];
       if (o) o.memory = { ...(o.memory ?? {}), type: types[i] };
-    })],
+    },
     statics: [{ text: 'Creatures you control of the chosen type get +2/+2.', layer: '7c', affects: (s, self, o) => !!self.memory?.type && o.controller === self.controller && isCreatureObj(s, o) && hasSubtype(o, String(self.memory.type)), apply: (c) => { c.power += 2; c.toughness += 2; } }],
     adventure: { spell: { resolve: (c) => void makeTokens(c.s, 'token-dwarf', c.controller, c.item?.extra?.x ?? 0) } },
   }),
@@ -437,9 +439,9 @@ export const OCT_A: CardDef[] = [
       resolve: (c) => {
         const lib = c.s.players[c.controller].library;
         const basics = lib.filter((id) => isBasicLand(c.s.objects[id]));
-        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Search for up to two basic land cards (the first goes onto the battlefield tapped)', options: basics, min: 0, max: Math.min(2, basics.length), reveal: basics });
-        if (pick[0] !== undefined) { const n = moveObject(c.s, pick[0], 'battlefield', { controller: c.controller }); if (n !== null) c.s.objects[n].tapped = true; }
-        if (pick[1] !== undefined) moveObject(c.s, pick[1], 'hand');
+        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Search for up to two basic land cards', options: basics, min: 0, max: Math.min(2, basics.length), reveal: basics });
+        const [field] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Choose a land to put onto the battlefield tapped; the other goes to hand', options: pick, min: pick.length === 2 ? 1 : 0, max: Math.min(1, pick.length), reveal: pick });
+        for (const id of pick) moveObject(c.s, id, id === field ? 'battlefield' : 'hand', { controller: c.controller, tapped: true });
         shuffle(c.s, c.s.players[c.controller].library);
       },
     }],

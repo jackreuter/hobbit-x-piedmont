@@ -162,7 +162,7 @@ describe('cube cards (part 3)', () => {
 
   it('Fell Beast of Mordor devours and drains', () => {
     let s = scenario({ p0: { battlefield: [...lands(B, 4), 'hob-130', 'hob-133'], hand: ['ltc-513'] } });
-    s = settle(cast(s, 0, 'ltc-513'), [(q: Question) => (q.kind === 'targets' ? [0] : []), all]);
+    s = settle(cast(s, 0, 'ltc-513'), [all, (q: Question) => (q.kind === 'targets' ? [0] : [])]);
     expect(obj(s, on(s, 0, 'ltc-513')).counters['+1/+1']).toBe(2);
     expect([s.players[0].life, s.players[1].life]).toEqual([22, 18]);
   });
@@ -381,7 +381,7 @@ describe('cube cards (part 3)', () => {
   it('Shire Shirriff exiles until it leaves', () => {
     let s = scenario({ p0: { battlefield: [...lands(W, 2), 'token-food'], hand: ['ltr-30'] }, p1: { battlefield: ['hob-133', ...lands(B, 3)], hand: ['dsk-110'] } });
     obj(s, on(s, 0, 'token-food')).token = true;
-    s = settle(cast(s, 0, 'ltr-30'), [first, first]);
+    s = settle(cast(s, 0, 'ltr-30'), [first]);
     expect(inZone(s, 1, 'exile', 'hob-133')).toBe(true);
     s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 80, true);
     s = settle(cast(s, 1, 'dsk-110', { targets: [[tgt(on(s, 0, 'ltr-30'))]] }));
