@@ -1,0 +1,466 @@
+{
+  "2xm-105": {
+    "evidence": "source-review-note",
+    "note": "Haste checks only whether any exploit occurred this turn, not whether the particular dead creature was exploited; death filters use printed types."
+  },
+  "2xm-277": {
+    "evidence": "source-review-note",
+    "note": "Graveyard target filter does not exclude Myr Retriever itself (another)."
+  },
+  "acr-12": {
+    "evidence": "source-review-note",
+    "note": "Draw/discard trigger is on Equipment instead of granted to equipped creature; wrong controller if Equipment is attached to opponent creature; direct tapping bypasses tap events."
+  },
+  "acr-31": {
+    "evidence": "source-review-note",
+    "note": "Chapter II delayed attack ability depends on Saga still on battlefield; should persist for turn after Saga leaves. Chapter III counter added after entry, not as entry replacement."
+  },
+  "afc-233": {
+    "evidence": "source-review-note",
+    "note": "Desert can activate during combatDamage as well as endCombat, contrary to restriction."
+  },
+  "c16-51": {
+    "evidence": "source-review-note",
+    "note": "Any number of Equipment is capped at 20 targets."
+  },
+  "cmr-499": {
+    "evidence": "source-review-note",
+    "note": "Sacrifice implemented as move to graveyard, so sacrifice triggers do not fire; source zone/controller not checked after response."
+  },
+  "cns-151": {
+    "evidence": "reproduced",
+    "note": "Always enters with one +1/+1 counter plus one per kick; should only have counters per kick."
+  },
+  "dds-25": {
+    "evidence": "source-review-note",
+    "note": "Characteristic-defining power only computed on battlefield, wrong in hand/graveyard."
+  },
+  "dds-58": {
+    "evidence": "source-review-note",
+    "note": "Coat of Arms uses printed creature types plus extras, ignoring type-changing effects and animated artifacts."
+  },
+  "dmu-118": {
+    "evidence": "source-review-note",
+    "note": "Enlist implemented as ordinary attack trigger, taps on resolution rather than during declaration; rejects newly controlled haste creatures and bypasses tapping event."
+  },
+  "dmu-232": {
+    "evidence": "source-review-note",
+    "note": "Check shared lookAndTake: required land choice/reveal/random bottom semantics."
+  },
+  "dsk-185": {
+    "evidence": "source-review-note",
+    "note": "Tapped intervening-if is not rechecked on resolution; rest placed on bottom in existing rather than random order."
+  },
+  "dsk-191": {
+    "evidence": "source-review-note",
+    "note": "Additional creature choice/reveal cost performed on resolution; can cast without legal cost and choose after responses."
+  },
+  "dsk-77": {
+    "evidence": "source-review-note",
+    "note": "Manifest dread exiles chosen card and creates generic token; no identity, face-down permanent or turn-face-up implementation."
+  },
+  "ecl-104": {
+    "evidence": "reproduced",
+    "note": "Changeling has no shared engine implementation (only isolated special cases); optional return chosen as optional target rather than on resolution."
+  },
+  "ecl-226": {
+    "evidence": "source-review-note",
+    "note": "Changeling keyword imported but subtype predicates need audit across all zones."
+  },
+  "ecl-35": {
+    "evidence": "source-review-note",
+    "note": "Reflexive when-you-do trigger collapsed into non-targeted object choice; picks first counter type automatically; allows declining mandatory return after removing counter."
+  },
+  "ecl-7": {
+    "evidence": "source-review-note",
+    "note": "Back-face transform creates token immediately instead of separate transforms-into trigger; back-face data hand-coded rather than stored data."
+  },
+  "eoc-137": {
+    "evidence": "source-review-note",
+    "note": "Kicker charge counters added after entry, so entry observers see zero counters."
+  },
+  "eoe-10": {
+    "evidence": "source-review-note",
+    "note": "Tapped-creatures intervening-if not rechecked on resolution."
+  },
+  "eoe-150": {
+    "evidence": "source-review-note",
+    "note": "Payment uses floating pool only, cannot activate mana abilities during resolution."
+  },
+  "fra-144": {
+    "evidence": "source-review-note",
+    "note": "Reflexive when-you-do target is non-targeted immediate object choice, losing response window."
+  },
+  "fra-270": {
+    "evidence": "source-review-note",
+    "note": "Creature-or-planeswalker narrowed to creature for trigger and sacrifice; generic cost handling does correctly exclude the source for another."
+  },
+  "hob-101": {
+    "evidence": "source-review-note",
+    "note": "Until end of your next turn modeled as turn+2 even when entering during opponent turn, lasting one turn too long."
+  },
+  "hob-103": {
+    "evidence": "source-review-note",
+    "note": "No library shuffle after Dragon search; combined hand/library selection always exposes eligible cards; verify successful sacrifice requirement."
+  },
+  "hob-114": {
+    "evidence": "source-review-note",
+    "note": "Reflexive damage target chosen with initial trigger; not separate response window; damage even if all attachment attempts fail; capped at 20 Equipment."
+  },
+  "hob-12": {
+    "evidence": "source-review-note",
+    "note": "Kicked extra creatures chosen during resolution as non-targets; requires initial target even if choosing zero when kicked."
+  },
+  "hob-120": {
+    "evidence": "source-review-note",
+    "note": "Resolved permanent animation depends on own static abilities; losing abilities can incorrectly undo creature type."
+  },
+  "hob-123": {
+    "evidence": "source-review-note",
+    "note": "Spell mana value ignores X on stack."
+  },
+  "hob-125": {
+    "evidence": "source-review-note",
+    "note": "Does nothing if Galion removed before resolution instead of last known P/T."
+  },
+  "hob-129": {
+    "evidence": "reproduced",
+    "note": "Characteristic-defining power/toughness applied only on battlefield; wrong in graveyard/hand/library."
+  },
+  "hob-13": {
+    "evidence": "source-review-note",
+    "note": "CDA power only on battlefield and counts printed creatures rather than current creatures."
+  },
+  "hob-144": {
+    "evidence": "reproduced",
+    "note": "Amass bypasses makeTokens, so Bard does not double Army creation. Also review multiple draw-replacement instances."
+  },
+  "hob-148": {
+    "evidence": "source-review-note",
+    "note": "Reflexive target chosen as non-target during same resolution; excess damage uses requested damage not actual prevented/dealt amount or deathtouch."
+  },
+  "hob-155": {
+    "evidence": "source-review-note",
+    "note": "Return-Aura directly sets attachedTo bypassing shared protection attachment legality; ETB before attachment."
+  },
+  "hob-158": {
+    "evidence": "source-review-note",
+    "note": "Next-turn exile permission uses turn+2 regardless of whose turn. Death subtype check ignores snapshot subtypes."
+  },
+  "hob-164": {
+    "evidence": "source-review-note",
+    "note": "Treasure mana tracked as turn-wide boolean, not mana provenance actually spent; incorrect after using treasure on abilities, letting it empty, or casting multiple spells."
+  },
+  "hob-167": {
+    "evidence": "source-review-note",
+    "note": "Borrowed abilities only from printed Elf subtypes and battlefield-zone abilities; changelings and cycling/other activated abilities excluded."
+  },
+  "hob-169": {
+    "evidence": "source-review-note",
+    "note": "Returns to battlefield as creature then marks artifact-only, so ETB observers see wrong type."
+  },
+  "hob-171": {
+    "evidence": "source-review-note",
+    "note": "Destroys Dragon even if its one damage was prevented."
+  },
+  "hob-29": {
+    "evidence": "source-review-note",
+    "note": "As-enters type choice implemented as ETB trigger and limited to eight creature types (cannot choose Bear/Spider/Army etc)."
+  },
+  "hob-3": {
+    "evidence": "source-review-note",
+    "note": "Up-to-two selection assigns first land to battlefield; no explicit choice of destination with one land."
+  },
+  "hob-32": {
+    "evidence": "source-review-note",
+    "note": "Exchange targets not constrained to shared type/distinctness during casting; direct control changes do not remove creatures from combat."
+  },
+  "hob-33": {
+    "evidence": "source-review-note",
+    "note": "Attack ability grants until-end-of-turn flash permission instead of casting during trigger resolution; extra attacks share same group."
+  },
+  "hob-37": {
+    "evidence": "source-review-note",
+    "note": "Modal targets selected as non-target object choices on resolution; bypass ward/hexproof and response windows; direct taps bypass tap event."
+  },
+  "hob-41": {
+    "evidence": "source-review-note",
+    "note": "Returns early when Gandalf leaves before resolution, incorrectly skipping shuffle/draw three independent instructions."
+  },
+  "hob-44": {
+    "evidence": "source-review-note",
+    "note": "Exiles/returns each target sequentially instead of exiling both then returning both simultaneously."
+  },
+  "hob-46": {
+    "evidence": "source-review-note",
+    "note": "Clamps each flying creature power to zero before totaling, incorrectly ignores negative power."
+  },
+  "hob-49": {
+    "evidence": "reproduced",
+    "note": "Threshold +1/+1 ability wholly missing; only Adventure implemented."
+  },
+  "hob-56": {
+    "evidence": "source-review-note",
+    "note": "Permanent counter path bypasses cannot-be-countered check and uses creature definition for Adventures."
+  },
+  "hob-57": {
+    "evidence": "source-review-note",
+    "note": "Draw count uses printed mana value instead of actual mana spent (discounts, kicker, free casts, Adventure)."
+  },
+  "hob-7": {
+    "evidence": "source-review-note",
+    "note": "Until-leaves return is an ordinary triggered ability rather than duration; until-leaves helper returns via a separate trigger. If source already left, helper exiles then immediately returns target rather than leaving it untouched."
+  },
+  "hob-70": {
+    "evidence": "source-review-note",
+    "note": "As-enters odd/even choice implemented as ETB trigger; modal choice/use recorded on resolution instead of trigger placement."
+  },
+  "hob-73": {
+    "evidence": "source-review-note",
+    "note": "Triggers per dying creature instead of once for one-or-more simultaneous deaths."
+  },
+  "hob-75": {
+    "evidence": "source-review-note",
+    "note": "Wolf creation occurs inside replacement processing rather than a reflexive trigger. Shared replaceDies caller does restrict replacement to creatures."
+  },
+  "hob-86": {
+    "evidence": "source-review-note",
+    "note": "Food replacement applied after entering, so creature ETB/type observers see wrong type."
+  },
+  "hob-89": {
+    "evidence": "reproduced",
+    "note": "Uses shared amass helper, which bypasses token multipliers and chooses the first existing Army automatically."
+  },
+  "hob-91": {
+    "evidence": "source-review-note",
+    "note": "Reflexive attach target folded into initial ETB trigger: invalid target can prevent creating Axe at all."
+  },
+  "hob-97": {
+    "evidence": "source-review-note",
+    "note": "Damage division chosen on resolution instead of trigger placement; can redistribute after target removal."
+  },
+  "iko-142": {
+    "evidence": "source-review-note",
+    "note": "Shared lookAndTake randomizes rest instead of allowing any-order choice."
+  },
+  "iko-180": {
+    "evidence": "source-review-note",
+    "note": "Discard X additional cost is instead chosen/paid on resolution; planeswalker targets missing."
+  },
+  "jmp-229": {
+    "evidence": "source-review-note",
+    "note": "Granted death ability placed on Aura; uses Aura controller and current attachment instead of enchanted creature controller/source."
+  },
+  "ltc-491": {
+    "evidence": "source-review-note",
+    "note": "Ascend checked only when attack trigger resolves, rather than continuously while controlling ten permanents."
+  },
+  "ltc-492": {
+    "evidence": "source-review-note",
+    "note": "Renown granted to attackers represented by Aragorn-owned trigger rather than creature ability, affecting control/ability-removal interactions."
+  },
+  "ltc-493": {
+    "evidence": "source-review-note",
+    "note": "Quick Reflexes misses direct tap paths (automatic mana, crew, multiple card effects). Repeated copies may overwrite rather than stack granted trigger."
+  },
+  "ltc-494": {
+    "evidence": "source-review-note",
+    "note": "Formidable intervening-if not rechecked on resolution; fight uses sequential bite helper."
+  },
+  "ltc-495": {
+    "evidence": "source-review-note",
+    "note": "Damage cannot be prevented clause is missing; spell sets only triple flag, and dealDamage still applies prevention."
+  },
+  "ltc-496": {
+    "evidence": "source-review-note",
+    "note": "Exert paid during attack-trigger resolution rather than declaration; no shared exert event for exerting other creatures."
+  },
+  "ltc-497": {
+    "evidence": "source-review-note",
+    "note": "Treefolk X/X set after token creation; copied token memory X may not propagate. X fetched from live enchantment rather than LKI if removed."
+  },
+  "ltc-498": {
+    "evidence": "source-review-note",
+    "note": "Modes and once-used choices selected on resolution; queued triggers can choose same mode at wrong time; replay interactions need test."
+  },
+  "ltc-499": {
+    "evidence": "source-review-note",
+    "note": "Conspire cost paid on cast-trigger resolution rather than casting; opponents can respond first; direct taps omit tap events."
+  },
+  "ltc-500": {
+    "evidence": "reproduced",
+    "note": "Always requires creature target even kicked; player target optional even unkicked, contrary to alternate targeting."
+  },
+  "ltc-502": {
+    "evidence": "source-review-note",
+    "note": "Squad tokens created on spell resolution instead of separate ETB trigger."
+  },
+  "ltc-505": {
+    "evidence": "source-review-note",
+    "note": "Granted exalted tied to Rammas memory and source remaining in play; counts on resolution instead of distinct creature triggers; multiple granted instances/controller changes suspect."
+  },
+  "ltc-506": {
+    "evidence": "reproduced",
+    "note": "Fateful-hour noLifeLoss returns early in dealDamage, suppressing damage events and lifelink instead of only life loss."
+  },
+  "ltc-508": {
+    "evidence": "source-review-note",
+    "note": "Direct tapped assignment bypasses tap event."
+  },
+  "ltc-509": {
+    "evidence": "source-review-note",
+    "note": "Cast-history damage total uses base definition rather than spell-face/X mana value."
+  },
+  "ltc-510": {
+    "evidence": "source-review-note",
+    "note": "Granted abilities on Equipment instead of wielder; wrong controller/removal behavior. Reanimation locates by definition name rather than exact sacrificed object."
+  },
+  "ltc-511": {
+    "evidence": "source-review-note",
+    "note": "Undying calls moveObject on event.newId without checking it still exists in graveyard; if the card moved again the object has been deleted. Attack-power calculation excludes departed attackers rather than last known information."
+  },
+  "ltc-513": {
+    "evidence": "source-review-note",
+    "note": "Devour is an ETB trigger rather than as-enters replacement, allowing responses and wrong entering characteristics."
+  },
+  "ltr-121": {
+    "evidence": "source-review-note",
+    "note": "Greatest-power intervening-if not rechecked on resolution."
+  },
+  "ltr-128": {
+    "evidence": "reproduced",
+    "note": "Reflexive damage target folded into spell target; cannot amass with no opposing creature; removal of target fizzles amass."
+  },
+  "ltr-152": {
+    "evidence": "source-review-note",
+    "note": "Own death also incorrectly requires power >=4; text always triggers for itself."
+  },
+  "ltr-204": {
+    "evidence": "source-review-note",
+    "note": "Second target is allowed to equal first despite other; resolution silently ignores duplicate."
+  },
+  "ltr-212": {
+    "evidence": "source-review-note",
+    "note": "Once-per-turn trigger consumed even when optional untap declined; tapped intervening-if not rechecked."
+  },
+  "ltr-216": {
+    "evidence": "source-review-note",
+    "note": "Skips amass entirely when X=0, which should still create an Army if none exists and apply subtype."
+  },
+  "ltr-230": {
+    "evidence": "source-review-note",
+    "note": "Food-copy characteristics applied after ETB, not part of copiable entry values. Ward amounts combined by max instead of separate instances."
+  },
+  "ltr-234": {
+    "evidence": "source-review-note",
+    "note": "Tom Bombadil triggers on lore-counter increase instead of final chapter ability resolving."
+  },
+  "ltr-237": {
+    "evidence": "source-review-note",
+    "note": "Uses current attachment at resolution instead of blocker relation at trigger time; removal/moving equipment changes affected creatures."
+  },
+  "ltr-238": {
+    "evidence": "source-review-note",
+    "note": "Power X not retained/rechecked as target restriction on resolution; negative-power targets allowed for X=0."
+  },
+  "ltr-30": {
+    "evidence": "source-review-note",
+    "note": "Reflexive target collapsed into object choice; until-leaves helper returns via a separate trigger. If source already left, helper exiles then immediately returns target rather than leaving it untouched."
+  },
+  "ltr-42": {
+    "evidence": "source-review-note",
+    "note": "Modes/targets chosen on resolution as object choices, bypassing targeting and response windows."
+  },
+  "ltr-86": {
+    "evidence": "source-review-note",
+    "note": "Reflexive trigger collapsed; source control change before sacrifice not checked."
+  },
+  "ltr-98": {
+    "evidence": "source-review-note",
+    "note": "Granted upkeep ability implemented on Aura and reads attachment on resolution; removing Aura incorrectly stops already-triggered ability."
+  },
+  "m21-211": {
+    "evidence": "source-review-note",
+    "note": "Required top-card reveal not represented."
+  },
+  "msh-41": {
+    "evidence": "source-review-note",
+    "note": "Until-leaves return is an ordinary triggered ability rather than duration; until-leaves helper returns via a separate trigger. If source already left, helper exiles then immediately returns target rather than leaving it untouched."
+  },
+  "nec-147": {
+    "evidence": "source-review-note",
+    "note": "Bonehoard custom bonus omits hone-counter power bonus."
+  },
+  "nec-4": {
+    "evidence": "reproduced",
+    "note": "Pilot token crew +2 ability missing from token definition; verify engine special case."
+  },
+  "neo-228": {
+    "evidence": "source-review-note",
+    "note": "Exiles all matching cards rather than any chosen number; source-control duration must be checked continuously."
+  },
+  "rtr-41": {
+    "evidence": "reproduced",
+    "note": "Detain does not restrict activation. Duration is encoded as turn+1, not a named player next-turn boundary; normal own-turn cast duration is correct in alternating turns."
+  },
+  "soc-344": {
+    "evidence": "reproduced",
+    "note": "Uses last card in graveyard at resolution instead of the discarded card from its event; can exile unrelated card."
+  },
+  "spm-132": {
+    "evidence": "source-review-note",
+    "note": "Kraven excludes token permanents, including copies with mana cost, and CDA absent off battlefield."
+  },
+  "spm-140": {
+    "evidence": "source-review-note",
+    "note": "Cast-history mana value uses underlying definition, so Adventure face/X wrong."
+  },
+  "spm-148": {
+    "evidence": "source-review-note",
+    "note": "Spell mana value uses underlying definition, so Adventure face/X wrong."
+  },
+  "stx-117": {
+    "evidence": "source-review-note",
+    "note": "Exiling instant/sorcery is paid during resolution rather than activation cost."
+  },
+  "tdm-191": {
+    "evidence": "source-review-note",
+    "note": "Generic sacrifice validation excludes the source even when a token copy of Hardened Tactician could sacrifice itself."
+  },
+  "tdm-85": {
+    "evidence": "source-review-note",
+    "note": "Token multiplier creates multiple Warriors but only first becomes attacking/gets delayed sacrifice."
+  },
+  "tdm-9": {
+    "evidence": "source-review-note",
+    "note": "Token multiplier creates multiple Warriors but only first becomes attacking/gets delayed sacrifice."
+  },
+  "thb-103": {
+    "evidence": "reproduced",
+    "note": "Generic validateSacrifice unconditionally excludes the source, so Lampad cannot sacrifice itself despite its printed cost allowing it."
+  },
+  "thb-195": {
+    "evidence": "source-review-note",
+    "note": "Allows selecting two creatures/lands then silently drops extras rather than validating creature-and/or-land selection."
+  },
+  "tla-126": {
+    "evidence": "source-review-note",
+    "note": "Earthbend type tied to Saga static so disappears when Saga sacrificed; haste only EOT; verify shared earthbent handling."
+  },
+  "tla-172": {
+    "evidence": "source-review-note",
+    "note": "Search does not shuffle; count recomputed on resolution rather than number qualifying at attack."
+  },
+  "tla-239": {
+    "evidence": "source-review-note",
+    "note": "Reflexive reanimation trigger collapsed into non-target choice."
+  },
+  "tla-259": {
+    "evidence": "source-review-note",
+    "note": "Multiple triggers queued before first free cast can each cast because once-per-turn flag not rechecked on resolution."
+  },
+  "token-pilot": {
+    "evidence": "reproduced",
+    "note": "Printed crew/saddle power bonus is absent from runtime definition and crew payment."
+  }
+}

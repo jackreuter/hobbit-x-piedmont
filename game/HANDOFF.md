@@ -61,10 +61,10 @@ so reload the page after engine/card edits.
 
 ## Current state (2026-11-25)
 
-- **Every cube card is fully automated**: `grep -rn "partial:" src/cards` returns nothing. The last seven
-  (Barrow-Blade, Dáin's attack tax, Courageous Resolve, Fell Beast's Shriek with goad + splice, Legolas's
-  Quick Reflexes with split second, Galadriel's Dismissal with real phasing, Brigid transforming) landed in
-  the latest commits, with tests.
+- Every stored card has a registered definition, but **not every ability is correctly implemented**.
+  The [2026-11-25 audit](CARD_AUDIT.md) records a complete definition ledger, source-review notes,
+  and 12 isolated failing correctness reproductions. Absence of `partial:` markers is not evidence
+  of full automation. Read the audit before claiming a card/mechanic is complete.
 - New engine pieces from the last stretch: `'phased'` zone, `tapped` events, splice (chosen during
   casting through a resumable task), goad (`memory.goadUntil`), protection (typed continuous effects),
   fateful hour turn flags, "loses all abilities" (`memory.noAbilitiesTurn`), a `main1` step event,

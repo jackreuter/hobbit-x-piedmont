@@ -1,0 +1,98 @@
+# Card implementation audit — 2026-11-25
+
+**Result: the cards are not all correctly implemented.** All stored cards are registered, but several abilities are missing and many implementations approximate timing, targeting, costs, or shared rules. The old claim that every card was fully automated was too strong.
+
+Audited gameplay revision: `90088d0` (includes the deployed Glóin fix). This audit changes no gameplay code and does not deploy anything.
+
+## Scope and evidence
+
+- Source review of all **506 card definitions**, including their Adventure text, against `src/cards/data.json`, across all nine card-definition files.
+- Inventory of **550 runtime definitions**: 506 cards, 5 basics, 38 tokens, and Brigid's back face. All 548 stored-data entries are registered. The two extra runtime entries are `token-manifest` and `ecl-7b`.
+- Review of the shared paths implicated by these cards: characteristics, targeting, costs, damage, tokens, zone changes, triggers, attachment, and library choices. This is not a formal verification of every engine path or every possible card interaction.
+- **12 isolated reproductions fail against correct-behavior assertions.** These are separate from the release suite and do not count as passing coverage.
+- **116 definition entries have review notes** in the ledger. This is not a count of independently confirmed bugs: notes include overlapping shared problems and questions needing further reproduction.
+- **43 regular cards have no literal ID reference in the existing test files.** This is only a search metric: generic tests can exercise them, and an ID reference does not prove that every ability is tested.
+
+The stored card text is the comparison baseline; the audit did not refresh all cards from Scryfall or verify every custom card's text against its artwork. Supporting token characteristics were compared with stored data and their creating abilities. The generic manifest token is a known substitute, not a proper face-down card implementation.
+
+## Artifacts and commands
+
+- [Complete card ledger](audit/cards.csv): every registered definition, source location, stored rules text, Adventure text, review status, notes, and literal test references.
+- [Review notes](audit/findings.json): machine-readable findings and follow-up candidates. `reproduced` means at least the principal defect has an executable reproduction; additional observations in that entry may still need separate tests. `source-review-note` is not a reproduced finding.
+- [Inventory summary](audit/summary.json).
+- [Correct-behavior reproductions](audit/reproductions.ts).
+
+Run from `game/`:
+
+```sh
+node --import tsx audit/inventory.ts
+npx vitest run --config audit/vitest.config.ts
+npm run test:fast
+```
+
+The second command **currently exits 1 with 12 failed tests**, deliberately exposing defects. They are ordinary assertions of desired behavior, not tests that expect bugs. When fixing each defect, move its test into the normal regression suite. The filename and separate config keep them out of routine release tests. Regenerating the inventory updates locations and test references; it does not perform a new human review or advance the dated review baseline.
+
+Validation of this audit: inventory generation completed with zero missing registrations; all **537 existing fast tests passed in 4.65 seconds**; the audit scripts/config/reproductions passed a strict TypeScript check; `git diff --check` passed. The long fuzz tournament was not rerun for this documentation/test-only change.
+
+## Reproduced failures
+
+| Card / mechanic | Expected | Actual at audited revision |
+| --- | --- | --- |
+| Skitter of Lizards (`cns-151`) | No +1/+1 counters when not kicked | Enters with one anyway |
+| Most Decrepit Old Bird (`hob-49`) | Threshold adds +1/+1 with seven graveyard cards | Remains its base 1/1 |
+| Graveshifter (`ecl-104`) | Changeling includes Dwarf and other creature types | Characteristics list only Shapeshifter |
+| Mirkwood Pathmaker (`hob-129`) | Land-count power/toughness works in the graveyard | Reports 0/0 with three lands controlled |
+| Shorikai / Pilot (`nec-4`) | Three Pilots can crew 8 using their crew bonus | Activation rejected as insufficient power |
+| Foray of Orcs (`ltr-128`) | Castable without an opposing creature; damage targeting belongs to the later reflexive trigger | Casting rejected before amassing |
+| Galadriel's Dismissal (`ltc-500`) | Kicked spell uses its alternative player target | Still requires a creature target |
+| Inaction Injunction (`rtr-41`) | Detain prohibits activated abilities | Detained, animated Shorikai can activate its draw ability |
+| Bard + amass (`hob-144`, `hob-89`) | Creation replacement produces two Army tokens; counters go on a chosen Army | Only one Army is created |
+| Lampad of Death's Vigil (`thb-103`) | Can sacrifice itself to its ability | Generic sacrifice validation rejects the source |
+| Containment Construct (`soc-344`) | Exiles the card that was discarded | Exiles a different card put into the graveyard afterward |
+| Courageous Resolve (`ltc-506`) | No life loss still allows damage and lifelink consequences | Damage helper returns early, also suppressing lifelink |
+
+These demonstrate why the passing release tests are insufficient evidence of full correctness. Some tests validate the common path while missing another ability entirely; others never exercise the relevant interaction.
+
+## Additional high-priority source findings
+
+These are direct implementation mismatches identified in source, but do not yet have dedicated reproductions in this audit suite. The ledger contains the broader set, including lower-confidence candidates.
+
+| Area | Evidence / affected examples |
+| --- | --- |
+| Manifest dread | Twist Reality (`dsk-77`) exiles the real card and creates a generic token. It cannot turn face up as the original card. |
+| Actual mana spent | Uncover the Moon-Letters (`hob-57`) totals printed cost symbols. Discounts, extra costs, free casts, and alternative spell faces produce incorrect draw counts. |
+| Mana provenance | Smaug, Wicked Worm (`hob-164`) uses a turn-wide Treasure flag rather than tracking mana spent on that particular spell. |
+| Final chapter resolution | Tom Bombadil (`ltr-234`) observes lore counters reaching the final chapter, not the chapter ability resolving. |
+| Damage prevention | Isengard Unleashed (`ltc-495`) sets the tripling flag but does not disable prevention. |
+| Cost timing | Channeled Force (`iko-180`), Tome Shredder (`stx-117`), Monstrous Emergence (`dsk-191`), and Rally the Galadhrim's conspire (`ltc-499`) defer cost-related choices/payment into resolution. |
+| Entry timing | Devour on Fell Beast of Mordor (`ltc-513`), Unexpected Party's type choice (`hob-29`), and Gollum's odd/even choice (`hob-70`) use ETB triggers for choices that belong before entry. |
+| Missing shuffle | Last Light of Durin's Day (`hob-103`) and The Earth King (`tla-172`) search without the required shuffle. |
+| Earthbend | Cave of Two Lovers (`tla-126`) ties animated land characteristics to its Saga static ability and grants haste only for the turn. |
+| Ascend | Andúril (`ltc-491`) checks ten permanents during attack-trigger resolution rather than providing the ongoing ascend check. |
+| Uncounterable interaction | Thranduil's Decree (`hob-56`) directly removes/exiles permanent spells without using the cannot-be-countered check. |
+| Token multiplier consequences | Dragonback Lancer (`tdm-9`) and Nightblade Brigade (`tdm-85`) apply attacking/delayed-sacrifice behavior only to the first token returned by token creation. |
+
+## Shared mechanics to repair first
+
+1. **Characteristics and abilities.** `chars()` immediately returns base characteristics outside the battlefield. Its recursive-static guard also intentionally ignores other statics during dependent calculations. Changeling is largely just a keyword string. Keyword counters are reapplied after ability removal without general timestamp handling. Establish a consistent characteristic query and test type changes, dependencies, timestamps, all-zone abilities, and copies.
+2. **Casting, activation, and triggers.** Represent costs, modes, targets, damage division, reflexive triggers, and entry replacements explicitly. An object-selection question during resolution is not interchangeable with a target chosen before responses. Preserve the event's exact object identity and use last-known information where appropriate.
+3. **Central event-producing operations.** Crew and automatic mana paths directly set `tapped`, bypassing Quick Reflexes. Amass bypasses the normal token multiplier. Some sacrifice paths merely move cards. Route actions through shared operations and test those operations across their callers.
+4. **Simultaneous events and entry characteristics.** Sequential loops can expose partially changed boards to observers. Review mass death, token batches, one-or-more triggers, fight/damage, and copying exceptions. Food copies and X/X tokens currently acquire some characteristics after their entry event.
+5. **Durations, attachments, and granted abilities.** Several granted creature triggers are implemented on the granting Equipment/Aura. Until-leaves exile uses an ordinary return trigger; if the source already left, its helper briefly exiles and returns the target instead of leaving it untouched. Turn arithmetic and attachment changes need explicit lifecycle tests.
+6. **Library choices and information.** Scry/surveil keep remaining top cards in fixed order; `lookAndTake` always permits taking zero and randomizes the rest even when a card requires a different choice. Review public reveals separately from private question visibility.
+
+These are risk groups, not a claim that every listed interaction has been executed. The ledger's no-specific-finding status must never be read as “fully verified.”
+
+## Rules references
+
+Rules checked against the [official November 6, 2026 Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt): casting and alternative targets (601.2), reflexive triggers (603.12), characteristic-defining abilities (604.3), layers (613), detain (701.35), and Changeling (702.73). The [official LOTR release notes](https://magic.wizards.com/en/news/feature/the-lord-of-the-rings-tales-of-middle-earth-release-notes) also clarify that Courageous Resolve does not prevent damage and that conspire is an additional cost plus a cast trigger. Card-specific comparisons otherwise use the checked-in text.
+
+## Maintainability recommendation
+
+This is not one monster JavaScript file. It has TypeScript modules for cards, engine operations, targeting, mana, spells, sessions, and UI. The large concentrations are `engine.ts` (~1,518 lines) and `client/main.tsx` (~1,970 lines).
+
+A rewrite would be disproportionate for a friends-only game. Refactor incrementally while repairing rules: extract casting/cost handling, trigger scheduling, characteristics, and zone/event operations behind clear interfaces. Replace repeated ad hoc card code with tested helpers that encode the actual rules distinction. Splitting files alone will not fix the missing semantics.
+
+For each mechanic, add focused tests covering its ordinary use, refusal/illegal choices, source or target leaving, controller changes, and applicable interactions with protection, ability removal, and token doubling. Keep the fast regression suite as the iteration loop; use longer fuzz runs after shared engine changes. Fuzzing catches crashes and invariants, but cannot establish that a card's printed ability is implemented.
+
+Suggested repair order: the simple missing abilities and wrong outputs above; shared target/cost/event handling; characteristics and copy semantics; then the remaining duration, choice, and timing notes. A card should be marked verified only for specifically documented scenarios, never because it has a definition or appears in a smoke test.
