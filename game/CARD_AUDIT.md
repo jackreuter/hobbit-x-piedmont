@@ -2,7 +2,7 @@
 
 **Remediation: all 116 recorded audit entries have been addressed.** The ledger records the implementation or review disposition for each entry. This means the known findings are closed; it is not a guarantee that every possible interaction is bug-free.
 
-Original audited gameplay revision: `90088d0` (includes the deployed Glóin fix). The first remediation checkpoint is `528befd`; the subsequent local changes complete the ledger. No audit remediation has been pushed or deployed.
+Original audited gameplay revision: `90088d0` (includes the deployed Glóin fix). The first remediation checkpoint is `528befd`; the subsequent local changes complete the ledger. Those fixes were deployed on November 25; no GitHub push was made.
 
 ## Remediation
 
@@ -106,3 +106,11 @@ A rewrite would be disproportionate for a friends-only game. Refactor incrementa
 For each mechanic, add focused tests covering its ordinary use, refusal/illegal choices, source or target leaving, controller changes, and applicable interactions with protection, ability removal, and token doubling. Keep the fast regression suite as the iteration loop; use longer fuzz runs after shared engine changes. Fuzzing catches crashes and invariants, but cannot establish that a card's printed ability is implemented.
 
 Continue marking verification only for specifically documented scenarios, never merely because a card has a definition or appears in a smoke test. The ledger preserves the original evidence separately from remediation status.
+
+## November 27 follow-up: hybrid mana payment
+
+A user report exposed a UI gap in the original audit. Spider Manifestation's test put it directly on the battlefield, bypassing casting. Engine-focused tests did not exercise the client payment calculation, which discarded hybrid symbols from both the remaining cost and its display. All 19 stored cards with hybrid casting costs were affected. Automatic payment also omitted hybrid colors when choosing outputs from flexible mana sources.
+
+The payment helpers now live in the shared mana module and preserve hybrid requirements; committing mana re-evaluates assignments across the full selection. Floating-mana highlights use the same eligibility calculation. Automatic payment considers every required hybrid color. New tests cover Spider's manual casting with either color, insufficient/wrong-color payment, overlapping hybrid reassignment, and flexible-source automatic payment. A data-driven check compares payment completion with engine acceptance for every registered printed/Adventure cost across exact-sized single- and two-color pools.
+
+Validation: 580 fast tests passed, app/Worker typechecks passed. These are calculation and engine regressions, not browser interaction tests. This follow-up is a targeted payment audit, not a renewed claim that all gameplay interactions have been verified. Restricted-source selection, complex additional costs, and networked UI timing remain useful areas for browser-level coverage.

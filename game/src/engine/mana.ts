@@ -77,3 +77,40 @@ export function payFrom(mana: Record<ManaType, number>, cost: ManaCost): Record<
 
 export const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 export const MANA_TYPES: ManaType[] = ['W', 'U', 'B', 'R', 'G', 'C'];
+
+/** Minimum unpaid cost, assigning hybrid mana before spending leftovers on generic. */
+export function leftToPay(cost: ManaCost, committed: Record<ManaType, number>): ManaCost {
+  const colored = { ...cost.colored };
+  const available = { ...committed };
+  for (const k of MANA_TYPES) {
+    const used = Math.min(colored[k], available[k]);
+    colored[k] -= used;
+    available[k] -= used;
+  }
+  const symbols = cost.hybrid ?? [];
+  function search(i: number, pool: Record<ManaType, number>, unpaid: ManaType[][]): ManaCost {
+    if (i === symbols.length) return {
+      generic: Math.max(0, cost.generic - Object.values(pool).reduce((a, b) => a + b, 0)),
+      colored, ...(unpaid.length ? { hybrid: unpaid } : {}),
+    };
+    let best = search(i + 1, pool, [...unpaid, symbols[i]]);
+    for (const k of symbols[i]) if (pool[k] > 0) {
+      const candidate = search(i + 1, { ...pool, [k]: pool[k] - 1 }, unpaid);
+      if (totalCost(candidate) < totalCost(best)) best = candidate;
+    }
+    return best;
+  }
+  return search(0, available, []);
+}
+
+/** Re-evaluate the full selection: a new color can reassign an earlier hybrid payment. */
+export function canCommitMana(cost: ManaCost, committed: Record<ManaType, number>, k: ManaType): boolean {
+  return totalCost(leftToPay(cost, { ...committed, [k]: committed[k] + 1 })) < totalCost(leftToPay(cost, committed));
+}
+
+export function costText(c: ManaCost): string {
+  let out = c.generic ? `{${c.generic}}` : '';
+  for (const k of MANA_TYPES) out += `{${k}}`.repeat(c.colored[k]);
+  for (const symbol of c.hybrid ?? []) out += `{${symbol.join('/')}}`;
+  return out || '{0}';
+}

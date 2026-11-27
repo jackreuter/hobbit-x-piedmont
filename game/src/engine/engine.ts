@@ -1372,7 +1372,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   }
   if (s.autoPay === false) return false;
   const sources = freeManaSources(s, p);
-  const neededColors = (Object.keys(cost.colored) as ManaType[]).filter((k) => cost.colored[k] > 0);
+  const neededColors = (Object.keys(cost.colored) as ManaType[]).filter((k) => cost.colored[k] > 0 || cost.hybrid?.some((symbol) => symbol.includes(k)));
   const choicesFor = (src: ManaSource): ManaType[] => {
     const useful = src.produce.filter((m) => neededColors.includes(m));
     const any = src.produce[0];

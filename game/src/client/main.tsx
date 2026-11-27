@@ -10,7 +10,7 @@ import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
 import { chars, hasKw, summoningSick } from '../engine/state';
-import { totalCost, type ManaCost } from '../engine/mana';
+import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
@@ -641,16 +641,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       if (extraMana.length && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
-          for (const [kk, n] of extraMana) for (let i = 0; i < n; i++) { const left = leftToPay(payCost, next); if (left.colored[kk] > 0 || left.generic > 0) next[kk]++; }
-          if (!m?.fixed && k) { const left = leftToPay(payCost, next); if (left.colored[k] > 0 || left.generic > 0) next[k]++; }
+          for (const [kk, n] of extraMana) for (let i = 0; i < n; i++) { if (canCommitMana(payCost, next, kk)) next[kk]++; }
+          if (!m?.fixed && k) { if (canCommitMana(payCost, next, k)) next[k]++; }
           return next;
         });
       } else if (m && k && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
           for (let i = 0; i < manaAmount(s, mab!, s.objects[a.source]); i++) {
-            const left = leftToPay(payCost, next);
-            if (left.colored[k] > 0 || left.generic > 0) next[k]++;
+            if (canCommitMana(payCost, next, k)) next[k]++;
           }
           return next;
         });
@@ -680,7 +679,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   /** Click a mana symbol by your name: put one of it toward the cost (if the cost still needs it). */
   const commitMana = (k: ManaType) => {
     if (!paying || !payLeft || freePool[k] <= 0) return;
-    if (payLeft.colored[k] <= 0 && payLeft.generic <= 0) { setError(`The cost doesn't need {${k}}.`); return; }
+    if (!payCost || !canCommitMana(payCost, used, k)) { setError(`The cost doesn't need {${k}}.`); return; }
     setCommitted({ ...used, [k]: used[k] + 1 });
   };
   const confirmPay = () => {
@@ -893,7 +892,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer}
           pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
-          useful={payLeft ?? undefined} /></div>
+          useful={payCost ? (k) => canCommitMana(payCost, used, k) : undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           {banner && <div class="turn-banner" key={banner.turn}>{banner.text}</div>}
@@ -1228,7 +1227,7 @@ function MiniPileCard({ s, id, cls = '' }: { s: GameState; id: ObjId; cls?: stri
 
 function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
   s: GameState; p: PlayerId; cardProps: CardProps; onPlayer: (p: PlayerId) => void;
-  pool?: Record<ManaType, number>; onMana?: (k: ManaType) => void; useful?: ManaCost;
+  pool?: Record<ManaType, number>; onMana?: (k: ManaType) => void; useful?: (k: ManaType) => boolean;
 }) {
   const pl = s.players[p];
   const shown = pool ?? pl.manaPool; // while paying, mana committed to the spell isn't shown as free
@@ -1240,7 +1239,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
         <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
-            <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful && (useful.colored[k] > 0 || useful.generic > 0) ? 'spendable' : ''}`}
+            <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful?.(k) ? 'spendable' : ''}`}
             onClick={onMana ? (e) => { e.stopPropagation(); onMana(k); } : undefined} title={onMana ? 'Click to spend one' : undefined}><i />{shown[k]}</span>
           ))}
         </div>
@@ -1860,25 +1859,6 @@ function SymText({ text }: { text: string }) {
 function chooseTargets(min: number, max: number): string {
   if (max <= 1) return min === 0 ? 'Choose up to one target' : 'Choose target';
   return min === max ? `Choose ${max} targets` : min === 0 ? `Choose up to ${max} targets` : `Choose ${min}–${max} targets`;
-}
-
-/** What's still owed after the committed mana: each committed color pays its own symbols first, the rest goes to generic. */
-function leftToPay(cost: ManaCost, committed: Record<ManaType, number>): ManaCost {
-  const colored = { ...cost.colored };
-  let extra = 0;
-  for (const k of Object.keys(colored) as ManaType[]) {
-    const use = Math.min(colored[k], committed[k]);
-    colored[k] -= use;
-    extra += committed[k] - use;
-  }
-  return { generic: Math.max(0, cost.generic - extra), colored };
-}
-
-/** A cost as card symbols, e.g. "{2}{B}". */
-function costText(c: ManaCost): string {
-  let out = c.generic ? `{${c.generic}}` : '';
-  for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as ManaType[]) out += `{${k}}`.repeat(c.colored[k]);
-  return out || '{0}';
 }
 
 const CARD_BACK = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
