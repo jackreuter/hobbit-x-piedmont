@@ -979,8 +979,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         onRemove={(id) => { setUi({ ...ui, stackMenu: null }); override({ op: 'removeFromStack', stackId: id }); }}
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
 
-      {error && <div class="toast"><SymText text={error} /></div>}
-      {!error && notice && <div class="toast notice" key={notice}><SymText text={notice} /></div>}
+      {error && <div class="toast"><SymText text={error} /><button class="toast-x" aria-label="Close" onClick={() => setError(null)}>✕</button></div>}
+      {!error && notice && <div class="toast notice" key={notice}><SymText text={notice} /><button class="toast-x" aria-label="Close" onClick={() => setNotice(null)}>✕</button></div>}
     </div>
   );
 }

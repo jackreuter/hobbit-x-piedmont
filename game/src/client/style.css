@@ -295,6 +295,13 @@ body:has(.setup) {
 /* The prompt sits at the right, just above the middle, at every screen size (never a full-width strip). */
 .prompt-dock { position: absolute; right: 26px; top: 50%; transform: translateY(calc(-100% - 34px)); width: clamp(240px, 30%, 330px); max-width: calc(100% - 52px); z-index: 10; }
 .prompt { background: var(--page); color: var(--ink); border: 2px solid var(--red); border-radius: 8px; padding: 10px 12px; box-shadow: 0 8px 22px rgba(43,36,24,.3); max-height: 60vh; overflow: auto; }
+/* The dock hangs up from just above the middle of the table, so a prompt can only be as tall as the space
+   above it (minus a margin) or it runs off the top of the window. Long ones scroll inside, with their
+   Confirm row pinned to the bottom so it's always in reach. */
+.prompt-dock .prompt { max-height: calc(50vh - 34px - 16px); }
+/* Choosing among shown cards: a wider box, so more cards fit per row. */
+.prompt-dock:has(.choices) { width: clamp(240px, 48%, 600px); }
+.prompt-dock .prompt > .row:last-child { position: sticky; bottom: -10px; background: var(--page); padding: 8px 0 2px; margin-bottom: -2px; z-index: 1; }
 .prompt.building { border-color: var(--hl); }
 .prompt.waiting { border-color: var(--rule); }
 .prompt.over { border-color: var(--green); text-align: center; font-size: 18px; }
@@ -564,6 +571,9 @@ button.mana { min-width: 34px; }
 @media (max-width: 640px) { .result { flex-direction: column; align-items: center; } .result-art { width: 160px; } }
 /* Setup: each side picks any drafted deck (decks with cards not built yet are listed but disabled). */
 .deck-pick { width: 100%; font: 400 19px var(--display); color: var(--ink); background: var(--page); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
+.toast { display: flex; align-items: center; gap: 10px; }
+.toast-x { background: none; border: 0; color: inherit; padding: 0 2px; font-size: 14px; line-height: 1; cursor: pointer; opacity: .75; box-shadow: none; min-width: 0; }
+.toast-x:hover { opacity: 1; background: none; }
 .toast.notice { background: var(--page); color: var(--ink); border: 1px solid var(--rule); }
 /* Dividing combat damage among blockers. */
 .divide { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
