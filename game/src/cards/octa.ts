@@ -412,7 +412,7 @@ export const OCT_A: CardDef[] = [
         for (const id of atk) exile(c.s, id);
         const lib = c.s.players[p].library;
         const basics = lib.filter((id) => isBasicLand(c.s.objects[id]));
-        const pick = c.ask<ObjId[]>(p, { kind: 'objects', prompt: `You may search for up to ${atk.length} basic land cards (onto the battlefield tapped)`, options: basics, min: 0, max: Math.min(atk.length, basics.length), reveal: basics });
+        const pick = c.ask<ObjId[]>(p, { kind: 'objects', prompt: `You may search for up to ${atk.length} basic land cards (onto the battlefield tapped)`, options: basics, min: 0, max: Math.min(atk.length, basics.length), reveal: [...lib], library: p });
         for (const id of pick) { const n = moveObject(c.s, id, 'battlefield', { controller: p }); if (n !== null) c.s.objects[n].tapped = true; }
         shuffle(c.s, c.s.players[p].library);
       },
@@ -435,7 +435,7 @@ export const OCT_A: CardDef[] = [
       resolve: (c) => {
         const lib = c.s.players[c.controller].library;
         const basics = lib.filter((id) => isBasicLand(c.s.objects[id]));
-        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Search for up to two basic land cards', options: basics, min: 0, max: Math.min(2, basics.length), reveal: basics });
+        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Search for up to two basic land cards', options: basics, min: 0, max: Math.min(2, basics.length), reveal: [...lib], library: c.controller });
         const [field] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Choose a land to put onto the battlefield tapped; the other goes to hand', options: pick, min: pick.length === 2 ? 1 : 0, max: Math.min(1, pick.length), reveal: pick });
         for (const id of pick) moveObject(c.s, id, id === field ? 'battlefield' : 'hand', { controller: c.controller, tapped: true });
         shuffle(c.s, c.s.players[c.controller].library);

@@ -217,7 +217,7 @@ export const CUBE4: CardDef[] = [
         const n = (c.event.attackerSnapshots ?? []).filter(o => o.power >= 4).length;
         const lib = c.s.players[c.controller].library;
         const basics = lib.filter((id) => isBasicLand(c.s.objects[id]));
-        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Search for up to ${n} basic land cards`, options: basics, min: 0, max: Math.min(n, basics.length), reveal: basics });
+        const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Search for up to ${n} basic land cards`, options: basics, min: 0, max: Math.min(n, basics.length), reveal: [...lib], library: c.controller });
         for (const id of pick) moveObject(c.s, id, 'battlefield', { controller: c.controller, tapped: true });
         shuffle(c.s, lib);
       } },

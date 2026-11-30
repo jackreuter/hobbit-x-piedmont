@@ -36,6 +36,11 @@ about where things stand, how the owner likes to work, and the traps.
 | Local worker with online play (port 8787) | preview launch config `worker` (`npm run worker`) |
 | Deploy (ask first) | `npm run deploy` |
 
+UI check without playing to a position: on the dev server, `window.__mountGame(controller)` shows any game.
+Build a state in the page console (import the engine modules by the exact `?t=` URLs listed in
+`performance.getEntriesByType('resource')`, or registration throws "duplicate card def"), wrap it in
+`new LocalController(new Session({ opts, actions: [] }, state))`, mount it, then drive it with `ctl.act(...)`.
+
 Routine UI/lobby releases: fast tests, typecheck, build, and a visual check. Do not block
 these deployments on the exhaustive bot tournament. Run the full suite for engine/card
 behavior changes or broad rules refactors. Worker/protocol changes also need relevant

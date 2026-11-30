@@ -45,11 +45,15 @@ function parseHash(): { id: string; token: string } | null {
 
 function App() {
   const [route, setRoute] = useState(parseHash);
+  const [devCtl, setDevCtl] = useState<Controller | null>(null);
   useEffect(() => {
     const f = () => setRoute(parseHash());
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
+  // Dev server only: window.__mountGame(controller) shows any game (e.g. a test scenario) for checking the UI.
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mountGame: unknown }).__mountGame = setDevCtl; }, []);
+  if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
   if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
   return <Setup />;
 }
@@ -1609,6 +1613,37 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
+      // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
+      // the cards you may choose are edged in gold, the rest dimmed.
+      if (q.library !== undefined) {
+        const lib = s.players[q.library].library.filter((id) => s.objects[id]);
+        const per = Math.max(6, Math.ceil(lib.length / 5)); // up to five columns
+        const cols = Array.from({ length: Math.ceil(lib.length / per) }, (_, i) => lib.slice(i * per, (i + 1) * per));
+        const range = q.min === q.max ? `${q.max}` : q.min === 0 ? `up to ${q.max}` : `${q.min}–${q.max}`;
+        return (
+          <div class="prompt">
+            <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+            <div class="muted small">Your library, top to bottom ({lib.length} cards). Gold-edged cards can be chosen{q.options.length ? '' : ', and none match'}.</div>
+            <div class="lib-search">
+              {cols.map((col, c) => (
+                <div class="lib-col" key={c}>
+                  {col.map((id) => {
+                    const can = q.options.includes(id);
+                    const picked = ui.picked.includes(id);
+                    return (
+                      <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${picked ? 'picked' : ''}`} title={getDef(s.objects[id].def).name}
+                        onClick={(e) => { e.stopPropagation(); if (can && (picked || ui.picked.length < q.max)) toggle(id); }}>
+                        <MiniPileCard s={s} id={id} />
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm ({ui.picked.length})</button><span class="muted small">Choose {range}</span></div>
+          </div>
+        );
+      }
       // Cards you can already see and click (your hand, the table, graveyards): pick them right there.
       const onTable = !(q.reveal ?? []).length && q.options.every((id) => {
         const o = s.objects[id];

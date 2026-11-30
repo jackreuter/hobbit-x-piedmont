@@ -369,7 +369,7 @@ registerSpecial('sacrifice', {
 export function searchLibrary(ctx: Ctx, p: PlayerId, prompt: string, filter: (o: GameObject) => boolean): ObjId | undefined {
   const lib = ctx.s.players[p].library;
   const options = lib.filter((id) => filter(obj(ctx.s, id)));
-  const pick = ctx.ask<ObjId[]>(p, { kind: 'objects', prompt, options, min: 0, max: Math.min(1, options.length), reveal: options });
+  const pick = ctx.ask<ObjId[]>(p, { kind: 'objects', prompt, options, min: 0, max: Math.min(1, options.length), reveal: [...lib], library: p });
   shuffle(ctx.s, lib);
   return pick[0];
 }
