@@ -1406,11 +1406,15 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
         <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
           {cols.map((col, c) => (
             <div class="lib-col" key={c}>
-              {col.map((id) => {
+              {col.map((id, i) => {
                 const can = q.options.includes(id);
                 const isPicked = picked.includes(id);
+                // A choosable card's hover/click area runs down over the dimmed cards below it, to the next choosable one.
+                let reach = 1;
+                if (can) while (i + reach < col.length && !q.options.includes(col[i + reach])) reach++;
                 return (
                   <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${isPicked ? 'picked' : ''}`} title={getDef(s.objects[id].def).name}
+                    style={{ '--reach': reach } as Record<string, number>}
                     onClick={(e) => { e.stopPropagation(); if (can && (isPicked || picked.length < q.max || q.max === 1)) toggle(id); }}>
                     <MiniPileCard s={s} id={id} />
                   </div>

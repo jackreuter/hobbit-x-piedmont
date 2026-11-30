@@ -515,6 +515,10 @@ button.mana { min-width: 34px; }
 .lib-item.can:hover .card.pile { z-index: 50; }
 .lib-item.dim .card.pile { filter: grayscale(.7) brightness(.55); }
 .lib-item.can { cursor: pointer; }
+/* Dimmed cards ignore the mouse; each choosable card's area stretches down over them to the next choosable
+   card (its strip plus one per dimmed card below, and at least its whole picture). */
+.lib-item.dim { pointer-events: none; }
+.lib-item.can::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--lw) * 88 / 63 * .16 * var(--reach, 1)); }
 .lib-item.picked::after { content: '✓'; position: absolute; z-index: 45; right: 4px; top: -3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
 .fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
