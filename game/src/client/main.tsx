@@ -1614,7 +1614,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
-      // the cards you may choose are edged in gold, the rest dimmed.
+      // the cards you can't choose are dimmed; picked cards glow yellow (in place).
       if (q.library !== undefined) {
         const lib = s.players[q.library].library.filter((id) => s.objects[id]);
         const per = Math.max(6, Math.ceil(lib.length / 5)); // up to five columns
@@ -1623,7 +1623,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         return (
           <div class="prompt">
             <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
-            <div class="muted small">Your library, top to bottom ({lib.length} cards). Gold-edged cards can be chosen{q.options.length ? '' : ', and none match'}.</div>
+            <div class="muted small">Your library, top to bottom ({lib.length} cards). {q.options.length ? 'Dimmed cards can\'t be chosen.' : 'No cards match.'}</div>
             <div class="lib-search">
               {cols.map((col, c) => (
                 <div class="lib-col" key={c}>
