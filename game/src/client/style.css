@@ -512,7 +512,7 @@ button.mana { min-width: 34px; }
 .lib-item.can:hover .card.pile { transform: translateY(-6px); box-shadow: 0 6px 14px rgba(0,0,0,.5); }
 /* Picked: stays lifted, in front (the picture still ignores the mouse), and glows yellow. */
 .lib-item.picked .card.pile, .lib-item.picked:hover .card.pile { z-index: 40; transform: translateY(-6px); box-shadow: 0 0 0 3px #f2c94c, 0 0 14px #f2c94c; }
-.lib-item:hover .card.pile { z-index: 50; }
+.lib-item.can:hover .card.pile { z-index: 50; }
 .lib-item.dim .card.pile { filter: grayscale(.7) brightness(.55); }
 .lib-item.can { cursor: pointer; }
 .lib-item.picked::after { content: '✓'; position: absolute; z-index: 45; right: 4px; top: -3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
