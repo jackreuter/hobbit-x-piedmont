@@ -280,6 +280,10 @@ function Setup() {
                   </span>
                   {r && <span class="final-life" title="Final life">{names[0]} {r.life[0]} – {r.life[1]} {names[1]}</span>}
                   <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                  {/* Back into the finished game (the final board and log), from either side. */}
+                  <span class="lobby-acts">
+                    {g.players.map((p, i) => p && !g.online?.[i] && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  </span>
                 </div>
               </div>
             );
