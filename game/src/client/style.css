@@ -498,8 +498,9 @@ button.mana { min-width: 34px; }
 /* Graveyard / exile fanned on the table: each card shows its title bar, the most recent lies on top. */
 .fan-pile { cursor: default; }
 /* Library search: the whole library in fanned columns, name bars showing; hover a card to see all of it. */
-.prompt-dock:has(.lib-search) { width: clamp(280px, 64%, 720px); }
-.lib-search { --lw: clamp(96px, 14.5vh, 132px); display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding-right: 14px; }
+.lib-overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(20,18,15,.45); animation: fade-in .12s ease-out; }
+.prompt.lib-window { max-height: none; overflow: visible; max-width: 94vw; }
+.lib-search { display: flex; gap: 10px; align-items: flex-start; justify-content: center; margin: 10px 0 4px; padding-top: 6px; }
 .lib-col { display: flex; flex-direction: column; flex: 0 0 var(--lw); }
 .lib-item { position: relative; width: var(--lw); line-height: 0; }
 .lib-item + .lib-item { margin-top: calc(var(--lw) * 88 / 63 * -.84); }
@@ -508,12 +509,13 @@ button.mana { min-width: 34px; }
    below it sit on top of the rest), so a hovered card can be raised in front without blocking the one
    below it, and the mouse runs down the column card by card. */
 .lib-item .card.pile { pointer-events: none; }
+.lib-item.can:hover .card.pile { transform: translateY(-6px); box-shadow: 0 6px 14px rgba(0,0,0,.5); }
+/* Picked: stays lifted, in front (the picture still ignores the mouse), and glows yellow. */
+.lib-item.picked .card.pile, .lib-item.picked:hover .card.pile { z-index: 40; transform: translateY(-6px); box-shadow: 0 0 0 3px #f2c94c, 0 0 14px #f2c94c; }
 .lib-item:hover .card.pile { z-index: 50; }
-.lib-item.can:hover .card.pile { transform: translateY(-6px); box-shadow: 0 0 0 3px #e0b23c, 0 6px 14px rgba(0,0,0,.5); }
 .lib-item.dim .card.pile { filter: grayscale(.7) brightness(.55); }
 .lib-item.can { cursor: pointer; }
-.lib-item.picked .card.pile { box-shadow: 0 0 0 3px #f2c94c, 0 0 14px #f2c94c; }
-.lib-item.picked::after { content: '✓'; position: absolute; right: 4px; top: 3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
+.lib-item.picked::after { content: '✓'; position: absolute; z-index: 45; right: 4px; top: -3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
 .fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }

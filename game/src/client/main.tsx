@@ -1366,6 +1366,66 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
 }
 
 /** Split an attacker's damage among its blockers (and the player, with trample). */
+/** The card size and columns that fit n cards (fanned, name bars showing) into a w × h box, as big as possible. */
+function libraryLayout(n: number, w: number, h: number): { lw: number; per: number } {
+  const ratio = 88 / 63, strip = 0.16, gap = 10;
+  let best = { lw: 0, per: Math.max(1, n) };
+  for (let cols = 1; cols <= Math.max(1, n); cols++) {
+    const per = Math.ceil(n / cols);
+    const byW = (w - (cols - 1) * gap) / cols;
+    const byH = h / (ratio * (1 + strip * (per - 1)));
+    const lw = Math.min(byW, byH, 150);
+    if (lw > best.lw) best = { lw, per };
+  }
+  return { lw: Math.floor(best.lw), per: best.per };
+}
+
+/** A library search: the whole library, top to bottom, fanned in columns like the graveyard, in a window
+ *  over the table sized so every card fits without scrolling. Cards you can't choose are dimmed; picked
+ *  cards stay lifted in front and glow yellow. */
+function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }: {
+  s: GameState; q: Extract<Question, { kind: 'objects' }>; lib: PlayerId; name: string; picked: ObjId[]; ok: boolean;
+  toggle: (id: ObjId) => void; onConfirm: () => void;
+}) {
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
+  useEffect(() => {
+    const f = () => setSize({ w: innerWidth, h: innerHeight });
+    addEventListener('resize', f);
+    return () => removeEventListener('resize', f);
+  }, []);
+  const lib = s.players[owner].library.filter((id) => s.objects[id]);
+  // The window takes up to 94% × 92% of the screen; its title, hint and button row take ~130px.
+  const { lw, per } = libraryLayout(lib.length, Math.min(size.w * 0.94, 1400) - 40, size.h * 0.92 - 130);
+  const cols = Array.from({ length: Math.ceil(lib.length / per) }, (_, i) => lib.slice(i * per, (i + 1) * per));
+  const range = q.min === q.max ? `${q.max}` : q.min === 0 ? `up to ${q.max}` : `${q.min}–${q.max}`;
+  return createPortal(
+    <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
+      <div class="prompt lib-window">
+        <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+        <div class="muted small">Your library, top to bottom ({lib.length} cards). {q.options.length ? "Dimmed cards can't be chosen." : 'No cards match.'}</div>
+        <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
+          {cols.map((col, c) => (
+            <div class="lib-col" key={c}>
+              {col.map((id) => {
+                const can = q.options.includes(id);
+                const isPicked = picked.includes(id);
+                return (
+                  <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${isPicked ? 'picked' : ''}`} title={getDef(s.objects[id].def).name}
+                    onClick={(e) => { e.stopPropagation(); if (can && (isPicked || picked.length < q.max)) toggle(id); }}>
+                    <MiniPileCard s={s} id={id} />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div class="row"><button class="primary" disabled={!ok} onClick={onConfirm}>Confirm ({picked.length})</button><span class="muted small">Choose {range}</span></div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Question, { kind: 'divide' }>; name: string; onAnswer: (v: unknown) => void }) {
   // Start from lethal damage to each blocker in order, the rest on the last one.
   const start = (): number[] => {
@@ -1614,35 +1674,9 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
-      // the cards you can't choose are dimmed; picked cards glow yellow (in place).
+      // the cards you can't choose are dimmed; picked cards stay lifted in front and glow yellow.
       if (q.library !== undefined) {
-        const lib = s.players[q.library].library.filter((id) => s.objects[id]);
-        const per = Math.max(6, Math.ceil(lib.length / 5)); // up to five columns
-        const cols = Array.from({ length: Math.ceil(lib.length / per) }, (_, i) => lib.slice(i * per, (i + 1) * per));
-        const range = q.min === q.max ? `${q.max}` : q.min === 0 ? `up to ${q.max}` : `${q.min}–${q.max}`;
-        return (
-          <div class="prompt">
-            <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
-            <div class="muted small">Your library, top to bottom ({lib.length} cards). {q.options.length ? 'Dimmed cards can\'t be chosen.' : 'No cards match.'}</div>
-            <div class="lib-search">
-              {cols.map((col, c) => (
-                <div class="lib-col" key={c}>
-                  {col.map((id) => {
-                    const can = q.options.includes(id);
-                    const picked = ui.picked.includes(id);
-                    return (
-                      <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${picked ? 'picked' : ''}`} title={getDef(s.objects[id].def).name}
-                        onClick={(e) => { e.stopPropagation(); if (can && (picked || ui.picked.length < q.max)) toggle(id); }}>
-                        <MiniPileCard s={s} id={id} />
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-            <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm ({ui.picked.length})</button><span class="muted small">Choose {range}</span></div>
-          </div>
-        );
+        return <LibrarySearch s={s} q={q} lib={q.library} name={name} picked={ui.picked as ObjId[]} ok={ok} toggle={toggle} onConfirm={() => answer(ui.picked)} />;
       }
       // Cards you can already see and click (your hand, the table, graveyards): pick them right there.
       const onTable = !(q.reveal ?? []).length && q.options.every((id) => {
