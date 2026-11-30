@@ -1394,15 +1394,15 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
     return () => removeEventListener('resize', f);
   }, []);
   const lib = s.players[owner].library.filter((id) => s.objects[id]);
-  // The window takes up to 94% × 92% of the screen; its title, hint and button row take ~130px.
-  const { lw, per } = libraryLayout(lib.length, Math.min(size.w * 0.94, 1400) - 40, size.h * 0.92 - 130);
+  // The window takes up to 94% × 92% of the screen; its title and button row take ~110px.
+  const { lw, per } = libraryLayout(lib.length, Math.min(size.w * 0.94, 1400) - 40, size.h * 0.92 - 110);
   const cols = Array.from({ length: Math.ceil(lib.length / per) }, (_, i) => lib.slice(i * per, (i + 1) * per));
   const range = q.min === q.max ? `${q.max}` : q.min === 0 ? `up to ${q.max}` : `${q.min}–${q.max}`;
   return createPortal(
     <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
       <div class="prompt lib-window">
         <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
-        <div class="muted small">Your library, top to bottom ({lib.length} cards). {q.options.length ? "Dimmed cards can't be chosen." : 'No cards match.'}</div>
+        {!q.options.length && <div class="muted small">No cards match.</div>}
         <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
           {cols.map((col, c) => (
             <div class="lib-col" key={c}>
