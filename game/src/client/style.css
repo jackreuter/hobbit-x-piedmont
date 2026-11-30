@@ -503,10 +503,15 @@ button.mana { min-width: 34px; }
 .lib-col { display: flex; flex-direction: column; flex: 0 0 var(--lw); }
 .lib-item { position: relative; width: var(--lw); line-height: 0; }
 .lib-item + .lib-item { margin-top: calc(var(--lw) * 88 / 63 * -.84); }
-.lib-item .card.pile { width: var(--lw); box-shadow: 0 -1px 4px rgba(0,0,0,.45); border-radius: 5%; }
+.lib-item .card.pile { width: var(--lw); box-shadow: 0 -1px 4px rgba(0,0,0,.45); border-radius: 5%; position: relative; transition: transform .12s; }
+/* The card picture never takes the mouse: each card's hit area stays its own visible strip (the cards
+   below it sit on top of the rest), so a hovered card can be raised in front without blocking the one
+   below it, and the mouse runs down the column card by card. */
+.lib-item .card.pile { pointer-events: none; }
+.lib-item:hover .card.pile { z-index: 50; }
+.lib-item.can:hover .card.pile { transform: translateY(-6px); box-shadow: 0 0 0 3px #e0b23c, 0 6px 14px rgba(0,0,0,.5); }
 .lib-item.dim .card.pile { filter: grayscale(.7) brightness(.55); }
 .lib-item.can { cursor: pointer; }
-.lib-item:hover { z-index: 50; }
 .lib-item.picked .card.pile { box-shadow: 0 0 0 3px #f2c94c, 0 0 14px #f2c94c; }
 .lib-item.picked::after { content: '✓'; position: absolute; right: 4px; top: 3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
 .fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
