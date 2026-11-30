@@ -1411,7 +1411,7 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
                 const isPicked = picked.includes(id);
                 return (
                   <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${isPicked ? 'picked' : ''}`} title={getDef(s.objects[id].def).name}
-                    onClick={(e) => { e.stopPropagation(); if (can && (isPicked || picked.length < q.max)) toggle(id); }}>
+                    onClick={(e) => { e.stopPropagation(); if (can && (isPicked || picked.length < q.max || q.max === 1)) toggle(id); }}>
                     <MiniPileCard s={s} id={id} />
                   </div>
                 );
@@ -1664,7 +1664,9 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
 }) {
   const name = s.players[player].name;
   const answer = (v: unknown) => act(player, { type: 'answer', value: v });
-  const toggle = (v: unknown) => setUi({ ...ui, picked: ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v] });
+  // Picking a card when only one can be chosen swaps the choice to it.
+  const single = q.kind === 'objects' && q.max === 1;
+  const toggle = (v: unknown) => setUi({ ...ui, picked: ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : single ? [v] : [...ui.picked, v] });
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
