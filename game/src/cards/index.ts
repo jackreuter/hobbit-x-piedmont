@@ -42,6 +42,13 @@ const tokens: CardDef[] = [
   { key: 'token-human-soldier', name: 'Human Soldier', token: true, types: ['Creature'], subtypes: ['Human', 'Soldier'], colors: ['W'], power: 1, toughness: 1 },
   { key: 'token-army', name: 'Army', token: true, types: ['Creature'], subtypes: ['Army'], colors: ['B'], power: 0, toughness: 0 },
   { key: 'token-warrior', name: 'Warrior', token: true, types: ['Creature'], subtypes: ['Warrior'], colors: ['R'], power: 1, toughness: 1 },
+  // Never on the battlefield as an object: the client shows it beside the permanents of a player with an
+  // enduring story (Scryfall's Hobbit token-set printing, thob #14).
+  {
+    key: 'emblem-enduring-story', name: 'Enduring Story', token: true, types: [],
+    text: 'You have an enduring story for the rest of the game.',
+    image: 'https://cards.scryfall.io/normal/front/5/3/53bfaac7-07cf-4637-8f64-aba93ec7fd1a.jpg?1792386921',
+  },
 ];
 
 // ---------- Tim: Goblins & Artifacts ----------

@@ -1152,6 +1152,13 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const creatures = <div class="row-field creatures" style={{ '--maxatt': maxAtt(creatureIds) } as Record<string, number>}>{creatureIds.map((id) => perm(id, 'bf'))}</div>;
   const landRow = (
     <div class="row-field lands" style={{ '--maxatt': maxAtt(roots.filter((id) => !isCreature(id))) } as Record<string, number>}>
+      {s.players[p].enduringStory && (
+        <div class="bf-group emblems">
+          <div class="slot land emblem" title="Enduring Story" onMouseEnter={() => cardProps.onHover?.('emblem-enduring-story')}>
+            <div class="card land"><img src={getDef('emblem-enduring-story').image} alt="Enduring Story" draggable={false} /></div>
+          </div>
+        </div>
+      )}
       {otherGroups.length > 0 && (
         <div class="bf-group others">
           {otherGroups.map((g) => (
@@ -1244,7 +1251,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <LifeTotal life={pl.life} />
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span>{pl.enduringStory ? <span class="small muted"> · enduring story</span> : null}</div>
+        <div class="pname">{pl.name}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span></div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful?.(k) ? 'spendable' : ''}`}
