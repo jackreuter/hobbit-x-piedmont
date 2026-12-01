@@ -326,6 +326,11 @@ button.mana { min-width: 34px; }
 .card.playable { box-shadow: 0 0 0 2px var(--green), 0 0 16px rgba(47,90,58,.9); }
 .card.attacking { box-shadow: 0 0 0 3px var(--attack); }
 .card.blocking { box-shadow: 0 0 0 3px var(--block); }
+/* Choosing among attackers/blockers (e.g. Galion's target): the choice glow wins, with the combat ring outside it. */
+.card.attacking.hl, .card.blocking.hl { box-shadow: 0 0 0 3px var(--hl), 0 0 0 6px var(--ring), 0 0 16px var(--hl); }
+.card.attacking.sel, .card.blocking.sel { box-shadow: 0 0 0 3px var(--gold), 0 0 0 6px var(--ring), 0 0 16px var(--gold); }
+.card.attacking { --ring: var(--attack); }
+.card.blocking { --ring: var(--block); }
 .card:hover:not(.back) { z-index: 3; }
 .textcard { width: 100%; height: 100%; border-radius: 5%; background: var(--page); border: 2px solid var(--ink); padding: 4px; font-size: 10px; display: flex; flex-direction: column; }
 .tc-name { font-weight: 700; } .tc-type { opacity: .7; flex: 1; } .tc-pt { align-self: flex-end; font-weight: 700; }
