@@ -3,6 +3,9 @@
   "name": "hobbit-cube-game",
   "main": "worker/index.ts",
   "compatibility_date": "2026-04-01",
+  // Live at https://hobbit.reuter.casa (Cloudflare creates the DNS record and certificate); workers.dev still works too.
+  "routes": [{ "pattern": "hobbit.reuter.casa", "custom_domain": true }],
+  "workers_dev": true,
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }, { "name": "LOBBY", "class_name": "Lobby" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }, { "tag": "v2", "new_sqlite_classes": ["Lobby"] }]

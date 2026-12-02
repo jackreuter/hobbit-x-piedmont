@@ -10,7 +10,7 @@ about where things stand, how the owner likes to work, and the traps.
 - Lives in `game/` on the local branch **`rules-engine`** (never pushed to GitHub; ~160 commits).
 - The rest of the repo is the cube site (`src/page.html` → `index.html` via `build.py`, `cube.html`,
   `draft.html`), served by GitHub Pages from `main`.
-- Live game: https://hobbit-cube-game.jack-collins-reuter.workers.dev (Worker `hobbit-cube-game` on the
+- Live site + game: https://hobbit.reuter.casa (also https://hobbit-cube-game.jack-collins-reuter.workers.dev; Worker `hobbit-cube-game` on the
   owner's personal Cloudflare account; wrangler is logged in on this Mac).
 
 ## Rules for working here (from the owner)
