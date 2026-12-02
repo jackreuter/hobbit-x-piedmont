@@ -73,7 +73,7 @@ cards from exile, extra land plays, storied, keyword counters, "loses all abilit
 
 - Choices the engine makes automatically: legend rule (keeps newest), combat damage assignment
   order, order of cards put on the bottom (Morbius).
-- Live at https://hobbit-cube-game.jack-collins-reuter.workers.dev (Cloudflare account Jack.collins.reuter@gmail.com's Account). Redeploy with `npm run deploy`. Wrangler is pinned to 4.86 (last version that runs on Node 20).
+- Live at https://hobbit-cube-game.jack-collins-reuter.workers.dev (Cloudflare account Jack.collins.reuter@gmail.com's Account). The cube site is served from the same Worker at `/`, the game at `/play/`. Pushes to `main` deploy through Cloudflare Workers Builds; `npm run deploy` also works by hand. Wrangler is pinned to 4.86 (last version that runs on Node 20).
 - The main site doesn't link to it yet.
 - Results are not written back to the sheet yet.
 - Basic lands and tokens show as text cards (no images).

@@ -24,6 +24,15 @@ about where things stand, how the owner likes to work, and the traps.
 - The owner playtests and sends screenshots with short notes; expect lots of small UI/layout iterations and
   rules questions. Answer rules questions with the actual rule (and check the engine matches it).
 
+## Site layout and deploys
+
+- One Worker serves everything: the cube site at `/` (repo-root `index.html`, `cube.html`, `draft.html`,
+  `cards.json`, `art/`, `data/`, copied in by `scripts/site.mjs`), the game at `/play/` (Vite `base`), and
+  the API at `/api/*`. GitHub Pages is no longer the host.
+- Cloudflare Workers Builds is connected to the GitHub repo: **every push to `main` deploys** (root
+  directory `game`, build `npm run build`, deploy `npx wrangler deploy`). So a push to `main` is a release:
+  ask before pushing.
+
 ## Commands (run in `game/`)
 
 | What | Command |
@@ -32,9 +41,9 @@ about where things stand, how the owner likes to work, and the traps.
 | Full tests (551, includes bot fuzz games; ~9 min, run in background) | `npm test` |
 | Bot fuzz games only | `npm run test:fuzz` |
 | Typecheck app + worker | `npx tsc --noEmit -p . && npx tsc --noEmit -p worker` |
-| Client dev server (port 5174) | preview launch config `game` (`npm run dev`) |
+| Client dev server (port 5174, game at `/play/`) | preview launch config `game` (`npm run dev`) |
 | Local worker with online play (port 8787) | preview launch config `worker` (`npm run worker`) |
-| Deploy (ask first) | `npm run deploy` |
+| Deploy (ask first) | push to `main` on GitHub (Cloudflare Workers Builds deploys it), or `npm run deploy` by hand |
 
 UI check without playing to a position: on the dev server, `window.__mountGame(controller)` shows any game.
 Build a state in the page console (import the engine modules by the exact `?t=` URLs listed in

@@ -9,9 +9,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "demo": "tsx src/demo.ts",
     "dev": "vite",
-    "build": "vite build",
-    "worker": "vite build && wrangler dev --port 8787",
-    "deploy": "vite build && wrangler deploy"
+    "build": "vite build && node scripts/site.mjs",
+    "worker": "npm run build && wrangler dev --port 8787",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260426.1",

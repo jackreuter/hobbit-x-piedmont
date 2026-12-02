@@ -22,6 +22,9 @@ import './style.css';
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
 
+/** The game's own art (public/art), served under the game's path (/play/). */
+const ART = `${import.meta.env.BASE_URL}art/`;
+
 const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
 // ---------------------------------------------------------------------------
@@ -212,14 +215,14 @@ function Setup() {
     <div class="setup lobby-setup" ref={parchment}>
       {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
       <figure class="lobby-plate">
-        <div class="setup-art lobby-gully-art"><div class="lobby-gully-crop"><img src="/art/rackham-gully.jpg" alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div></div>
+        <div class="setup-art lobby-gully-art"><div class="lobby-gully-crop"><img src={`${ART}rackham-gully.jpg`} alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div></div>
         <figcaption>“They clambered up a narrow gully”</figcaption>
       </figure>
       <h1>Lobby</h1>
-      <img class="setup-band" src="/art/site-band.png" alt="" />
+      <img class="setup-band" src={`${ART}site-band.png`} alt="" />
 
       <div class="setup-side new-game">
-        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="https://jackreuter.github.io/hobbit-x-piedmont/">← Back to card list</a></div>
+        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="/">← Back to card list</a></div>
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
@@ -905,9 +908,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           {banner && <div class="turn-banner" key={banner.turn}>{banner.text}</div>}
           <div class="band">
-            <img class="band-orn" src="/art/knotband.png" alt="" />
+            <img class="band-orn" src={`${ART}knotband.png`} alt="" />
             <Phases s={s} stops={allStops[viewer]} onToggle={(side, st) => toggleStop(viewer, side, st)} />
-            <img class="band-orn flip" src="/art/knotband.png" alt="" />
+            <img class="band-orn flip" src={`${ART}knotband.png`} alt="" />
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
@@ -1056,7 +1059,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
       )}
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
       <Counters counters={o.counters} />
-      {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src="/art/summoning-sickness.svg" alt="Summoning sickness" draggable={false} /></div>}
+      {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src={`${ART}summoning-sickness.svg`} alt="Summoning sickness" draggable={false} /></div>}
       {d.partial && <div class="partial" title={d.partial}>!</div>}
     </div>
   );
@@ -1530,10 +1533,10 @@ function GameResult({ s, winner, you, online, onLook, onQuit }: {
   return (
     <div class="result-backdrop">
       <div class="result" role="dialog" aria-label={title}>
-        <img class="result-art" src={winner === null ? '/art/ring.png' : '/art/hoard.jpg'} alt="" />
+        <img class="result-art" src={winner === null ? `${ART}ring.png` : `${ART}hoard.jpg`} alt="" />
         <div class="result-body">
           <div class="result-title">{title}</div>
-          <img class="result-orn" src="/art/band.png" alt="" />
+          <img class="result-orn" src={`${ART}band.png`} alt="" />
           <div class="result-how">{how}</div>
           <div class="result-lives">
             {s.players.map((pl) => (

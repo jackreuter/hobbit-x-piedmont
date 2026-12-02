@@ -1,9 +1,9 @@
 {
-  // Cloudflare Worker: serves the built client (dist/) and the game API, one Durable Object per game.
+  // Cloudflare Worker: serves the cube site (/), the game client (/play/) and the game API, one Durable Object per game.
   "name": "hobbit-cube-game",
   "main": "worker/index.ts",
   "compatibility_date": "2026-04-01",
-  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }, { "name": "LOBBY", "class_name": "Lobby" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }, { "tag": "v2", "new_sqlite_classes": ["Lobby"] }]
 }
