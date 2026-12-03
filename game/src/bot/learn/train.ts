@@ -15,6 +15,7 @@ import type { PlayerId } from '../../engine/types';
 import { evaluate } from '../evaluate';
 import { encode, type Encoded } from './features';
 import { ValueModel } from './model';
+import { loadSamples } from './reports';
 
 const flag = (name: string, dflt: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? dflt;
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -34,7 +35,7 @@ function files(dir: string): string[] {
 }
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-interface Sample { e: Encoded; y: number; hand: number }
+interface Sample { e: Encoded; y: number; hand: number; w?: number }
 const train: Sample[] = [], val: Sample[] = [];
 const all = sources.flatMap(files).sort((a, b) => hash(a) - hash(b)).slice(0, maxGames);
 let used = 0, skipped = 0;
@@ -57,7 +58,16 @@ for (const f of all) {
   used++;
   if (used % 500 === 0) console.log(`  read ${used} games, ${train.length + val.length} positions (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 }
-console.log(`${used} games (${skipped} skipped): ${train.length} training positions, ${val.length} held out`);
+// Playouts from reported bot mistakes (see reports.ts): training only, weighted extra. Held-out accuracy
+// stays measured on whole recorded games so rounds remain comparable.
+let fromReports = 0;
+for (const f of loadSamples()) {
+  for (const x of f.samples) {
+    train.push({ e: { dense: Float32Array.from(x.d), idx: x.i, val: x.v }, y: x.y, hand: 0, w: f.weight });
+    fromReports++;
+  }
+}
+console.log(`${used} games (${skipped} skipped): ${train.length} training positions (${fromReports} from reported mistakes), ${val.length} held out`);
 if (!train.length) process.exit(1);
 
 const sig = (z: number) => 1 / (1 + Math.exp(-z));
@@ -99,7 +109,7 @@ for (ep = 1; ep <= epochs; ep++) {
       const f = m.forward(s.e);
       const p = sig(f.logit);
       tl += bce(p, s.y);
-      m.backward(s.e, f, (p - s.y) / n, g);
+      m.backward(s.e, f, ((p - s.y) * (s.w ?? 1)) / n, g);
     }
     step++;
     const c1 = 1 - b1 ** step, c2 = 1 - b2 ** step;

@@ -3,3 +3,4 @@ dist/
 .wrangler/
 logs/
 .dev.vars
+.logs-token

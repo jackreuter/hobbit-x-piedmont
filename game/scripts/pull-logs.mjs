@@ -1,13 +1,17 @@
 // Download game records (for training bots) into logs/, fetching only new or changed files.
-// Run: LOGS_TOKEN=... node scripts/pull-logs.mjs            (BASE=http://127.0.0.1:8789 for a local Worker)
+// Run: node scripts/pull-logs.mjs   (token from LOGS_TOKEN or the gitignored file game/.logs-token;
+//      BASE=http://127.0.0.1:8789 for a local Worker)
 //      LOGS_TOKEN=... node scripts/pull-logs.mjs --backfill (once: save games played before logging existed)
 // Game records land in logs/games/, reports of bad bot moves (from the ⚑ in the game log) in logs/reports/.
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const base = process.env.BASE ?? 'https://hobbit.reuter.casa';
-const token = process.env.LOGS_TOKEN;
-if (!token) { console.error('Set LOGS_TOKEN (the Worker secret).'); process.exit(1); }
+const tokenFile = new URL('../.logs-token', import.meta.url).pathname;
+let token = process.env.LOGS_TOKEN;
+if (!token) try { token = readFileSync(tokenFile, 'utf8').trim(); } catch { /* not set up */ }
+if (!token) { console.error(`No token: put the LOGS_TOKEN Worker secret in ${tokenFile} (gitignored) or the LOGS_TOKEN env variable.`); process.exit(2); }
 const headers = { authorization: `Bearer ${token}` };
 const out = new URL('../logs/', import.meta.url).pathname;
 
