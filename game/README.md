@@ -83,6 +83,23 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - While the other side is deciding, the client sends `sync` every ~5s of silence: the room resends the
   state if the client is behind and restarts a stalled bot; no answer makes the client reconnect.
 
+## Game logs (training data for bots)
+
+Every online game saves a record to the R2 bucket `hobbit-game-logs` (binding `GAME_LOGS`) at the end of
+each turn and when it ends: `games/<YYYY-MM>/<game id>.json.gz`, gzipped JSON of the starting options
+(full deck lists, seed, who went first), every action, the result, and which seat was a bot
+(`src/gamelog.ts`). About 1 KB per game. The engine is deterministic, so `replayRecord()` rebuilds every
+position, from either seat's view.
+
+Records are deliberately unversioned. A rules change that alters the order of decisions can stop old
+records from replaying; that's accepted: such games are skipped, or used up to where they break.
+
+- `LOGS_TOKEN=… node scripts/pull-logs.mjs` downloads new and changed records into `logs/` (gitignored)
+  through `/api/logs`, which needs the `LOGS_TOKEN` Worker secret (`npx wrangler secret put LOGS_TOKEN`).
+- `--backfill` (once) also saves games played before logging existed, as far as the lobby still lists them.
+- `npx tsx scripts/check-logs.ts` replays everything in `logs/` with the current engine and lists what broke.
+- Locally, put `LOGS_TOKEN=…` in `.dev.vars` (gitignored); `wrangler dev` simulates the bucket.
+
 ## Supported so far
 
 Turn structure, mulligans, priority, stack, mana (auto-pay), triggers with ordering, look-back

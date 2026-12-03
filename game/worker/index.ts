@@ -12,6 +12,7 @@ import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
 import { runAutoPass, type AutoPass } from '../src/client/autopass';
 import { botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
+import { recordKey, toRecord } from '../src/gamelog';
 
 /** How long the bot waits before each move it makes (passes happen at once). */
 const BOT_DELAY_MS = 800;
@@ -20,6 +21,10 @@ interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
   ASSETS: Fetcher;
+  /** Game records for training bots (one gzipped JSON file per game). Optional: without it nothing is logged. */
+  GAME_LOGS?: R2Bucket;
+  /** Secret that lets scripts/pull-logs.mjs list and download the records. Unset = the endpoint is off. */
+  LOGS_TOKEN?: string;
 }
 
 /** A player who has taken a seat: who they are and the deck they brought. */
@@ -141,6 +146,8 @@ export class GameRoom extends DurableObject<Env> {
   private proposal: Proposal | null = null;
   private rev = 0; // bumps on every rewind so clients pause auto-pass once
   private lastLog: SessionData['actions'] = [];
+  /** The turn (and whether the game was over) when this room last saved its record. */
+  private logged: { turn: number; over: boolean } | null = null;
   /** Each seat's auto-pass settings (phase stops, skip to next turn), sent by that player's client. */
   private auto: [AutoPass | null, AutoPass | null] = [null, null];
 
@@ -208,6 +215,11 @@ export class GameRoom extends DurableObject<Env> {
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
       await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
       return json({ ok: true });
+    }
+    if (url.pathname === '/log' && req.method === 'POST') {
+      // Save this game's record now (the one-time backfill of games played before logging existed).
+      if (!(await this.load()) || !this.sess) return json({ logged: false });
+      return json({ logged: await this.logGame(true) });
     }
     if (url.pathname === '/seat' && req.method === 'POST') {
       // "Join as <player>": the link for a seat someone has already taken (friends trust each other).
@@ -312,6 +324,36 @@ export class GameRoom extends DurableObject<Env> {
       await this.tellLobby();
     }
     this.broadcast();
+    await this.logGame();
+  }
+
+  /**
+   * Save the game's record to the log bucket: at the end of each turn and when the game ends (or always,
+   * with `force`). Logging is a convenience for training bots: a failure never affects the game.
+   */
+  private async logGame(force = false): Promise<boolean> {
+    const bucket = this.env.GAME_LOGS, s = this.sess, m = this.meta;
+    if (!bucket || !s || !m?.opts) return false;
+    const st = s.state;
+    if (!force && this.logged && this.logged.turn === st.turn && this.logged.over === st.over) return false;
+    try {
+      const id = this.ctx.id.toString();
+      const players = m.players ?? [null, null];
+      const rec = toRecord(id, m.created, m.opts, s.data.actions, st, {
+        ended: m.ended,
+        deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''],
+        bot: m.bot ? { seat: m.bot.seat, policy: m.bot.policy } : undefined,
+      });
+      await bucket.put(recordKey(id, m.created), await gzip(JSON.stringify(rec)), {
+        httpMetadata: { contentType: 'application/gzip' },
+        customMetadata: { over: String(st.over), turn: String(st.turn), actions: String(s.data.actions.length), bot: m.bot ? m.bot.policy : '' },
+      });
+      this.logged = { turn: st.turn, over: st.over };
+      return true;
+    } catch (e) {
+      console.warn(`game log failed: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   /** If the bot has a decision to make, wake up shortly to make it. */
@@ -549,6 +591,21 @@ export class Lobby extends DurableObject<Env> {
       await this.ctx.storage.delete(`g:${id}`);
       return json({ ok: true });
     }
+    if (url.pathname === '/backfill' && req.method === 'POST') {
+      // Once: save records of every game the lobby still knows about (played before logging existed).
+      if (!this.env.GAME_LOGS) return json({ error: 'no log bucket bound' }, 503);
+      if (await this.ctx.storage.get('backfilled')) return json({ skipped: 'already done' });
+      const ids = [...(await this.ctx.storage.list<LobbyEntry>({ prefix: 'g:' })).values()].filter((e) => e.status !== 'open').map((e) => e.id);
+      let logged = 0;
+      for (const id of ids) {
+        try {
+          const res = await this.env.ROOMS.get(this.env.ROOMS.idFromString(id)).fetch('https://room/log', { method: 'POST' });
+          if (((await res.json()) as { logged?: boolean }).logged) logged++;
+        } catch { /* a broken room: skip it */ }
+      }
+      await this.ctx.storage.put('backfilled', new Date().toISOString());
+      return json({ games: ids.length, logged });
+    }
     if (url.pathname === '/put' && req.method === 'POST') {
       const e = (await req.json()) as LobbyEntry;
       await this.ctx.storage.put(`g:${e.id}`, e);
@@ -567,6 +624,32 @@ export class Lobby extends DurableObject<Env> {
   }
 }
 
+/**
+ * Game records for training, behind the LOGS_TOKEN secret: GET /api/logs?cursor=… lists them,
+ * GET /api/logs/<key> downloads one, POST /api/logs/backfill saves games played before logging (once).
+ */
+async function logsApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.LOGS_TOKEN || !env.GAME_LOGS) return json({ error: 'not found' }, 404);
+  if (req.headers.get('authorization') !== `Bearer ${env.LOGS_TOKEN}`) return json({ error: 'unauthorized' }, 401);
+  if (url.pathname === '/api/logs/backfill' && req.method === 'POST') {
+    return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/backfill', { method: 'POST' });
+  }
+  if (url.pathname === '/api/logs' && req.method === 'GET') {
+    const list = await env.GAME_LOGS.list({ prefix: 'games/', cursor: url.searchParams.get('cursor') ?? undefined, limit: 1000 });
+    return json({
+      objects: list.objects.map((o) => ({ key: o.key, size: o.size, etag: o.etag, uploaded: o.uploaded.toISOString() })),
+      cursor: list.truncated ? list.cursor : null,
+    });
+  }
+  const key = decodeURIComponent(url.pathname.slice('/api/logs/'.length));
+  if (req.method === 'GET' && key.startsWith('games/')) {
+    const obj = await env.GAME_LOGS.get(key);
+    if (!obj) return json({ error: 'not found' }, 404);
+    return new Response(obj.body, { headers: { 'content-type': 'application/gzip', etag: obj.etag } });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
   try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
 };
@@ -581,6 +664,7 @@ export default {
       const { seat } = (await res.json()) as { seat: string };
       return json({ id: id.toString(), seat });
     }
+    if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
     }
