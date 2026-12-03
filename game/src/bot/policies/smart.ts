@@ -53,7 +53,10 @@ function attackOptions(s: GameState, p: PlayerId): Action[] {
 }
 
 /** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */
-function minimizingBlocker(me: PlayerId, seed: number, budget: Budget): OpponentModel {
+/** Scores a position for `me` (higher is better): the hand-written evaluation or a learned model. */
+export type Scorer = (s: GameState, me: PlayerId) => number;
+
+function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Scorer): OpponentModel {
   const opp = (1 - me) as PlayerId;
   return {
     blocks(s) {
@@ -66,8 +69,8 @@ function minimizingBlocker(me: PlayerId, seed: number, budget: Budget): Opponent
         if (r.error) continue;
         const end = continueSim(r.state, me, mulberry(seed), {}, s.turn, 120, budget);
         if (!end) continue;
-        const score = evaluate(end.state, me);
-        if (score < bestScore) { best = b; bestScore = score; }
+        const v = score(end.state, me);
+        if (v < bestScore) { best = b; bestScore = v; }
       }
       return best;
     },
@@ -96,22 +99,24 @@ function isManaAbility(s: GameState, a: Action): boolean {
   return !!o && !!activatedOf(s, o)[a.ability]?.ab.mana;
 }
 
-function bestBySimulation(ctx: BotContext, options: Action[], opp: OpponentModel, seed: number, budget: Budget): { action: Action; score: number } | null {
+function bestBySimulation(ctx: BotContext, options: Action[], opp: OpponentModel, seed: number, budget: Budget, scorer: Scorer): { action: Action; score: number } | null {
   const sim = determinize(ctx.view);
   let best: { action: Action; score: number } | null = null;
   for (const a of options) {
     if (budget.spent) break;
     const r = simulate(sim, ctx.seat, a, mulberry(seed), opp, 120, budget);
     if (!r) continue;
-    const score = evaluate(r.state, ctx.seat);
+    const score = scorer(r.state, ctx.seat);
     if (!best || score > best.score) best = { action: a, score };
   }
   return best;
 }
 
-export const smartPolicy: BotPolicy = {
-  id: 'smart',
-  label: 'Smart',
+/** The lookahead bot with a given way of scoring positions; a move must beat passing by `margin`. */
+export function searchPolicy(id: string, label: string, score: Scorer, margin = MARGIN): BotPolicy {
+  return {
+  id,
+  label,
   decide(ctx) {
     const { view: s, seat } = ctx;
     const seed = Math.floor(ctx.rnd() * 2 ** 31);
@@ -120,11 +125,11 @@ export const smartPolicy: BotPolicy = {
       case 'question':
         return answerQuestion(ctx);
       case 'attackers': {
-        const best = bestBySimulation(ctx, attackOptions(s, seat).filter(ctx.isLegal), minimizingBlocker(seat, seed, budget), seed, budget);
+        const best = bestBySimulation(ctx, attackOptions(s, seat).filter(ctx.isLegal), minimizingBlocker(seat, seed, budget, score), seed, budget, score);
         return best?.action ?? { type: 'attack', attackers: [] };
       }
       case 'blockers': {
-        const best = bestBySimulation(ctx, blockOptions(s, seat, 24).filter(ctx.isLegal), {}, seed, budget);
+        const best = bestBySimulation(ctx, blockOptions(s, seat, 24).filter(ctx.isLegal), {}, seed, budget, score);
         return best?.action ?? { type: 'block', blocks: [] };
       }
       case 'priority': {
@@ -132,20 +137,22 @@ export const smartPolicy: BotPolicy = {
         if (!worthThinking(s, seat)) return pass;
         const options = ctx.candidates().filter((a) => a.type !== 'concede' && !isManaAbility(s, a));
         if (!options.some((a) => a.type !== 'pass')) return pass;
-        const opp = minimizingBlocker(seat, seed, budget);
+        const opp = minimizingBlocker(seat, seed, budget, score);
         const sim = determinize(s);
         const passed = simulate(sim, seat, pass, mulberry(seed), opp, 120, budget);
-        const baseline = passed ? evaluate(passed.state, seat) : evaluate(sim, seat);
+        const baseline = passed ? score(passed.state, seat) : score(sim, seat);
         // Lands first, then spells from the most expensive down, then abilities.
         const rank = (a: Action) => a.type === 'playLand' ? 0 : a.type === 'cast' ? 1 : 2;
         const mv = (a: Action) => (a.type === 'cast' && s.objects[a.card] ? manaValue(getDef(s.objects[a.card].def).cost) : 0);
         const ordered = options.filter((a) => a.type !== 'pass').sort((a, b) => rank(a) - rank(b) || mv(b) - mv(a));
-        const best = bestBySimulation(ctx, ordered, opp, seed, budget);
-        return best && best.score > baseline + MARGIN ? best.action : pass;
+        const best = bestBySimulation(ctx, ordered, opp, seed, budget, score);
+        return best && best.score > baseline + margin ? best.action : pass;
       }
       default:
         return undefined;
     }
   },
 };
+}
 
+export const smartPolicy: BotPolicy = searchPolicy('smart', 'Smart', evaluate);

@@ -22,7 +22,7 @@ import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
-import { DEFAULT_POLICY, POLICIES } from '../bot';
+import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
 
 /** The game's own art (public/art), served under the game's path (/play/). */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -165,7 +165,7 @@ function Setup() {
   const [joinMe, setJoinMe] = useState(me);
   /** Who you'll play: null = another person (an open seat), else a bot with this deck. */
   const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && DECKS[store.get(BOT_DECK_KEY)!] ? store.get(BOT_DECK_KEY)! : null));
-  const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && POLICIES[store.get(BOT_POLICY_KEY)!] ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
+  const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && BOT_CHOICES.some((b) => b.id === store.get(BOT_POLICY_KEY)) ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
 
   useEffect(() => {
     let live = true;
@@ -244,10 +244,10 @@ function Setup() {
             </select>
           </label>
           {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
-          {botDeck && Object.keys(POLICIES).length > 1 && (
+          {botDeck && BOT_CHOICES.length > 1 && (
             <label class="setup-field"><span>Bot</span>
               <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
-                {Object.values(POLICIES).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                {BOT_CHOICES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </label>
           )}

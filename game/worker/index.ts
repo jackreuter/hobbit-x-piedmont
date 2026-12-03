@@ -349,6 +349,7 @@ export class GameRoom extends DurableObject<Env> {
         deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''],
         bot: m.bot ? { seat: m.bot.seat, policy: m.bot.policy } : undefined,
       });
+      if (!(await r2Allowed(this.env))) return false; // this month's write allowance is used up
       await bucket.put(recordKey(id, m.created), await gzip(JSON.stringify(rec)), {
         httpMetadata: { contentType: 'application/gzip' },
         customMetadata: { over: String(st.over), turn: String(st.turn), actions: String(s.data.actions.length), bot: m.bot ? m.bot.policy : '' },
@@ -376,6 +377,7 @@ export class GameRoom extends DurableObject<Env> {
         ended: m.ended, deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''], bot: { seat: m.bot.seat, policy: m.bot.policy },
       }),
     };
+    if (!(await r2Allowed(this.env))) return 'Reports are paused until next month (storage limit).';
     try {
       await bucket.put(reportKey(id, at, reported), await gzip(JSON.stringify(rep)), { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { policy: m.bot.policy } });
     } catch (e) {
@@ -625,10 +627,33 @@ export class GameRoom extends DurableObject<Env> {
   }
 }
 
+/**
+ * R2 bills writes past its free tier (1 million a month), unlike Workers and Durable Objects, which stop
+ * at their free limits. Game logs and bot reports stop being saved for the month at half of that, so the
+ * bucket can never cost money. Normal play uses a few dozen writes per game.
+ */
+const R2_WRITES_PER_MONTH = 500_000;
+
+/** Ask the lobby for one R2 write from this month's allowance. */
+async function r2Allowed(env: Env): Promise<boolean> {
+  try {
+    const r = await env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/r2-write', { method: 'POST' });
+    return ((await r.json()) as { ok: boolean }).ok;
+  } catch { return false; }
+}
+
 /** The list of games people can see and join (one instance, named "main"). */
 export class Lobby extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/r2-write' && req.method === 'POST') {
+      // Count one R2 write against this month's allowance; refuse once it's used up (see R2_WRITES_PER_MONTH).
+      const k = `r2:${new Date().toISOString().slice(0, 7)}`;
+      const n = ((await this.ctx.storage.get<number>(k)) ?? 0) + 1;
+      if (n > R2_WRITES_PER_MONTH) return json({ ok: false, used: n - 1 });
+      await this.ctx.storage.put(k, n);
+      return json({ ok: true, used: n });
+    }
     if (url.pathname === '/remove' && req.method === 'POST') {
       const { id } = await req.json() as { id: string };
       await this.ctx.storage.delete(`g:${id}`);

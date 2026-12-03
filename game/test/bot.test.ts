@@ -48,3 +48,10 @@ describe('bots', () => {
     expect(cast1).toBe(true);
   }, 60_000);
 });
+
+describe('bot catalog', () => {
+  it('lists exactly the bots the server knows, with the same names', async () => {
+    const { POLICIES, BOT_CHOICES } = await import('../src/bot');
+    expect(BOT_CHOICES.map((b) => [b.id, b.label]).sort()).toEqual(Object.values(POLICIES).map((p) => [p.id, p.label]).sort());
+  });
+});

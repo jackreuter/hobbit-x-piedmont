@@ -72,6 +72,13 @@ export async function arena(a: string, b: string, games: number, seed = 1, opts:
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // Training runs point the "learned" bot at a candidate model file.
+  if (process.env.LEARNED_MODEL) {
+    const { readFileSync } = await import('node:fs');
+    const { ValueModel } = await import('./learn/model');
+    const { setModel } = await import('./policies/learned');
+    setModel(ValueModel.fromFile(JSON.parse(readFileSync(process.env.LEARNED_MODEL, 'utf8'))));
+  }
   const args = process.argv.slice(2).filter((x) => !x.startsWith('--'));
   const saveDirArg = process.argv.find((x) => x.startsWith('--save-dir='))?.slice('--save-dir='.length);
   const save = process.argv.includes('--save') || !!saveDirArg;

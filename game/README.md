@@ -106,6 +106,27 @@ records from replaying; that's accepted: such games are skipped, or used up to w
 - `--backfill` (once) also saves games played before logging existed, as far as the lobby still lists them.
 - `npx tsx scripts/check-logs.ts` replays everything in `logs/` with the current engine and lists what broke.
 - Locally, put `LOGS_TOKEN=…` in `.dev.vars` (gitignored); `wrangler dev` simulates the bucket.
+- The ⚑ on the bot's lines in the game log reports a bad-looking move: the game so far, the move and a note
+  go to `reports/<YYYY-MM>/<game id>-<move>.json.gz`, and `pull-logs` downloads them into `logs/reports/`.
+- R2 bills writes past its free tier (Workers and Durable Objects just stop at theirs), so logs and
+  reports stop saving for the month after 500,000 writes, half the free allowance (`R2_WRITES_PER_MONTH`).
+
+## Training the learned bot
+
+The "learned" bot is the smart bot's lookahead scoring positions with a small neural network
+(`src/bot/learn/`) instead of hand-set weights. Everything below runs on your computer, not Cloudflare.
+
+- `npm run improve -- --minutes=60` is the training loop. Each round it plays `--games=200` self-play
+  games with the current best bot (`logs/selfplay/`), trains a fresh model on every recorded game
+  (stopping when held-out accuracy stops improving), and plays it against the smart bot on fixed seeds.
+  A model that wins more often than the best so far (and more than half its games) is copied to
+  `src/bot/learn/model.json`, which ships with the app. It stops after `--patience=2` rounds without
+  a better model, or at the time cap. Progress is in `logs/improve/state.json`; rerun to continue.
+- The pieces on their own: `npm run selfplay -- --games=200 --bots=smart:smart,smart:basic`,
+  `npm run train` (prints how often the model and the hand-written scoring call the winner),
+  `npm run arena -- learned smart 40`.
+- Positions are encoded from one player's view only (`features.ts`; tests check hidden cards don't
+  leak). Changing the features means retraining: an old model refuses to load.
 
 ## Supported so far
 
