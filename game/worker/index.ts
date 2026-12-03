@@ -491,6 +491,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     this.lastLog = s.data.actions.map((a) => ({ ...a }));
     const fail = (m: string) => ws.send(JSON.stringify({ t: 'error', msg: m } satisfies ServerMsg));
+    const before = s.data.actions.length;
     try {
       if (msg.t === 'act') {
         const n = s.data.actions.length;
@@ -558,7 +559,14 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
     } catch (e) {
-      return fail(`server error: ${(e as Error).message}`);
+      // Something threw after the game may already have moved on (e.g. inside the auto-passes after a
+      // move). Report it, but still save and show the real board: a player left looking at a stale
+      // prompt can't continue without reloading.
+      console.error(`room ${msg.t} failed: ${(e as Error).stack ?? (e as Error).message}`);
+      fail(`server error: ${(e as Error).message}`);
+      if (s.data.actions.length > before) {
+        try { await this.persistFrom(before); } catch (e2) { console.error(`room save failed: ${(e2 as Error).message}`); }
+      }
     }
     await this.settle();
     await this.scheduleBot();

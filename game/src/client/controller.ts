@@ -203,6 +203,8 @@ export class OnlineController extends Base implements Controller {
   private actions = -1;
   private heardAt = Date.now();
   private syncSentAt = 0;
+  /** When we last sent a move the room hasn't answered yet (0 = none outstanding). */
+  private actSentAt = 0;
   private watchdog: ReturnType<typeof setInterval>;
 
   constructor(readonly gameId: string, readonly token: string) {
@@ -218,7 +220,9 @@ export class OnlineController extends Base implements Controller {
    */
   private checkIn(): void {
     const s = this.state, d = s?.pending;
-    if (this.closed || this.status !== 'open' || !s || !d || d.kind === 'gameOver' || d.player === this.seat) return;
+    if (this.closed || this.status !== 'open' || !s || !d || d.kind === 'gameOver') return;
+    // Our own decision: nothing to wait for, unless we sent a move and the room hasn't answered.
+    if (d.player === this.seat && !this.actSentAt) return;
     const now = Date.now();
     if (this.syncSentAt && now - this.syncSentAt > 5000) {
       this.syncSentAt = 0;
@@ -253,6 +257,7 @@ export class OnlineController extends Base implements Controller {
     ws.onmessage = (ev) => {
       this.heardAt = Date.now();
       this.syncSentAt = 0;
+      this.actSentAt = 0;
       let msg: { t: string; [k: string]: unknown };
       try {
         msg = JSON.parse(String(ev.data));
@@ -312,6 +317,7 @@ export class OnlineController extends Base implements Controller {
       } catch { /* our copy lacks hidden cards; let the server decide */ }
     }
     this.send({ t: 'act', action: a, auto });
+    if (!this.actSentAt) { this.actSentAt = Date.now(); this.heardAt = this.actSentAt; } // start the clock for an answer
     return;
   }
   propose(to: number, label: string): void {

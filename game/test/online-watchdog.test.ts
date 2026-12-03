@@ -62,4 +62,25 @@ describe('online watchdog', () => {
     expect(ws.sent.filter((m) => m.t === 'sync')).toEqual([]);
     ctl.close();
   });
+
+  it('checks in when a move we sent gets no answer (e.g. after Done blocking)', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('location', { protocol: 'https:', host: 'example.test' });
+    const ctl = new OnlineController('g', 't');
+    const ws = FakeSocket.all[0];
+    ws.onopen!();
+    const mine = stateMsg(7);
+    mine.state.pending.player = 0;
+    ws.receive(mine);
+    vi.advanceTimersByTime(60000); // we think for a minute: no check-ins
+    ctl.act(0, { type: 'pass' });
+    vi.advanceTimersByTime(4000);
+    expect(ws.sent.filter((m) => m.t === 'sync')).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(ws.sent.filter((m) => m.t === 'sync')).toEqual([{ t: 'sync', actions: 7 }]);
+    vi.advanceTimersByTime(6000);
+    expect(FakeSocket.all.length).toBe(2); // still nothing: reconnect, which sends the current board
+    ctl.close();
+  });
 });

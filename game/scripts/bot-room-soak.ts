@@ -3,6 +3,7 @@
 import '../src/cards';
 import { randomAnswer } from '../src/engine/legal';
 import { mulberry } from '../src/bot';
+import { chooseBlocks } from '../src/bot/policies/basic';
 import type { Action } from '../src/engine/engine';
 import { DEFAULT_STOPS } from '../src/client/logic';
 import type { GameState } from '../src/engine/types';
@@ -15,12 +16,12 @@ const post = async (path: string, body: unknown) => {
 };
 const decks = ['d1-tim', 'kmvujchlc', 'kmvuixtqu', 'd1-furf', 'kmvujl9e0'];
 
-/** A plain human: keeps, plays lands, attacks with everything, never blocks or casts. */
+/** A plain human: keeps, plays lands, attacks with everything, blocks like the basic bot, never casts. */
 function human(s: GameState, r: () => number): Action {
   const p = s.pending!;
   if (p.kind === 'question') return { type: 'answer', value: p.question.kind === 'yesno' ? true : randomAnswer(p.question, r) };
   if (p.kind === 'attackers') return { type: 'attack', attackers: p.options };
-  if (p.kind === 'blockers') return { type: 'block', blocks: [] };
+  if (p.kind === 'blockers') return chooseBlocks(s, 0, () => true) ?? { type: 'block', blocks: [] };
   const land = s.active === 0 && (s.step === 'main1' || s.step === 'main2') && !s.stack.length
     ? s.players[0].hand.find((id) => s.objects[id]?.types?.includes('Land')) : undefined;
   return land !== undefined ? { type: 'playLand', card: land } : { type: 'pass' };
@@ -31,11 +32,11 @@ async function game(n: number): Promise<string> {
   const ws = new WebSocket(`${base.replace('http', 'ws')}/api/games/${id}/ws?seat=${seat}`);
   return new Promise((resolve) => {
     let readySent = false;
-    let last: GameState | null = null, lastAt = Date.now(), sentFor = -1, msgs = 0;
+    let last: GameState | null = null, lastAt = Date.now(), sentFor = -1, lastActions = -2, msgs = 0;
     const timer = setInterval(() => {
       const p = last?.pending;
       if (last?.over) { clearInterval(timer); ws.close(); resolve(`game ${n}: over on turn ${last.turn} after ${msgs} states`); }
-      else if (p && p.kind !== 'gameOver' && p.player === 1 && Date.now() - lastAt > 6000) {
+      else if (p && p.kind !== 'gameOver' && (p.player === 1 || sentFor === lastActions) && Date.now() - lastAt > 6000) {
         clearInterval(timer); ws.close();
         resolve(`game ${n}: STALL turn ${last!.turn} step ${last!.step} pending ${JSON.stringify(p).slice(0, 120)} stack ${last!.stack.length} actionNo ${last!.actionNo}\n  log: ${last!.log.slice(-4).join(' | ')}`);
       } else if (Date.now() - lastAt > 30000) { clearInterval(timer); ws.close(); resolve(`game ${n}: idle 30s, pending ${JSON.stringify(p)}`); }
@@ -44,6 +45,7 @@ async function game(n: number): Promise<string> {
       const m = JSON.parse(String(e.data));
       if (m.t === 'waiting') { if (!m.players[0].ready && !readySent) readySent = true, ws.send(JSON.stringify({ t: 'deck', deck: m.deck, ready: true })); return; }
       if (m.t === 'error') {
+        console.log(`game ${n}: error from room on turn ${last?.turn} ${last?.step}: ${m.msg}`);
         // Our simple human made an illegal move: fall back to the plainest one.
         const p = last?.pending;
         const plain: Action = p?.kind === 'attackers' ? { type: 'attack', attackers: [] } : p?.kind === 'blockers' ? { type: 'block', blocks: [] } : { type: 'pass' };
@@ -53,7 +55,7 @@ async function game(n: number): Promise<string> {
       if (m.t !== 'state') return;
       msgs++;
       if (msgs === 1) ws.send(JSON.stringify({ t: 'auto', cfg: { stops: DEFAULT_STOPS, skipTurn: null } }));
-      last = m.state; lastAt = Date.now();
+      last = m.state; lastAt = Date.now(); lastActions = m.actions;
       const s: GameState = m.state;
       const p = s.pending;
       if (!p || p.kind === 'gameOver' || p.player !== 0 || m.actions === sentFor) return;
