@@ -166,6 +166,33 @@ export function skippableStep(s: GameState, p: PlayerId, b: Build): boolean {
   return !!spec && ((spec.max ?? 1) === 0 || ((spec.min ?? 1) === 0 && buildCandidates(s, p, b).length === 0));
 }
 
+/**
+ * What the dialog says while choosing targets: the spec's own wording ("Target creature an opponent
+ * controls") with how many to pick, which step this is when there are several, and where to click.
+ */
+export function targetGuidance(s: GameState, p: PlayerId, b: Build): { title: string; count?: string; step?: string; where: string } {
+  const spec = b.specs[b.step];
+  const min = spec.min ?? 1, max = spec.max ?? 1;
+  const title = spec.prompt;
+  const said = /^(up to|any number|one or|one,|two|three)/i.test(title);
+  const count = said ? undefined
+    : max >= 99 ? (min === 0 ? 'any number' : `${min} or more`)
+    : min === max ? (max > 1 ? `choose ${max}` : undefined)
+    : min === 0 ? (max === 1 ? 'optional' : `up to ${max}`)
+    : `${min}–${max}`;
+  const steps = b.specs.map((sp, i) => i).filter((i) => (b.specs[i].max ?? 1) > 0);
+  const step = steps.length > 1 ? `step ${steps.indexOf(b.step) + 1} of ${steps.length}` : undefined;
+  const cands = buildCandidates(s, p, b);
+  const players = cands.some((t) => t.kind === 'player');
+  const objects = cands.some((t) => t.kind === 'object');
+  const place = spec.zone === 'graveyard' ? 'a highlighted card in a graveyard'
+    : spec.zone === 'stack' ? 'a highlighted spell on the stack' : 'a highlighted permanent';
+  const where = !cands.length ? 'Nothing can be chosen right now.'
+    : players && objects ? `Click ${place} or a player's name.`
+    : players ? "Click a player's name." : `Click ${place}.`;
+  return { title, count, step, where };
+}
+
 export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {

@@ -243,7 +243,7 @@ export const NOV1_B: CardDef[] = [
   }),
   card('ltc-500', { // Galadriel's Dismissal
     kicker: { cost: '{2}{W}' },
-    spell: { targetsFor: extra => extra.kicked ? [{ ...T.creature(), min: 0, max: 0 }, T.player()] : [T.creature(), { ...T.player(), min: 0, max: 0 }], resolve: (c) => {
+    spell: { targetsFor: extra => extra.kicked ? [{ ...T.creature(), min: 0, max: 0 }, T.player('Kicked — target player: each creature they control phases out')] : [T.creature(), { ...T.player(), min: 0, max: 0 }], resolve: (c) => {
       const pl = c.targets[1]?.[0];
       const kicked = !!c.item?.extra?.kicked && pl?.kind === 'player';
       if (kicked) { for (const id of creaturesOf(c.s, pl.id)) phaseOut(c.s, id); return; }

@@ -7,7 +7,7 @@ import { chars, obj, moveObject, snapshot, emit } from '../src/engine/state';
 import { dealDamage, discard, grant, makeTokens } from '../src/engine/effects';
 import { getDef } from '../src/engine/registry';
 import { scenario, find, act } from './helpers';
-import { buildCandidates, buildNeed, finishBuild, key, menuFor, skippableStep } from '../src/client/logic';
+import { buildCandidates, buildNeed, finishBuild, key, menuFor, skippableStep, targetGuidance } from '../src/client/logic';
 import type { Target } from '../src/engine/types';
 import { B, G, cast, on, pt, R, settle, tgt, U, W } from './cardkit';
 
@@ -68,6 +68,18 @@ describe('2026-11-25 card audit: correct-rule reproductions', () => {
     };
     expect(walk(/kicker/, { kind: 'player', id: 1 }).error).toBeUndefined();
     expect(walk(/^Cast$/, { kind: 'object', id: find(s, 1, 'battlefield', 'iko-8') }).error).toBeUndefined();
+  });
+
+  it('target dialogs say what to target, how many, and where to click', () => {
+    const s = scenario({ p0: { battlefield: [W, W, W, W], hand: ['ltc-500'] }, p1: { battlefield: ['iko-8'] } });
+    const items = menuFor(s, 0, find(s, 0, 'hand', 'ltc-500')).filter((m) => m.group === 'cast' && m.build);
+    let kicked = items.find((m) => /kicker/.test(m.label))!.build!;
+    while (skippableStep(s, 0, kicked)) kicked = { ...kicked, step: kicked.step + 1 };
+    expect(targetGuidance(s, 0, kicked)).toEqual({ title: 'Kicked — target player: each creature they control phases out', count: undefined, step: undefined, where: "Click a player's name." });
+    const plain = items.find((m) => m.label === 'Cast')!.build!;
+    expect(targetGuidance(s, 0, plain)).toMatchObject({ title: 'Target creature', where: 'Click a highlighted permanent.' });
+    expect(targetGuidance(s, 0, { ...plain, specs: [{ ...plain.specs[0], min: 0 }] }).count).toBe('optional');
+    expect(targetGuidance(s, 0, { ...plain, specs: [{ ...plain.specs[0], min: 0, max: 3 }] }).count).toBe('up to 3');
   });
 
   it('rtr-41: detained creatures cannot activate abilities', () => {

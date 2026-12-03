@@ -9,13 +9,13 @@ import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
-import { chars, hasKw, summoningSick } from '../engine/state';
+import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
-  buildCandidates, buildNeed, skippableStep, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
+  buildCandidates, buildNeed, skippableStep, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
@@ -765,6 +765,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const pend = s.pending;
   const clickCard = (id: ObjId, e: MouseEvent) => {
     if (build && clickTarget({ kind: 'object', id })) return;
+    if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
     if (pend?.kind === 'attackers' && pend.options.includes(id)) {
       const a = ui.attackers.includes(id) ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
       setUi({ ...ui, attackers: a });
@@ -806,13 +807,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
 
 
 
+  /** A click on something that isn't a legal choice while building a cast or activation: say why, keep going. */
+  const notATarget = (id: ObjId | { player: PlayerId }) => {
+    if (!build) return;
+    const need = buildNeed(build);
+    const what = need === 'sacrifice' ? build.sac!.prompt : need === 'targets' ? build.specs[build.step].prompt : null;
+    const name = typeof id === 'number' ? nameOf(s, id) : s.players[id.player].name;
+    if (what) setError(`${name} isn't a legal choice. ${what}.`);
+  };
+
   const togglePick = (v: unknown) => {
     const picked = ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v];
     setUi({ ...ui, picked });
   };
 
   const clickPlayer = (p: PlayerId) => {
-    if (build) { clickTarget({ kind: 'player', id: p }); return; }
+    if (build) { if (!clickTarget({ kind: 'player', id: p })) notATarget({ player: p }); return; }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
       const i = pend.question.options.findIndex((t) => t.kind === 'player' && t.id === p);
       if (i >= 0) togglePick(i);
@@ -939,6 +949,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           const it = s.stack.find((x) => x.id === id);
           if (it?.kind === 'spell') {
             if (build && clickTarget({ kind: 'object', id: it.obj })) return;
+            if (build) { notATarget(it.obj); return; }
             if (pend?.kind === 'question' && pend.question.kind === 'targets') {
               const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === it.obj);
               if (i >= 0) { togglePick(i); return; }
@@ -1697,7 +1708,11 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
         {need === 'sacrifice' && <div>{build.sac!.prompt}{build.crew !== undefined ? ` (so far ${build.crewSum ?? 0})` : `: click ${build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted ${build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}`}.</div>}
-        {need === 'targets' && <div>{chooseTargets(spec.min ?? 1, spec.max ?? 1)}</div>}
+        {need === 'targets' && (() => {
+          const g = targetGuidance(s, viewer, build);
+          const extra = [g.count, g.step].filter(Boolean).join(' · ');
+          return <div><b>{g.title}</b>{extra && <span class="muted"> ({extra})</span>}<div class="muted">{g.where}</div></div>;
+        })()}
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
             <button class="primary" onClick={() => {
