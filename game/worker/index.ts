@@ -69,7 +69,9 @@ export type ClientMsg =
   | { t: 'rewindCancel' }
   | { t: 'freeUndo' }
   | { t: 'freeUntap'; obj: number }
-  | { t: 'auto'; cfg: AutoPass };
+  | { t: 'auto'; cfg: AutoPass }
+  /** "Am I up to date?" sent while waiting on the other side: `actions` is how many the client has seen. */
+  | { t: 'sync'; actions: number };
 
 export type ServerMsg =
   | {
@@ -78,6 +80,8 @@ export type ServerMsg =
   }
   | ({ t: 'waiting' } & WaitingRoom)
   | { t: 'cancelled' }
+  /** Reply to sync when the client is already up to date. */
+  | { t: 'pong' }
   | { t: 'error'; msg: string };
 
 const json = (data: unknown, status = 200) =>
@@ -238,6 +242,7 @@ export class GameRoom extends DurableObject<Env> {
     this.sendState(pair[1], seat);
     this.broadcast();
     await this.tellLobby(); // who's connected changed
+    await this.scheduleBot(0, true); // a bot that stalled picks up again when its opponent comes back
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -262,9 +267,12 @@ export class GameRoom extends DurableObject<Env> {
   /** Store actions from index `from` onward and the latest state snapshot. */
   private async persistFrom(from: number): Promise<void> {
     const s = this.sess!;
-    const rows: Record<string, unknown> = {};
-    for (let i = from; i < s.data.actions.length; i++) rows[`a:${pad(i)}`] = s.data.actions[i];
-    if (Object.keys(rows).length) await this.ctx.storage.put(rows);
+    // Storage takes at most 128 keys per put.
+    for (let start = from; start < s.data.actions.length; start += 128) {
+      const rows: Record<string, unknown> = {};
+      for (let i = start; i < Math.min(start + 128, s.data.actions.length); i++) rows[`a:${pad(i)}`] = s.data.actions[i];
+      await this.ctx.storage.put(rows);
+    }
     await this.saveState();
   }
 
@@ -307,9 +315,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** If the bot has a decision to make, wake up shortly to make it. */
-  private async scheduleBot(delay = BOT_DELAY_MS): Promise<void> {
+  private async scheduleBot(delay = BOT_DELAY_MS, keepExisting = false): Promise<void> {
     const bot = this.meta?.bot;
     if (!bot || !this.sess || !botToAct(this.sess.state, bot.seat)) return;
+    if (keepExisting && (await this.ctx.storage.getAlarm()) !== null) return;
     await this.ctx.storage.setAlarm(Date.now() + delay);
   }
 
@@ -323,6 +332,8 @@ export class GameRoom extends DurableObject<Env> {
     const bot = this.meta.bot;
     const policy = getPolicy(bot.policy);
     const from = s.data.actions.length;
+    const t0 = Date.now();
+    try {
     for (let i = 0; i < 300 && botToAct(s.state, bot.seat); i++) {
       const rnd = mulberry((bot.seed ^ Math.imul(s.data.actions.length + 1, 0x9e3779b1)) >>> 0);
       let choice;
@@ -339,11 +350,18 @@ export class GameRoom extends DurableObject<Env> {
       runAutoPass(s, this.auto);
       if (choice.action.type !== 'pass') break;
     }
-    if (s.data.actions.length === from) return; // stuck: leave the game as it is for the human to see
-    await this.persistFrom(from);
-    await this.ctx.storage.put('proposal', null);
-    await this.settle();
-    await this.scheduleBot();
+    if (s.data.actions.length > from) {
+      await this.persistFrom(from);
+      await this.ctx.storage.put('proposal', null);
+    }
+    } finally {
+      // Whatever happened, show everyone where the game is now (a failed save must not leave a player
+      // looking at an old board), and come back if the bot still has something to decide.
+      const ms = Date.now() - t0;
+      if (ms > 2000) console.warn(`bot ${policy.id}: ${s.data.actions.length - from} actions took ${ms} ms`);
+      await this.settle();
+      if (s.data.actions.length > from) await this.scheduleBot();
+    }
   }
 
   private sendState(ws: WebSocket, seat: PlayerId): void {
@@ -404,6 +422,14 @@ export class GameRoom extends DurableObject<Env> {
       this.broadcast();
       await this.tellLobby();
       await this.scheduleBot();
+      return;
+    }
+    if (msg.t === 'sync') {
+      // A client waiting on the other side checks in: catch it up if it fell behind, and make sure a bot
+      // that should be moving is scheduled.
+      if (!this.sess || msg.actions !== this.sess.data.actions.length) this.sendState(ws, seat);
+      else try { ws.send(JSON.stringify({ t: 'pong' } satisfies ServerMsg)); } catch { /* closing */ }
+      await this.scheduleBot(0, true);
       return;
     }
     if (!this.sess) return;

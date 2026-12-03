@@ -199,9 +199,41 @@ export class OnlineController extends Base implements Controller {
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
+  /** Actions in the game as of the last state we got, and when we last heard from the room. */
+  private actions = -1;
+  private heardAt = Date.now();
+  private syncSentAt = 0;
+  private watchdog: ReturnType<typeof setInterval>;
 
   constructor(readonly gameId: string, readonly token: string) {
     super();
+    this.connect();
+    this.watchdog = setInterval(() => this.checkIn(), 2000);
+  }
+
+  /**
+   * While the other side is deciding, check in now and then: the room catches us up if an update was
+   * lost (and restarts a bot that stalled). No answer at all means the connection died without telling
+   * us, so reconnect.
+   */
+  private checkIn(): void {
+    const s = this.state, d = s?.pending;
+    if (this.closed || this.status !== 'open' || !s || !d || d.kind === 'gameOver' || d.player === this.seat) return;
+    const now = Date.now();
+    if (this.syncSentAt && now - this.syncSentAt > 5000) {
+      this.syncSentAt = 0;
+      this.reconnect();
+      return;
+    }
+    if (!this.syncSentAt && now - this.heardAt > 5000) {
+      this.syncSentAt = now;
+      this.ws?.send(JSON.stringify({ t: 'sync', actions: this.actions }));
+    }
+  }
+
+  private reconnect(): void {
+    const old = this.ws;
+    if (old) { old.onclose = null; old.onmessage = null; try { old.close(); } catch { /* already gone */ } }
     this.connect();
   }
 
@@ -213,11 +245,14 @@ export class OnlineController extends Base implements Controller {
     this.emit();
     ws.onopen = () => {
       this.retry = 0;
+      this.heardAt = Date.now();
       this.status = 'open';
       this.autoSent = ''; // the room needs our auto-pass settings again
       this.emit();
     };
     ws.onmessage = (ev) => {
+      this.heardAt = Date.now();
+      this.syncSentAt = 0;
       let msg: { t: string; [k: string]: unknown };
       try {
         msg = JSON.parse(String(ev.data));
@@ -245,6 +280,7 @@ export class OnlineController extends Base implements Controller {
         this.cancelBy = (msg.cancelBy ?? null) as PlayerId | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
+        this.actions = msg.actions as number;
         this.emit();
       } else if (msg.t === 'error') {
         this.onError?.(String(msg.msg));
@@ -309,6 +345,7 @@ export class OnlineController extends Base implements Controller {
   }
   close(): void {
     this.closed = true;
+    clearInterval(this.watchdog);
     this.ws?.close();
   }
 }

@@ -112,6 +112,8 @@ function rememberPlayer(name: string): void {
   try { extra = JSON.parse(store.get(PLAYERS_KEY) ?? '[]') as string[]; } catch { /* ignore */ }
   store.set(PLAYERS_KEY, JSON.stringify([...new Set([name, ...extra])].slice(0, 20)));
 }
+/** A life total, with a real minus sign when it's below zero (a hyphen reads like a dash). */
+const lifeText = (n: number) => (n < 0 ? `\u2212${-n}` : String(n));
 /** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
 const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) });
 
@@ -305,7 +307,7 @@ function Setup() {
                     <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
                     <span class="muted small">{g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}</span>
                   </span>
-                  {r && <span class="final-life" title="Final life">{names[0]} {r.life[0]} – {r.life[1]} {names[1]}</span>}
+                  {r && <span class="final-life" title="Final life">{names[0]} {lifeText(r.life[0])} · {names[1]} {lifeText(r.life[1])}</span>}
                   <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                   {/* Back into the finished game (the final board and log), from either side. */}
                   <span class="lobby-acts">

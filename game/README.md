@@ -76,9 +76,12 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/policies/`: `random` (baseline) and `basic` (rule-based). Register new ones in `src/bot/index.ts`;
   they show in the lobby's Bot menu and the arena.
 - `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed>` to compare policies.
+- `scripts/bot-room-soak.ts`: plays bot games through a local Worker (port 8789) and reports stalls.
 - Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
   `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically
   (`autoPayFor`); it agrees to every rewind and cancel at once.
+- While the other side is deciding, the client sends `sync` every ~5s of silence: the room resends the
+  state if the client is behind and restarts a stalled bot; no answer makes the client reconnect.
 
 ## Supported so far
 
