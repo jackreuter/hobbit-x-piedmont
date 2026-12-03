@@ -7,6 +7,8 @@ import { chars, obj, moveObject, snapshot, emit } from '../src/engine/state';
 import { dealDamage, discard, grant, makeTokens } from '../src/engine/effects';
 import { getDef } from '../src/engine/registry';
 import { scenario, find, act } from './helpers';
+import { buildCandidates, buildNeed, finishBuild, key, menuFor, skippableStep } from '../src/client/logic';
+import type { Target } from '../src/engine/types';
 import { B, G, cast, on, pt, R, settle, tgt, U, W } from './cardkit';
 
 describe('2026-11-25 card audit: correct-rule reproductions', () => {
@@ -48,6 +50,24 @@ describe('2026-11-25 card audit: correct-rule reproductions', () => {
     const s = scenario({ p0: { battlefield: [W, W, W, W], hand: ['ltc-500'] } });
     const r = apply(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'ltc-500'), kicked: 1, targets: [[], [{ kind: 'player', id: 1 }]] });
     expect(r.error).toBeUndefined();
+  });
+
+  it('ltc-500: the cast menu skips the kicked spell\'s empty creature step (and the unkicked player step)', () => {
+    const s = scenario({ p0: { battlefield: [W, W, W, W], hand: ['ltc-500'] }, p1: { battlefield: ['iko-8'] } });
+    const card = find(s, 0, 'hand', 'ltc-500');
+    const items = menuFor(s, 0, card).filter((m) => m.group === 'cast' && m.build);
+    const walk = (label: RegExp, pick: Target) => {
+      let b = items.find((m) => label.test(m.label))!.build!;
+      const skip = () => { while (buildNeed(b) === 'targets' && skippableStep(s, 0, b)) b = { ...b, step: b.step + 1 }; };
+      skip();
+      expect(buildCandidates(s, 0, b).map(key)).toContain(key(pick));
+      b = { ...b, targets: b.targets.map((l, i) => (i === b.step ? [pick] : l)), step: b.step + 1 };
+      skip();
+      expect(buildNeed(b)).toBe('ready');
+      return apply(s, 0, finishBuild(b));
+    };
+    expect(walk(/kicker/, { kind: 'player', id: 1 }).error).toBeUndefined();
+    expect(walk(/^Cast$/, { kind: 'object', id: find(s, 1, 'battlefield', 'iko-8') }).error).toBeUndefined();
   });
 
   it('rtr-41: detained creatures cannot activate abilities', () => {

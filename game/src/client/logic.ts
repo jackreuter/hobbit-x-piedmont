@@ -157,6 +157,15 @@ export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
   return [];
 }
 
+/**
+ * A target step the player never needs to see: it takes no targets (a kicked Galadriel's Dismissal
+ * has no creature target), or it's optional and there's nothing to choose.
+ */
+export function skippableStep(s: GameState, p: PlayerId, b: Build): boolean {
+  const spec = b.specs[b.step];
+  return !!spec && ((spec.max ?? 1) === 0 || ((spec.min ?? 1) === 0 && buildCandidates(s, p, b).length === 0));
+}
+
 export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {

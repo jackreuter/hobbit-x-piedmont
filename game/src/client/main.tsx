@@ -15,7 +15,7 @@ import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, T
 import { activatedOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
-  buildCandidates, buildNeed, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
+  buildCandidates, buildNeed, skippableStep, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
@@ -733,11 +733,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       submit(next);
       return;
     }
-    // Skip target specs with nothing to choose and min 0.
-    if (need === 'targets' && buildCandidates(s, viewer, next).length === 0 && (next.specs[next.step].min ?? 1) === 0) {
-      next = { ...next, step: next.step + 1 };
-      return advanceBuild(next);
-    }
+    if (need === 'targets' && skippableStep(s, viewer, next)) return advanceBuild({ ...next, step: next.step + 1 });
     setUi({ ...ui, build: next });
   };
 
@@ -1705,7 +1701,8 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
         <div class="row">
           {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
             <button class="primary" onClick={() => {
-              const b = { ...build, step: build.step + 1 };
+              let b = { ...build, step: build.step + 1 };
+              while (buildNeed(b) === 'targets' && skippableStep(s, viewer, b)) b = { ...b, step: b.step + 1 };
               if (buildNeed(b) === 'ready') submit(b); else setUi({ ...ui, build: b });
             }}>Done choosing</button>
           )}
