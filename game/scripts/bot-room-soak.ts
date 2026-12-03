@@ -27,7 +27,7 @@ function human(s: GameState, r: () => number): Action {
 }
 
 async function game(n: number): Promise<string> {
-  const { id, seat } = await post('/api/games', { name: 'Soak', deckName: 'x', deckKey: decks[n % decks.length], bot: { deckKey: decks[(n + 2) % decks.length], policy: 'basic' } });
+  const { id, seat } = await post('/api/games', { name: 'Soak', deckName: 'x', deckKey: decks[n % decks.length], bot: { deckKey: decks[(n + 2) % decks.length], policy: process.env.BOT ?? 'smart' } });
   const ws = new WebSocket(`${base.replace('http', 'ws')}/api/games/${id}/ws?seat=${seat}`);
   return new Promise((resolve) => {
     let readySent = false;

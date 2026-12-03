@@ -1,46 +1,84 @@
 // Bot vs bot: plays games between two policies on the cube's decks and reports who wins.
-// Run: npm run arena -- [policyA=basic] [policyB=random] [games=20] [seed=1]
-// Each pairing of decks is played with the policies in both seats, so deck strength evens out.
+// Run: npm run arena -- [policyA=basic] [policyB=random] [games=20] [seed=1] [--save]
+// Games come in pairs with the same decks and shuffle, the policies swapping seats, so deck strength
+// and luck even out. --save writes each game as a training record to logs/selfplay/ (see src/gamelog.ts).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import '../cards';
 import { DECKS, unbuilt, withBasics } from '../decks';
-import { apply, newGame } from '../engine/engine';
-import type { GameState, PlayerId } from '../engine/types';
+import { newGame, type NewGameOpts } from '../engine/engine';
+import { Session } from '../engine/session';
+import type { PlayerId } from '../engine/types';
+import { toRecord } from '../gamelog';
 import { chooseAction, getPolicy, mulberry } from './index';
 
-export interface ArenaResult { wins: [number, number]; draws: number; unfinished: number; fallbacks: number; ms: number; turns: number }
+export interface ArenaResult {
+  wins: [number, number]; draws: number; unfinished: number; fallbacks: number; ms: number; turns: number;
+  /** Time each policy spent deciding: total, number of decisions, slowest single decision (ms). */
+  think: [{ ms: number; n: number; max: number }, { ms: number; n: number; max: number }];
+}
 
-export async function arena(a: string, b: string, games: number, seed = 1, log = false): Promise<ArenaResult> {
+export async function arena(a: string, b: string, games: number, seed = 1, opts: { log?: boolean; saveDir?: string } = {}): Promise<ArenaResult> {
   const policies = [getPolicy(a), getPolicy(b)];
   const decks = Object.keys(DECKS).filter((k) => !unbuilt(DECKS[k].cards).length);
-  const res: ArenaResult = { wins: [0, 0], draws: 0, unfinished: 0, fallbacks: 0, ms: 0, turns: 0 };
+  const res: ArenaResult = { wins: [0, 0], draws: 0, unfinished: 0, fallbacks: 0, ms: 0, turns: 0, think: [{ ms: 0, n: 0, max: 0 }, { ms: 0, n: 0, max: 0 }] };
+  if (opts.saveDir) mkdirSync(opts.saveDir, { recursive: true });
   const t0 = performance.now();
   for (let g = 0; g < games; g++) {
-    const r = mulberry(seed * 1000 + g);
-    const pick = () => decks[Math.floor(r() * decks.length)];
+    const pair = Math.floor(g / 2);
+    const pr = mulberry(seed * 1000 + pair);
+    const deckKeys = [decks[Math.floor(pr() * decks.length)], decks[Math.floor(pr() * decks.length)]];
     const swap = g % 2 === 1; // policy A sits in seat 1 on odd games
     const seatOf = (i: 0 | 1) => (swap ? 1 - i : i) as PlayerId;
-    let s: GameState = newGame({ decks: [withBasics(DECKS[pick()].cards), withBasics(DECKS[pick()].cards)], seed: seed * 1000 + g });
-    for (let n = 0; n < 4000 && !s.over; n++) {
-      const p = s.pending;
+    const r = mulberry(seed * 7919 + g);
+    const gameOpts: NewGameOpts & { seed: number } = {
+      decks: [withBasics(DECKS[deckKeys[0]].cards), withBasics(DECKS[deckKeys[1]].cards)],
+      names: [swap ? policies[1].id : policies[0].id, swap ? policies[0].id : policies[1].id],
+      seed: seed * 1000 + pair, first: 0,
+    };
+    const sess = new Session({ opts: gameOpts, actions: [] }, newGame(gameOpts));
+    for (let n = 0; n < 4000 && !sess.state.over; n++) {
+      const p = sess.state.pending;
       if (!p || p.kind === 'gameOver') break;
       const who = (seatOf(0) === p.player ? 0 : 1) as 0 | 1;
-      const c = await chooseAction(s, p.player, policies[who], r);
-      if (c.fallback) { res.fallbacks++; if (log) console.log(`fallback (${policies[who].id}): ${c.fallback}`); }
-      s = apply(s, p.player, c.action).state;
+      const t = performance.now();
+      const c = await chooseAction(sess.state, p.player, policies[who], r);
+      const dt = performance.now() - t;
+      const th = res.think[who];
+      th.ms += dt; th.n++; th.max = Math.max(th.max, dt);
+      if (process.env.SLOW && dt > Number(process.env.SLOW)) {
+        const st = sess.state;
+        console.log(`slow ${policies[who].id} ${dt.toFixed(0)}ms game ${g} turn ${st.turn} ${p.kind} step=${st.step} stack=${st.stack.length} battlefield=${st.battlefield.length} hand=${st.players[p.player].hand.length} chose=${c.action.type}`);
+      }
+      if (c.fallback) { res.fallbacks++; if (opts.log) console.log(`fallback (${policies[who].id}): ${c.fallback}`); }
+      const err = sess.act(p.player, c.action, c.action.type === 'pass');
+      if (err) throw new Error(`arena: chosen action refused: ${err}`);
     }
+    const s = sess.state;
     res.turns += s.turn;
     if (!s.over) res.unfinished++;
     else if (s.winner === null) res.draws++;
     else res.wins[s.winner === seatOf(0) ? 0 : 1]++;
+    if (opts.saveDir) {
+      const id = `arena-${a}-${b}-${seed}-${g}`;
+      // Both seats are bots: the player names are the policy ids.
+      const rec = toRecord(id, new Date().toISOString(), gameOpts, sess.data.actions, s, { deckNames: [DECKS[deckKeys[0]].name, DECKS[deckKeys[1]].name] });
+      writeFileSync(`${opts.saveDir}/${id}.json.gz`, gzipSync(JSON.stringify(rec)));
+    }
   }
   res.ms = performance.now() - t0;
   return res;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [a = 'basic', b = 'random', n = '20', seed = '1'] = process.argv.slice(2);
-  arena(a, b, Number(n), Number(seed), process.env.LOG === '1').then((r) => {
+  const args = process.argv.slice(2).filter((x) => !x.startsWith('--'));
+  const save = process.argv.includes('--save');
+  const [a = 'basic', b = 'random', n = '20', seed = '1'] = args;
+  const dir = new URL('../../logs/selfplay/', import.meta.url).pathname;
+  arena(a, b, Number(n), Number(seed), { log: process.env.LOG === '1', saveDir: save ? dir : undefined }).then((r) => {
+    const t = (i: 0 | 1) => `${(r.think[i].ms / Math.max(1, r.think[i].n)).toFixed(1)} ms avg, ${r.think[i].max.toFixed(0)} ms max`;
     console.log(`${a} ${r.wins[0]} – ${r.wins[1]} ${b}  (draws ${r.draws}, unfinished ${r.unfinished}, fallbacks ${r.fallbacks})`);
-    console.log(`${(r.ms / 1000).toFixed(1)}s, ${(r.turns / Number(n)).toFixed(1)} turns/game`);
+    console.log(`${(r.ms / 1000).toFixed(1)}s, ${(r.turns / Number(n)).toFixed(1)} turns/game | ${a}: ${t(0)} | ${b}: ${t(1)}`);
+    if (save) console.log(`saved ${n} games to logs/selfplay/`);
   });
 }

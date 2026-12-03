@@ -73,9 +73,16 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/driver.ts`: `chooseAction()` runs a policy for one decision and falls back to a legal move
   (pass, or the first candidate) if it errors or answers something illegal.
 - `src/bot/candidates.ts`: legal moves, from `randomCandidates` sampled many times plus the simple ones.
-- `src/bot/policies/`: `random` (baseline) and `basic` (rule-based). Register new ones in `src/bot/index.ts`;
-  they show in the lobby's Bot menu and the arena.
-- `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed>` to compare policies.
+- `src/bot/policies/`: `random` (baseline), `basic` (rule-based) and `smart` (lookahead). Register new ones
+  in `src/bot/index.ts`; they show in the lobby's Bot menu and the arena.
+- `smart`: for each legal move, `src/bot/sim.ts` fills the hidden cards of its view with blank placeholders
+  (`determinize`), plays the move on to its next real decision (`simulate`; the opponent passes), and
+  `src/bot/evaluate.ts` scores the board (plain weights in `WEIGHTS`). Attacks are judged against the worst
+  of several ways to block. Each decision has a step budget (`STEP_BUDGET`, counted in engine steps since
+  Workers don't advance the clock while code runs), with the most promising options tried first.
+- `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed> [--save]` to compare policies (games come
+  in seat-swapped pairs with the same decks and shuffle; prints decision times). `--save` writes each game as a
+  training record to `logs/selfplay/`.
 - `scripts/bot-room-soak.ts`: plays bot games through a local Worker (port 8789) and reports stalls.
 - Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
   `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically

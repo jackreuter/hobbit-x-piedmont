@@ -35,7 +35,7 @@ function cardText(s: GameState, id: ObjId): string {
   return o ? getDef(o.def).text ?? '' : '';
 }
 
-function answerQuestion(ctx: BotContext): Action | undefined {
+export function answerQuestion(ctx: BotContext): Action | undefined {
   const { view: s, seat } = ctx;
   if (s.pending?.kind !== 'question') return;
   const q = s.pending.question;
@@ -67,7 +67,11 @@ function answerQuestion(ctx: BotContext): Action | undefined {
 }
 
 function declareAttackers(ctx: BotContext): Action | undefined {
-  const { view: s, seat } = ctx;
+  return chooseAttackers(ctx.view, ctx.seat, ctx.isLegal);
+}
+
+/** Attack with what's safe (nothing that can block it would kill it and live), or everything if it's lethal. */
+export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Action) => boolean): Action | undefined {
   if (s.pending?.kind !== 'attackers') return;
   const opp = (1 - seat) as PlayerId;
   const blockers = creaturesOf(s, opp).filter((o) => !o.tapped);
@@ -82,11 +86,15 @@ function declareAttackers(ctx: BotContext): Action | undefined {
     return able.every((b) => power(s, b) < toughness(s, a) && !has(s, b, 'deathtouch')) || able.length === 0;
   }).map((o) => o.id);
   const choice: Action = { type: 'attack', attackers };
-  return ctx.isLegal(choice) ? choice : { type: 'attack', attackers: [] };
+  return isLegal(choice) ? choice : { type: 'attack', attackers: [] };
 }
 
 function declareBlockers(ctx: BotContext): Action | undefined {
-  const { view: s, seat } = ctx;
+  return chooseBlocks(ctx.view, ctx.seat, ctx.isLegal);
+}
+
+/** Block where the blocker survives or trades fairly; chump only to avoid dying. */
+export function chooseBlocks(s: GameState, seat: PlayerId, isLegal: (a: Action) => boolean): Action | undefined {
   if (s.pending?.kind !== 'blockers' || !s.combat) return;
   const attackers = s.combat.attackers.map((id) => obj(s, id)).sort((a, b) => power(s, b) - power(s, a));
   const free = new Set(s.pending.options);
@@ -108,7 +116,7 @@ function declareBlockers(ctx: BotContext): Action | undefined {
   // Drop blocks from the end until the set is legal (menace and the like).
   while (blocks.length) {
     const choice: Action = { type: 'block', blocks: [...blocks] };
-    if (ctx.isLegal(choice)) return choice;
+    if (isLegal(choice)) return choice;
     blocks.pop();
   }
   return { type: 'block', blocks: [] };
