@@ -19,6 +19,7 @@ import {
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
+import './portrait.css'; // phones held upright
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
 
@@ -1201,25 +1202,71 @@ function stackStyle(n: number, edge: [string, string]): Record<string, string> {
 const FAN_MAX = 8;
 
 /** Graveyard / exile on the table: the cards fanned so every name shows, most recent fully visible. */
+/** Phone held upright: the portrait layout (style rules under the same media query) is in effect. */
+const PORTRAIT = '(max-width: 600px) and (orientation: portrait)';
+function usePortrait() {
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(PORTRAIT).matches);
+  useEffect(() => {
+    const q = matchMedia(PORTRAIT);
+    const f = () => setOn(q.matches);
+    q.addEventListener('change', f);
+    return () => q.removeEventListener('change', f);
+  }, []);
+  return on;
+}
+
 function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps }) {
   const ids = s.players[p][zone];
+  // On a phone the pile shows only its top card: tapping it opens the whole pile, stacked, instead.
+  const portrait = usePortrait();
+  const [open, setOpen] = useState(false);
+  const viewing = open && portrait && ids.length > 0;
   // Normally just the latest few; when you're choosing a card here (a target, a card to exile...),
   // fan out the whole pile so every candidate can be clicked.
   const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id));
   const shown = choosing ? ids : ids.slice(-FAN_MAX);
   const older = ids.length - shown.length;
   return (
-    <div class={`pile fan-pile ${zone}`} data-pile={`${p}-${zone}`}>
+    <div class={`pile fan-pile ${zone}`} data-pile={`${p}-${zone}`}
+      onClick={portrait && ids.length ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}>
       <div class="fan" style={older ? stackStyle(older, ['#3a3836', '#1c1b1a']) : undefined}>
         {shown.length ? shown.map((id) => (
           <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
-            onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
+            onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else cardProps.onClick(id, e as MouseEvent); }}>
             <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
       <div class="pile-label">{zone === 'graveyard' ? 'Graveyard' : 'Exile'} {ids.length}</div>
+      {viewing && <PileViewer s={s} p={p} zone={zone} cardProps={cardProps} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+/** Phone only: a whole graveyard / exile, stacked so each name bar shows, newest at the bottom in full.
+ *  Tap a card to pick it up (look at it, flashback it...); putting it back returns to the pile. */
+function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; onClose: () => void }) {
+  const ids = s.players[p][zone];
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, []);
+  const host = document.querySelector('.tablewrap');
+  if (!host) return null;
+  return createPortal(
+    <div class="pile-viewer" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+      <div class="pv-head" onClick={(e) => e.stopPropagation()}>
+        <b>{s.players[p].name}'s {zone === 'graveyard' ? 'graveyard' : 'exile'}</b> <span class="muted">{ids.length}</span>
+        <button class="pv-close" onClick={onClose} title="Close">✕</button>
+      </div>
+      <div class="pv-stack" ref={list}>
+        {ids.map((id, i) => (
+          <div key={id} class="pv-item" style={{ zIndex: i + 1 }}
+            onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
+            <MiniPileCard s={s} id={id} cls={`${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
+          </div>
+        ))}
+      </div>
+    </div>,
+    host,
   );
 }
 
@@ -1559,8 +1606,17 @@ function GameResult({ s, winner, you, online, onLook, onQuit }: {
 
 /** The phase bar. The small marks above / below each step are your stops for your turn / your opponent's. */
 function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onToggle: (side: 'mine' | 'theirs', step: Step) => void }) {
+  // Where the bar is too wide for the screen (phones) it scrolls sideways: keep the current step in the middle.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const band = bar.current?.parentElement;
+    const on = bar.current?.querySelector<HTMLElement>('.on');
+    if (!band || band.scrollWidth <= band.clientWidth + 1) return;
+    const left = on ? on.offsetLeft - band.clientWidth / 2 + on.offsetWidth / 2 : 0;
+    band.scrollTo({ left, behavior: 'smooth' });
+  }, [s.step, s.turn]);
   return (
-    <div class="phases">
+    <div class="phases" ref={bar}>
       <span class="turn">Turn {Math.ceil(s.turn / 2)} · {s.players[s.active].name}</span>
       {STOP_STEPS.map((st) => (
         <span key={st} class={`phase ${s.step === st || (st === 'combatDamage' && s.step === 'firstStrikeDamage') ? 'on' : ''}`}>

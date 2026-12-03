@@ -1,0 +1,168 @@
+/* Portrait phone layer for the play client, loaded after style.css. Everything is scoped to narrow portrait
+   screens (the same query as PORTRAIT in main.tsx), so the desktop table is untouched. Same components,
+   same art: things just stack tighter, shrink (tap any card to inspect it), and scroll sideways where a
+   row runs out of room. */
+@media (max-width: 600px) and (orientation: portrait) {
+  :root {
+    --bf-w: 62px;
+    --land-w: 46px;
+    --hand-w: 128px;
+    --strip: 58px; /* height of each player's badge strip */
+  }
+  /* Only while a game is open: the lobby and deck editor keep scrolling as normal pages. */
+  html:has(.game), body:has(.game) { overflow: hidden; height: 100dvh; }
+
+  /* ---- shell: one column; the side panel becomes a drawer over the table ---- */
+  .game, .game.panel-closed { grid-template-columns: 1fr; height: 100dvh; overflow: hidden; }
+  .tablewrap { height: 100dvh; padding: calc(var(--strip) + env(safe-area-inset-top, 0px)) 0 calc(var(--strip) + env(safe-area-inset-bottom, 0px)); }
+  .game-scroll-frame { position: absolute; z-index: 40; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); margin: 10px 8px 10px 0; transition: transform .22s ease; }
+  .game.panel-closed .game-scroll-frame { visibility: hidden; transform: translateX(110%); }
+  .side .preview { display: none; } /* no hover on a phone: tapping a card shows it full size instead */
+  .panel-toggle { display: block; z-index: 41; top: calc(var(--strip) + 70px); right: min(328px, calc(86vw + 8px)); }
+  .game.panel-closed .panel-toggle { right: 0; transform: translateY(-50%); width: 26px; border-radius: 11px 0 0 11px; border-right: 0; }
+
+  /* ---- table: no frame ornaments, tighter halves ---- */
+  /* static, so the piles can sit out in the badge strips (positioned against .tablewrap) */
+  .table { position: static; border-width: 5px; border-radius: 12px; margin: 0 4px; container-type: size; }
+  /* When the hand, stack or a long prompt takes height, the cards on the table shrink to keep every row in view. */
+  @container (max-height: 520px) { .half { --bf-w: 52px; --land-w: 38px; --step: calc(var(--bf-w) * .32); } }
+  @container (max-height: 430px) { .half { --bf-w: 44px; --land-w: 32px; } }
+  @container (max-height: 370px) { .half { --bf-w: 38px; --land-w: 28px; } }
+  @container (max-height: 300px) { .half { --bf-w: 32px; --land-w: 24px; } }
+  /* Last resort (small phone, everything open at once): the table scrolls rather than cutting rows off. */
+  .table { overflow-y: auto; scrollbar-width: none; }
+  .table::-webkit-scrollbar { display: none; }
+  .half { flex: 1 0 auto; }
+  .table::before, .table::after { display: none; }
+  .half { position: static; flex-direction: column; padding: 6px 6px; gap: 6px; }
+  .half.top { flex-direction: column; }
+  .half.top > .field, .half.bottom > .field { padding: 0; }
+  .field { justify-content: space-between; gap: 6px; }
+
+  /* Rows never wrap: they scroll sideways when they run out of room. */
+  .row-field { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; overflow-y: hidden; gap: 4px; padding-inline: 4px; scrollbar-width: none; min-height: calc(var(--land-w) * 1.4 + 4px); }
+  .row-field::-webkit-scrollbar { display: none; }
+  .row-field.creatures { min-height: calc(var(--bf-w) * 1.4 + var(--step) + 18px); }
+  /* Only a tapped creature takes the extra room it needs to lie on its side. */
+  .row-field.creatures .perm-cards > .slot:first-child { margin-right: 0; transition: margin .22s ease; }
+  .row-field.creatures .perm-cards > .slot.tapped:first-child { margin-right: calc(var(--bf-w) * .4); }
+  .row-field.lands .perm-cards > .slot:first-child { margin-right: 0; }
+  .row-field.lands .perm-cards > .slot.tapped:first-child { margin-right: calc(var(--land-w) * .4); }
+  .bf-group { flex-wrap: nowrap; gap: 6px; }
+  .bf-group.others + .bf-group, .bf-group.emblems + .bf-group { padding-left: 8px; }
+  .attached { top: calc((var(--att) - var(--i)) * 12px); }
+  .perm-cards { padding-top: calc(var(--att, 0) * 12px); }
+  .half.top .row-field { padding-top: calc(var(--maxatt, 0) * 12px); }
+  .half.top .perm { margin-top: calc(var(--att, 0) * -12px); }
+  .pt { font-size: 10px; padding: 0 3px; right: 2px; bottom: 2px; }
+  .partial { width: 13px; height: 13px; font-size: 9px; }
+  .coin { min-width: 16px; font-size: 9px; }
+  .tag { font-size: 9px; padding: 0 5px; }
+
+  /* ---- player strips: the same badges, each with its piles beside it ---- */
+  .badge-slot.top { top: calc(5px + env(safe-area-inset-top, 0px)); left: 6px; right: auto; }
+  .badge-slot.bottom { bottom: calc(5px + env(safe-area-inset-bottom, 0px)); left: 6px; gap: 6px; }
+  .player-badge { width: auto; padding: 3px 10px 3px 6px; gap: 6px; border-radius: 10px; }
+  .life { font-size: 30px; min-width: 1.2em; }
+  .pname { font-size: 16px; gap: 5px; }
+  .hand-count { font-size: 10px; }
+  /* Only mana actually floating shows. */
+  .mana-pool { gap: 1px; }
+  .mana-sym.zero { display: none; }
+  .badge-info { justify-content: center; min-height: 40px; }
+  .hand-toggle { width: 40px; height: 40px; }
+
+  /* Library, graveyard and exile: small piles at the outer edge, beside each badge. */
+  .piles { position: absolute; z-index: 9; right: 6px; gap: 4px; --land-w: 28px; }
+  .half.top > .piles { top: calc(4px + env(safe-area-inset-top, 0px)); align-items: flex-start; }
+  .half.bottom > .piles { bottom: calc(4px + env(safe-area-inset-bottom, 0px)); align-items: flex-end; }
+  .half.top .pile { flex-direction: column; }
+  .half.top .pile-label { margin: 2px 0 0; }
+  .pile-label { font-size: 9px; margin-top: 2px; text-align: center; }
+  .half.bottom .pile .card.pile, .half.bottom .fan { transform: none; }
+  .pile .card.pile { box-shadow: 0 1px 0 #1c1b1a, 1px 2px 0 #2a2a2a, 2px 4px 5px rgba(0,0,0,.5) !important; }
+  /* The graveyard shows only its top card; tap it to look through the rest. */
+  .fan-pile .fan, .pile.graveyard .fan, .pile.exile .fan { --fw: var(--land-w); width: var(--land-w); box-shadow: none !important; }
+  .fan-pile .fan-item { display: none; }
+  .fan-pile .fan-item:last-child { display: block; margin-top: 0; }
+  .fan-pile .fan-item .card.pile { width: var(--land-w); }
+  .fan-pile.exile:not(:has(.fan-item)) { display: none; }
+
+  /* ---- opponent's hand: just the count on their badge ---- */
+  .opp-fan { display: none; }
+
+  /* ---- the middle band: phases scroll sideways ---- */
+  .band { padding: 4px 6px; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .band::-webkit-scrollbar { display: none; }
+  .band-orn { display: none; }
+  .phases { font-size: 11px; gap: 0; margin: 0 auto; }
+  .phases span { padding: 0 6px; }
+  .phases .turn { margin-right: 2px; }
+
+  /* ---- prompt: docked under the table, above your badge, full width ---- */
+  .prompt-dock, .prompt-dock:has(.choices) { position: static; transform: none; width: auto; max-width: none; margin: 6px 6px 0; }
+  .prompt-dock .prompt { max-height: 34dvh; padding: 6px 10px; }
+  .prompt .ptitle { font-size: 15px; }
+  .prompt p, .prompt .muted { margin: 0; font-size: 13px; }
+  .prompt .row { margin-top: 4px; }
+  .prompt button { min-height: 34px; }
+
+  /* ---- your hand: hidden until you raise it, then a sideways-scrolling tray between the table and the
+     prompt. It's in the page flow, so opening it squeezes the table instead of covering the prompt. ---- */
+  .table { order: 1; }
+  .stack-pile { order: 2; }
+  .hand-fan { order: 3; }
+  .prompt-dock { order: 4; }
+  /* Down = gone; but when the game asks you to pick from your hand, it shows regardless. */
+  .hand-fan:not(.raised):not(:has(.card.hl, .card.sel)) { display: none; }
+  .hand-fan.raised, .hand-fan:has(.card.hl, .card.sel) { position: static; flex: none; min-width: 0; transform: none; flex-wrap: nowrap; justify-content: safe center; gap: 8px; margin: 6px 4px 0;
+    overflow-x: auto; overflow-y: hidden; padding: 8px 8px; pointer-events: auto; border-radius: 10px; background: rgba(28,14,10,.82); box-shadow: inset 0 0 0 1px rgba(166,124,30,.45); scroll-snap-type: x proximity; scrollbar-width: none; }
+  /* Every card fits across the screen: they share the width, up to --hand-w each. Tap one to see it full size. */
+  .hand-fan.raised, .hand-fan:has(.card.hl, .card.sel) { gap: 5px; padding: 6px; overflow: hidden; }
+  /* (capped by height too, so a raised hand never takes more than about a seventh of the screen) */
+  .hand-fan.raised .fan-card, .hand-fan:has(.card.hl, .card.sel) .fan-card { flex: 1 1 0; min-width: 0; max-width: min(var(--hand-w), 13dvh * 63 / 88); width: auto; margin-left: 0; transform: none !important; }
+  .hand-fan .fan-card .card.hand { width: 100%; }
+  /* A chosen card glows instead of lifting (lifting would push it out of the tray). */
+  .hand-fan .fan-card .card.sel, .hand-fan .fan-card:hover .card.sel, .hand-fan .fan-card:hover .card { transform: none !important; }
+  /* Picking a card up, then casting it (targets, paying), folds the tray away so the board is all in view. */
+  /* A long list of choices also folds it away, unless the choice is about your hand. */
+  .tablewrap:has(.staging:not(.choosing)) .hand-fan.raised:not(:has(.card.hl, .card.sel)),
+  .tablewrap:has(.prompt.building) .hand-fan.raised:not(:has(.card.hl, .card.sel)),
+  .tablewrap:has(.prompt-dock .choices) .hand-fan.raised:not(:has(.card.hl, .card.sel)) { display: none; }
+
+  /* ---- the stack: smaller, tucked against the left edge ---- */
+  .stack-pile { position: static; flex: none; transform: none; width: auto; flex-direction: row; align-items: center; gap: 8px; margin: 6px 4px 0; padding: 5px 8px;
+    border-radius: 10px; background: rgba(28,14,10,.82); box-shadow: inset 0 0 0 1px rgba(166,124,30,.45); }
+  .stack-head { flex: none; font-size: 10px; padding: 1px 7px; }
+  .stack-cards { flex: none; height: calc(38px * 88 / 63); width: calc(38px + (var(--n) - 1) * 14px); }
+  .stack-card { top: 0; left: calc(var(--i) * 14px); width: 38px; }
+  .stack-card:hover { transform: none; }
+  .stack-caption { flex: 1; min-width: 0; max-width: none; text-align: left; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-height: calc(3 * 1.25em + 8px); }
+
+  /* ---- a picked-up card: centred, actions underneath ---- */
+  .staging { left: 50%; top: 46%; transform: translate(-50%, -50%); }
+  .staging-card > img, .staging-card .textcard.big, .stack-face-staging { width: min(62vw, 250px); }
+  /* Choosing targets: the prompt names the spell, so the card steps aside and leaves the board clear. */
+  .staging.choosing { display: none; }
+  .staging-actions { width: min(78vw, 300px); }
+  .staging-actions button.primary { font-size: 16px; padding: 8px 18px; }
+
+  /* ---- a graveyard / exile opened up: stacked so every name bar shows, newest at the bottom ---- */
+  .pile-viewer { position: absolute; inset: 0; z-index: 26; display: flex; flex-direction: column; align-items: center;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(14,8,6,.78); animation: fade-in .12s ease-out; --pv-w: min(72vw, 280px); }
+  .pv-head { display: flex; align-items: center; gap: 8px; width: var(--pv-w); margin-bottom: 8px; padding: 6px 6px 6px 12px;
+    background: var(--page); border: 1px solid var(--rule); border-radius: 10px; font: 16px var(--label); }
+  .pv-head .muted { flex: 1; }
+  .pv-close { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 15px; }
+  .pv-stack { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; padding: 4px 16px 16px; }
+  .pv-stack::-webkit-scrollbar { display: none; }
+  .pv-stack > :first-child { margin-top: auto; } /* a short pile sits at the bottom, by the hand */
+  .pv-item { position: relative; flex: none; width: var(--pv-w); }
+  .pv-item + .pv-item { margin-top: calc(var(--pv-w) * 88 / 63 * -0.86); }
+  .pv-item .card.pile { display: block; width: 100%; height: auto; border-radius: 4.5%; box-shadow: 0 -2px 8px rgba(0,0,0,.55) !important; transform: none !important; }
+  /* While a spell is being put together, the viewer stays only if you're choosing a card from it. */
+  .tablewrap:has(.prompt.building) .pile-viewer:not(:has(.hl, .sel)) { display: none; }
+
+  .banners { top: calc(var(--strip) + 4px); width: calc(100% - 16px); }
+}

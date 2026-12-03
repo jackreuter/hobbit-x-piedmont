@@ -100,6 +100,14 @@ so reload the page after engine/card edits.
   `special: splice` are unsupported. Finish existing games before deploying; future rules changes
   would benefit from an explicit saved-game rules version.
 
+- Phone layout: `src/client/portrait.css` (loaded after `style.css`) restyles the table for phones held upright,
+  `(max-width: 600px) and (orientation: portrait)`; desktop is untouched. Two behaviours in `main.tsx` use the
+  same query: tapping a graveyard/exile opens a stacked viewer (`PileViewer`), and the phase bar scrolls to
+  the current step. Landscape phones and the lobby/deck editor have no phone styling yet.
+- Phone testing page (dev server only): `/play/mockup-portrait.html` mounts a made-up mid-game board, or a
+  real hot-seat game with `?real=<deck id>,<deck id>&seed=N`. In the console, `bot(n, until)` plays random
+  moves to jump ahead and `audit()` lists buttons/cards that are off-screen or covered. Use a phone viewport.
+
 ## Known gaps / ideas not done
 
 - Crew and automatic mana payment directly set `tapped` without emitting a `tapped` event;
