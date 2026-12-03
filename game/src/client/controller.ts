@@ -155,6 +155,8 @@ export interface LobbyGame {
   players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
   status: 'open' | 'playing' | 'over';
   online?: [boolean, boolean];
+  /** The seat a bot plays, if any. */
+  bot?: PlayerId;
   result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
 
@@ -166,7 +168,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 /** Create an online game, taking its first seat. It starts after both players confirm their decks. */
-export const createOnlineGame = (me: SeatRequest) => post<{ id: string; seat: string }>('/api/games', me);
+export const createOnlineGame = (me: SeatRequest & { bot?: { deckKey: string; policy?: string } }) => post<{ id: string; seat: string }>('/api/games', me);
 /** Join an open game's second seat. */
 export const cancelWaitingGame = (id: string) => post<{ ok: boolean }>(`/api/games/${id}/cancel`, {});
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);

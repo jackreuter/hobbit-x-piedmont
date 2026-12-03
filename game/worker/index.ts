@@ -11,6 +11,10 @@ import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
 import { runAutoPass, type AutoPass } from '../src/client/autopass';
+import { botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
+
+/** How long the bot waits before each move it makes (passes happen at once). */
+const BOT_DELAY_MS = 800;
 
 interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
@@ -31,6 +35,8 @@ interface Meta {
   cancelled?: boolean;
   cancelBy?: PlayerId;
   ended?: string;
+  /** A computer player in this seat, and the policy that decides its moves. */
+  bot?: { seat: PlayerId; policy: string; seed: number };
 }
 
 /** What the lobby lists about a game. */
@@ -39,8 +45,10 @@ export interface LobbyEntry {
   created: string;
   players: [{ name: string; deckName: string } | null, { name: string; deckName: string } | null];
   status: 'open' | 'playing' | 'over';
-  /** Who is connected right now. */
+  /** Who is connected right now (a bot always is). */
   online?: [boolean, boolean];
+  /** The seat a bot plays, if any. */
+  bot?: PlayerId;
   /** When it's over: the winner (null = draw) and final life totals. */
   result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
@@ -108,7 +116,20 @@ const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyE
   id, created: m.created,
   players: (m.players ?? [null, null]).map((p, i) => (p ? { name: p.name, deckName: p.deckName } : m.opts ? { name: m.opts.names?.[i] ?? `Player ${i + 1}`, deckName: '' } : null)) as LobbyEntry['players'],
   status: m.over ? 'over' : m.opts ? 'playing' : 'open',
+  ...(m.bot ? { bot: m.bot.seat } : {}),
 });
+
+/** A bot's seat: a preset deck (with its sideboard as pool), already confirmed. */
+function botSeat(body: unknown): { error: string } | { seat: Seated; policy: string } {
+  const b = body as { deckKey?: unknown; policy?: unknown } | null;
+  const key = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? b.deckKey : null;
+  if (!key) return { error: 'choose a deck for the bot' };
+  const policy = typeof b?.policy === 'string' && Object.hasOwn(POLICIES, b.policy) ? b.policy : getPolicy(undefined).id;
+  const preset = DECKS[key];
+  const deck = withBasics(preset.cards);
+  if (deck.some(k => !hasDef(k) || getDef(k).token)) return { error: 'that deck has cards the game cannot play yet' };
+  return { policy, seat: { name: `${POLICIES[policy].label} bot`, deckName: preset.name, deck, pool: [...deck], ready: true } };
+}
 
 export class GameRoom extends DurableObject<Env> {
   private sess: Session | null = null;
@@ -158,9 +179,17 @@ export class GameRoom extends DurableObject<Env> {
     if (url.pathname === '/init' && req.method === 'POST') {
       // A new game: the creator takes seat 1; both players prepare before it starts.
       if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
-      const p = parseSeat(await req.json().catch(() => null));
+      const body: unknown = await req.json().catch(() => null);
+      const p = parseSeat(body);
       if ('error' in p) return json(p, 400);
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
+      const botReq = (body as { bot?: unknown } | null)?.bot;
+      if (botReq) {
+        const b = botSeat(botReq);
+        if ('error' in b) return json(b, 400);
+        meta.players = [p, b.seat];
+        meta.bot = { seat: 1, policy: b.policy, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
+      }
       this.meta = meta;
       await this.ctx.storage.put('meta', meta);
       await this.tellLobby();
@@ -169,7 +198,7 @@ export class GameRoom extends DurableObject<Env> {
     if (url.pathname === '/cancel' && req.method === 'POST') {
       if (!(await this.load())) return json({ error: 'no such waiting room' }, 404);
       if (this.meta!.opts || this.sess || this.meta!.over) return json({ error: 'Only waiting rooms can be cancelled.' }, 409);
-      if (this.online().some(Boolean)) return json({ error: 'Someone is in this room. Wait until both players have left.' }, 409);
+      if (this.connected().some(Boolean)) return json({ error: 'Someone is in this room. Wait until both players have left.' }, 409);
       this.meta!.cancelled = true;
       await this.ctx.storage.put('meta', this.meta);
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
@@ -181,9 +210,10 @@ export class GameRoom extends DurableObject<Env> {
       if (!(await this.load())) return json({ error: 'no such game' }, 404);
       const { seat } = (await req.json().catch(() => ({}))) as { seat?: unknown };
       if (seat !== 0 && seat !== 1) return json({ error: 'which seat?' }, 400);
+      if (this.meta!.bot?.seat === seat) return json({ error: 'the bot plays that seat' }, 409);
       const taken = this.meta!.players ? this.meta!.players[seat] : this.meta!.opts;
       if (!taken) return json({ error: 'nobody has that seat yet' }, 409);
-      if (this.online()[seat]) return json({ error: 'that player is already in the game' }, 409);
+      if (this.connected()[seat]) return json({ error: 'that player is already in the game' }, 409);
       return json({ seat: this.meta!.seats[seat] });
     }
     if (url.pathname === '/join' && req.method === 'POST') {
@@ -202,7 +232,7 @@ export class GameRoom extends DurableObject<Env> {
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a websocket' }, 426);
     if (!(await this.load())) return json({ error: 'no such game' }, 404);
     const seat = this.meta!.seats.indexOf(url.searchParams.get('seat') ?? '') as PlayerId | -1;
-    if (seat === -1) return json({ error: 'bad seat link' }, 403);
+    if (seat === -1 || seat === this.meta!.bot?.seat) return json({ error: 'bad seat link' }, 403);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
     this.sendState(pair[1], seat);
@@ -216,9 +246,104 @@ export class GameRoom extends DurableObject<Env> {
     return tag ? (Number(tag.slice(4)) as PlayerId) : null;
   }
 
-  private online(): [boolean, boolean] {
+  /** Seats with a player's browser connected. */
+  private connected(): [boolean, boolean] {
     const seats = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.seatOf(ws));
     return [seats.includes(0), seats.includes(1)];
+  }
+
+  /** Who is present, as players see it: a bot is always there. */
+  private online(): [boolean, boolean] {
+    const on = this.connected();
+    if (this.meta?.bot) on[this.meta.bot.seat] = true;
+    return on;
+  }
+
+  /** Store actions from index `from` onward and the latest state snapshot. */
+  private async persistFrom(from: number): Promise<void> {
+    const s = this.sess!;
+    const rows: Record<string, unknown> = {};
+    for (let i = from; i < s.data.actions.length; i++) rows[`a:${pad(i)}`] = s.data.actions[i];
+    if (Object.keys(rows).length) await this.ctx.storage.put(rows);
+    await this.saveState();
+  }
+
+  /** Go back to just before action `to` (after both players agreed, or a bot game's request). */
+  private async rewind(to: number): Promise<string | undefined> {
+    const s = this.sess!;
+    const before = s.data.actions.length;
+    const err = s.rewindTo(to);
+    if (err) return err;
+    const keys: string[] = [];
+    for (let i = to; i < before; i++) keys.push(`a:${pad(i)}`);
+    for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+    this.rev++;
+    await this.ctx.storage.put('rev', this.rev);
+    await this.saveState();
+    return;
+  }
+
+  /** End the game by agreement: tell everyone and drop it from the lobby. */
+  private async cancelNow(): Promise<void> {
+    this.meta!.cancelled = true;
+    await this.ctx.storage.put('meta', this.meta);
+    await this.ctx.storage.deleteAlarm();
+    const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
+    await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.send(JSON.stringify({ t: 'cancelled' } satisfies ServerMsg)); socket.close(1000, 'Game cancelled by agreement'); } catch { /* already closing */ }
+    }
+  }
+
+  /** After the game changed: record the result if it just ended, then show everyone. */
+  private async settle(): Promise<void> {
+    if (this.sess?.state.over && !this.meta!.over) {
+      this.meta!.over = true;
+      this.meta!.ended = new Date().toISOString();
+      await this.ctx.storage.put('meta', this.meta);
+      await this.tellLobby();
+    }
+    this.broadcast();
+  }
+
+  /** If the bot has a decision to make, wake up shortly to make it. */
+  private async scheduleBot(delay = BOT_DELAY_MS): Promise<void> {
+    const bot = this.meta?.bot;
+    if (!bot || !this.sess || !botToAct(this.sess.state, bot.seat)) return;
+    await this.ctx.storage.setAlarm(Date.now() + delay);
+  }
+
+  /**
+   * The bot's turn to act: it plays until it has made one visible move (passes are instant), with the
+   * human's auto-pass running in between, then waits again so the table can follow along.
+   */
+  async alarm(): Promise<void> {
+    if (!(await this.load()) || !this.sess || !this.meta?.bot) return;
+    const s = this.sess;
+    const bot = this.meta.bot;
+    const policy = getPolicy(bot.policy);
+    const from = s.data.actions.length;
+    for (let i = 0; i < 300 && botToAct(s.state, bot.seat); i++) {
+      const rnd = mulberry((bot.seed ^ Math.imul(s.data.actions.length + 1, 0x9e3779b1)) >>> 0);
+      let choice;
+      try {
+        choice = await chooseAction(s.state, bot.seat, policy, rnd);
+      } catch (e) {
+        console.error(`bot ${policy.id} stuck: ${(e as Error).message}`);
+        break;
+      }
+      if (choice.fallback) console.warn(`bot ${policy.id} fell back: ${choice.fallback}`);
+      const err = s.act(bot.seat, choice.action);
+      if (err) { console.error(`bot ${policy.id} action refused: ${err}`); break; }
+      this.proposal = null;
+      runAutoPass(s, this.auto);
+      if (choice.action.type !== 'pass') break;
+    }
+    if (s.data.actions.length === from) return; // stuck: leave the game as it is for the human to see
+    await this.persistFrom(from);
+    await this.ctx.storage.put('proposal', null);
+    await this.settle();
+    await this.scheduleBot();
   }
 
   private sendState(ws: WebSocket, seat: PlayerId): void {
@@ -268,13 +393,17 @@ export class GameRoom extends DurableObject<Env> {
       if (bothReady(this.meta!.players!)) {
         const [a, b] = this.meta!.players as [Seated, Seated];
         const rnd = crypto.getRandomValues(new Uint32Array(2));
-        this.meta!.opts = { decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false };
+        this.meta!.opts = {
+          decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false,
+          ...(this.meta!.bot ? { autoPayFor: [this.meta!.bot.seat] } : {}),
+        };
         this.sess = new Session({ opts: this.meta!.opts, actions: [] });
         await this.saveState();
       }
       await this.ctx.storage.put('meta', this.meta!);
       this.broadcast();
       await this.tellLobby();
+      await this.scheduleBot();
       return;
     }
     if (!this.sess) return;
@@ -282,16 +411,10 @@ export class GameRoom extends DurableObject<Env> {
     if (msg.t === 'cancelGame') {
       if (s.state.over || this.meta!.over) return;
       const by = this.meta!.cancelBy;
+      if (msg.request === 'propose' && this.meta!.bot) return this.cancelNow(); // the bot always agrees
       if (msg.request === 'propose' && by === undefined) this.meta!.cancelBy = seat;
       else if (msg.request === 'accept' && by !== undefined && by !== seat) {
-        this.meta!.cancelled = true;
-        await this.ctx.storage.put('meta', this.meta);
-        const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
-        await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
-        for (const socket of this.ctx.getWebSockets()) {
-          try { socket.send(JSON.stringify({ t: 'cancelled' } satisfies ServerMsg)); socket.close(1000, 'Game cancelled by agreement'); } catch { /* already closing */ }
-        }
-        return;
+        return this.cancelNow();
       } else if ((msg.request === 'decline' && by !== undefined && by !== seat) || (msg.request === 'withdraw' && by === seat)) delete this.meta!.cancelBy;
       else return;
       await this.ctx.storage.put('meta', this.meta);
@@ -308,10 +431,8 @@ export class GameRoom extends DurableObject<Env> {
         this.proposal = null; // playing on cancels a pending rewind request
         // Then pass for whoever has priority until someone reaches one of their stops.
         runAutoPass(s, this.auto);
-        const rows: Record<string, unknown> = { proposal: null };
-        for (let i = n; i < s.data.actions.length; i++) rows[`a:${pad(i)}`] = s.data.actions[i];
-        await this.ctx.storage.put(rows);
-        await this.saveState();
+        await this.ctx.storage.put('proposal', null);
+        await this.persistFrom(n);
       } else if (msg.t === 'auto') {
         const c = msg.cfg as AutoPass | undefined;
         const ok = (a: unknown) => Array.isArray(a) && a.length <= 20 && a.every((x) => typeof x === 'string');
@@ -321,8 +442,16 @@ export class GameRoom extends DurableObject<Env> {
         return; // nothing visible changed
       } else if (msg.t === 'rewind') {
         if (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= s.data.actions.length) return fail('no such point in the game');
-        this.proposal = { by: seat, to: msg.to, label: String(msg.label ?? '').slice(0, 200) };
-        await this.ctx.storage.put('proposal', this.proposal);
+        if (this.meta!.bot) {
+          // The bot always agrees to go back.
+          const err = await this.rewind(msg.to);
+          if (err) return fail(err);
+          this.proposal = null;
+          await this.ctx.storage.put('proposal', null);
+        } else {
+          this.proposal = { by: seat, to: msg.to, label: String(msg.label ?? '').slice(0, 200) };
+          await this.ctx.storage.put('proposal', this.proposal);
+        }
       } else if (msg.t === 'freeUndo') {
         // Undoing your own mana tap needs no agreement: it hid nothing and touched nothing else.
         const n = s.freeUndoTarget(seat);
@@ -352,15 +481,8 @@ export class GameRoom extends DurableObject<Env> {
         const prop = this.proposal;
         if (!prop || prop.by === seat) return;
         if (msg.ok) {
-          const before = s.data.actions.length;
-          const err = s.rewindTo(prop.to);
+          const err = await this.rewind(prop.to);
           if (err) return fail(err);
-          const keys: string[] = [];
-          for (let i = prop.to; i < before; i++) keys.push(`a:${pad(i)}`);
-          for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
-          this.rev++;
-          await this.ctx.storage.put('rev', this.rev);
-          await this.saveState();
         }
         this.proposal = null;
         await this.ctx.storage.put('proposal', null);
@@ -370,13 +492,8 @@ export class GameRoom extends DurableObject<Env> {
     } catch (e) {
       return fail(`server error: ${(e as Error).message}`);
     }
-    if (s.state.over && !this.meta!.over) {
-      this.meta!.over = true;
-      this.meta!.ended = new Date().toISOString();
-      await this.ctx.storage.put('meta', this.meta);
-      await this.tellLobby();
-    }
-    this.broadcast();
+    await this.settle();
+    await this.scheduleBot();
   }
 
   /** Keep the lobby's listing of this game up to date. */

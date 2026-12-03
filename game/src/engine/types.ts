@@ -273,6 +273,8 @@ export interface GameState {
   turnLog: GameEvent[];      // events this turn, for "this turn" conditions
   /** Pay mana costs by tapping lands automatically (off: players tap mana sources themselves). */
   autoPay: boolean;
+  /** Players whose costs are always paid automatically, even with `autoPay` off (a bot's seat). */
+  autoPayFor?: PlayerId[];
   /** Index of the action being applied (= actions taken so far). */
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */

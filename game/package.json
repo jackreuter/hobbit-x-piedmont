@@ -8,6 +8,7 @@
     "test:fuzz": "vitest run test/fuzz.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "demo": "tsx src/demo.ts",
+    "arena": "tsx src/bot/arena.ts",
     "dev": "vite",
     "build": "vite build && node scripts/site.mjs",
     "worker": "npm run build && wrangler dev --port 8787",

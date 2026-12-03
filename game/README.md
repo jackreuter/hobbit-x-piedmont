@@ -10,6 +10,7 @@ npm run test:fast # scenario tests + every-card smoke test (seconds)
 npm run test:fuzz # exhaustive random-bot games (~9 minutes; run in background)
 npm test          # both suites
 npm run demo 7    # one bot-vs-bot game, prints the log (arg = seed)
+npm run arena -- basic random 20   # bot policies play each other on the cube decks, prints the score
 npm run build     # static client into dist/
 npm run worker    # build + run the real server locally (online play) at http://localhost:8787
 npm run deploy    # build + deploy to Cloudflare (needs `npx wrangler login` once)
@@ -61,6 +62,23 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
 | `src/engine/session.ts` | a game as options + action log; replay, undo (skips auto-passes), save/load |
 | `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`), local/online controllers (`controller.ts`) |
 | `worker/index.ts` | Cloudflare Worker + GameRoom Durable Object |
+
+## Playing against a bot
+
+In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes seat 2, already confirmed.
+
+- `src/bot/types.ts`: a `BotPolicy` gets a `BotContext` (its redacted `view`, seeded `rnd`, lazy
+  `candidates()` of legal actions, `isLegal()`) and returns one Action. `decide` may be async, so a
+  policy can call out to a search or a model later.
+- `src/bot/driver.ts`: `chooseAction()` runs a policy for one decision and falls back to a legal move
+  (pass, or the first candidate) if it errors or answers something illegal.
+- `src/bot/candidates.ts`: legal moves, from `randomCandidates` sampled many times plus the simple ones.
+- `src/bot/policies/`: `random` (baseline) and `basic` (rule-based). Register new ones in `src/bot/index.ts`;
+  they show in the lobby's Bot menu and the arena.
+- `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed>` to compare policies.
+- Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
+  `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically
+  (`autoPayFor`); it agrees to every rewind and cancel at once.
 
 ## Supported so far
 

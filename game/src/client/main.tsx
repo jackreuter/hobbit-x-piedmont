@@ -22,6 +22,7 @@ import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
+import { DEFAULT_POLICY, POLICIES } from '../bot';
 
 /** The game's own art (public/art), served under the game's path (/play/). */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -93,6 +94,8 @@ const NEW_PLAYER = '__new__';
 const PLAYERS_KEY = 'hobbit-players';
 const ME_KEY = 'hobbit-me';
 const DECK_KEY = 'hobbit-deck';
+const BOT_DECK_KEY = 'hobbit-bot-deck';
+const BOT_POLICY_KEY = 'hobbit-bot-policy';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -158,6 +161,9 @@ function Setup() {
   const [joining, setJoining] = useState<string | null>(null);
   const [joinDeck, setJoinDeck] = useState<DeckKey>(deck);
   const [joinMe, setJoinMe] = useState(me);
+  /** Who you'll play: null = another person (an open seat), else a bot with this deck. */
+  const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && DECKS[store.get(BOT_DECK_KEY)!] ? store.get(BOT_DECK_KEY)! : null));
+  const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && POLICIES[store.get(BOT_POLICY_KEY)!] ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
 
   useEffect(() => {
     let live = true;
@@ -179,7 +185,9 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const { id, seat } = await createOnlineGame(seatFor(deck, me.trim()));
+      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(botDeck ? { bot: { deckKey: botDeck, policy: botPolicy } } : {}) });
+      store.set(BOT_DECK_KEY, botDeck ?? 'none');
+      store.set(BOT_POLICY_KEY, botPolicy);
       enter(id, seat, me.trim(), deck);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -227,6 +235,20 @@ function Setup() {
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
+          <label class="setup-field"><span>Opponent</span>
+            <select value={botDeck ? 'bot' : 'human'} onChange={(e) => setBotDeck((e.target as HTMLSelectElement).value === 'bot' ? (botDeck ?? deck) : null)}>
+              <option value="human">Another player</option>
+              <option value="bot">Computer</option>
+            </select>
+          </label>
+          {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
+          {botDeck && Object.keys(POLICIES).length > 1 && (
+            <label class="setup-field"><span>Bot</span>
+              <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
+                {Object.values(POLICIES).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </label>
+          )}
           <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create'}</button>
         </div>
       </div>
@@ -238,6 +260,7 @@ function Setup() {
         {games?.length === 0 && <p class="muted">No games yet. Create one above.</p>}
         {games?.map((g) => {
           const here = (g.online ?? [false, false]).filter(Boolean).length;
+          const people = (g.online ?? [false, false]).filter((on, i) => on && g.bot !== i).length;
           const open = g.players.findIndex((p) => !p);
           return (
             <div class="lobby-row" key={g.id}>
@@ -252,8 +275,8 @@ function Setup() {
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
-                  {g.status === 'open' && here === 0 && <button class="tiny" disabled={busy} onClick={() => cancelRoom(g.id)}>Cancel lobby</button>}
-                  {g.players.map((p, i) => p && !g.online?.[i] && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.status === 'open' && people === 0 && <button class="tiny" disabled={busy} onClick={() => cancelRoom(g.id)}>Cancel lobby</button>}
+                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
               </div>
@@ -286,7 +309,7 @@ function Setup() {
                   <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                   {/* Back into the finished game (the final board and log), from either side. */}
                   <span class="lobby-acts">
-                    {g.players.map((p, i) => p && !g.online?.[i] && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                    {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   </span>
                 </div>
               </div>

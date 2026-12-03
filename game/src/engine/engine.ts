@@ -51,6 +51,8 @@ export interface NewGameOpts {
   skipMulligan?: boolean;
   /** Tap mana sources automatically to pay costs (default true; the UI turns it off). */
   autoPay?: boolean;
+  /** Seats whose costs are paid automatically even when `autoPay` is off (bots). */
+  autoPayFor?: PlayerId[];
 }
 
 export function newGame(opts: NewGameOpts): GameState {
@@ -63,6 +65,7 @@ export function newGame(opts: NewGameOpts): GameState {
     priority: 0, passes: 0, flow: 'beginStep', pending: null, task: null, turnLog: [], log: [],
     over: false, winner: null, turnFlags: {}, delayed: [], mayPlay: [], extraCombats: 0, actionNo: 0, logAt: [],
     autoPay: opts.autoPay ?? true,
+    ...(opts.autoPayFor?.length ? { autoPayFor: [...opts.autoPayFor] } : {}),
   };
   for (const p of [0, 1] as PlayerId[]) {
     for (const key of opts.decks[p]) createObject(s, key, p, 'library');
@@ -1370,7 +1373,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
     pl.manaPool = direct;
     return true;
   }
-  if (s.autoPay === false) return false;
+  if (s.autoPay === false && !s.autoPayFor?.includes(p)) return false;
   const sources = freeManaSources(s, p);
   const neededColors = (Object.keys(cost.colored) as ManaType[]).filter((k) => cost.colored[k] > 0 || cost.hybrid?.some((symbol) => symbol.includes(k)));
   const choicesFor = (src: ManaSource): ManaType[] => {
