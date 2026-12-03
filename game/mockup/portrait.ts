@@ -15,7 +15,7 @@ const s: GameState = scenario({
   p0: {
     battlefield: [
       'hob-165', 'hob-154', 'hob-14', 'hob-102', 'hob-17', 'c21-249', // Thorin, Dwalin, Fíli, Stalwart, Kíli, Warhammer
-      BASICS.R, BASICS.R, BASICS.R, BASICS.W, BASICS.W, 'hob-185', 'hob-187', 'msc-240', // lands (Evolving Wilds: a library search)
+      BASICS.R, BASICS.R, BASICS.R, BASICS.W, BASICS.W, 'hob-185', 'hob-187', 'msc-240', 'spm-179', // lands (Evolving Wilds: a library search; Daily Bugle: three abilities)
     ],
     hand: ['cn2-157', 'hob-111', 'hob-21', 'msc-575', 'hob-95'], // Flame Slash, Smaug's Fury, Moment of Glory, Pacifism, Mauler
     graveyard: ['dsk-110', 'hob-95'],

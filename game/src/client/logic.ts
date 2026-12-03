@@ -312,8 +312,9 @@ const HARD = [
 /**
  * Could this menu item (a way to cast, play or activate) be done right now? Tried with the first legal
  * choices and lands tapped for you; choice-dependent failures (targets, crew, discards) still count as yes.
+ * strict: any failure counts as no (e.g. not enough mana even after tapping everything).
  */
-export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem): boolean {
+export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem, strict = false): boolean {
   if (m.group === 'manual' || !m.build) return true;
   if (state.pending?.kind !== 'priority' || state.pending.player !== p) return false;
   const s = withAutoPay(state);
@@ -325,7 +326,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem): boolean 
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
     const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}) } : a;
     const err = apply(s, p, withColor).error;
-    return !err || !HARD.some((re) => re.test(err));
+    return !err || (!strict && !HARD.some((re) => re.test(err)));
   } catch {
     return true; // a redacted copy (online) can't simulate it: let the server decide
   }
@@ -361,9 +362,15 @@ export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null
   const abs = activatedOf(s, o).map((x) => x.ab);
   // A Treasure-like source: its one mana ability (Treasures are sacrificed for the mana).
   if (abs.length === 1 && abs[0].mana && !abs[0].cost.mana) return menuFor(s, p, id).find((m) => m.group === 'ability') ?? null;
-  // A land: its plain "{T}: Add ..." ability, even if it has others (those are in its menu).
+  // A land: its plain "{T}: Add ..." ability.
   if (!chars(s, o).types.includes('Land')) return null;
   const i = abs.findIndex((ab) => ab.mana && ab.cost.tap && !ab.cost.mana && !ab.cost.sacrificeSelf && !ab.cost.sacrifice && !ab.cost.payLife);
   if (i < 0) return null;
-  return menuFor(s, p, id).find((m) => m.group === 'ability' && m.build?.action.type === 'activate' && m.build.action.ability === i) ?? null;
+  const menu = menuFor(s, p, id);
+  const isPlain = (m: MenuItem) => m.group === 'ability' && m.build?.action.type === 'activate' && m.build.action.ability === i;
+  // If another of its abilities could be used right now (Daily Bugle's {1},{T}: any color, a Vivid land's
+  // charge counter, Iron Hills' sacrifice...), a click opens the card to choose instead of just tapping.
+  // (strict: only when it could really be done, mana included, so a lone Daily Bugle still just taps.)
+  if (menu.some((m) => m.group === 'ability' && !isPlain(m) && menuItemOk(s, p, m, true))) return null;
+  return menu.find(isPlain) ?? null;
 }
