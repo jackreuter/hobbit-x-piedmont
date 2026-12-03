@@ -54,3 +54,10 @@ body:has(.lobby-setup) {
 .lobby-setup .lobby-new-heading h2 { margin: 0; padding: 0; border: 0; }
 .lobby-back { flex: none; align-self: flex-end; font: 400 16px var(--display); color: var(--ink-soft); text-decoration: none; }
 .lobby-back:hover { color: var(--red); }
+
+/* Past games: result and date on top, decks and final life under it, rejoin buttons at the right (wrapping on phones). */
+.past-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; }
+.past-row .past-when { justify-self: end; white-space: nowrap; }
+.past-row .past-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.past-row .lobby-acts { max-width: none; }
+@media (max-width: 640px) { .past-row .lobby-acts { grid-column: 1 / -1; justify-content: flex-start; margin-top: 4px; } }

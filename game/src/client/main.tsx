@@ -301,19 +301,17 @@ function Setup() {
             const r = g.result;
             const names = g.players.map((p, i) => p?.name ?? `Player ${i + 1}`);
             return (
-              <div class="lobby-row" key={g.id}>
-                <div class="lobby-main">
-                  <span class="lobby-players">
-                    <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
-                    <span class="muted small">{g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}</span>
-                  </span>
-                  {r && <span class="final-life" title="Final life">{names[0]} {lifeText(r.life[0])} · {names[1]} {lifeText(r.life[1])}</span>}
-                  <span class="muted small">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                  {/* Back into the finished game (the final board and log), from either side. */}
-                  <span class="lobby-acts">
-                    {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
-                  </span>
-                </div>
+              <div class="lobby-row past-row" key={g.id}>
+                <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
+                <span class="muted small past-when">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                <span class="muted small past-info">
+                  {g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}
+                  {r && <span class="past-life" title="Final life">Final life: {names[0]} {lifeText(r.life[0])}, {names[1]} {lifeText(r.life[1])}</span>}
+                </span>
+                {/* Back into the finished game (the final board and log), from either side. */}
+                <span class="lobby-acts">
+                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                </span>
               </div>
             );
           })}

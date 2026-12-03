@@ -647,7 +647,6 @@ button.mana { min-width: 34px; }
 .lobby-acts { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 46%; }
 .lobby-players .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); margin-right: 6px; vertical-align: middle; }
 .lobby-players .dot.on { background: var(--green); box-shadow: 0 0 0 2px rgba(47,90,58,.2); }
-.final-life { flex: 0 0 auto; font: 700 13px var(--label); color: var(--ink); }
 
 /* Assigning damage: tickers on the cards themselves */
 .dmg-ticker { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; align-items: center; gap: 2px;
