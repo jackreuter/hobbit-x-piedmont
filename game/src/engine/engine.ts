@@ -11,7 +11,7 @@ import { abilityByRef, activatedOf } from './abilities';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
-  chars, createObject, emit, leavingTogether, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
+  chars, withCharsCache, withCharsCacheUntilChanged, createObject, emit, leavingTogether, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
   snapshot, summoningSick, withEntryChoices,
 } from './state';
 import type {
@@ -1193,6 +1193,10 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
 }
 
 export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][] = []): Target[] {
+  return withCharsCache(s, () => targetCandidatesNow(s, spec, controller, sourceId, groups));
+}
+
+function targetCandidatesNow(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][]): Target[] {
   const out: Target[] = [];
   for (const p of [0, 1] as PlayerId[]) {
     const t: Target = { kind: 'player', id: p };
@@ -1653,6 +1657,9 @@ function checkSBA(s: GameState, ask: Ask): boolean {
     return true;
   }
   let acted = false;
+  const legends = new Map<string, ObjId[]>();
+  const toGy = new Set<ObjId>();
+  withCharsCacheUntilChanged(s, (changed) => {
   // Storied: an enduring story lasts the rest of the game once you control 3+ artifacts, legendaries and/or Sagas.
   for (const pl of s.players) {
     if (pl.enduringStory) continue;
@@ -1664,12 +1671,11 @@ function checkSBA(s: GameState, ask: Ask): boolean {
     }).length;
     if (count >= 3) {
       pl.enduringStory = true;
+      changed();
       log(s, `${pl.name} has an enduring story`);
       acted = true;
     }
   }
-  const toGy = new Set<ObjId>();
-  const legends = new Map<string, ObjId[]>();
   for (const id of s.battlefield) {
     const o = s.objects[id];
     const c = chars(s, o);
@@ -1683,6 +1689,7 @@ function checkSBA(s: GameState, ask: Ask): boolean {
       const n = Math.min(plus, minus);
       o.counters['+1/+1'] = plus - n;
       o.counters['-1/-1'] = minus - n;
+      changed();
       acted = true;
     }
     if (c.subtypes.includes('Aura') && (o.attachedTo === null || !exists(s, o.attachedTo, 'battlefield') || !canAttach(s, o, obj(s, o.attachedTo)))) toGy.add(id);
@@ -1690,6 +1697,7 @@ function checkSBA(s: GameState, ask: Ask): boolean {
       const host = s.objects[o.attachedTo];
       if (!host || host.zone !== 'battlefield' || !isCreature(s, host) || !canAttach(s, o, host)) {
         o.attachedTo = null;
+        changed();
         acted = true;
       }
     }
@@ -1702,6 +1710,7 @@ function checkSBA(s: GameState, ask: Ask): boolean {
       legends.set(k, [...(legends.get(k) ?? []), id]);
     }
   }
+  });
   for (const ids of legends.values()) {
     if (ids.length < 2) continue;
     const options = [...ids].sort((a, b) => s.objects[b].timestamp - s.objects[a].timestamp);

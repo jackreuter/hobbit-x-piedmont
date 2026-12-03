@@ -72,11 +72,62 @@ export function abilityRemovalTime(s: GameState, o: GameObject): number {
   return at;
 }
 
+// ---------- scoped characteristics cache ----------
+// chars() is recomputed on every call, and the engine calls it a lot. A scope caches it only while
+// a block of code runs that cannot change the game state; the cache is thrown away when the block
+// ends. In verify mode (CHARS_CACHE_VERIFY=1) every cache hit is recomputed and compared, and pure
+// scopes also check that the state is byte-for-byte the same at the end, so tests catch a wrong scope.
+
+interface CharsScope { s: GameState; map: Map<string, Chars> }
+let charsScope: CharsScope | null = null;
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+export const charsCacheOptions = { verify: env?.CHARS_CACHE_VERIFY === '1' };
+
+function fingerprint(v: unknown): string {
+  return JSON.stringify(v, (_k, x) => x instanceof Set ? { $set: [...x].sort() } : x instanceof Map ? { $map: [...x] } : x);
+}
+
+/** Run `fn`, which must not change `s`, with chars() cached for `s`; the cache is dropped afterwards. */
+export function withCharsCache<T>(s: GameState, fn: () => T): T {
+  if (charsScope) return fn(); // an outer scope is already open (for this state, or not caching this one)
+  const before = charsCacheOptions.verify ? fingerprint(s) : '';
+  charsScope = { s, map: new Map() };
+  try {
+    const out = fn();
+    if (charsCacheOptions.verify && fingerprint(s) !== before) throw new Error('withCharsCache: the state changed inside a read-only scope');
+    return out;
+  } finally { charsScope = null; }
+}
+
+/**
+ * Like withCharsCache for a block that makes a few known changes: it calls `changed()` right after
+ * each one, which throws the cache away, so nothing computed before a change is reused after it.
+ */
+export function withCharsCacheUntilChanged<T>(s: GameState, fn: (changed: () => void) => T): T {
+  if (charsScope) return fn(() => { if (charsScope?.s === s) charsScope.map.clear(); });
+  const scope: CharsScope = { s, map: new Map() };
+  charsScope = scope;
+  try { return fn(() => scope.map.clear()); } finally { charsScope = null; }
+}
+
 /** Characteristics of an object after continuous effects (simplified layer system). */
 export function chars(s: GameState, o: GameObject): Chars {
+  const key = `${o.id}:${charsBefore}`;
+  if (charsScope && charsScope.s === s) {
+    const cached = charsScope.map.get(key);
+    if (cached) {
+      if (charsCacheOptions.verify) {
+        const fresh = uncachedChars(s, o);
+        if (fingerprint(fresh) !== fingerprint(cached)) throw new Error(`chars cache: stale characteristics for ${o.id} (${fresh.name})`);
+      }
+      return cached;
+    }
+    const value = computeChars(s, o);
+    charsScope.map.set(key, value);
+    return value;
+  }
   const root = characteristicsCache === null;
   if (root) characteristicsCache = new Map();
-  const key = `${o.id}:${charsBefore}`;
   try {
     const cached = characteristicsCache!.get(key);
     if (cached) return cached;
@@ -84,6 +135,13 @@ export function chars(s: GameState, o: GameObject): Chars {
     characteristicsCache!.set(key, value);
     return value;
   } finally { if (root) characteristicsCache = null; }
+}
+
+/** chars() computed from scratch, ignoring any open scope (for verify mode). */
+function uncachedChars(s: GameState, o: GameObject): Chars {
+  const scope = charsScope, cache = characteristicsCache;
+  charsScope = null; characteristicsCache = null;
+  try { return chars(s, o); } finally { charsScope = scope; characteristicsCache = cache; }
 }
 
 function computeChars(s: GameState, o: GameObject): Chars {

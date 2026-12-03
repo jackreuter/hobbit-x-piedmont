@@ -2,7 +2,7 @@
 // The weights are plain numbers so they can be tuned in the arena (and later replaced by a learned value).
 import { getDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
-import { chars } from '../engine/state';
+import { chars, withCharsCache } from '../engine/state';
 import type { GameObject, GameState, PlayerId } from '../engine/types';
 import { UNKNOWN } from './sim';
 
@@ -87,5 +87,5 @@ function sideValue(s: GameState, p: PlayerId, w: Weights): number {
 export function evaluate(s: GameState, me: PlayerId, w: Weights = WEIGHTS): number {
   if (s.over) return s.winner === me ? w.win : s.winner === null ? 0 : -w.win;
   const opp = (1 - me) as PlayerId;
-  return sideValue(s, me, w) - sideValue(s, opp, w);
+  return withCharsCache(s, () => sideValue(s, me, w) - sideValue(s, opp, w));
 }
