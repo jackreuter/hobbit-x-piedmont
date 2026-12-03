@@ -363,6 +363,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [hover, setHover] = useState<string | null>(null);
   // A triggered ability with no legal target never goes on the stack (it just does nothing): say so.
   const [notice, setNotice] = useState<string | null>(null);
+  /** Bot moves (action indexes) reported as mistakes in this session. */
+  const [reported, setReported] = useState<Set<number>>(() => new Set());
   // Each such line is announced once, even when the log is rebuilt (undo, untapping a land, a rewind).
   const noticed = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -427,7 +429,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
 
   useEffect(() => {
     ctl.onError = (m) => setError(friendlyError(m));
-    return () => { ctl.onError = undefined; };
+    if (ctl instanceof OnlineController) ctl.onReported = (at) => { setReported((r) => new Set(r).add(at)); setNotice('Thanks: reported. Flagged moves are used to train the bot.'); };
+    return () => { ctl.onError = undefined; if (ctl instanceof OnlineController) ctl.onReported = undefined; };
   }, [ctl]);
   useEffect(() => {
     if (!error) return;
@@ -1008,10 +1011,23 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
           const at = s.logAt[i];
+          const text = m ? m[2] : l;
+          const bot = isOnline ? (ctl as OnlineController).bot : null;
+          const botMove = bot !== null && bot !== viewer && at !== undefined && text.startsWith(`${s.players[bot].name} `);
           return (
             <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''}`} title="Go back to before this"
-              onClick={() => at !== undefined && rewind(at, m ? m[2] : l)}>
-              <span class="lt">T{m?.[1]}</span> <SymText text={m ? m[2] : l} />
+              onClick={() => at !== undefined && rewind(at, text)}>
+              <span class="lt">T{m?.[1]}</span> <SymText text={text} />
+              {botMove && (
+                <button class={`report-move ${reported.has(at) ? 'done' : ''}`} title={reported.has(at) ? 'Reported' : 'Report this bot move as a mistake'}
+                  aria-label="Report this bot move as a mistake"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (reported.has(at)) return;
+                    const note = prompt(`Report as a bot mistake:\n\n${text}\n\nWhat looks wrong? (optional)`);
+                    if (note !== null) (ctl as OnlineController).reportBotMove(at, note);
+                  }}>⚑</button>
+              )}
             </div>
           );
         })}</div>

@@ -23,6 +23,19 @@ export interface GameRecord {
 /** Where a game's record lives in the bucket: one file per game, grouped by the month it was created. */
 export const recordKey = (id: string, created: string) => `games/${created.slice(0, 7)}/${id}.json.gz`;
 
+/** A player's report that a bot move looked bad: the game so far, which move, and an optional note. */
+export interface BotReport {
+  game: string;
+  /** Index into record.actions of the reported move (the position is the game replayed to just before it). */
+  at: number;
+  note: string;
+  reported: string;
+  record: GameRecord;
+}
+
+/** Where a report lives in the bucket. */
+export const reportKey = (id: string, at: number, reported: string) => `reports/${reported.slice(0, 7)}/${id}-${at}.json.gz`;
+
 export function toRecord(
   id: string, created: string, opts: SessionData['opts'], actions: SessionData['actions'], state: GameState,
   extra: { ended?: string; deckNames: [string, string]; bot?: { seat: PlayerId; policy: string } },

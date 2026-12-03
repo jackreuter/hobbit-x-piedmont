@@ -12,7 +12,7 @@ import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
 import { runAutoPass, type AutoPass } from '../src/client/autopass';
 import { botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
-import { recordKey, toRecord } from '../src/gamelog';
+import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
 
 /** How long the bot waits before each move it makes (passes happen at once). */
 const BOT_DELAY_MS = 800;
@@ -76,13 +76,18 @@ export type ClientMsg =
   | { t: 'freeUntap'; obj: number }
   | { t: 'auto'; cfg: AutoPass }
   /** "Am I up to date?" sent while waiting on the other side: `actions` is how many the client has seen. */
-  | { t: 'sync'; actions: number };
+  | { t: 'sync'; actions: number }
+  /** "This bot move looks wrong": `at` is the move's index in the game's actions. */
+  | { t: 'report'; at: number; note?: string };
 
 export type ServerMsg =
   | {
     t: 'state'; seat: PlayerId; state: GameState; actions: number; undoTo: number | null; freeUndo: boolean;
     proposal: Proposal | null; rev: number; online: [boolean, boolean]; cancelBy: PlayerId | null;
+    /** The seat a bot plays, if any (its moves can be reported). */
+    bot: PlayerId | null;
   }
+  | { t: 'reported'; at: number }
   | ({ t: 'waiting' } & WaitingRoom)
   | { t: 'cancelled' }
   /** Reply to sync when the client is already up to date. */
@@ -356,6 +361,31 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  /** Save a player's report of a bad-looking bot move (with the whole game so far) for training. */
+  private async report(seat: PlayerId, at: number, note: string): Promise<string | undefined> {
+    const s = this.sess, m = this.meta, bucket = this.env.GAME_LOGS;
+    if (!s || !m?.opts || !m.bot || seat === m.bot.seat) return 'Only bot moves can be reported.';
+    if (!bucket) return 'Reports are not set up on this server.';
+    if (!Number.isInteger(at) || at < 0 || at >= s.data.actions.length || s.data.actions[at].player !== m.bot.seat) return "That wasn't one of the bot's moves.";
+    if ((this.reports = (this.reports ?? 0) + 1) > 50) return 'That is enough reports for one game.';
+    const id = this.ctx.id.toString(), reported = new Date().toISOString();
+    const players = m.players ?? [null, null];
+    const rep: BotReport = {
+      game: id, at, note: note.slice(0, 1000), reported,
+      record: toRecord(id, m.created, m.opts, s.data.actions, s.state, {
+        ended: m.ended, deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''], bot: { seat: m.bot.seat, policy: m.bot.policy },
+      }),
+    };
+    try {
+      await bucket.put(reportKey(id, at, reported), await gzip(JSON.stringify(rep)), { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { policy: m.bot.policy } });
+    } catch (e) {
+      console.error(`report failed: ${(e as Error).message}`);
+      return 'Could not save the report; try again.';
+    }
+    return;
+  }
+  private reports?: number;
+
   /** If the bot has a decision to make, wake up shortly to make it. */
   private async scheduleBot(delay = BOT_DELAY_MS, keepExisting = false): Promise<void> {
     const bot = this.meta?.bot;
@@ -416,7 +446,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     const msg: ServerMsg = {
       t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
-      proposal: this.proposal, rev: this.rev, online: this.online(), cancelBy: this.meta?.cancelBy ?? null,
+      proposal: this.proposal, rev: this.rev, online: this.online(), cancelBy: this.meta?.cancelBy ?? null, bot: this.meta?.bot?.seat ?? null,
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
@@ -476,6 +506,11 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (!this.sess) return;
     const s = this.sess!;
+    if (msg.t === 'report') {
+      const err = await this.report(seat, Number(msg.at), String(msg.note ?? ''));
+      try { ws.send(JSON.stringify(err ? { t: 'error', msg: err } : { t: 'reported', at: Number(msg.at) } satisfies ServerMsg)); } catch { /* closing */ }
+      return;
+    }
     if (msg.t === 'cancelGame') {
       if (s.state.over || this.meta!.over) return;
       const by = this.meta!.cancelBy;
@@ -643,14 +678,15 @@ async function logsApi(req: Request, env: Env, url: URL): Promise<Response> {
     return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/backfill', { method: 'POST' });
   }
   if (url.pathname === '/api/logs' && req.method === 'GET') {
-    const list = await env.GAME_LOGS.list({ prefix: 'games/', cursor: url.searchParams.get('cursor') ?? undefined, limit: 1000 });
+    const prefix = url.searchParams.get('prefix') === 'reports/' ? 'reports/' : 'games/';
+    const list = await env.GAME_LOGS.list({ prefix, cursor: url.searchParams.get('cursor') ?? undefined, limit: 1000 });
     return json({
       objects: list.objects.map((o) => ({ key: o.key, size: o.size, etag: o.etag, uploaded: o.uploaded.toISOString() })),
       cursor: list.truncated ? list.cursor : null,
     });
   }
   const key = decodeURIComponent(url.pathname.slice('/api/logs/'.length));
-  if (req.method === 'GET' && key.startsWith('games/')) {
+  if (req.method === 'GET' && (key.startsWith('games/') || key.startsWith('reports/'))) {
     const obj = await env.GAME_LOGS.get(key);
     if (!obj) return json({ error: 'not found' }, 404);
     return new Response(obj.body, { headers: { 'content-type': 'application/gzip', etag: obj.etag } });

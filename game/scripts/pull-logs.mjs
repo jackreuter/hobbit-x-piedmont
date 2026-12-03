@@ -1,6 +1,7 @@
 // Download game records (for training bots) into logs/, fetching only new or changed files.
 // Run: LOGS_TOKEN=... node scripts/pull-logs.mjs            (BASE=http://127.0.0.1:8789 for a local Worker)
 //      LOGS_TOKEN=... node scripts/pull-logs.mjs --backfill (once: save games played before logging existed)
+// Game records land in logs/games/, reports of bad bot moves (from the ⚑ in the game log) in logs/reports/.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -19,9 +20,12 @@ const manifestPath = join(out, '.etags.json');
 let manifest = {};
 try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')); } catch { /* first run */ }
 
-let cursor = null, seen = 0, fetched = 0;
+let seen = 0, fetched = 0;
+for (const prefix of ['games/', 'reports/']) {
+let cursor = null;
 do {
-  const r = await fetch(`${base}/api/logs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { headers });
+  const q = new URLSearchParams({ prefix, ...(cursor ? { cursor } : {}) });
+  const r = await fetch(`${base}/api/logs?${q}`, { headers });
   if (!r.ok) { console.error(`list failed: ${r.status} ${await r.text()}`); process.exit(1); }
   const page = await r.json();
   for (const o of page.objects) {
@@ -37,6 +41,7 @@ do {
   }
   cursor = page.cursor;
 } while (cursor);
+}
 await mkdir(out, { recursive: true });
 await writeFile(manifestPath, JSON.stringify(manifest, null, 1));
-console.log(`${seen} games in the bucket, ${fetched} downloaded into logs/`);
+console.log(`${seen} games and reports in the bucket, ${fetched} downloaded into logs/`);

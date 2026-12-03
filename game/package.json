@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "demo": "tsx src/demo.ts",
     "arena": "tsx src/bot/arena.ts",
+    "selfplay": "tsx src/bot/selfplay.ts",
     "dev": "vite",
     "build": "vite build && node scripts/site.mjs",
     "worker": "npm run build && wrangler dev --port 8787",

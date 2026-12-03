@@ -195,6 +195,12 @@ export class OnlineController extends Base implements Controller {
   /** Before the game starts: our seat and who has sat down so far. */
   waiting: WaitingRoom | null = null;
   cancelBy: PlayerId | null = null;
+  /** The seat a bot plays in this game, if any. */
+  bot: PlayerId | null = null;
+  /** Called when the room has saved a report of a bot move. */
+  onReported?: (at: number) => void;
+  /** Report the bot's move number `at` (an index into the game's actions) as looking wrong. */
+  reportBotMove(at: number, note: string): void { this.send({ t: 'report', at, note }); }
   requestCancellation(request: 'propose' | 'accept' | 'decline' | 'withdraw'): void { this.send({ t: 'cancelGame', request }); }
   private ws: WebSocket | null = null;
   private closed = false;
@@ -283,10 +289,13 @@ export class OnlineController extends Base implements Controller {
         this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
         this.proposal = msg.proposal as Proposal | null;
         this.cancelBy = (msg.cancelBy ?? null) as PlayerId | null;
+        this.bot = (msg.bot ?? null) as PlayerId | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
         this.actions = msg.actions as number;
         this.emit();
+      } else if (msg.t === 'reported') {
+        this.onReported?.(msg.at as number);
       } else if (msg.t === 'error') {
         this.onError?.(String(msg.msg));
       }

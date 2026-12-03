@@ -395,6 +395,13 @@ button.mana { min-width: 34px; }
 .logline { cursor: pointer; }
 .logline:hover { background: var(--bg); }
 .logline .lt { color: var(--ink-soft); font: 10px var(--label); margin-right: 2px; }
+.logline .report-move {
+  float: right; border: 0; background: none; padding: 0 4px; margin: 0; min-height: 0;
+  font-size: 12px; line-height: inherit; color: var(--ink-soft); opacity: .45; cursor: pointer; box-shadow: none;
+}
+.logline:hover .report-move, .logline .report-move:focus-visible { opacity: 1; }
+.logline .report-move:hover { color: var(--hl, #a33); }
+.logline .report-move.done { opacity: 1; color: var(--hl, #a33); cursor: default; }
 .online-info { border-top: 1px dotted var(--rule); padding-top: 6px; }
 .online-info .ok { color: var(--green); font-weight: 700; }
 

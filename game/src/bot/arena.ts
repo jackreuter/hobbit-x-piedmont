@@ -1,7 +1,8 @@
 // Bot vs bot: plays games between two policies on the cube's decks and reports who wins.
 // Run: npm run arena -- [policyA=basic] [policyB=random] [games=20] [seed=1] [--save]
 // Games come in pairs with the same decks and shuffle, the policies swapping seats, so deck strength
-// and luck even out. --save writes each game as a training record to logs/selfplay/ (see src/gamelog.ts).
+// and luck even out. --save writes each game as a training record to logs/selfplay/ (see src/gamelog.ts),
+// --save-dir=<dir> to another folder.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import '../cards';
@@ -72,13 +73,14 @@ export async function arena(a: string, b: string, games: number, seed = 1, opts:
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2).filter((x) => !x.startsWith('--'));
-  const save = process.argv.includes('--save');
+  const saveDirArg = process.argv.find((x) => x.startsWith('--save-dir='))?.slice('--save-dir='.length);
+  const save = process.argv.includes('--save') || !!saveDirArg;
   const [a = 'basic', b = 'random', n = '20', seed = '1'] = args;
-  const dir = new URL('../../logs/selfplay/', import.meta.url).pathname;
+  const dir = saveDirArg ?? new URL('../../logs/selfplay/', import.meta.url).pathname;
   arena(a, b, Number(n), Number(seed), { log: process.env.LOG === '1', saveDir: save ? dir : undefined }).then((r) => {
     const t = (i: 0 | 1) => `${(r.think[i].ms / Math.max(1, r.think[i].n)).toFixed(1)} ms avg, ${r.think[i].max.toFixed(0)} ms max`;
     console.log(`${a} ${r.wins[0]} – ${r.wins[1]} ${b}  (draws ${r.draws}, unfinished ${r.unfinished}, fallbacks ${r.fallbacks})`);
     console.log(`${(r.ms / 1000).toFixed(1)}s, ${(r.turns / Number(n)).toFixed(1)} turns/game | ${a}: ${t(0)} | ${b}: ${t(1)}`);
-    if (save) console.log(`saved ${n} games to logs/selfplay/`);
+    if (save) console.log(`saved ${n} games to ${dir}`);
   });
 }
