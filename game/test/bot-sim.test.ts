@@ -9,6 +9,7 @@ import { apply, newGame } from '../src/engine/engine';
 import { getDef } from '../src/engine/registry';
 import type { GameState } from '../src/engine/types';
 import { redact } from '../src/engine/view';
+import { find, passBoth, scenario } from './helpers';
 
 /** Play basic vs basic until seat 0 is in its first main phase with a land in hand. */
 async function toMain(): Promise<GameState> {
@@ -49,5 +50,14 @@ describe('bot lookahead', () => {
     const c = await chooseAction(s, 0, getPolicy('smart'), mulberry(5));
     expect(c.fallback).toBeUndefined();
     expect(c.action.type === 'playLand' || c.action.type === 'cast').toBe(true);
+  });
+
+  it('a harmful Aura on my own creature scores as a loss, so the bot aims it at theirs', async () => {
+    const s = scenario({ p0: { battlefield: ['basic-island', 'basic-island', 'basic-island', 'iko-50'], hand: ['tdm-46'] }, p1: { battlefield: ['iko-50'] } });
+    const mine = find(s, 0, 'battlefield', 'iko-50'), theirs = find(s, 1, 'battlefield', 'iko-50');
+    const onMine = passBoth(apply(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'tdm-46'), targets: [[{ kind: 'object', id: mine }]] }).state);
+    expect(evaluate(onMine, 0)).toBeLessThan(evaluate(s, 0) - 1);
+    const c = await chooseAction(s, 0, getPolicy('smart'), mulberry(1));
+    if (c.action.type === 'cast') expect(c.action.targets).toEqual([[{ kind: 'object', id: theirs }]]);
   });
 });

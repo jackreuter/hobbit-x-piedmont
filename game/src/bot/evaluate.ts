@@ -25,6 +25,8 @@ export const WEIGHTS = {
   hexproof: 1,
   menace: 0.4,
   cantBlock: -0.8,      // defender etc. would be negative attack value; tapped is neutral
+  /** Each activated (non-mana) or triggered ability a creature still has; losing all abilities costs this. */
+  ability: 0.5,
   /** Noncreature, nonland permanents (artifacts, enchantments, equipment...): base plus a share of mana value. */
   permanentBase: 1,
   permanentPerMana: 0.5,
@@ -56,6 +58,10 @@ export function creatureValue(s: GameState, o: GameObject, w: Weights = WEIGHTS)
   if (has(kw, 'hexproof')) v += w.hexproof;
   if (has(kw, 'menace')) v += w.menace;
   if (has(kw, 'defender')) v += w.cantBlock;
+  if (!c.noAbilities && o.def !== UNKNOWN) {
+    const d = getDef(o.def);
+    v += w.ability * ((d.activated ?? []).filter((a) => !a.mana).length + (d.triggers ?? []).length);
+  }
   return v;
 }
 
@@ -72,6 +78,9 @@ function sideValue(s: GameState, p: PlayerId, w: Weights): number {
     const c = chars(s, o);
     if (c.types.includes('Creature')) v += creatureValue(s, o, w);
     else if (c.types.includes('Land')) lands++;
+    // An attached Aura is worth what it does to its host, which the host's value already shows
+    // (a Fresh Start on my own creature is a loss, not a new permanent of mine).
+    else if (c.subtypes.includes('Aura') && o.attachedTo !== null) continue;
     else v += w.permanentBase + w.permanentPerMana * manaValue(o.def === UNKNOWN ? undefined : getDef(o.def).cost);
   }
   v += w.land * Math.min(lands, w.landsWanted) + w.extraLand * Math.max(0, lands - w.landsWanted);
