@@ -2,14 +2,17 @@
 //
 // For each report: rebuild the position just before the flagged move, pick the moves the bot could
 // have made instead, and play the game out from there many times with each one (bots on both sides,
-// libraries reshuffled each time). Each move's win rate gives a verdict:
-//   confirmed: another move wins clearly more often than the flagged one (its playouts train the model)
-//   holds up:  the flagged move does about as well as anything else
-//   unclear:   somewhere in between, or too few playouts finished
+// libraries reshuffled each time). Games are paired: game k uses the same shuffle and random seed
+// for every move, so comparing two moves game by game cancels most of the luck. The improve loop adds
+// games in batches until the paired difference is clearly real or clearly small (judge()):
+//   confirmed: another move wins significantly more often than the flagged one, over at least two
+//              batches (its playouts train the model)
+//   holds up:  no alternative is plausibly MARGIN or more better than the flagged move
+//   unclear:   still undecided at the cap
 // Playout positions are saved as encoded training samples (logs/playouts/), weighted extra in training.
 //
-// CLI (the improve loop runs these as child processes, one per move, in parallel):
-//   tsx src/bot/learn/reports.ts playout <report.json.gz> <alt index> <playouts> <policy>
+// CLI (the improve loop runs these as child processes, in parallel):
+//   tsx src/bot/learn/reports.ts playout <report.json.gz> <alt index> <first game> <games> <policy>
 //   tsx src/bot/learn/reports.ts check <policy> <report.json.gz>...   what the bot plays now at each position
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import '../../cards';
 import { apply, newGame, type Action } from '../../engine/engine';
+import { activatedOf } from '../../engine/abilities';
 import { getDef } from '../../engine/registry';
 import type { GameState, PlayerId } from '../../engine/types';
 import type { BotReport } from '../../gamelog';
@@ -58,7 +62,9 @@ export function alternatives(s: GameState, seat: PlayerId, flagged: Action, max 
   // Two copies of the same card make the same move: compare moves by what they do, not which copy.
   const same = (a: Action) => describe(s, a);
   const seen = new Set([same(flagged)]);
-  const cands = legalCandidates(s, seat, mulberry(17), 48).filter((a) => a.type !== 'concede');
+  // Tapping a land for mana with nothing to spend it on is the same as passing: not a real alternative.
+  const mana = (a: Action) => a.type === 'activate' && !!s.objects[a.source] && !!activatedOf(s, s.objects[a.source])[a.ability]?.ab.mana;
+  const cands = legalCandidates(s, seat, mulberry(17), 48).filter((a) => a.type !== 'concede' && !mana(a));
   // Passing / not attacking / not blocking are the most common "better" moves; then the rest in order.
   const plain = cands.filter((a) => a.type === 'pass' || (a.type === 'attack' && !a.attackers.length) || (a.type === 'block' && !a.blocks.length));
   for (const a of [...plain, ...cands]) {
@@ -87,21 +93,23 @@ export function describe(s: GameState, a: Action): string {
 interface Samples { dense: string[]; cards: string[]; weight: number; samples: { d: number[]; i: number[]; v: number[]; y: number }[] }
 
 /**
- * Play `n` games out from `s` after `seat` makes move `a`, with `policy` on both sides. Libraries are
- * reshuffled for each (the bot couldn't have known them). Returns how many `seat` won and the samples.
+ * Play games `from`..`from + n - 1` out from `s` after `seat` makes move `a`, with `policy` on both sides.
+ * Libraries are reshuffled for each (the bot couldn't have known them); game k's shuffle and random seed
+ * depend only on k, so every move gets the same games. Returns each game's outcome for `seat`
+ * (1 won, 0 lost or drew, null unfinished) and the sampled positions.
  */
-export async function playouts(s0: GameState, seat: PlayerId, a: Action, n: number, policyId: string, seed: number, sampleRate = 0.3): Promise<{ won: number; done: number; samples: Samples['samples'] }> {
+export async function playouts(s0: GameState, seat: PlayerId, a: Action, from: number, n: number, policyId: string, sampleRate = 0.05): Promise<{ results: (number | null)[]; samples: Samples['samples'] }> {
   const policy = getPolicy(policyId);
-  let won = 0, done = 0;
+  const results: (number | null)[] = [];
   const samples: Samples['samples'] = [];
-  for (let k = 0; k < n; k++) {
-    const r = mulberry(seed * 9973 + k);
+  for (let k = from; k < from + n; k++) {
+    const r = mulberry(9973 + k * 7919);
     let s = structuredClone(s0);
     s.rng = Math.floor(r() * 2 ** 31) || 1;
     for (const p of s.players) for (let i = p.library.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p.library[i], p.library[j]] = [p.library[j], p.library[i]]; }
     let res;
-    try { res = apply(s, seat, a); } catch { continue; }
-    if (res.error) continue;
+    try { res = apply(s, seat, a); } catch { results.push(null); continue; }
+    if (res.error) { results.push(null); continue; }
     s = res.state;
     const seen: GameState[] = [];
     for (let step = 0; step < 3000 && !s.over; step++) {
@@ -114,15 +122,50 @@ export async function playouts(s0: GameState, seat: PlayerId, a: Action, n: numb
       if (next.error) break;
       s = next.state;
     }
-    if (!s.over) continue;
-    done++;
-    if (s.winner === seat) won++;
+    if (!s.over) { results.push(null); continue; }
+    results.push(s.winner === seat ? 1 : 0);
     for (const st of seen) for (const me of [0, 1] as PlayerId[]) {
       const e = encode(st, me);
       samples.push({ d: [...e.dense].map((x) => Math.round(x * 1e4) / 1e4), i: e.idx, v: e.val, y: s.winner === null ? 0.5 : s.winner === me ? 1 : 0 });
     }
   }
-  return { won, done, samples };
+  return { results, samples };
+}
+
+/** Games per batch, the cap, how sure "confirmed" must be (standard errors), and what "much better" means. */
+export const JUDGE = { batch: 20, max: 160, z: 2.5, margin: 0.1 };
+
+/** One alternative against the flagged move over the games both finished: mean difference and its standard error. */
+export function paired(flagged: (number | null)[], alt: (number | null)[]): { n: number; mean: number; se: number } {
+  const d: number[] = [];
+  for (let k = 0; k < Math.min(flagged.length, alt.length); k++) {
+    if (flagged[k] !== null && alt[k] !== null) d.push(alt[k]! - flagged[k]!);
+  }
+  const n = d.length;
+  if (!n) return { n, mean: 0, se: Infinity };
+  const mean = d.reduce((x, y) => x + y, 0) / n;
+  const sd = n > 1 ? Math.sqrt(d.reduce((x, y) => x + (y - mean) ** 2, 0) / (n - 1)) : Infinity;
+  return { n, mean, se: sd / Math.sqrt(n) };
+}
+
+/**
+ * The verdict from each move's outcomes so far (index 0 the flagged move). `open` marks the alternatives
+ * still worth more games: neither significantly better nor clearly within MARGIN of the flagged move.
+ */
+export function judge(outcomes: (number | null)[][]): { verdict: 'confirmed' | 'holds up' | 'unclear'; better?: number; open: boolean[] } {
+  const { z, margin, batch } = JUDGE;
+  let better: number | undefined, bestLo = 0;
+  const open = outcomes.map((o, i) => {
+    if (i === 0) return false;
+    const p = paired(outcomes[0], o);
+    if (p.n < batch / 2) return true; // too few finished games to say anything yet
+    const lo = p.mean - z * p.se, hi = p.mean + z * p.se;
+    // Confirm only after two batches: checking after every batch makes an early lucky streak look real.
+    if (p.n >= 2 * batch && lo > bestLo) { bestLo = lo; better = i; }
+    return hi >= margin;
+  });
+  if (better !== undefined) return { verdict: 'confirmed', better, open };
+  return { verdict: open.some(Boolean) ? 'unclear' : 'holds up', open };
 }
 
 /** Save playout samples where the trainer finds them (tied to the current features and card list). */
@@ -146,7 +189,7 @@ export function loadSamples(dir = PLAYOUTS_DIR): { file: string; weight: number;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [cmd, file, alt, n, policy] = process.argv.slice(2);
+  const [cmd, file, alt] = process.argv.slice(2);
   if (process.env.LEARNED_MODEL) {
     const { ValueModel } = await import('./model');
     const { setModel } = await import('../policies/learned');
@@ -163,13 +206,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
   }
   if (cmd === 'playout') {
+    const [from, count, pol] = process.argv.slice(5);
     const rep = readReport(file);
     const pos = reportPosition(rep);
     if (!pos) { console.log(`RESULT ${JSON.stringify({ error: 'no longer replays' })}`); process.exit(0); }
     const alts = alternatives(pos.state, pos.seat, pos.flagged);
     const i = Number(alt);
-    const res = await playouts(pos.state, pos.seat, alts[i], Number(n), policy, i + 1);
-    saveSamples(`${reportId(rep)}-a${i}`, res.samples, 3);
-    console.log(`RESULT ${JSON.stringify({ alt: i, move: describe(pos.state, alts[i]), won: res.won, done: res.done, samples: res.samples.length })}`);
+    const res = await playouts(pos.state, pos.seat, alts[i], Number(from), Number(count), pol);
+    saveSamples(`${reportId(rep)}-a${i}-g${from}`, res.samples, 3);
+    console.log(`RESULT ${JSON.stringify({ alt: i, move: describe(pos.state, alts[i]), from: Number(from), results: res.results })}`);
   }
 }

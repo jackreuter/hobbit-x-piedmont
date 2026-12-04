@@ -125,12 +125,15 @@ The "learned" bot is the smart bot's lookahead scoring positions with a small ne
   The run's summary is printed and saved to `logs/improve/summary.md`.
 - Reported mistakes (the ⚑) are picked up by the next `improve` run. It first downloads new games and
   reports (with the token in `game/.logs-token`, gitignored; `--no-pull` skips this). Then it plays each
-  new report out from the flagged position: the flagged move and up to five alternatives, `--playouts=12`
-  games each with the best bot on both sides. Each report gets a verdict:
-  - **confirmed**: another move wins 15+ points more often. Its playout positions are saved to
-    `logs/playouts/` and train with 3× weight.
-  - **holds up**: the flagged move is within 5 points of the best one.
-  - **unclear**: anything in between.
+  new report out from the flagged position with the best bot on both sides: the flagged move and up to
+  five alternatives (tapping for mana doesn't count as one). Every move plays the same games (game k has
+  the same shuffle and random seed for each), so moves are compared game by game, in batches of 20 until
+  the answer is clear, up to 160 (`JUDGE` in `reports.ts`). Each report gets a verdict:
+  - **confirmed**: another move wins more often by more than 2.5 standard errors, over at least 40
+    games. The flagged and better moves' playout positions are saved to `logs/playouts/` and train
+    with 3× weight.
+  - **holds up**: no alternative is plausibly 10 or more points better.
+  - **unclear**: still undecided at the cap.
   Verdicts are kept in `logs/improve/reports.json`, so a report is played out once. After training, each
   round reports how many confirmed mistakes the candidate no longer makes ("fixes N of M").
 - The pieces on their own: `npm run selfplay -- --games=200 --bots=smart:smart,smart:basic`,
