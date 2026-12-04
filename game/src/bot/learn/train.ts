@@ -1,10 +1,11 @@
 // Train the learned scoring model on recorded games (self-play and online), predicting who wins.
-// Run: npm run train -- [--games=N] [--epochs=30] [--patience=2] [--out=src/bot/learn/model.json] [dirs...]
+// Run: npm run train -- [--games=N] [--epochs=30] [--patience=2] [--h1=64] [--h2=32] [--wd=1e-4] [--cards=0] [--out=src/bot/learn/model.json] [dirs...]
 //   Training stops once the held-out loss hasn't improved for `patience` epochs, keeping the best epoch.
 //   dirs default to logs/selfplay and logs/games. Positions are sampled from each finished game, from
 //   both players' points of view, labelled 1 if that player went on to win. A tenth of the games
 //   (picked by id) is held out to measure accuracy, next to the hand-written evaluation as a baseline.
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { deserialize, serialize } from 'node:v8';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -13,7 +14,7 @@ import type { GameRecord } from '../../gamelog';
 import { replayRecord } from '../../gamelog';
 import type { PlayerId } from '../../engine/types';
 import { evaluate } from '../evaluate';
-import { encode, type Encoded } from './features';
+import { cardFeatures, DENSE, DENSE_NAMES, encode, type Encoded } from './features';
 import { ValueModel } from './model';
 import { loadSamples } from './reports';
 
@@ -27,6 +28,10 @@ const patience = Number(flag('patience', '2'));
 const out = flag('out', join(root, 'src/bot/learn/model.json'));
 /** Share of decision points sampled per game (neighbouring positions are nearly identical). */
 const SAMPLE = Number(flag('sample', '0.2'));
+/** Network size, and --cards=1 to also read which cards are where. Off by default: with the cube's 14 decks the
+ *  model learns to recognise the deck (some win far more than others), which predicts the winner but says nothing
+ *  about which move to make, and it lost far more games to the smart bot with cards on (5 of 40 against 13 of 40). */
+const H1 = Number(flag('h1', '64')), H2 = Number(flag('h2', '32')), noCards = flag('cards', '0') === '0';
 
 function files(dir: string): string[] {
   let st; try { st = statSync(dir); } catch { return []; }
@@ -40,7 +45,17 @@ const train: Sample[] = [], val: Sample[] = [];
 const all = sources.flatMap(files).sort((a, b) => hash(a) - hash(b)).slice(0, maxGames);
 let used = 0, skipped = 0;
 const t0 = Date.now();
-for (const f of all) {
+// Replaying every game takes minutes; the encoded positions are cached, keyed by the games, sample rate and features.
+const cacheKey = hash(all.map((f) => `${f}:${statSync(f).size}`).join('|') + `|${SAMPLE}|${DENSE_NAMES.join()}|${cardFeatures()}`).toString(36);
+const cacheFile = join(root, `logs/train-cache-${cacheKey}.bin`);
+if (existsSync(cacheFile)) {
+  const c = deserialize(readFileSync(cacheFile)) as { train: Sample[]; val: Sample[]; used: number; skipped: number };
+  for (const x of c.train) train.push(x);
+  for (const x of c.val) val.push(x);
+  used = c.used; skipped = c.skipped;
+  console.log(`read ${used} games from the cache`);
+}
+else for (const f of all) {
   let rec: GameRecord;
   try { rec = JSON.parse(gunzipSync(readFileSync(f)).toString()); } catch { skipped++; continue; }
   if (!rec.result?.over || rec.result.winner === null && rec.result.life[0] > 0 && rec.result.life[1] > 0) { skipped++; continue; }
@@ -58,11 +73,17 @@ for (const f of all) {
   used++;
   if (used % 500 === 0) console.log(`  read ${used} games, ${train.length + val.length} positions (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 }
+if (!existsSync(cacheFile) && train.length) {
+  for (const old of readdirSync(join(root, 'logs')).filter((f) => f.startsWith('train-cache-'))) rmSync(join(root, 'logs', old));
+  writeFileSync(cacheFile, serialize({ train, val, used, skipped }));
+}
+if (noCards) for (const x of [...train, ...val]) x.e = { dense: x.e.dense, idx: [], val: [] };
 // Playouts from reported bot mistakes (see reports.ts): training only, weighted extra. Held-out accuracy
 // stays measured on whole recorded games so rounds remain comparable.
 let fromReports = 0;
 for (const f of loadSamples()) {
   for (const x of f.samples) {
+    if (x.d.length !== DENSE) continue; // encoded before the features changed
     train.push({ e: { dense: Float32Array.from(x.d), idx: x.i, val: x.v }, y: x.y, hand: 0, w: f.weight });
     fromReports++;
   }
@@ -88,11 +109,12 @@ function measure(score: (x: Sample) => number, prob = true): { acc: number; loss
 const hand = measure((x) => x.hand, false);
 console.log(`hand-written evaluation: ${(hand.acc * 100).toFixed(1)}% of held-out positions call the winner`);
 
-const m = new ValueModel().init(7);
+const m = new ValueModel(H1, H2).init(7);
+if (noCards) m.W1c.fill(0); // cards then play no part, in training or in play
 const P = m.params;
 const g = P.map((p) => new Float32Array(p.length));
 const mom = P.map((p) => new Float32Array(p.length)), vel = P.map((p) => new Float32Array(p.length));
-const lr = Number(flag('lr', '0.001')), b1 = 0.9, b2 = 0.999, wd = 1e-5, BATCH = 64;
+const lr = Number(flag('lr', '0.001')), b1 = 0.9, b2 = 0.999, wd = Number(flag('wd', '1e-4')), BATCH = 64;
 let step = 0;
 let x = 12345;
 const rnd = () => ((x = Math.imul(x ^ (x >>> 15), 2246822519) + 1 >>> 0) / 4294967296);

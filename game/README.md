@@ -141,6 +141,12 @@ The "learned" bot is the smart bot's lookahead scoring positions with a small ne
   `npm run arena -- learned smart 40`.
 - Positions are encoded from one player's view only (`features.ts`; tests check hidden cards don't
   leak). Changing the features means retraining: an old model refuses to load.
+- The model starts from the hand-written evaluation (a direct link from it to the output) and learns
+  corrections. Which card is where is left out by default (`--cards=1` puts it back): with the cube's 14
+  decks the network learned to recognise the deck, which predicts the winner but not the right move, and
+  it lost far more to the smart bot. Encoded positions are cached in `logs/train-cache-*.bin`.
+- `npx tsx src/bot/learn/rank.ts` asks the smart and learned bots for their move on the same recorded
+  positions, reports how often they agree, and plays out the disagreements (slow: about an hour).
 
 ## Supported so far
 

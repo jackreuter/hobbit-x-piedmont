@@ -11,6 +11,7 @@
 import { allDefs, getDef } from '../../engine/registry';
 import { chars } from '../../engine/state';
 import type { GameObject, GameState, PlayerId, Step } from '../../engine/types';
+import { evaluate } from '../evaluate';
 import { UNKNOWN } from '../sim';
 
 const STEPS: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers',
@@ -40,7 +41,7 @@ export const DENSE_NAMES = [
   'myPower', 'theirPower', 'myToughness', 'theirToughness', 'myUntappedPower', 'theirUntappedPower',
   'myFlyingPower', 'theirFlyingPower', 'theirReachOrFlyers', 'myOtherPermanents', 'theirOtherPermanents',
   'myGraveyard', 'theirGraveyard', 'myExile', 'theirExile', 'turn', 'myTurn', 'iDecide', 'stackSize', 'myStackTop',
-  'attacking', 'myAttackingPower', 'theirAttackingPower', 'landPlayed', 'myCounters', 'theirCounters',
+  'attacking', 'myAttackingPower', 'theirAttackingPower', 'landPlayed', 'myCounters', 'theirCounters', 'formula',
   ...STEPS.map((s) => `step:${s}`),
 ] as const;
 export const DENSE = DENSE_NAMES.length;
@@ -121,6 +122,9 @@ export function encode(s: GameState, me: PlayerId): Encoded {
   set('myAttackingPower', tot.my.atk / 10); set('theirAttackingPower', tot.their.atk / 10);
   set('landPlayed', s.active === me && P.landsPlayed > 0 ? 1 : 0);
   set('myCounters', tot.my.counters / 5); set('theirCounters', tot.their.counters / 5);
+  // The hand-written evaluation, scaled: the model also reads it directly (see model.ts), so it starts from a
+  // sane judgement and learns corrections, rather than learning everything from a few hundred games.
+  set('formula', Math.max(-4, Math.min(4, evaluate(s, me) / 10)));
   d[DENSE_NAMES.indexOf(`step:${s.step}` as typeof DENSE_NAMES[number])] = 1;
 
   const idx = [...bag.keys()].sort((a, b) => a - b);

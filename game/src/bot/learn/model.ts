@@ -3,14 +3,18 @@
 // with tsx and runs unchanged inside the Worker.
 //
 //   input (dense numbers + present cards) -> 64 ReLU -> 32 ReLU -> 1 (logit of P(win))
+//   plus a direct link from the hand-written evaluation (the 'formula' feature) to the output, starting
+//   at weight 1: the network learns corrections to the formula rather than a whole judgement from scratch.
 //
 // The first layer is "sparse" for cards: only the handful of cards actually in the position are read,
 // so a position costs about the same however big the card pool is.
 import { cardIndexMap, DENSE, DENSE_NAMES, encode, numCards, SLOTS, type Encoded } from './features';
 import type { GameState, PlayerId } from '../../engine/types';
 
+const FORMULA = DENSE_NAMES.indexOf('formula');
+
 export interface ModelFile {
-  version: 1;
+  version: 2;
   h1: number; h2: number;
   dense: string[];
   slots: string[];
@@ -25,6 +29,8 @@ export class ValueModel {
   readonly nc: number;
   readonly W1d: Float32Array; readonly W1c: Float32Array; readonly b1: Float32Array;
   readonly W2: Float32Array; readonly b2: Float32Array; readonly w3: Float32Array; readonly b3: Float32Array;
+  /** Weight of the direct link from the formula feature to the output. */
+  readonly wf = new Float32Array(1);
   /** Maps this pool's card feature index to the model's (cards added since training read as "unknown"). */
   private remap: Int32Array | null = null;
   private identity: boolean | undefined;
@@ -36,7 +42,7 @@ export class ValueModel {
     this.W2 = new Float32Array(h1 * h2); this.b2 = new Float32Array(h2); this.w3 = new Float32Array(h2); this.b3 = new Float32Array(1);
   }
 
-  get params(): Float32Array[] { return [this.W1d, this.W1c, this.b1, this.W2, this.b2, this.w3, this.b3]; }
+  get params(): Float32Array[] { return [this.W1d, this.W1c, this.b1, this.W2, this.b2, this.w3, this.b3, this.wf]; }
 
   /** Small random starting weights (He initialisation), deterministic from `seed`. */
   init(seed = 1): this {
@@ -45,6 +51,8 @@ export class ValueModel {
     const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
     const fill = (a: Float32Array, fanIn: number) => { const sd = Math.sqrt(2 / fanIn); for (let i = 0; i < a.length; i++) a[i] = gauss() * sd; };
     fill(this.W1d, DENSE + 30); fill(this.W1c, DENSE + 30); fill(this.W2, this.h1); fill(this.w3, this.h2);
+    for (let j = 0; j < this.h2; j++) this.w3[j] *= 0.1; // start close to the formula alone
+    this.wf[0] = 1;
     return this;
   }
 
@@ -78,7 +86,7 @@ export class ValueModel {
     const z2 = Float32Array.from(this.b2);
     for (let i = 0; i < h1; i++) { const x = a1[i]; if (x) { const o = i * h2; for (let j = 0; j < h2; j++) z2[j] += x * this.W2[o + j]; } }
     const a2 = z2.map((v) => (v > 0 ? v : 0));
-    let logit = this.b3[0];
+    let logit = this.b3[0] + this.wf[0] * e.dense[FORMULA];
     for (let j = 0; j < h2; j++) logit += a2[j] * this.w3[j];
     return { logit, z1, a1, z2, a2 };
   }
@@ -86,8 +94,9 @@ export class ValueModel {
   /** Add the gradient of the loss (given d loss / d logit) into `g` (same shapes as params). */
   backward(e: Encoded, f: ReturnType<ValueModel['forward']>, dlogit: number, g: Float32Array[]): void {
     const { h1, h2 } = this;
-    const [gW1d, gW1c, gb1, gW2, gb2, gw3, gb3] = g;
+    const [gW1d, gW1c, gb1, gW2, gb2, gw3, gb3, gwf] = g;
     gb3[0] += dlogit;
+    gwf[0] += dlogit * e.dense[FORMULA];
     const d2 = new Float32Array(h2);
     for (let j = 0; j < h2; j++) { gw3[j] += dlogit * f.a2[j]; d2[j] = f.z2[j] > 0 ? dlogit * this.w3[j] : 0; }
     const d1 = new Float32Array(h1);
@@ -114,11 +123,11 @@ export class ValueModel {
     const all = new Float32Array(total);
     let o = 0;
     for (const p of this.params) { all.set(p, o); o += p.length; }
-    return { version: 1, h1: this.h1, h2: this.h2, dense: [...DENSE_NAMES], slots: [...SLOTS], cards: this.cardKeys, params: toBase64(new Uint8Array(all.buffer)), trainedOn };
+    return { version: 2, h1: this.h1, h2: this.h2, dense: [...DENSE_NAMES], slots: [...SLOTS], cards: this.cardKeys, params: toBase64(new Uint8Array(all.buffer)), trainedOn };
   }
 
   static fromFile(f: ModelFile): ValueModel {
-    if (f.dense.join() !== DENSE_NAMES.join() || f.slots.join() !== SLOTS.join()) throw new Error('model was trained on different features; retrain it');
+    if (f.version !== 2 || f.dense.join() !== DENSE_NAMES.join() || f.slots.join() !== SLOTS.join()) throw new Error('model was trained on different features; retrain it');
     const m = new ValueModel(f.h1, f.h2, f.cards);
     const bytes = fromBase64(f.params);
     const all = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
