@@ -1,13 +1,20 @@
 """Fetch card data from Scryfall for the ids in scripts/card-ids.txt and write src/cards/data.json.
 
 Run from game/:  python3 scripts/card_data.py
+Other lists:     python3 scripts/card_data.py --ids scripts/vintage-ids.txt --out src/cards/data-vintage.json
+                 (no basics or tokens are added to those).
 Ids are the site's card ids ("{set}-{collector number}"). Stats in the engine come from this file,
 so card code never retypes names, costs, types or power/toughness.
 """
-import json, time, urllib.request, pathlib
+import argparse, json, time, urllib.request, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
-ids = [l.strip() for l in (HERE / 'card-ids.txt').read_text().splitlines() if l.strip() and not l.startswith('#')]
+ap = argparse.ArgumentParser()
+ap.add_argument('--ids', default=str(HERE / 'card-ids.txt'))
+ap.add_argument('--out', default=str(HERE.parent / 'src/cards/data.json'))
+args = ap.parse_args()
+MAIN_LIST = pathlib.Path(args.ids).resolve() == (HERE / 'card-ids.txt').resolve()
+ids = [l.strip() for l in pathlib.Path(args.ids).read_text().splitlines() if l.strip() and not l.startswith('#')]
 # Engine keys for basics and tokens -> the printing whose art we show (Hobbit basics and tokens).
 EXTRA = {
     'basic-plains': 'hob-189', 'basic-island': 'hob-190', 'basic-swamp': 'hob-191',
@@ -48,10 +55,11 @@ EXTRA = {
     'token-wolf': 'thob-9',
     'token-zombie': 'tfdn-15',
 }
-ids += [v for v in EXTRA.values() if v not in ids]
+if MAIN_LIST:
+    ids += [v for v in EXTRA.values() if v not in ids]
 ENGINE_KW = {'flying', 'reach', 'haste', 'vigilance', 'defender', 'deathtouch', 'lifelink', 'first strike',
              'double strike', 'trample', 'menace', 'hexproof', 'flash', 'indestructible'}
-TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Land', 'Kindred']
+TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Land', 'Kindred', 'Planeswalker', 'Battle']
 SUPER = ['Legendary', 'Basic', 'Snow']
 
 def ident(i):
@@ -94,6 +102,8 @@ for k in range(0, len(ids), 75):
         if 'power' in face:
             d['power'] = int(face['power']) if face['power'].lstrip('-').isdigit() else 0
             d['toughness'] = int(face['toughness']) if face['toughness'].lstrip('-').isdigit() else 0
+        if face.get('loyalty', '').isdigit():
+            d['loyalty'] = int(face['loyalty'])
         out[key] = d
         if key == 'ecl-7':
             back = c['card_faces'][1]
@@ -108,8 +118,9 @@ for k in range(0, len(ids), 75):
             }
     time.sleep(0.15)
 
-for k, v in EXTRA.items():
-    if v in out:
-        out[k] = out.pop(v)
-(HERE.parent / 'src/cards/data.json').write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True))
+if MAIN_LIST:
+    for k, v in EXTRA.items():
+        if v in out:
+            out[k] = out.pop(v)
+pathlib.Path(args.out).write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True))
 print(f'wrote {len(out)} cards')

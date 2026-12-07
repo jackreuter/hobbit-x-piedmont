@@ -63,6 +63,26 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
 | `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`), local/online controllers (`controller.ts`) |
 | `worker/index.ts` | Cloudflare Worker + GameRoom Durable Object |
 
+## The vintage cube
+
+The second cube is CubeCobra's [Vintage 6 Man Cube](https://cubecobra.com/cube/list/3b734d48-beee-4856-bcf3-7ff652da0690).
+Drafting happens on CubeCobra; players paste the exported deck into the lobby.
+
+- `src/cubes/vintage.json`: the cube's 540 cards (name + engine key), snapshotted by `python3 scripts/vintage_cube.py`.
+  Cards the Hobbit cube already has keep their key, so they share one definition. New cards get Scryfall data in
+  `src/cards/data-vintage.json` (`python3 scripts/card_data.py --ids scripts/vintage-ids.txt --out src/cards/data-vintage.json`).
+- **Manual cards.** Every vintage card without a definition gets one from `src/cards/vintage/index.ts`: cost, types, stats,
+  simple "{T}: Add" mana abilities, starting loyalty and "Add {B}{B}{B}" rituals. Players carry out the rest of the text
+  with the card's Manual fixes (always shown, and open, for these cards; they can also add mana by hand). Such cards show a ✋.
+  Implementing a card means registering a real definition (a batch file in `src/cards/vintage/`, imported in
+  `src/cards/index.ts` before `registerVintage()` runs); the manual fallback then stops applying to it.
+- **`CARD_SUPPORT.md`** lists every card the engine knows, which cubes it's in, and whether it's automated, partial or
+  manual. `npm run support` regenerates it; `test/support.test.ts` fails when it's stale.
+- **Importing a deck**: Deck → "Paste a deck list (CubeCobra)…" in the lobby. `src/deck-import.ts` reads CubeCobra's
+  export formats (plain/MTGO text, Arena, XMage, Forge, MTGO .dek, Cockatrice); the sideboard becomes the draft pool for
+  the preparation table, and basics are added up to 40. The Worker checks the deck against that pool.
+- Not yet: phyrexian mana is paid with its color only ({S} counts as generic), and bots only play the preset Hobbit decks.
+
 ## Playing against a bot
 
 In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes seat 2, already confirmed.

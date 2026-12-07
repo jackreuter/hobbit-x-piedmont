@@ -19,6 +19,11 @@ export function parseCost(cost: string | undefined): ManaCost {
     if (/^\d+$/.test(sym)) out.generic += Number(sym);
     else if ('WUBRGC'.includes(sym) && sym.length === 1) out.colored[sym as ManaType]++;
     else if (/^[WUBRG]\/[WUBRG]$/.test(sym)) (out.hybrid ??= []).push(sym.split('/') as ManaType[]);
+    // Phyrexian mana ({U/P}) is paid with its color for now; paying 2 life instead isn't automated yet
+    // (do it by hand: lose 2 life and add the mana with the manual actions).
+    else if (/^[WUBRG]\/P$/.test(sym)) out.colored[sym[0] as ManaType]++;
+    // Snow mana ({S}) is treated as generic for now: the engine doesn't track snow sources yet.
+    else if (sym === 'S') out.generic++;
     else if (sym === 'X') continue; // X is chosen on casting (see xCount)
     else throw new Error(`unsupported mana symbol {${sym}}`);
   }

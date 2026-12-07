@@ -111,7 +111,7 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
 
 /** Validate a player taking a seat: their name and their deck. */
 function parseSeat(body: unknown): { error: string } | Seated {
-  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown };
+  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown; pool?: unknown };
   const preset = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? DECKS[b.deckKey] : null;
   if (b?.deckKey !== undefined && !preset) return { error: 'unknown deck' };
   const d = preset ? withBasics(preset.cards) : b?.deck;
@@ -120,8 +120,20 @@ function parseSeat(body: unknown): { error: string } | Seated {
   const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
   if (!name) return { error: 'enter your name' };
   const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
-  const pool = preset ? [...preset.cards, ...((sideboards as Record<string, string[]>)[b.deckKey as string] ?? [])] : d as string[];
+  // An imported deck (drafted on CubeCobra) brings its own pool: deck + sideboard, without basics.
+  const imported = !preset && Array.isArray(b.pool) ? b.pool : null;
+  if (imported && (imported.length > 200 || imported.some(k => typeof k !== 'string'))) return { error: 'bad draft pool' };
+  const pool = preset ? [...preset.cards, ...((sideboards as Record<string, string[]>)[b.deckKey as string] ?? [])] : imported ? imported as string[] : d as string[];
   if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
+  if (imported) {
+    const rest = [...pool];
+    for (const k of d as string[]) {
+      if (isBasic(k)) continue;
+      const i = rest.indexOf(k);
+      if (i < 0) return { error: 'the deck has cards that are not in its pool' };
+      rest.splice(i, 1);
+    }
+  }
   return { name, deckName, deck: d as string[], pool, ready: false };
 }
 

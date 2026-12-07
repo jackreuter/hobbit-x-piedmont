@@ -5,6 +5,8 @@ import type { ManaType } from '../engine/types';
 export const TREASURE_MAKERS = new Set([
   'fdn-252', 'fdn-253', 'hob-1', 'hob-104', 'hob-15', 'hob-164', 'hob-177',
   'hob-83', 'hob-94', 'ltr-101', 'ltr-150', 'ltr-42', 'ltr-86', 'msc-792', 'tdc-229',
+  // Vintage cube
+  'big-11', 'cmr-74', 'hob-305', 'khm-142', 'mh2-138', 'ncc-81', 'neo-141',
 ]);
 export const BASIC_FETCHES = new Set([
   'tmc-82', 'hob-184', 'msc-240', 'hob-181', 'cmm-906', 'hob-124', 'hob-179',

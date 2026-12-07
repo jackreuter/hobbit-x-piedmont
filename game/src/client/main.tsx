@@ -5,6 +5,9 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
+import { importDeck, type ImportedDeck } from '../deck-import';
+import { VINTAGE_KEYS } from '../cards/vintage';
+import { isBasic } from '../preparation';
 import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
@@ -91,6 +94,9 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
 
 type DeckKey = string;
 const NEW_PLAYER = '__new__';
+/** The deck picker's choice for a pasted deck list (drafted on CubeCobra). */
+const IMPORT = '__import__';
+const IMPORT_KEY = 'hobbit-imported-deck';
 const PLAYERS_KEY = 'hobbit-players';
 const ME_KEY = 'hobbit-me';
 const DECK_KEY = 'hobbit-deck';
@@ -114,12 +120,51 @@ function rememberPlayer(name: string): void {
 }
 /** A life total, with a real minus sign when it's below zero (a hyphen reads like a dash). */
 const lifeText = (n: number) => (n < 0 ? `\u2212${-n}` : String(n));
-/** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
-const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) });
+/** The last pasted deck list on this device (shared by New game and Join). */
+interface SavedImport { name: string; text: string }
+function savedImport(): SavedImport {
+  try { return { name: '', text: '', ...JSON.parse(store.get(IMPORT_KEY) ?? '{}') as Partial<SavedImport> }; } catch { return { name: '', text: '' }; }
+}
+const readImport = (text: string): ImportedDeck => importDeck(text, VINTAGE_KEYS);
 
-function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey) => void }) {
+/** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
+function seatFor(deck: DeckKey, name: string) {
+  if (deck !== IMPORT) return { name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) };
+  const saved = savedImport();
+  const r = readImport(saved.text);
+  if (!r.main.length) throw new Error('Paste your deck list first.');
+  if (r.unknown.length) throw new Error(`Some cards in the list weren't found: ${r.unknown.map((u) => u.name).join(', ')}`);
+  // The sideboard comes along as the draft pool, so cards can be swapped in at the preparation table.
+  const pool = [...r.main.filter((k) => !isBasic(k)), ...r.side.filter((k) => !isBasic(k))];
+  return { name, deckName: saved.name.trim() || 'Imported deck', deck: r.main.length >= 40 ? r.main : withBasics(r.main), pool };
+}
+
+/** Paste a deck exported from CubeCobra (any of its formats); shows what it found. */
+function ImportBox() {
+  const [saved, setSaved] = useState(savedImport);
+  const save = (next: SavedImport) => { setSaved(next); store.set(IMPORT_KEY, JSON.stringify(next)); };
+  const r = useMemo(() => readImport(saved.text), [saved.text]);
+  const basics = r.main.filter(isBasic).length;
+  return (
+    <div class="import-box">
+      <input type="text" maxLength={60} placeholder="Deck name" value={saved.name} onInput={(e) => save({ ...saved, name: (e.target as HTMLInputElement).value })} />
+      <textarea rows={6} spellcheck={false} placeholder={'Paste a deck exported from CubeCobra (any format), e.g.\n1 Black Lotus\n1 Ancestral Recall\n…\n\nSideboard\n1 Mox Pearl'}
+        value={saved.text} onInput={(e) => save({ ...saved, text: (e.target as HTMLTextAreaElement).value })} />
+      {saved.text.trim() && (
+        <p class={`small ${r.unknown.length ? 'warn' : 'muted'}`}>
+          {r.main.length} in the deck{basics ? ` (${basics} basic lands)` : ''}, {r.side.length} in the sideboard
+          {r.main.length && r.main.length < 40 ? ' · basic lands will be added to make 40' : ''}
+          {r.unknown.length ? ` · not found: ${r.unknown.map((u) => u.name).join(', ')}` : ''}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DeckSelect({ value, onChange, allowImport = true }: { value: DeckKey; onChange: (k: DeckKey) => void; allowImport?: boolean }) {
   return (
     <select class="deck-pick" value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
+      {allowImport && <optgroup label="Drafted elsewhere"><option value={IMPORT}>Paste a deck list (CubeCobra)…</option></optgroup>}
       {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
         <optgroup key={date} label={`Draft of ${date}`}>
           {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
@@ -154,7 +199,7 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
 function Setup() {
   const parchment = useRef<HTMLDivElement>(null);
   useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
-  const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && DECKS[store.get(DECK_KEY)!] ? store.get(DECK_KEY)! : 'd1-tim'));
+  const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && (DECKS[store.get(DECK_KEY)!] || store.get(DECK_KEY) === IMPORT) ? store.get(DECK_KEY)! : 'd1-tim'));
   const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -236,14 +281,15 @@ function Setup() {
         <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="/">← Back to card list</a></div>
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
+          {deck === IMPORT && <ImportBox />}
           <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
           <label class="setup-field"><span>Opponent</span>
-            <select value={botDeck ? 'bot' : 'human'} onChange={(e) => setBotDeck((e.target as HTMLSelectElement).value === 'bot' ? (botDeck ?? deck) : null)}>
+            <select value={botDeck ? 'bot' : 'human'} onChange={(e) => setBotDeck((e.target as HTMLSelectElement).value === 'bot' ? (botDeck ?? (deck === IMPORT ? 'd1-tim' : deck)) : null)}>
               <option value="human">Another player</option>
               <option value="bot">Computer</option>
             </select>
           </label>
-          {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
+          {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} allowImport={false} /></label>}
           {botDeck && BOT_CHOICES.length > 1 && (
             <label class="setup-field"><span>Bot</span>
               <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
@@ -285,6 +331,7 @@ function Setup() {
               {joining === g.id && (
                 <div class="join-form">
                   <label class="setup-field"><span>Your deck</span><DeckSelect value={joinDeck} onChange={setJoinDeck} /></label>
+                  {joinDeck === IMPORT && <ImportBox />}
                   <label class="setup-field"><span>You are</span><PlayerSelect value={joinMe} onChange={setJoinMe} /></label>
                   <button class="primary" disabled={busy} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
                 </div>
@@ -1107,10 +1154,13 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
       <Counters counters={o.counters} />
       {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src={`${ART}summoning-sickness.svg`} alt="Summoning sickness" draggable={false} /></div>}
-      {d.partial && <div class="partial" title={d.partial}>!</div>}
+      {d.partial ? <div class="partial" title={d.partial}>!</div> : d.manual && <div class="partial manual" title={MANUAL_NOTE}>✋</div>}
     </div>
   );
 }
+
+/** Shown on cards the engine doesn't automate yet (most of the vintage cube for now). */
+const MANUAL_NOTE = "Not automated yet: the game knows this card's cost, types and stats only. Do what its text says by hand with the Manual fixes under it.";
 
 const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'reach', 'menace', 'hexproof', 'indestructible', 'haste']);
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
@@ -1149,7 +1199,7 @@ function Preview({ def }: { def: string | null }) {
   return (
     <div class="preview">
       {d.image ? <img src={d.image} alt={d.name} /> : <div class="preview-text"><b>{d.name}</b><p><SymText text={d.text ?? ''} /></p></div>}
-      {d.partial && <div class="warn small">⚠ <SymText text={d.partial} /></div>}
+      {(d.partial || d.manual) && <div class="warn small">⚠ <SymText text={d.partial ?? MANUAL_NOTE} /></div>}
     </div>
   );
 }
@@ -1859,10 +1909,12 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
   s: GameState; viewer: PlayerId; id: ObjId; from?: { left: number; top: number; width: number; height: number }; choosing: boolean; showManual: boolean;
   onRect: (r: DOMRect) => void; onChoose: (m: MenuItem) => void; onClose: () => void;
 }) {
-  const [manual, setManual] = useState(false);
-  const img = useRef<HTMLDivElement>(null);
   const o = s.objects[id];
   const d = getDef(o.def);
+  // Cards the engine doesn't automate are played with the manual fixes, so theirs are always offered (and open).
+  const manualOk = showManual || !!d.manual;
+  const [manual, setManual] = useState(!!d.manual);
+  const img = useRef<HTMLDivElement>(null);
   // Remember which card is up here, so playing it flies from its spot on the table.
   useLayoutEffect(() => {
     const el = img.current;
@@ -1895,9 +1947,9 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
           <div class="staging-actions">
             {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}><SymText text={playLabel(m)} /></button>)}
             {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>)}
-            {d.partial && <div class="staging-note warn">⚠ <SymText text={d.partial} /></div>}
-            {showManual && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
-            {showManual && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
+            {(d.partial || d.manual) && <div class="staging-note warn">⚠ <SymText text={d.partial ?? MANUAL_NOTE} /></div>}
+            {manualOk && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
+            {manualOk && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
           </div>
         )}
       </div>

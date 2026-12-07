@@ -148,7 +148,11 @@ export class LocalController extends Base implements Controller {
 
 /** Create an online game; returns its id and the two seat tokens. */
 /** A player taking a seat: who they are and the deck they bring. */
-export interface SeatRequest { name: string; deckName: string; deck: string[]; deckKey?: string }
+export interface SeatRequest {
+  name: string; deckName: string; deck: string[]; deckKey?: string;
+  /** An imported deck's draft pool (deck + sideboard, no basics); preset decks use the server's copy. */
+  pool?: string[];
+}
 export interface LobbyGame {
   id: string;
   created: string;

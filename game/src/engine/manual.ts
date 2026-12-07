@@ -4,7 +4,7 @@ import { draw } from './effects';
 import { getDef, hasDef } from './registry';
 import { shuffle } from './rng';
 import { createToken, log, moveObject, nameOf, obj } from './state';
-import type { GameState, ObjId, PlayerId, ZoneName } from './types';
+import type { GameState, ManaType, ObjId, PlayerId, ZoneName } from './types';
 
 export type Override =
   | { op: 'move'; obj: ObjId; to: ZoneName; position?: 'top' | 'bottom' }
@@ -17,7 +17,9 @@ export type Override =
   | { op: 'token'; player: PlayerId; def: string }
   | { op: 'attach'; obj: ObjId; to: ObjId | null }
   | { op: 'control'; obj: ObjId; player: PlayerId }
-  | { op: 'removeFromStack'; stackId: number };
+  | { op: 'removeFromStack'; stackId: number }
+  /** Add mana to a player's pool (for cards the engine doesn't automate, like Dark Ritual). */
+  | { op: 'mana'; player: PlayerId; mana: ManaType; count: number };
 
 export function applyOverride(s: GameState, p: PlayerId, o: Override): string | undefined {
   const who = `[manual] ${s.players[p].name}`;
@@ -91,6 +93,12 @@ export function applyOverride(s: GameState, p: PlayerId, o: Override): string | 
       x.controller = o.player;
       x.controlSince = s.turn;
       log(s, `${who} gives control of ${nameOf(s, o.obj)} to ${s.players[o.player].name}`);
+      return;
+    }
+    case 'mana': {
+      if (!['W', 'U', 'B', 'R', 'G', 'C'].includes(o.mana) || !Number.isInteger(o.count) || o.count < 1 || o.count > 20) return 'bad mana';
+      s.players[o.player].manaPool[o.mana] += o.count;
+      log(s, `${who} adds ${`{${o.mana}}`.repeat(o.count)} to ${s.players[o.player].name}'s mana pool`);
       return;
     }
     case 'removeFromStack': {

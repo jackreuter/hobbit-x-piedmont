@@ -129,6 +129,15 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if (o.damage) items.push({ group: 'manual', label: 'Remove damage', override: { op: 'damage', obj: id, delta: -o.damage } });
     if (o.attachedTo !== null) items.push({ group: 'manual', label: 'Unattach', override: { op: 'attach', obj: id, to: null } });
     items.push({ group: 'manual', label: `Give control to ${s.players[o.controller === 0 ? 1 : 0].name}`, override: { op: 'control', obj: id, player: o.controller === 0 ? 1 : 0 } });
+    if (chars(s, o).types.includes('Planeswalker')) items.push({ group: 'manual', label: 'Add loyalty counter', override: { op: 'counter', obj: id, counter: 'loyalty', delta: 1 } });
+  }
+  // A card the engine doesn't automate: let its player add the mana its text makes, by hand.
+  if (d.manual && /\bAdd\b/.test(d.text ?? '')) {
+    const after = (d.text ?? '').split(/\bAdd\b/).slice(1).join(' ');
+    const kinds = /any (?:one )?(?:color|combination)/.test(after)
+      ? (['W', 'U', 'B', 'R', 'G', 'C'] as const)
+      : [...new Set([...after.matchAll(/\{([WUBRGC])\}/g)].map((m) => m[1] as ManaType))];
+    for (const k of kinds) items.push({ group: 'manual', label: `Add {${k}} to your mana pool`, override: { op: 'mana', player: p, mana: k, count: 1 } });
   }
   for (const z of ['battlefield', 'hand', 'graveyard', 'exile'] as const) if (o.zone !== z) items.push(move(z));
   items.push(move('library', 'top', 'Put on top of library'), move('library', 'bottom', 'Put on bottom of library'));

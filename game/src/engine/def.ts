@@ -197,6 +197,12 @@ export interface CardDef {
   variableTokenPT?: boolean;
   /** Not fully implemented: shown in the UI so players know to use manual overrides. */
   partial?: string;
+  /**
+   * Not automated at all: the engine knows the card's cost, types and stats (and simple "{T}: Add"
+   * mana abilities), and players carry out the rest of its text with manual overrides.
+   * Cards from the vintage cube start like this until they're implemented (see CARD_SUPPORT.md).
+   */
+  manual?: boolean;
 
   /** Instants and sorceries, and the "enchant" target of Auras. */
   spell?: { targetsFor?: (extra: { kicked?: number; x?: number }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };

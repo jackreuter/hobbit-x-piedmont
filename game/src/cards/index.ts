@@ -23,6 +23,7 @@ import './cube1';
 import './cube2';
 import './cube3';
 import './cube4';
+import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------
 
@@ -501,6 +502,9 @@ register(
     basic(BASICS.R, 'Mountain', 'R'), basic(BASICS.G, 'Forest', 'G'), ...tokens].map(withArt),
   ...tim, ...eric,
 );
+
+// Vintage cube cards without a real definition yet become manual cards (after every batch has registered).
+registerVintage();
 
 export const TIM_IDS = tim.map((c) => c.key);
 export const ERIC_IDS = eric.map((c) => c.key);

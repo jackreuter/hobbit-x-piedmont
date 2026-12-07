@@ -11,11 +11,14 @@ import { getDef, registerSpecial } from '../engine/registry';
 import { chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
 import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
 import data from './data.json';
+import dataVintage from './data-vintage.json';
 
 export interface CardData {
   colors?: CardDef['colors'];
   name: string; cost: string; types: CardDef['types']; subtypes: string[]; supertypes: string[];
-  text: string; keywords: string[]; image: string; power?: number; toughness?: number;
+  text: string; keywords: string[]; image: string; power?: number; toughness?: number; loyalty?: number;
+  /** Two-faced cards (transform, modal, split, prepare): both faces' text, for showing and for later work. */
+  layout?: string; faces?: { name: string; cost: string; type: string; text: string }[];
   adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
 }
 
@@ -23,7 +26,7 @@ export interface CardData {
 export type Behaviour = Omit<Partial<CardDef>, 'adventure'> & {
   adventure?: Omit<NonNullable<CardDef['adventure']>, 'name' | 'cost' | 'types'>;
 };
-export const DATA = data as Record<string, CardData>;
+export const DATA = { ...dataVintage, ...data } as Record<string, CardData>;
 
 /** A card from Scryfall data plus its behaviour. */
 export function card(key: string, behaviour: Behaviour = {}): CardDef {
