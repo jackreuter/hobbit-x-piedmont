@@ -81,6 +81,11 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
 - **Importing a deck**: Deck → "Paste a deck list (CubeCobra)…" in the lobby. `src/deck-import.ts` reads CubeCobra's
   export formats (plain/MTGO text, Arena, XMage, Forge, MTGO .dek, Cockatrice); the sideboard becomes the draft pool for
   the preparation table, and basics are added up to 40. The Worker checks the deck against that pool.
+- **Planeswalkers.** Loyalty abilities are `loyalty(n, text, resolve)` in `src/cards/lib.ts`; the engine charges the
+  loyalty and enforces once per turn at sorcery speed (`loyaltyAnyTime` for The Wandering Emperor). Damage to a
+  planeswalker removes loyalty and one with none goes to the graveyard. Attackers can be sent at a planeswalker
+  (`attack.at`; in the UI, pick the attacker, then click the planeswalker). `src/cards/vintage/planeswalkers.ts` has the
+  automated ones; manual planeswalkers get loyalty abilities that only pay loyalty. Emblems aren't modelled yet.
 - Not yet: phyrexian mana is paid with its color only ({S} counts as generic), and bots only play the preset Hobbit decks.
 
 ## Playing against a bot

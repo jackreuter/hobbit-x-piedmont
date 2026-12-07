@@ -5,9 +5,9 @@ import type { Ctx, TargetSpec } from './def';
 import { getDef, registerSpecial } from './registry';
 import { shuffle } from './rng';
 import {
-  chars, createToken, emit, exists, hasKw, isCreature, log, moveObject, nameOf, obj, opponent, snapshot,
+  chars, createToken, emit, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, obj, opponent, snapshot,
 } from './state';
-import type { GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, Target } from './types';
+import type { Duration, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, Target } from './types';
 
 export function draw(s: GameState, p: PlayerId, n = 1): void {
   for (let i = 0; i < n; i++) {
@@ -17,7 +17,17 @@ export function draw(s: GameState, p: PlayerId, n = 1): void {
     const doublers = firstInDrawStep ? 0 : s.battlefield.filter(id => s.objects[id].controller === p && getDef(s.objects[id].def).drawsTwo && !chars(s, s.objects[id]).noAbilities).length;
     for (let k = 0; k < 2 ** doublers; k++) {
       const pl = s.players[p];
+      // Narset, Parter of Veils: an opponent's permanent can limit you to one card each turn.
+      if (drawsThisTurn(s, p) >= 1 && s.battlefield.some((id) => { const x = s.objects[id]; return x.controller !== p && getDef(x.def).limitsOpponentDraws && !lostAbilities(s, x); })) {
+        log(s, `${pl.name} can't draw more than one card this turn`);
+        continue;
+      }
       if (pl.library.length === 0) {
+        // Jace, Wielder of Mysteries: drawing from an empty library wins the game instead.
+        if (s.battlefield.some((id) => { const x = s.objects[id]; return x.controller === p && getDef(x.def).winsDrawingFromEmpty && !lostAbilities(s, x); })) {
+          s.turnFlags[`wins:${p}`] = true;
+          continue;
+        }
         pl.drewFromEmpty = true;
         continue;
       }
@@ -68,8 +78,16 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
   } else {
     if (!exists(s, target.id, 'battlefield')) return 0;
     const o = obj(s, target.id);
-    o.damage += amount;
-    if (source.keywords.includes('deathtouch')) o.deathtouchDamage = true;
+    const types = chars(s, o).types;
+    // Damage to a planeswalker removes that many loyalty counters (CR 120.3c); a creature marks damage (120.3e).
+    if (types.includes('Planeswalker')) {
+      const loyalty = o.counters.loyalty ?? 0;
+      if (loyalty > 0) o.counters.loyalty = Math.max(0, loyalty - amount);
+    }
+    if (types.includes('Creature') || !types.includes('Planeswalker')) {
+      o.damage += amount;
+      if (source.keywords.includes('deathtouch')) o.deathtouchDamage = true;
+    }
     log(s, `${source.faceDown ? 'Face-down creature' : getDef(source.def).name} deals ${amount} to ${nameOf(s, o.id)}`);
   }
   if (source.keywords.includes('lifelink')) gainLife(s, source.controller, amount);
@@ -149,8 +167,8 @@ export function pump(s: GameState, ids: ObjId[], power: number, toughness: numbe
   s.effects.push({ id: s.nextId++, kind: 'pt', objs: ids, power, toughness, until: 'eot', timestamp: s.timestamp++ });
 }
 
-export function grant(s: GameState, ids: ObjId[], keywords: Keyword[]): void {
-  s.effects.push({ id: s.nextId++, kind: 'keywords', objs: ids, keywords, until: 'eot', timestamp: s.timestamp++ });
+export function grant(s: GameState, ids: ObjId[], keywords: Keyword[], until: Duration = 'eot'): void {
+  s.effects.push({ id: s.nextId++, kind: 'keywords', objs: ids, keywords, until, timestamp: s.timestamp++ });
 }
 
 export function creaturesOf(s: GameState, p: PlayerId): ObjId[] {

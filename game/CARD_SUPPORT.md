@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 9 | 0 | 531 |
-| All | 1037 | 506 | 0 | 531 |
+| Vintage (Vintage 6 Man Cube) | 540 | 20 | 4 | 516 |
+| All | 1037 | 517 | 4 | 516 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Aether Spellbomb | `mrd-141` | manual | Vintage |  |
 | Aetherize | `fdn-151` | automated | Hobbit |  |
 | Agent Bishop, Man in Black | `tmt-258` | manual | Vintage |  |
-| Ajani Unrelenting | `fra-242` | manual | Vintage |  |
+| Ajani Unrelenting | `fra-242` | automated | Vintage |  |
 | Ajani, Nacatl Pariah | `mh3-237` | manual | Vintage |  |
 | Almighty Brushwagg | `iko-143` | automated | Hobbit |  |
 | Along the Crooked Way | `hob-60` | automated | Hobbit |  |
@@ -198,7 +198,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cryogen Relic | `eoe-52` | manual | Vintage |  |
 | Currency Converter | `ncc-81` | manual | Vintage |  |
 | Cut Down | `dmu-89` | manual | Vintage |  |
-| Dack Fayden | `cns-42` | manual | Vintage |  |
+| Dack Fayden | `cns-42` | partial | Vintage | Its ultimate's emblem (whenever you cast a spell that targets one or more permanents, gain control of those permanents) isn't automated yet: track it yourselves with the manual fixes. |
 | Daily Bugle Building | `spm-179` | automated | Hobbit |  |
 | Dáin Ironfoot | `hob-91` | automated | Hobbit |  |
 | Dáin, Lord of the Iron Hills | `hob-8` | automated | Hobbit |  |
@@ -265,7 +265,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Elegant Parlor | `mkm-260` | manual | Vintage |  |
 | Elite Spellbinder | `stx-17` | manual | Vintage |  |
 | Elrond, Moon-Reader | `hob-36` | automated | Hobbit |  |
-| Elspeth, Storm Slayer | `tdm-11` | manual | Vintage |  |
+| Elspeth, Storm Slayer | `tdm-11` | automated | Vintage |  |
 | Elven Passage | `hob-181` | automated | Hobbit |  |
 | Elven Raft-Steerer | `hob-37` | automated | Hobbit |  |
 | Elvenking's Halls | `hob-182` | automated | Hobbit |  |
@@ -413,7 +413,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Grim Monolith | `ulg-126` | manual | Vintage |  |
 | Grindstone | `tmp-290` | manual | Vintage |  |
 | Griselbrand | `phel-106` | manual | Vintage |  |
-| Grist, the Hunger Tide | `mh2-202` | manual | Vintage |  |
+| Grist, the Hunger Tide | `mh2-202` | automated | Vintage |  |
 | Guardian of the Halls | `hob-127` | automated | Hobbit |  |
 | Guide of Souls | `mh3-29` | manual | Vintage |  |
 | Gundabad Opportunist | `hob-101` | automated | Hobbit |  |
@@ -467,7 +467,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Izzet Charm | `rvr-190` | automated | Hobbit |  |
 | Izzet Guildgate | `fdn-691` | automated | Hobbit |  |
 | Jace, Vryn's Prodigy | `ori-60` | manual | Vintage |  |
-| Jace, Wielder of Mysteries | `plst-war-54` | manual | Vintage |  |
+| Jace, Wielder of Mysteries | `plst-war-54` | automated | Vintage |  |
 | Jacked Rabbit | `blc-9` | manual | Vintage |  |
 | Jadzia Dax, Living Legacy | `trk-204` | manual | Vintage |  |
 | Jennifer Walters | `msh-18` | manual | Vintage |  |
@@ -481,7 +481,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Kappa Cannoneer | `nec-14` | manual | Vintage |  |
 | Karai, Future of the Foot | `tmt-151` | automated | Hobbit |  |
 | Karakas | `leg-303` | manual | Vintage |  |
-| Karn, Scion of Urza | `dom-1` | manual | Vintage |  |
+| Karn, Scion of Urza | `dom-1` | automated | Vintage |  |
 | Keen-Eyed Curator | `blb-181` | manual | Vintage |  |
 | Keep Safe | `iko-56` | automated | Hobbit |  |
 | Ketria Triome | `iko-250` | manual | Vintage |  |
@@ -568,7 +568,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Minas Morgul, Dark Fortress | `ltc-514` | automated | Hobbit |  |
 | Mind Twist | `lea-115` | manual | Vintage |  |
 | Mine Collapse | `mh2-135` | manual | Vintage |  |
-| Minsc & Boo, Timeless Heroes | `clb-285` | manual | Vintage |  |
+| Minsc & Boo, Timeless Heroes | `clb-285` | automated | Vintage |  |
 | Mirkwood | `hob-188` | automated | Hobbit |  |
 | Mirkwood Bats | `ltr-95` | automated | Hobbit |  |
 | Mirkwood Meditator | `hob-48` | automated | Hobbit |  |
@@ -609,7 +609,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mystical Tutor | `mir-80` | manual | Vintage |  |
 | Nadu, Winged Wisdom | `mh3-193` | manual | Vintage |  |
 | Naomi, Pillar of Order | `neo-229` | automated | Hobbit |  |
-| Narset, Parter of Veils | `war-61` | manual | Vintage |  |
+| Narset, Parter of Veils | `war-61` | automated | Vintage |  |
 | Nasty End | `ltr-99` | automated | Hobbit |  |
 | Nasty Little Rabbit | `hob-130` | automated | Hobbit |  |
 | Natural Order | `vis-114` | manual | Vintage |  |
@@ -631,7 +631,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Occult Epiphany | `voc-14` | manual | Vintage |  |
 | Ocelot Pride | `mh3-394` | manual | Vintage |  |
 | Óin the Brave | `hob-106` | automated | Hobbit |  |
-| Oko, Thief of Crowns | `eld-197` | manual | Vintage |  |
+| Oko, Thief of Crowns | `eld-197` | automated | Vintage |  |
 | Okoye, Mighty and Adored | `msc-410` | manual | Vintage |  |
 | Old Fat Spider | `hob-132` | automated | Hobbit |  |
 | Old Fat Spider Can't See Me | `hob-50` | automated | Hobbit |  |
@@ -882,11 +882,11 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tamiyo, Inquisitive Student | `mh3-242` | manual | Vintage |  |
 | Tasha Yar, Out of Time | `trk-176` | manual | Vintage |  |
 | Tear Asunder | `dmu-183` | manual | Vintage |  |
-| Teferi, Hero of Dominaria | `mb2-90` | manual | Vintage |  |
-| Teferi, Time Raveler | `war-221` | manual | Vintage |  |
+| Teferi, Hero of Dominaria | `mb2-90` | partial | Vintage | Its ultimate's emblem (whenever you draw a card, exile target permanent an opponent controls) isn't automated yet: track it yourselves with the manual fixes. |
+| Teferi, Time Raveler | `war-221` | automated | Vintage |  |
 | Temple Garden | `rav-284` | manual | Vintage |  |
 | Tersa Lightshatter | `tdm-127` | manual | Vintage |  |
-| Tezzeret, Cruel Captain | `eoe-2` | manual | Vintage |  |
+| Tezzeret, Cruel Captain | `eoe-2` | partial | Vintage | Its ultimate's emblem (three +1/+1 counters on an artifact at the beginning of your combat) isn't automated yet: track it yourselves with the manual fixes. |
 | Thalia, Guardian of Thraben | `dka-24` | manual | Vintage |  |
 | Thassa's Oracle | `thb-73` | manual | Vintage |  |
 | The Battle of Bywater | `ltr-2` | automated | Hobbit |  |
@@ -911,8 +911,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The One Ring | `ltr-246` | manual | Vintage |  |
 | The Revelations of Ezio | `acr-31` | automated | Hobbit |  |
 | The Sackville-Bagginses | `hob-83` | automated | Hobbit |  |
-| The Theorist, Jace Beleren | `fra-443` | manual | Vintage |  |
-| The Wandering Emperor | `pneo-42p` | manual | Vintage |  |
+| The Theorist, Jace Beleren | `fra-443` | automated | Vintage |  |
+| The Wandering Emperor | `pneo-42p` | automated | Vintage |  |
 | The Wondrous Wasp | `msh-84` | manual | Vintage |  |
 | Théoden, King of Rohan | `ltr-233` | automated | Hobbit |  |
 | Theorix Charm | `fra-155` | manual | Vintage |  |
@@ -1045,7 +1045,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Worldspine Wurm | `rtr-140` | manual | Vintage |  |
 | Wose Pathfinder | `ltr-190` | automated | Hobbit |  |
 | Wrath of God | `lea-45` | manual | Vintage |  |
-| Wrenn and Six | `mh1-217` | manual | Vintage |  |
+| Wrenn and Six | `mh1-217` | partial | Vintage | Its ultimate's emblem (instants and sorceries in your graveyard have retrace) isn't automated yet: track it yourselves with the manual fixes. |
 | Xander's Lounge | `snc-260` | manual | Vintage |  |
 | Yawgmoth's Will | `usg-171` | manual | Vintage |  |
 | Zagoth Triome | `iko-259` | manual | Vintage |  |

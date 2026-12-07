@@ -85,8 +85,27 @@ export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Actio
     // Safe: nothing that can block it would kill it without dying itself.
     return able.every((b) => power(s, b) < toughness(s, a) && !has(s, b, 'deathtouch')) || able.length === 0;
   }).map((o) => o.id);
-  const choice: Action = { type: 'attack', attackers };
-  return isLegal(choice) ? choice : { type: 'attack', attackers: [] };
+  // Not going for the kill: spend attackers on the opponent's planeswalkers, the easiest to finish off first,
+  // while it takes no more than what's needed (the rest still go at the player).
+  const at: Record<ObjId, ObjId> = {};
+  if (!lethal) {
+    const walkers = s.battlefield.map((id) => s.objects[id])
+      .filter((o) => o.controller === opp && chars(s, o).types.includes('Planeswalker'))
+      .sort((a, b) => (a.counters.loyalty ?? 0) - (b.counters.loyalty ?? 0));
+    const free = [...attackers].sort((a, b) => power(s, obj(s, b)) - power(s, obj(s, a)));
+    for (const pw of walkers) {
+      let need = pw.counters.loyalty ?? 0;
+      while (need > 0 && free.length) {
+        const id = free.shift()!;
+        at[id] = pw.id;
+        need -= Math.max(0, power(s, obj(s, id)));
+      }
+    }
+  }
+  const choice: Action = { type: 'attack', attackers, ...(Object.keys(at).length ? { at } : {}) };
+  if (isLegal(choice)) return choice;
+  const plain: Action = { type: 'attack', attackers };
+  return isLegal(plain) ? plain : { type: 'attack', attackers: [] };
 }
 
 function declareBlockers(ctx: BotContext): Action | undefined {

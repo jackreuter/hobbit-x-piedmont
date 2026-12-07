@@ -30,6 +30,9 @@ export const WEIGHTS = {
   /** Noncreature, nonland permanents (artifacts, enchantments, equipment...): base plus a share of mana value. */
   permanentBase: 1,
   permanentPerMana: 0.5,
+  /** A planeswalker: base plus each loyalty counter (an ability a turn, and the damage it soaks). */
+  planeswalker: 3,
+  loyalty: 0.8,
   land: 1,
   landsWanted: 7,
   extraLand: 0.25,
@@ -76,7 +79,9 @@ function sideValue(s: GameState, p: PlayerId, w: Weights): number {
     const o = s.objects[id];
     if (!o || o.controller !== p) continue;
     const c = chars(s, o);
+    if (c.types.includes('Planeswalker')) v += w.planeswalker + w.loyalty * (o.counters.loyalty ?? 0);
     if (c.types.includes('Creature')) v += creatureValue(s, o, w);
+    else if (c.types.includes('Planeswalker')) continue;
     else if (c.types.includes('Land')) lands++;
     // An attached Aura is worth what it does to its host, which the host's value already shows
     // (a Fresh Start on my own creature is a loss, not a new permanent of mine).

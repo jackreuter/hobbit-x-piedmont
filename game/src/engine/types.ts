@@ -152,7 +152,8 @@ export interface MayPlay {
   anyTime?: boolean;
 }
 
-export type Duration = 'eot';
+/** 'eot': until end of turn. 'next:N': until player N's next turn (it ends as that turn begins). */
+export type Duration = 'eot' | `next:${PlayerId}`;
 
 export type ContinuousEffect =
   | { id: number; kind: 'watch'; source: Snapshot; def: string; ability: number; until: Duration; timestamp: number }
@@ -161,7 +162,9 @@ export type ContinuousEffect =
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
   | { id: number; kind: 'types'; objs: ObjId[]; addTypes: CardType[]; until: Duration; timestamp: number }
-  | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number };
+  | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
+  /** These players may cast sorcery spells as though they had flash (Teferi, Time Raveler). */
+  | { id: number; kind: 'sorceryFlash'; players: PlayerId[]; until: Duration; timestamp: number };
 
 export type GameEvent =
   | { kind: 'transform'; obj: ObjId; from: string; to: string }
@@ -169,7 +172,7 @@ export type GameEvent =
   | { kind: 'chapterResolved'; source: Snapshot; controller: PlayerId; final: boolean }
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
   | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[]; manaValue?: number; manaSpent?: number; treasureSpent?: number }
-  | { kind: 'attacks'; attacker: ObjId; controller: PlayerId }
+  | { kind: 'attacks'; attacker: ObjId; controller: PlayerId; /** The planeswalker it attacks (else the player). */ at?: ObjId }
   | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number; attackerSnapshots?: Snapshot[] }
   | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[] }
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
@@ -181,7 +184,7 @@ export type GameEvent =
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
   | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
-  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean }
+  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean; /** A loyalty ability. */ loyalty?: boolean }
   /** The beginning of a step (upkeep, beginning of combat, end step). */
   | { kind: 'step'; step: Step; active: PlayerId }
   /** A permanent was sacrificed. */
@@ -208,6 +211,8 @@ export interface Combat {
   blocked: ObjId[];          // attackers that became blocked (stay blocked if blockers leave)
   firstStrikeDone: boolean;
   dealtFirstStrike: ObjId[];
+  /** Attackers attacking a planeswalker (attacker -> planeswalker); the others attack the defending player. */
+  at?: Record<ObjId, ObjId>;
 }
 
 /** A question an effect asks a player in the middle of resolving. */
@@ -237,7 +242,7 @@ export type Decision =
 export interface Task {
   kind: 'stateActions' | 'action' | 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast' | 'override' | 'declareAttackers';
   action?: { player: PlayerId; action: import('./engine').Action };
-  attack?: { ids: ObjId[]; options: ObjId[] };
+  attack?: { ids: ObjId[]; options: ObjId[]; at?: Record<ObjId, ObjId> };
   override?: { player: PlayerId; action: import('./manual').Override };
   cast?: { player: PlayerId; action: import('./engine').CastAction };
   answers: unknown[];

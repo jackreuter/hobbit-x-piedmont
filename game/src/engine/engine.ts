@@ -31,7 +31,8 @@ export type Action =
   }
   | { type: 'turnFaceUp'; card: ObjId; pay?: ManaPay }
   | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
-  | { type: 'attack'; attackers: ObjId[] }
+  /** `at`: attackers that attack a planeswalker instead of the defending player (attacker -> planeswalker). */
+  | { type: 'attack'; attackers: ObjId[]; at?: Record<ObjId, ObjId> }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
   | { type: 'answer'; value: unknown }
   | { type: 'override'; override: Override }
@@ -114,7 +115,7 @@ type Ask = <T>(p: PlayerId, q: Question) => T;
 const TASKS: Record<Task['kind'], (s: GameState, ask: Ask, task: Task) => void> = {
   action: (s, _ask, task) => { const error = applyMut(s, task.action!.player, task.action!.action); if (error) throw new Error(error); },
   stateActions: (s, ask) => { for (let guard = 0; guard < 1000; guard++) { if (!checkSBA(s, ask) || s.over) return; } throw new Error('State-based action loop'); },
-  declareAttackers: (s, ask, task) => { const err = declareAttackers(s, task.attack!.ids, task.attack!.options, ask); if (err) throw new Error(err); },
+  declareAttackers: (s, ask, task) => { const err = declareAttackers(s, task.attack!.ids, task.attack!.options, ask, task.attack!.at); if (err) throw new Error(err); },
   override: (s, _ask, task) => { const err = applyOverride(s, task.override!.player, task.override!.action); if (err) throw new Error(err); },
   cast: castTask,
   mulligan: mulliganTask,
@@ -534,6 +535,8 @@ function beginStep(s: GameState): void {
   const a = s.active;
   switch (s.step) {
     case 'untap':
+      // "Until your next turn" effects end as that turn begins.
+      s.effects = s.effects.filter((e) => e.until !== `next:${a}`);
       phaseIn(s, a);
       for (const id of s.battlefield) if (s.objects[id].memory?.detainedBy === a) delete s.objects[id].memory!.detainedBy;
       for (const id of s.battlefield) {
@@ -574,6 +577,7 @@ function beginStep(s: GameState): void {
       return;
     case 'draw':
       if (s.turn !== 1) draw(s, a, 1);
+      emit(s, { kind: 'step', step: 'draw', active: a });
       givePriority(s);
       return;
     case 'beginCombat':
@@ -677,13 +681,13 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
     case 'attackers': {
       if (a.type !== 'attack') return 'declare attackers first';
       if (a.attackers.some(id => s.objects[id] && (getDef(obj(s, id).def).enlist || getDef(obj(s, id).def).exertOnAttack) && !lostAbilities(s, obj(s, id)))) {
-        const err = declareAttackers(structuredClone(s), a.attackers, pend.options);
+        const err = declareAttackers(structuredClone(s), a.attackers, pend.options, undefined, a.at);
         if (err) return err;
-        s.task = { kind: 'declareAttackers', answers: [], attack: { ids: a.attackers, options: pend.options } };
+        s.task = { kind: 'declareAttackers', answers: [], attack: { ids: a.attackers, options: pend.options, ...(a.at ? { at: a.at } : {}) } };
         s.pending = null;
         return;
       }
-      return declareAttackers(s, a.attackers, pend.options);
+      return declareAttackers(s, a.attackers, pend.options, undefined, a.at);
     }
     case 'blockers': {
       if (a.type !== 'block') return 'declare blockers first';
@@ -830,8 +834,13 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const face = spellFace(d, !!a.adventure);
   const grantedFlash = !!s.turnFlags[`flashAll:${p}`] || s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsFlash; return !!g && x.controller === p && g(s, x, d); });
   const altAnyTime = !!(a.alt && d.altCosts?.find((x) => x.name === a.alt)?.anyTime) || s.mayPlay.some((m) => m.id === o.id && m.player === p && m.anyTime);
-  const instantSpeed = altAnyTime || face.types.includes('Instant') || grantedFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
+  const sorceryFlash = face.types.includes('Sorcery') && s.effects.some((e) => e.kind === 'sorceryFlash' && e.players.includes(p));
+  const instantSpeed = altAnyTime || face.types.includes('Instant') || grantedFlash || sorceryFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
+  // Teferi, Time Raveler: an opponent's permanent can hold every spell to sorcery timing.
+  if (!sorcerySpeed(s, p) && s.battlefield.some((id) => { const x = s.objects[id]; return x.controller !== p && getDef(x.def).opponentsSorcerySpeed && !lostAbilities(s, x); })) {
+    return 'an opponent lets you cast spells only at sorcery speed';
+  }
 
   let specs: TargetSpec[];
   if (face.spell?.modes) {
@@ -941,6 +950,13 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const onceKey = `act:${o.id}:${a.ability}`;
   if (ab.oncePerTurn && s.turnFlags[onceKey]) return 'only once each turn';
   const c = ab.cost;
+  // Loyalty abilities: as a sorcery, one per planeswalker each turn, and enough loyalty to remove (CR 606.3, 606.6).
+  const loyaltyKey = `loyalty:${o.id}`;
+  if (c.loyalty !== undefined) {
+    if (!(d.loyaltyAnyTime?.(s, o) && !lostAbilities(s, o)) && !sorcerySpeed(s, p)) return 'loyalty abilities: sorcery speed only';
+    if (s.turnFlags[loyaltyKey]) return 'only one loyalty ability per planeswalker each turn';
+    if (c.loyalty < 0 && (o.counters.loyalty ?? 0) < -c.loyalty) return 'not enough loyalty';
+  }
   if (c.tap) {
     if (o.tapped) return 'already tapped';
     if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return `${nameOf(s, o.id)} has summoning sickness`;
@@ -1002,6 +1018,10 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     sacrificeQuiet(s, id);
   }
   if (c.addCounter) o.counters[c.addCounter.counter] = (o.counters[c.addCounter.counter] ?? 0) + c.addCounter.count;
+  if (c.loyalty !== undefined) {
+    o.counters.loyalty = (o.counters.loyalty ?? 0) + c.loyalty;
+    s.turnFlags[loyaltyKey] = true;
+  }
   for (const id of crew) tap(s, id);
   if (c.sacrificeSelf) sacrificeQuiet(s, o.id);
   let cycled: ObjId | null = null;
@@ -1035,7 +1055,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     controller: p, targets, source, extra, abilityRef: entry.ref,
   });
   log(s, `${s.players[p].name} ${ab.cycling ? 'cycles' : 'activates'} ${d.name}`);
-  emit(s, { kind: 'activated', source: o.id, controller: p, mana: false, creature });
+  emit(s, { kind: 'activated', source: o.id, controller: p, mana: false, creature, ...(c.loyalty !== undefined ? { loyalty: true } : {}) });
   if (ab.cycling && cycled !== null) emit(s, { kind: 'cycle', player: p, def: o.def, card: cycled });
   emitTargeted(s, id, p, targets);
   return;
@@ -1484,9 +1504,17 @@ export function possibleBlockers(s: GameState): ObjId[] {
   });
 }
 
-function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: Ask): string | undefined {
+function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: Ask, at?: Record<ObjId, ObjId>): string | undefined {
   if (new Set(ids).size !== ids.length) return 'duplicate attacker';
   for (const id of ids) if (!options.includes(id)) return `${nameOf(s, id)} can't attack`;
+  // Attacking a planeswalker: it must be one the defending player controls (CR 506.1, 508.1b).
+  const attackAt: Record<ObjId, ObjId> = {};
+  for (const [k, pw] of Object.entries(at ?? {})) {
+    const id = Number(k);
+    if (!ids.includes(id)) return 'only attackers can attack a planeswalker';
+    if (!isAttackablePlaneswalker(s, pw)) return "that isn't a planeswalker you can attack";
+    attackAt[id] = pw;
+  }
   // Goad (Fell Beast's Shriek): a goaded creature attacks each combat if able.
   for (const id of options) if (!ids.includes(id) && Number(s.objects[id].memory?.goadUntil) > s.turn) return `${nameOf(s, id)} is goaded: it must attack`;
   // Dáin, Lord of the Iron Hills: with an enduring story, attacking him costs {1} per creature (tapped for you).
@@ -1501,6 +1529,7 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: As
   }
   s.pending = null;
   s.combat!.attackers = [...ids];
+  if (Object.keys(attackAt).length) s.combat!.at = attackAt; else delete s.combat!.at;
   for (const id of ids) {
     const o = obj(s, id);
     if (!hasKw(s, o, 'vigilance')) { o.tapped = true; emit(s, { kind: 'tapped', id }); }
@@ -1521,13 +1550,37 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: As
       }
     }
   }
-  if (ids.length) log(s, `${s.players[s.active].name} attacks with ${ids.map((i) => nameOf(s, i)).join(', ')}`);
-  for (const id of ids) emit(s, { kind: 'attacks', attacker: id, controller: s.active });
+  if (ids.length) {
+    const toPlayer = ids.filter((i) => attackAt[i] === undefined);
+    const parts = [
+      ...(toPlayer.length ? [`${toPlayer.map((i) => nameOf(s, i)).join(', ')}`] : []),
+      ...[...new Set(Object.values(attackAt))].map((pw) => `${ids.filter((i) => attackAt[i] === pw).map((i) => nameOf(s, i)).join(', ')} at ${nameOf(s, pw)}`),
+    ];
+    log(s, `${s.players[s.active].name} attacks with ${parts.join('; ')}`);
+  }
+  for (const id of ids) emit(s, { kind: 'attacks', attacker: id, controller: s.active, ...(attackAt[id] !== undefined ? { at: attackAt[id] } : {}) });
   if (ids.length) {
     const totalPower = ids.reduce((n, id) => n + chars(s, obj(s, id)).power, 0);
     emit(s, { kind: 'attackersDeclared', controller: s.active, attackers: [...ids], totalPower, attackerSnapshots: ids.map(id => snapshot(s, obj(s, id))) });
   }
   return;
+}
+
+/** A planeswalker the active player's creatures may attack: one the defending player controls. */
+export function isAttackablePlaneswalker(s: GameState, id: ObjId): boolean {
+  const o = s.objects[id];
+  return !!o && o.zone === 'battlefield' && o.controller === opponent(s.active) && chars(s, o).types.includes('Planeswalker');
+}
+
+/**
+ * What an attacker deals its combat damage to when unblocked (or past its blockers with trample): the planeswalker
+ * it attacks, or the defending player. Null if it attacked a planeswalker that has since left (CR 506.4c).
+ */
+export function attackedTarget(s: GameState, attacker: ObjId): Target | null {
+  const pw = s.combat?.at?.[attacker];
+  if (pw === undefined) return { kind: 'player', id: opponent(s.active) };
+  const o = s.objects[pw];
+  return o && o.zone === 'battlefield' && chars(s, o).types.includes('Planeswalker') ? { kind: 'object', id: pw } : null;
 }
 
 export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject): boolean {
@@ -1600,13 +1653,14 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
     let power = Number(ao.memory?.damageByToughness) === s.turn ? ac.toughness : ac.power; // Bill the Pony
     if (power <= 0) continue;
     const blockers = c.blocks.filter((b) => b.attacker === a && exists(s, b.blocker, 'battlefield')).map((b) => b.blocker);
+    const attacked = attackedTarget(s, a); // the defending player, or the planeswalker it attacks
     if (!c.blocked.includes(a)) {
-      assignments.push({ source: a, target: { kind: 'player', id: defender }, amount: power });
+      if (attacked) assignments.push({ source: a, target: attacked, amount: power });
       continue;
     }
-    const trample = ac.keywords.has('trample');
+    const trample = ac.keywords.has('trample') && attacked !== null;
     if (!blockers.length) {
-      if (trample) assignments.push({ source: a, target: { kind: 'player', id: defender }, amount: power });
+      if (trample) assignments.push({ source: a, target: attacked!, amount: power });
       continue;
     }
     const lethal = blockers.map((b) => {
@@ -1615,7 +1669,7 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
     });
     const lethalTotal = lethal.reduce((x, y) => x + y, 0);
     const options: Target[] = blockers.map((id) => ({ kind: 'object', id }));
-    if (trample) options.push({ kind: 'player', id: defender });
+    if (trample) options.push(attacked!);
     let split: number[];
     if (blockers.length === 1 && !trample) split = [power];
     else if (blockers.length === 1 && trample && power <= lethalTotal) split = [power, 0];
@@ -1624,7 +1678,7 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
     else if (!trample || power > lethalTotal || blockers.length > 1) {
       // The attacking player divides the damage as they like (trample: only past lethal to the player).
       split = ask<number[]>(s.active, {
-        kind: 'divide', prompt: `Divide ${ac.name}'s ${power} damage${trample ? ' (trample: the rest can go to the player)' : ''}`,
+        kind: 'divide', prompt: `Divide ${ac.name}'s ${power} damage${trample ? ` (trample: the rest can go to ${attacked!.kind === 'player' ? 'the player' : nameOf(s, attacked!.id)})` : ''}`,
         source: a, options, lethal: trample ? [...lethal, 0] : lethal, total: power, mustKillFirst: trample,
       });
     } else split = [power, 0];
@@ -1649,6 +1703,14 @@ function combatDamage(s: GameState, firstStrikeStep: boolean, ask: Ask): void {
 // State-based actions
 
 function checkSBA(s: GameState, ask: Ask): boolean {
+  // An effect that says a player wins the game (Jace, Wielder of Mysteries).
+  const winners = s.players.filter((p) => s.turnFlags[`wins:${p.id}`]).map((p) => p.id);
+  if (winners.length) {
+    s.over = true;
+    s.winner = winners.length === 2 ? null : winners[0];
+    for (const w of winners) log(s, `${s.players[w].name} wins the game`);
+    return true;
+  }
   const losers = s.players.filter((p) => (p.life <= 0 || p.drewFromEmpty) && !s.turnFlags[`cantLose:${p.id}`]).map((p) => p.id);
   if (losers.length) {
     s.over = true;
@@ -1679,6 +1741,8 @@ function checkSBA(s: GameState, ask: Ask): boolean {
   for (const id of s.battlefield) {
     const o = s.objects[id];
     const c = chars(s, o);
+    // A planeswalker with no loyalty is put into its owner's graveyard (CR 704.5i).
+    if (c.types.includes('Planeswalker') && !(o.counters.loyalty > 0)) toGy.add(id);
     if (c.types.includes('Creature')) {
       if (c.toughness <= 0) toGy.add(id);
       else if ((o.damage >= c.toughness || (o.deathtouchDamage && o.damage > 0)) && !c.keywords.has('indestructible')) toGy.add(id);

@@ -113,3 +113,33 @@ describe('fuzz: random decks from the whole cube', () => {
     expect(finished).toBeGreaterThan(GAMES * 0.6);
   });
 });
+
+describe('fuzz: planeswalkers', () => {
+  it('bots play games with planeswalker-heavy decks without crashing', () => {
+    const r0 = mulberry(777);
+    const walkers = allDefs().filter((d) => d.types.includes('Planeswalker') && !d.token).map((d) => d.key);
+    const creatures = allDefs().filter((d) => !d.token && !d.manual && d.types.includes('Creature') && !d.key.startsWith('basic-')).map((d) => d.key);
+    let finished = 0;
+    const GAMES = 12;
+    for (let g = 0; g < GAMES; g++) {
+      const deck = (): string[] => {
+        const ws = [...walkers].sort(() => r0() - 0.5).slice(0, 12);
+        const cs = [...creatures].sort(() => r0() - 0.5).slice(0, 11);
+        return withBasics([...ws, ...cs]);
+      };
+      const decks: [string[], string[]] = [deck(), deck()];
+      const r = mulberry(7000 + g);
+      let s = newGame({ decks, seed: 7000 + g });
+      for (let i = 0; i < 6000 && !s.over; i++) {
+        try {
+          s = randomStep(s, r, 0.3);
+          checkInvariants(s);
+        } catch (e) {
+          throw new Error(`walker game ${g} step ${i}: ${(e as Error).message}\n${s.log.slice(-15).join('\n')}`);
+        }
+      }
+      if (s.over) finished++;
+    }
+    expect(finished).toBeGreaterThan(GAMES * 0.5);
+  });
+});

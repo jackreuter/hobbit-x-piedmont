@@ -3,7 +3,7 @@
 // one step further: an attack is judged against the opponent's best reply among several ways to block.
 // Questions mid-resolution still use the basic bot's answers.
 import { activatedOf } from '../../engine/abilities';
-import { apply, canBlock, type Action } from '../../engine/engine';
+import { apply, canBlock, isAttackablePlaneswalker, type Action } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef } from '../../engine/registry';
 import { obj } from '../../engine/state';
@@ -48,8 +48,16 @@ function attackOptions(s: GameState, p: PlayerId): Action[] {
   for (const id of ids) sets.push(ids.filter((x) => x !== id));
   if (ids.length <= 4) for (let m = 0; m < 1 << ids.length; m++) sets.push(ids.filter((_, i) => m & (1 << i)));
   const seen = new Set<string>();
-  return sets.filter((x) => { const k = [...x].sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; })
-    .map((attackers) => ({ type: 'attack', attackers }));
+  const out: Action[] = [];
+  if (basic?.type === 'attack' && basic.at) { out.push(basic); seen.add(`${[...basic.attackers].sort().join(',')}@${JSON.stringify(basic.at)}`); }
+  out.push(...sets.filter((x) => { const k = [...x].sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((attackers): Action => ({ type: 'attack', attackers })));
+  // Going after each of the opponent's planeswalkers: everything, or one creature at a time.
+  for (const pw of s.battlefield.filter((x) => isAttackablePlaneswalker(s, x))) {
+    out.push({ type: 'attack', attackers: [...ids], at: Object.fromEntries(ids.map((id) => [id, pw])) });
+    for (const id of ids) out.push({ type: 'attack', attackers: [id], at: { [id]: pw } });
+  }
+  return out;
 }
 
 /** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */

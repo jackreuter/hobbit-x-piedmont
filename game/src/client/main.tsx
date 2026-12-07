@@ -8,7 +8,7 @@ import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
 import { VINTAGE_KEYS } from '../cards/vintage';
 import { isBasic } from '../preparation';
-import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/engine';
+import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef } from '../engine/registry';
@@ -376,12 +376,22 @@ interface UIState {
   menu: { id: ObjId; x: number; y: number; from?: { left: number; top: number; width: number; height: number } } | null;
   stackMenu: { id: number; x: number; y: number } | null;
   attackers: ObjId[];
+  /** Attackers sent at a planeswalker (attacker -> planeswalker); the rest attack the player. */
+  attackAt: Record<ObjId, ObjId>;
+  /** The attacker picked last: clicking an opponent's planeswalker sends it there. */
+  lastAttacker: ObjId | null;
   blocks: { blocker: ObjId; attacker: ObjId }[];
   blocker: ObjId | null;
   picked: unknown[]; // selections for a question
   zoneView: { player: PlayerId; zone: 'graveyard' | 'exile' } | null;
 }
-const EMPTY_UI: UIState = { build: null, menu: null, stackMenu: null, attackers: [], blocks: [], blocker: null, picked: [], zoneView: null };
+const EMPTY_UI: UIState = { build: null, menu: null, stackMenu: null, attackers: [], attackAt: {}, lastAttacker: null, blocks: [], blocker: null, picked: [], zoneView: null };
+
+/** The attack to declare from the attackers picked so far (and where each goes). */
+function attackAction(ui: UIState): Action {
+  const at = Object.fromEntries(Object.entries(ui.attackAt).filter(([a]) => ui.attackers.includes(Number(a))));
+  return { type: 'attack', attackers: ui.attackers, ...(Object.keys(at).length ? { at } : {}) };
+}
 
 function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () => void }) {
   const [ui, setUi] = useState<UIState>(EMPTY_UI);
@@ -817,8 +827,18 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (build && clickTarget({ kind: 'object', id })) return;
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
     if (pend?.kind === 'attackers' && pend.options.includes(id)) {
-      const a = ui.attackers.includes(id) ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
-      setUi({ ...ui, attackers: a });
+      const removing = ui.attackers.includes(id);
+      const a = removing ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
+      const attackAt = { ...ui.attackAt };
+      if (removing) delete attackAt[id];
+      setUi({ ...ui, attackers: a, attackAt, lastAttacker: removing ? (a.at(-1) ?? null) : id });
+      return;
+    }
+    // Send the attacker picked last at an opponent's planeswalker (click it again to attack the player instead).
+    if (pend?.kind === 'attackers' && ui.lastAttacker !== null && ui.attackers.includes(ui.lastAttacker) && isAttackablePlaneswalker(s, id)) {
+      const attackAt = { ...ui.attackAt };
+      if (attackAt[ui.lastAttacker] === id) delete attackAt[ui.lastAttacker]; else attackAt[ui.lastAttacker] = id;
+      setUi({ ...ui, attackAt });
       return;
     }
     if (pend?.kind === 'blockers') {
@@ -894,6 +914,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   } else if (pend?.kind === 'attackers') {
     pend.options.forEach((id) => highlight.add(id));
     ui.attackers.forEach((id) => selected.add(id));
+    if (ui.attackers.length) s.battlefield.filter((id) => isAttackablePlaneswalker(s, id)).forEach((id) => highlight.add(id));
   } else if (pend?.kind === 'blockers') {
     pend.options.forEach((id) => highlight.add(id));
     if (ui.blocker !== null) { selected.add(ui.blocker); s.combat?.attackers.forEach((id) => highlight.add(id)); }
@@ -906,6 +927,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   }
   // Attackers step forward as you pick them; they tap when the attack is confirmed.
   const attacking = new Set([...(s.combat?.attackers ?? []), ...(pend?.kind === 'attackers' ? ui.attackers : [])]);
+  // Which planeswalker each attacker goes after, shown on the attacker.
+  const attackAt = new Map<ObjId, string>(Object.entries(pend?.kind === 'attackers' ? ui.attackAt : s.combat?.at ?? {})
+    .filter(([a]) => attacking.has(Number(a)) && s.objects[Number(a)]?.zone === 'battlefield')
+    .map(([a, pw]) => [Number(a), s.objects[pw] ? nameOf(s, pw) : 'a planeswalker']));
   const blockPairs = [...(s.combat?.blocks ?? []), ...(pend?.kind === 'blockers' ? ui.blocks : [])];
   const blockingIds = new Set(blockPairs.map((b) => b.blocker));
   // Center each row of the field on the table itself (not just the space beside the piles), as far
@@ -966,7 +991,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   const showPlayable = !build && canAct(decider) && decider === viewer;
   const playable = useMemo(() => (showPlayable ? playableCards(s, viewer) : new Set<ObjId>()), [s, viewer, showPlayable]);
-  const cardProps: CardProps = { s, highlight, selected, attacking, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
+  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1124,6 +1149,8 @@ interface CardProps {
   highlight: Set<ObjId>;
   selected: Set<ObjId>;
   attacking: Set<ObjId>;
+  /** Attackers going after a planeswalker, with its name. */
+  attackAt?: Map<ObjId, string>;
   blocking: Set<ObjId>;
   onClick: (id: ObjId, e: MouseEvent) => void;
   playerTargets?: Set<PlayerId>;
@@ -1155,6 +1182,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
       <Counters counters={o.counters} />
       {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src={`${ART}summoning-sickness.svg`} alt="Summoning sickness" draggable={false} /></div>}
       {d.partial ? <div class="partial" title={d.partial}>!</div> : d.manual && <div class="partial manual" title={MANUAL_NOTE}>✋</div>}
+      {p.attackAt?.has(id) && <div class="attack-at" title={`Attacking ${p.attackAt.get(id)}`}>⚔ {p.attackAt.get(id)}</div>}
     </div>
   );
 }
@@ -1814,9 +1842,10 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       return (
         <div class="prompt">
           <div class="ptitle">{name}: choose attackers</div>
-          <div class="muted small">Click your highlighted creatures to toggle them.</div>
+          <div class="muted small">Click your highlighted creatures to toggle them.
+            {s.battlefield.some((id) => isAttackablePlaneswalker(s, id)) && ' To attack a planeswalker, click it after picking the creature (click it again to attack the player).'}</div>
           <div class="row">
-            <button class="primary" onClick={() => act(decider, { type: 'attack', attackers: ui.attackers })}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
+            <button class="primary" onClick={() => act(decider, attackAction(ui))}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
             {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options] })}>Select all</button>}
           </div>
         </div>

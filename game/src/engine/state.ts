@@ -54,6 +54,7 @@ const KEYWORD_COUNTERS = new Set(['flying', 'first strike', 'deathtouch', 'lifel
 export function lostAbilities(s: GameState, o: GameObject): boolean {
   if (o.faceDown) return true;
   if (Number(o.memory?.noAbilitiesTurn) === s.turn) return true; // Barrow-Blade: "loses all abilities until end of turn"
+  if (o.memory?.elk !== undefined) return true; // Oko, Thief of Crowns: an Elk for good
   for (const sid of s.battlefield) {
     const src = s.objects[sid];
     const f = getDef(src.def).removesAbilities;
@@ -65,6 +66,7 @@ export function lostAbilities(s: GameState, o: GameObject): boolean {
 /** Timestamp of the latest effect removing all this permanent's abilities. */
 export function abilityRemovalTime(s: GameState, o: GameObject): number {
   let at = Number(o.memory?.noAbilitiesTurn) === s.turn ? Number(o.memory?.noAbilitiesTimestamp ?? 0) : -1;
+  if (o.memory?.elk !== undefined) at = Math.max(at, Number(o.memory.elk));
   for (const id of s.battlefield) {
     const source = s.objects[id];
     if (getDef(source.def).removesAbilities?.(s, source, o)) at = Math.max(at, source.timestamp);
@@ -203,6 +205,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
       if (layer === '7b' && o.memory?.bear && Number(o.memory.bearTimestamp ?? o.timestamp) > abilityRemovalTime(s, o)) effects.push({ timestamp: Number(o.memory.bearTimestamp ?? o.timestamp), apply: () => {
         c.power = c.toughness = s.battlefield.filter(id => s.objects[id].controller === o.controller && chars(s, s.objects[id]).types.includes('Land')).length;
       } });
+      if (layer === '7b' && o.memory?.elk !== undefined) effects.push({ timestamp: Number(o.memory.elk), apply: () => { c.power = c.toughness = 3; } });
       if (layer === '7b' && o.memory?.earthbent) effects.push({ timestamp: Number(o.memory.earthbendTimestamp ?? o.timestamp), apply: () => { c.power = c.toughness = 0; } });
       if (layer === '7b') for (const e of s.effects) if (e.kind === 'basept' && e.objs.includes(o.id)) effects.push({ timestamp: e.timestamp, apply: () => { c.power = e.power; c.toughness = e.toughness; } });
       effects.sort((a, b) => a.timestamp - b.timestamp).forEach(e => e.apply());
@@ -213,6 +216,13 @@ function computeChars(s: GameState, o: GameObject): Chars {
   if (o.memory?.artifactOnly) c.types = ['Artifact'];
   if (o.memory?.bear) { if (!c.types.includes('Creature')) c.types.push('Creature'); if (!c.subtypes.includes('Bear')) c.subtypes.push('Bear'); }
   if (o.memory?.earthbent) { if (!c.types.includes('Creature')) c.types.push('Creature'); }
+  // Oko's +1: "loses all abilities and becomes a green Elk creature with base power and toughness 3/3". It keeps
+  // its other card types (an artifact stays one) but its creature types become Elk.
+  if (o.memory?.elk !== undefined) {
+    if (!c.types.includes('Creature')) c.types.push('Creature');
+    c.subtypes = [...c.subtypes.filter((t) => !CREATURE_TYPES.includes(t)), 'Elk'];
+    c.colors = ['G'];
+  }
   if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
   if (o.memory?.nonlegendary) c.supertypes = c.supertypes.filter((x) => x !== 'Legendary'); // a copy "except it isn't legendary"
   // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).

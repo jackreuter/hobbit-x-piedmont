@@ -49,6 +49,21 @@ export function simpleManaAbilities(text: string): ActivatedDef[] {
   return out;
 }
 
+/**
+ * A manual planeswalker's loyalty abilities ("+1: ...", "−2: ..."): the engine pays the loyalty and enforces the
+ * timing and once-a-turn rule; the ability resolves doing nothing, and players carry out its text by hand.
+ */
+export function manualLoyaltyAbilities(text: string): ActivatedDef[] {
+  const out: ActivatedDef[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^([+−-]?)(\d+): (.+)$/.exec(line.trim());
+    if (!m) continue;
+    const n = Number(m[2]) * (m[1] === '+' ? 1 : m[1] ? -1 : 1);
+    out.push({ text: `${line.trim()} (do this by hand)`, cost: { loyalty: m[1] === '' ? 0 : n }, resolve: () => {} });
+  }
+  return out;
+}
+
 /** "Add {B}{B}{B}." on an instant or sorcery (Dark Ritual): the spell adds the mana when it resolves. */
 function ritual(text: string): CardDef['spell'] | undefined {
   const m = /^Add ((?:\{[WUBRGC]\})+)\.$/.exec(text.trim());
@@ -66,7 +81,7 @@ const CUBE_NAMES = new Map(cube.cards.map((c) => [c.key, c.name]));
 /** A card the engine doesn't automate yet: data, simple mana, starting loyalty; the rest is by hand. */
 export function manualCard(key: string): CardDef {
   const d = DATA[key];
-  const activated = simpleManaAbilities(d.text);
+  const activated = [...simpleManaAbilities(d.text), ...(d.types.includes('Planeswalker') ? manualLoyaltyAbilities(d.text) : [])];
   const instantOrSorcery = d.types.includes('Instant') || d.types.includes('Sorcery');
   const spell = instantOrSorcery ? ritual(d.text) : undefined;
   return card(key, {
@@ -74,7 +89,6 @@ export function manualCard(key: string): CardDef {
     manual: true,
     ...(activated.length ? { activated } : {}),
     ...(spell ? { spell } : {}),
-    ...(d.loyalty !== undefined ? { entersWithCounters: { loyalty: d.loyalty } } : {}),
   });
 }
 

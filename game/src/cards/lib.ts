@@ -38,6 +38,8 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
   return {
     key, colors: d.colors, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
     power: d.power, toughness: d.toughness, text: d.text, image: d.image,
+    // Planeswalkers enter with their printed loyalty (CR 306.5b).
+    ...(d.loyalty !== undefined ? { entersWithCounters: { loyalty: d.loyalty } } : {}),
     ...behaviour,
     adventure,
     keywords: [...(d.keywords as CardDef['keywords'] & object), ...(behaviour.keywords ?? [])],
@@ -74,6 +76,14 @@ export const equipped = (power: number, toughness: number, more?: (c: Chars) => 
 export const cycling = (cost: string): ActivatedDef => ({
   text: `Cycling ${cost}`, zone: 'hand', cost: { mana: cost, discardSelf: true }, cycling: true,
   resolve: (c) => draw(c.s, c.controller),
+});
+
+/**
+ * A loyalty ability: "+1: ...", "−2: ...", "0: ...". The loyalty change is its cost (CR 606.4); the engine lets
+ * it be activated as a sorcery, one loyalty ability per planeswalker each turn (see CostSpec.loyalty).
+ */
+export const loyalty = (n: number, text: string, resolve: (c: Ctx) => void, more: Partial<ActivatedDef> = {}): ActivatedDef => ({
+  text: `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}: ${text}`, cost: { loyalty: n }, resolve, ...more,
 });
 
 export const mana = (...produce: ManaType[]): ActivatedDef => ({

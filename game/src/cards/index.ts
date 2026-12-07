@@ -23,6 +23,7 @@ import './cube1';
 import './cube2';
 import './cube3';
 import './cube4';
+import './vintage/planeswalkers';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

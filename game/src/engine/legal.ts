@@ -4,7 +4,7 @@ import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action }
 import { xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
-import { canBlock } from './engine';
+import { canBlock, isAttackablePlaneswalker } from './engine';
 import { chars, obj } from './state';
 import type { GameState, ObjId, PlayerId, Question, Target } from './types';
 import type { SacrificeSpec, TargetSpec } from './def';
@@ -59,8 +59,13 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     {
       // A random attack, then fallbacks for when it can't be made (Dáin's tax unpaid, a goaded creature left home).
       const goaded = d.options.filter((id) => Number(s.objects[id].memory?.goadUntil) > s.turn);
+      const attackers = sample(d.options, 0, d.options.length, r);
+      // Some attackers go after a random planeswalker the opponent controls.
+      const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
+      const at = walkers.length ? Object.fromEntries(attackers.filter(() => r() < 0.4).map((id) => [id, pick(walkers, r)])) : {};
       return { player: p, actions: [
-        { type: 'attack', attackers: sample(d.options, 0, d.options.length, r) },
+        { type: 'attack', attackers, ...(Object.keys(at).length ? { at } : {}) },
+        { type: 'attack', attackers },
         { type: 'attack', attackers: goaded },
         { type: 'attack', attackers: [] },
       ] };

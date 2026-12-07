@@ -58,6 +58,11 @@ export interface CostSpec {
   addCounter?: { counter: string; count: number };
   /** Tap untapped creatures you control with this much total power (crew). */
   tapPower?: number;
+  /**
+   * A loyalty ability: put (positive) or remove (negative) this many loyalty counters. Loyalty abilities are
+   * activated only as a sorcery and once each turn per permanent (CR 606.3), unless loyaltyAnyTime says otherwise.
+   */
+  loyalty?: number;
 }
 
 export interface ActivatedDef {
@@ -203,6 +208,14 @@ export interface CardDef {
    * Cards from the vintage cube start like this until they're implemented (see CARD_SUPPORT.md).
    */
   manual?: boolean;
+  /** Each opponent can cast spells only any time they could cast a sorcery (Teferi, Time Raveler). */
+  opponentsSorcerySpeed?: boolean;
+  /** Each opponent can't draw more than one card each turn (Narset, Parter of Veils). */
+  limitsOpponentDraws?: boolean;
+  /** If you would draw a card while your library has no cards in it, you win the game instead (Jace, Wielder of Mysteries). */
+  winsDrawingFromEmpty?: boolean;
+  /** Its loyalty abilities may be activated any time you could cast an instant (The Wandering Emperor). */
+  loyaltyAnyTime?: (s: GameState, self: GameObject) => boolean;
 
   /** Instants and sorceries, and the "enchant" target of Auras. */
   spell?: { targetsFor?: (extra: { kicked?: number; x?: number }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
