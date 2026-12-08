@@ -22,6 +22,11 @@ export function draw(s: GameState, p: PlayerId, n = 1): void {
         log(s, `${pl.name} can't draw more than one card this turn`);
         continue;
       }
+      // Hullbreacher: "If an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure."
+      if (!(firstInDrawStep && k === 0)) {
+        const thief = s.battlefield.find((id) => { const x = s.objects[id]; return x.controller !== p && getDef(x.def).stealsOpponentDraws && !lostAbilities(s, x); });
+        if (thief !== undefined) { makeTokens(s, 'token-treasure', s.objects[thief].controller); continue; }
+      }
       if (pl.library.length === 0) {
         // Jace, Wielder of Mysteries: drawing from an empty library wins the game instead.
         if (s.battlefield.some((id) => { const x = s.objects[id]; return x.controller === p && getDef(x.def).winsDrawingFromEmpty && !lostAbilities(s, x); })) {

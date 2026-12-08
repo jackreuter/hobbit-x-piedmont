@@ -40,6 +40,7 @@ import './vintage/transform';
 import './vintage/batch2';
 import './vintage/batch3';
 import './vintage/batch4';
+import './vintage/batch5';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

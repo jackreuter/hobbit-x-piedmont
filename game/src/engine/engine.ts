@@ -998,15 +998,15 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
-  const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!d.escape;
+  const esc = escapeOf(s, o);
+  const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!esc;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
   if (escaping) {
     // Escape's additional cost: exile other cards from your graveyard (the oldest ones).
-    const others = s.players[p].graveyard.slice(0, d.escape!.exile);
-    if (others.length < d.escape!.exile) return 'not enough other cards in your graveyard to escape';
+    const others = s.players[p].graveyard.slice(0, esc!.exile);
+    if (others.length < esc!.exile) return 'not enough other cards in your graveyard to escape';
     for (const id of others) moveObject(s, id, 'exile');
     extra.escaped = 1;
-    if (face.types.some((t) => t === 'Instant' || t === 'Sorcery')) extra.flashback = 1;
   }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
@@ -1398,8 +1398,18 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   const d = getDef(o.def);
   if (d.flashback) return d.flashback;
   if (d.mayhem && s.turnFlags[`discarded:${o.id}`]) return d.mayhem;
-  if (d.escape && s.players[o.owner].graveyard.filter((id) => id !== o.id).length >= d.escape.exile) return d.escape.cost;
+  const esc = escapeOf(s, o);
+  if (esc && s.players[o.owner].graveyard.filter((id) => id !== o.id).length >= esc.exile) return esc.cost;
   return undefined;
+}
+
+/** A card's escape ability: its own, or one granted to nonland cards in your graveyard (Underworld Breach). */
+export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: number } | undefined {
+  const d = getDef(o.def);
+  if (d.escape) return d.escape;
+  if (d.types.includes('Land') || !d.cost) return undefined;
+  const granted = s.battlefield.some((id) => { const x = s.objects[id]; return x.controller === o.owner && getDef(x.def).grantsEscape && !lostAbilities(s, x); });
+  return granted ? { cost: d.cost, exile: 3 } : undefined;
 }
 
 function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][], noDelve = false): ManaCost {

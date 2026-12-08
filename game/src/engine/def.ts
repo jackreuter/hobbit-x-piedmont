@@ -218,6 +218,10 @@ export interface CardDef {
   locksActivations?: (s: GameState, self: GameObject, o: GameObject) => boolean;
   /** As a permanent: a nontoken creature that would enter without being cast is exiled instead (Containment Priest). */
   exilesUncastCreatures?: boolean;
+  /** As a permanent: each nonland card in its controller's graveyard has escape for its mana cost plus exiling three other cards (Underworld Breach). */
+  grantsEscape?: boolean;
+  /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
+  stealsOpponentDraws?: boolean;
   /** As a permanent: these permanents enter tapped (Spider-Woman, Archon of Emeria). */
   makesEnterTapped?: (s: GameState, self: GameObject, entering: GameObject) => boolean;
   /** As a permanent: each player can't cast more than one spell each turn (Archon of Emeria). */

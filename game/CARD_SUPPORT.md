@@ -11,12 +11,12 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 380 | 58 | 102 |
-| All | 1037 | 877 | 58 | 102 |
+| Vintage (Vintage 6 Man Cube) | 540 | 404 | 64 | 72 |
+| All | 1037 | 901 | 64 | 72 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
-| "Name Sticker" Goblin | `unf-107m` | manual | Vintage |  |
+| "Name Sticker" Goblin | `unf-107m` | automated | Vintage |  |
 | Aang, Swift Savior | `tla-204` | partial | Vintage | Airbend lets the owner recast the card for its normal cost (not {2}); spells can’t be airbent; waterbend is paid with mana only. |
 | Abandoned Air Temple | `tla-386` | automated | Vintage |  |
 | Abhorrent Oculus | `pdsk-42p` | manual | Vintage |  |
@@ -53,7 +53,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Armory Automaton | `c16-51` | automated | Hobbit |  |
 | Armory of Iroas | `cmr-299` | automated | Hobbit |  |
 | Armus, Skin of Evil | `trk-91` | automated | Vintage |  |
-| Arwen, Mortal Queen | `ltr-193` | manual | Vintage |  |
+| Arwen, Mortal Queen | `ltr-193` | automated | Vintage |  |
 | Assassin Gauntlet | `acr-12` | automated | Hobbit |  |
 | Atraxa, Grand Unifier | `one-196` | automated | Vintage |  |
 | Attercop | `hob-116` | automated | Hobbit |  |
@@ -74,7 +74,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bard, King of Dale | `hob-144` | automated | Hobbit |  |
 | Bard's Company | `hob-146` | automated | Hobbit |  |
 | Barrow-Blade | `ltr-237` | automated | Hobbit |  |
-| Barrowgoyf | `m3c-102` | manual | Vintage |  |
+| Barrowgoyf | `m3c-102` | automated | Vintage |  |
 | Basalt Monolith | `lea-231` | automated | Vintage |  |
 | Batroc the Leaper | `msc-49` | manual | Vintage |  |
 | Battle-Scarred Goblin | `hoc-192` | automated | Hobbit |  |
@@ -155,7 +155,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Chain of Smog | `ons-132` | partial | Vintage | The discarding player may copy it: do that by hand. |
 | Channel | `lea-188` | manual | Vintage |  |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
-| Chaos Defiler | `40k-110` | manual | Vintage |  |
+| Chaos Defiler | `40k-110` | automated | Vintage |  |
 | Chaos Orb | `30a-528` | manual | Vintage |  |
 | Chatter of the Squirrel | `2xm-157` | automated | Hobbit |  |
 | Chief Warg's Company | `hob-151` | automated | Hobbit |  |
@@ -184,7 +184,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Convolute | `iko-45` | automated | Hobbit |  |
 | Copperline Gorge | `som-225` | automated | Vintage |  |
 | Cori-Steel Cutter | `tdm-103` | automated | Vintage |  |
-| Council's Judgment | `cns-16` | manual | Vintage |  |
+| Council's Judgment | `cns-16` | automated | Vintage |  |
 | Counterspell | `lea-54` | automated | Vintage |  |
 | Courageous Resolve | `ltc-506` | automated | Hobbit |  |
 | Coursers' Accord | `rtr-154` | automated | Hobbit |  |
@@ -217,7 +217,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Daze | `nem-30` | automated | Vintage |  |
 | Deal Broker | `cns-61` | automated | Vintage |  |
 | Death-Greeter's Champion | `moc-30` | automated | Vintage |  |
-| Deathrite Shaman | `rtr-213` | manual | Vintage |  |
+| Deathrite Shaman | `rtr-213` | partial | Vintage | Its mana ability uses the stack here (activate it before you cast). |
 | Deceive the Messenger | `ltr-47` | automated | Hobbit |  |
 | Deep-Cavern Bat | `lci-102` | automated | Vintage |  |
 | Delighted Halfling | `ltr-158` | automated | Vintage |  |
@@ -278,7 +278,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
 | Emrakul, the Aeons Torn | `roe-4` | partial | Vintage | Protection from spells that have one or more colors is by hand. |
 | Emrakul, the Exigent Doom | `fra-1` | automated | Hobbit |  |
-| Emry, Lurker of the Loch | `brc-81` | manual | Vintage |  |
+| Emry, Lurker of the Loch | `brc-81` | automated | Vintage |  |
 | Enchanted River's Grasp | `hob-39` | automated | Hobbit |  |
 | Endurance | `mh2-157` | automated | Vintage |  |
 | Enduring Innocence | `dsk-6` | manual | Vintage |  |
@@ -417,7 +417,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Guardian of the Halls | `hob-127` | automated | Hobbit |  |
 | Guide of Souls | `mh3-29` | manual | Vintage |  |
 | Gundabad Opportunist | `hob-101` | automated | Hobbit |  |
-| Gut, True Soul Zealot | `clb-180` | manual | Vintage |  |
+| Gut, True Soul Zealot | `clb-180` | automated | Vintage |  |
 | Guy in the Chair | `spm-102` | automated | Hobbit |  |
 | H.E.R.B.I.E. Scout Unit | `msh-247` | automated | Hobbit |  |
 | Hallowed Fountain | `dis-174` | automated | Vintage |  |
@@ -438,7 +438,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Host of the Hereafter | `tdm-193` | automated | Hobbit |  |
 | Hot Dog Cart | `spm-164` | automated | Hobbit |  |
 | House Cartographer | `dsk-185` | automated | Hobbit |  |
-| Hullbreacher | `cmr-74` | manual | Vintage |  |
+| Hullbreacher | `cmr-74` | automated | Vintage |  |
 | Humble Naturalist | `iko-160` | automated | Hobbit |  |
 | Hymn to Tourach | `fem-38a` | automated | Vintage |  |
 | Icetill Explorer | `eoe-192` | manual | Vintage |  |
@@ -454,8 +454,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Inscribed Tablet | `dmu-232` | automated | Hobbit |  |
 | Inspiration | `w17-10` | automated | Hobbit |  |
 | Inspiring Vantage | `kld-246` | automated | Vintage |  |
-| Inti, Seneschal of the Sun | `lci-156` | manual | Vintage |  |
-| Invert Polarity | `mh3-190` | manual | Vintage |  |
+| Inti, Seneschal of the Sun | `lci-156` | automated | Vintage |  |
+| Invert Polarity | `mh3-190` | partial | Vintage | You keep the stolen spell’s targets (choosing new ones is by hand). |
 | Invigorating Hot Spring | `neo-223` | automated | Hobbit |  |
 | Iron Hills | `hob-185` | automated | Hobbit |  |
 | Iron Hills Blacksmith | `hob-16` | automated | Hobbit |  |
@@ -515,7 +515,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Life // Death | `apc-130` | manual | Vintage |  |
 | Lightning Bolt | `lea-161` | automated | Vintage |  |
 | Lightning Greaves | `mrd-199` | partial | Vintage | Shroud is modelled as hexproof: you can't target your own equipped creature either. |
-| Lim-Dûl's Vault | `c13-197` | manual | Vintage |  |
+| Lim-Dûl's Vault | `c13-197` | automated | Vintage |  |
 | Lingering Souls | `dka-12` | automated | Vintage |  |
 | Lion Sash | `neo-26` | manual | Vintage |  |
 | Lion's Eye Diamond | `mir-307` | automated | Vintage |  |
@@ -555,11 +555,11 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Marsh Flats | `zen-219` | automated | Vintage |  |
 | Master's Councillors | `hob-47` | automated | Hobbit |  |
 | Mauhúr, Uruk-hai Captain | `ltr-214` | automated | Hobbit |  |
-| Mawloc | `40k-133` | manual | Vintage |  |
+| Mawloc | `40k-133` | automated | Vintage |  |
 | Memnarch, the Warden | `frc-15` | automated | Vintage |  |
 | Memory Jar | `ulg-129` | automated | Vintage |  |
 | Memory Lapse | `hml-32a` | automated | Vintage |  |
-| Metamorphosis Fanatic | `dsc-21` | manual | Vintage |  |
+| Metamorphosis Fanatic | `dsc-21` | partial | Vintage | Miracle is by hand. |
 | Meticulous Archive | `mkm-264` | automated | Vintage |  |
 | Michelangelo, Mutant BFF | `tmt-120` | automated | Hobbit |  |
 | Midnight Snack | `fdn-65` | automated | Hobbit |  |
@@ -629,7 +629,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Nurturing Peatland | `mh1-243` | automated | Vintage |  |
 | Oath of the Grey Host | `ltr-101` | automated | Hobbit |  |
 | Occult Epiphany | `voc-14` | automated | Vintage |  |
-| Ocelot Pride | `mh3-394` | manual | Vintage |  |
+| Ocelot Pride | `mh3-394` | automated | Vintage |  |
 | Óin the Brave | `hob-106` | automated | Hobbit |  |
 | Oko, Thief of Crowns | `eld-197` | automated | Vintage |  |
 | Okoye, Mighty and Adored | `msc-410` | partial | Vintage | Double strike when attacking the monarch is by hand. |
@@ -640,7 +640,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Olórin's Searing Light | `ltc-503` | automated | Hobbit |  |
 | Omen of the Hunt | `cmm-906` | automated | Hobbit |  |
 | Omen of the Sun | `cmm-831` | automated | Hobbit |  |
-| Omnath, Locus of Creation | `znr-232` | manual | Vintage |  |
+| Omnath, Locus of Creation | `znr-232` | automated | Vintage |  |
 | Once Upon a Time | `eld-169` | partial | Vintage | Casting it for free as your first spell of the game is by hand. |
 | Orcish Bowmasters | `ltr-103` | automated | Vintage |  |
 | Orcish Lumberjack | `ice-210` | partial | Vintage | All three mana are one color (choose {R} or {G}); make a mix by hand. |
@@ -658,8 +658,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Pacifism | `msc-575` | automated | Hobbit |  |
 | Painter's Servant | `shm-257` | manual | Vintage |  |
 | Palace Jailer | `cn2-18` | partial | Vintage | If Palace Jailer has left the battlefield when an opponent becomes the monarch, return the exiled creature by hand. |
-| Palantír of Orthanc | `ltr-247` | manual | Vintage |  |
-| Parallax Wave | `nem-17` | manual | Vintage |  |
+| Palantír of Orthanc | `ltr-247` | automated | Vintage |  |
+| Parallax Wave | `nem-17` | automated | Vintage |  |
 | Part in Friendship | `hob-134` | automated | Hobbit |  |
 | Path to Exile | `con-15` | automated | Vintage |  |
 | Patient Instructor | `hob-162` | automated | Hobbit |  |
@@ -667,7 +667,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Pentad Prism | `5dn-143` | manual | Vintage |  |
 | Pest Infestation | `c21-65` | automated | Vintage |  |
 | Phantom General | `ddk-14` | automated | Hobbit |  |
-| Phelia, Exuberant Shepherd | `pmh3-40s` | manual | Vintage |  |
+| Phelia, Exuberant Shepherd | `pmh3-40s` | automated | Vintage |  |
 | Phlage, Titan of Fire's Fury | `mh3-197` | automated | Vintage |  |
 | Phyrexian Metamorph | `2xm-61` | automated | Vintage |  |
 | Pilfer | `fdn-181` | automated | Hobbit |  |
@@ -688,7 +688,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Protector of Gondor | `ltr-25` | automated | Hobbit |  |
 | Psychic Frog | `mh3-199` | automated | Vintage |  |
 | Pyrite Spellbomb | `2xm-283` | automated | Vintage |  |
-| Pyrogoyf | `m3c-111` | manual | Vintage |  |
+| Pyrogoyf | `m3c-111` | automated | Vintage |  |
 | Pyrokinesis | `plst-ddl-32` | automated | Vintage |  |
 | Quantum Riddler | `eoe-72` | partial | Vintage | Drawing one extra while you have one or fewer cards in hand is by hand. Warp isn't offered. |
 | Quarrel | `hob-135` | automated | Hobbit |  |
@@ -721,7 +721,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Reprieve | `ltr-26` | automated | Hobbit, Vintage |  |
 | Restart Sequence | `acr-30` | automated | Hobbit |  |
 | Restless Vinestalk | `woe-261` | manual | Vintage |  |
-| Retrofitter Foundry | `c18-57` | manual | Vintage |  |
+| Retrofitter Foundry | `c18-57` | automated | Vintage |  |
 | Return to Nature | `moc-309` | automated | Hobbit |  |
 | Reverent Howl | `hob-81` | automated | Hobbit |  |
 | Revive the Shire | `ltr-185` | automated | Hobbit |  |
@@ -796,7 +796,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Simian Spirit Guide | `plc-122` | automated | Vintage |  |
 | Sink into Stupor | `mh3-241` | automated | Vintage |  |
 | Sisay's Ring | `cmr-340` | automated | Hobbit |  |
-| Six | `mh3-169` | manual | Vintage |  |
+| Six | `mh3-169` | partial | Vintage | Retrace (casting permanent cards from your graveyard by discarding a land) is by hand. |
 | Skitter of Lizards | `cns-151` | automated | Hobbit |  |
 | Skullclamp | `dst-140` | automated | Vintage |  |
 | Skyclave Apparition | `znr-39` | partial | Vintage | When it leaves, the exiled card's owner gets an X/X blue Illusion (X = its mana value): make it by hand. |
@@ -874,13 +874,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Sylvan Caryatid | `ths-180` | automated | Vintage |  |
 | Sylvan Safekeeper | `jud-133` | automated | Vintage |  |
 | Taiga | `lea-282` | automated | Vintage |  |
-| Tainted Pact | `slc-90` | manual | Vintage |  |
+| Tainted Pact | `slc-90` | automated | Vintage |  |
 | Talisman of Creativity | `mh1-231` | automated | Vintage |  |
 | Talisman of Dominance | `mrd-253` | automated | Vintage |  |
 | Talisman of Progress | `mrd-256` | automated | Vintage |  |
 | Tamiyo, Collector of Tales | `war-220` | manual | Vintage |  |
 | Tamiyo, Inquisitive Student | `mh3-242` | automated | Vintage |  |
-| Tasha Yar, Out of Time | `trk-176` | manual | Vintage |  |
+| Tasha Yar, Out of Time | `trk-176` | automated | Vintage |  |
 | Tear Asunder | `dmu-183` | automated | Vintage |  |
 | Teferi, Hero of Dominaria | `mb2-90` | partial | Vintage | Its ultimate's emblem (whenever you draw a card, exile target permanent an opponent controls) isn't automated yet: track it yourselves with the manual fixes. |
 | Teferi, Time Raveler | `war-221` | automated | Vintage |  |
@@ -938,7 +938,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tidehollow Sculler | `ala-202` | automated | Vintage |  |
 | Tidings of War | `hob-115` | automated | Hobbit |  |
 | Time Spiral | `usg-103` | automated | Vintage |  |
-| Time Vault | `me4-234` | manual | Vintage |  |
+| Time Vault | `me4-234` | partial | Vintage | Skipping a turn to untap it is by hand. |
 | Time Walk | `lea-83` | automated | Vintage |  |
 | Timetwister | `lea-84` | automated | Vintage |  |
 | Tinker | `ulg-45` | automated | Vintage |  |
@@ -950,14 +950,14 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tom Bombadil | `ltr-234` | automated | Hobbit |  |
 | Tom, Bert, and William | `hob-169` | automated | Hobbit |  |
 | Tome Shredder | `stx-117` | automated | Hobbit |  |
-| Torsten, Founder of Benalia | `dmc-47` | manual | Vintage |  |
+| Torsten, Founder of Benalia | `dmc-47` | automated | Vintage |  |
 | Touch the Spirit Realm | `neo-40` | partial | Vintage | Its channel ability is by hand. |
 | Towashi Guide-Bot | `neo-262` | automated | Hobbit |  |
 | Toxic Deluge | `c13-96` | automated | Vintage |  |
 | Track Down | `m21-211` | automated | Hobbit |  |
 | Trading Post | `msc-224` | automated | Hobbit |  |
 | Transguild Promenade | `cmr-499` | automated | Hobbit |  |
-| Transmute Artifact | `atq-14` | manual | Vintage |  |
+| Transmute Artifact | `atq-14` | automated | Vintage |  |
 | Traumatic Critique | `sos-358` | automated | Vintage |  |
 | Traveler's Amulet | `inr-273` | automated | Hobbit |  |
 | Treason of Isengard | `ltr-74` | automated | Hobbit |  |
@@ -979,7 +979,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Underground Mortuary | `mkm-271` | automated | Vintage |  |
 | Underground Sea | `lea-285` | automated | Vintage |  |
 | Undermountain Adventurer | `clb-260` | automated | Vintage |  |
-| Underworld Breach | `thb-161` | manual | Vintage |  |
+| Underworld Breach | `thb-161` | automated | Vintage |  |
 | Unearth | `ulg-72` | automated | Vintage |  |
 | Uneasy Partings | `hob-58` | automated | Hobbit |  |
 | Unexpected Fangs | `iko-102` | automated | Hobbit |  |
@@ -990,12 +990,12 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Upheaval | `ody-113` | automated | Vintage |  |
 | Urborg, Tomb of Yawgmoth | `plst-uma-254` | manual | Vintage |  |
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
-| Ursine Monstrosity | `dsc-36` | manual | Vintage |  |
+| Ursine Monstrosity | `dsc-36` | partial | Vintage | It must attack each combat if able: do that by hand. |
 | Urza, Lord High Artificer | `mh1-75` | partial | Vintage | "Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand. |
 | Urza's Bauble | `me1-170` | automated | Vintage |  |
 | Urza's Saga | `mh2-259` | automated | Vintage |  |
 | Vampiric Tutor | `vis-72` | automated | Vintage |  |
-| Vaultborn Tyrant | `big-20` | manual | Vintage |  |
+| Vaultborn Tyrant | `big-20` | automated | Vintage |  |
 | Velvetwing Butterflies | `hob-30` | automated | Hobbit |  |
 | Venus, Torn Between Worlds | `tmt-136` | automated | Hobbit |  |
 | Verdant Catacombs | `zen-229` | automated | Vintage |  |
