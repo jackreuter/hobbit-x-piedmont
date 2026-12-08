@@ -16,7 +16,7 @@ export type CardType =
 export type Keyword =
   | 'flying' | 'reach' | 'haste' | 'vigilance' | 'defender' | 'deathtouch' | 'lifelink'
   | 'first strike' | 'double strike' | 'trample' | 'menace' | 'hexproof' | 'flash'
-  | 'indestructible' | "can't be countered" | 'shroud';
+  | 'indestructible' | "can't be countered" | 'shroud' | 'infect' | 'shadow';
 
 export type Step =
   | 'untap' | 'upkeep' | 'draw' | 'main1' | 'beginCombat' | 'declareAttackers'
@@ -78,6 +78,10 @@ export interface PlayerState {
   manaPool: Record<ManaType, number>;
   treasurePool?: Partial<Record<ManaType, number>>;
   treasureSpent?: number;
+  /** Energy counters ({E}). */
+  energy?: number;
+  /** Poison counters (ten or more and the player loses). */
+  poison?: number;
   /** Mana symbols spent since the current spell's payment began (for converge and sunburst). */
   colorsSpent?: string;
   landsPlayed: number;

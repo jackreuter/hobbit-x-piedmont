@@ -1742,6 +1742,7 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   if (a.protectionFrom.includes(blocker.controller)) return false;
   if (a.protectionFromColors.length && protectedFrom(s, attacker, blocker.controller, b.colors)) return false;
   if (a.cantBeBlocked || a.keywords.has('unblockable' as never)) return false;
+  if (a.keywords.has('shadow') !== b.keywords.has('shadow')) return false; // shadow blocks and is blocked only by shadow
   if (s.turnFlags.groundCantBlock && !b.keywords.has('flying')) return false; // Fire of Orthanc
   const br = getDef(attacker.def).blockRestriction;
   if (br && !lostAbilities(s, attacker) && !br(s, attacker, blocker)) return false;
@@ -1865,7 +1866,7 @@ function checkSBA(s: GameState, ask: Ask): boolean {
     for (const w of winners) log(s, `${s.players[w].name} wins the game`);
     return true;
   }
-  const losers = s.players.filter((p) => (p.life <= 0 || p.drewFromEmpty) && !s.turnFlags[`cantLose:${p.id}`]).map((p) => p.id);
+  const losers = s.players.filter((p) => (p.life <= 0 || p.drewFromEmpty || (p.poison ?? 0) >= 10) && !s.turnFlags[`cantLose:${p.id}`]).map((p) => p.id);
   if (losers.length) {
     s.over = true;
     s.winner = losers.length === 2 ? null : opponent(losers[0]);

@@ -348,6 +348,9 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     log(s, `${getDef(o.def).name} is exiled instead of entering the battlefield`);
     to = 'exile';
   }
+  // Dauthi Voidwalker: "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it."
+  let voided = false;
+  if (to === 'graveyard' && !o.token && s.battlefield.some((pid) => { const x = s.objects[pid]; return x.controller !== o.owner && getDef(x.def).voidsOpponentGraveyards && !lostAbilities(s, x); })) { to = 'exile'; voided = true; }
   // "If it would die, exile it instead" (Gnashing of Teeth; Head of the Hunt).
   if (from === 'battlefield' && to === 'graveyard' && chars(s, o).types.includes('Creature')) {
     if (o.memory?.exileIfDies === s.turn) to = 'exile';
@@ -403,6 +406,7 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     if (to === 'battlefield' && opts.counters) for (const [key, value] of Object.entries(opts.counters)) n.counters[key] = (n.counters[key] ?? 0) + value;
     if (to === 'battlefield') { n.memory = opts.memory; n.attachedTo = opts.attachedTo ?? null; n.extraSubtypes = opts.extraSubtypes; }
     s.objects[n.id] = n;
+    if (voided) n.counters = { ...n.counters, void: 1 };
     if (to === 'battlefield') {
       try { prepareEntry(s, n); }
       catch (e) {

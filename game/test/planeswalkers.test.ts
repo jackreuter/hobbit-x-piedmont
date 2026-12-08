@@ -1,6 +1,7 @@
 // Planeswalkers: loyalty abilities, damage to loyalty, attacking planeswalkers and the automated vintage walkers.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
+import { manualCard } from '../src/cards/vintage';
 import { getDef } from '../src/engine/registry';
 import { chars, obj } from '../src/engine/state';
 import type { GameState, PlayerId } from '../src/engine/types';
@@ -9,7 +10,7 @@ import { act, fails, passUntil, player, scenario, tgt } from './helpers';
 
 const EMPEROR = 'pneo-42p', WRENN = 'mh1-217', OKO = 'eld-197', KARN = 'dom-1', TEFERI5 = 'mb2-90', TEFERI3 = 'war-221', NARSET = 'war-61';
 const JACE = 'plst-war-54', ELSPETH = 'tdm-11', AJANI = 'fra-242', THEORIST = 'fra-443', DACK = 'cns-42', GRIST = 'mh2-202', MINSC = 'clb-285', TEZZERET = 'eoe-2';
-const KAITO = 'war-169'; // Nissa, Who Shakes the World (still manual)
+const KAITO = 'war-169'; // Nissa, Who Shakes the World
 const BRAINSTORM = 'ice-61', DEMONIC_TUTOR = 'lea-104';
 const BEAR = 'hob-133', BEORN = 'hob-118', SOL_RING = 'lea-269';
 
@@ -54,7 +55,7 @@ describe('loyalty abilities', () => {
     expect(inZone(s, 1, 'graveyard', WRENN)).toBe(true);
   });
   it('a manual planeswalker still gets its loyalty abilities, which only pay loyalty', () => {
-    const d = getDef(KAITO);
+    const d = manualCard(KAITO); // how a planeswalker the engine doesn't automate is defined
     expect(d.manual).toBe(true);
     expect((d.activated ?? []).some((a) => a.cost?.loyalty !== undefined)).toBe(true);
   });

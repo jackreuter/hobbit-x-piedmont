@@ -76,7 +76,12 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
     const t = s.objects[target.id];
     t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
   }
-  if (target.kind === 'player') {
+  const infect = source.keywords.includes('infect');
+  if (target.kind === 'player' && infect) {
+    // Infect: damage to a player gives poison counters instead of causing life loss.
+    s.players[target.id].poison = (s.players[target.id].poison ?? 0) + amount;
+    log(s, `${getDef(source.def).name} gives ${s.players[target.id].name} ${amount} poison counter${amount === 1 ? '' : 's'}`);
+  } else if (target.kind === 'player') {
     if (!s.turnFlags[`noLifeLoss:${target.id}`]) s.players[target.id].life -= amount;
     log(s, `${source.faceDown ? 'Face-down creature' : getDef(source.def).name} deals ${amount} to ${s.players[target.id].name}`);
     if (!s.turnFlags[`noLifeLoss:${target.id}`]) emit(s, { kind: 'lifeLoss', player: target.id, amount });
@@ -89,7 +94,8 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
       const loyalty = o.counters.loyalty ?? 0;
       if (loyalty > 0) o.counters.loyalty = Math.max(0, loyalty - amount);
     }
-    if (types.includes('Creature') || !types.includes('Planeswalker')) {
+    if (infect && types.includes('Creature')) o.counters['-1/-1'] = (o.counters['-1/-1'] ?? 0) + amount; // infect: -1/-1 counters instead of damage
+    else if (types.includes('Creature') || !types.includes('Planeswalker')) {
       o.damage += amount;
       if (source.keywords.includes('deathtouch')) o.deathtouchDamage = true;
     }

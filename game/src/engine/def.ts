@@ -227,6 +227,8 @@ export interface CardDef {
   grantsEscape?: boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
+  /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */
+  voidsOpponentGraveyards?: boolean;
   /** As a permanent: these permanents enter tapped (Spider-Woman, Archon of Emeria). */
   makesEnterTapped?: (s: GameState, self: GameObject, entering: GameObject) => boolean;
   /** As a permanent: each player can't cast more than one spell each turn (Archon of Emeria). */

@@ -11,15 +11,15 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 424 | 81 | 35 |
-| All | 1037 | 921 | 81 | 35 |
+| Vintage (Vintage 6 Man Cube) | 540 | 431 | 95 | 14 |
+| All | 1037 | 928 | 95 | 14 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
 | "Name Sticker" Goblin | `unf-107m` | automated | Vintage |  |
 | Aang, Swift Savior | `tla-204` | partial | Vintage | Airbend lets the owner recast the card for its normal cost (not {2}); spells can’t be airbent; waterbend is paid with mana only. |
 | Abandoned Air Temple | `tla-386` | automated | Vintage |  |
-| Abhorrent Oculus | `pdsk-42p` | manual | Vintage |  |
+| Abhorrent Oculus | `pdsk-42p` | automated | Vintage |  |
 | Abrade | `hou-83` | automated | Vintage |  |
 | Abrupt Decay | `rtr-141` | automated | Vintage |  |
 | Adeline, Resplendent Cathar | `mid-1` | automated | Vintage |  |
@@ -40,7 +40,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ancient Tomb | `tmp-315` | automated | Vintage |  |
 | Andúril, Narsil Reforged | `ltc-491` | automated | Hobbit |  |
 | Animate Dead | `lea-92` | automated | Vintage |  |
-| Anointed Peacekeeper | `dmu-383` | manual | Vintage |  |
+| Anointed Peacekeeper | `dmu-383` | partial | Vintage | The {2} tax on the chosen name is by hand (the name is in the log). |
 | Aragorn, Hornburg Hero | `ltc-492` | automated | Hobbit |  |
 | Aragorn, King of Gondor | `ltc-5` | automated | Vintage |  |
 | Arboreal Alliance | `ltc-497` | automated | Hobbit |  |
@@ -61,7 +61,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Avacyn's Pilgrim | `isd-170` | automated | Vintage |  |
 | Avatar of Burgeoning Echoes | `fra-122` | manual | Vintage |  |
 | Azog, Moria's Ruin | `hob-61` | automated | Hobbit |  |
-| Badgermole Cub | `tla-326` | manual | Vintage |  |
+| Badgermole Cub | `tla-326` | partial | Vintage | The extra {G} when you tap a creature for mana is by hand. |
 | Badlands | `lea-277` | automated | Vintage |  |
 | Bagel and Schmear | `spm-161` | automated | Hobbit |  |
 | Balance | `lea-3` | automated | Vintage |  |
@@ -99,7 +99,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Blast of Genius | `uma-197` | automated | Hobbit |  |
 | Blazemire Verge | `dsk-256` | automated | Vintage |  |
 | Bleachbone Verge | `dft-250` | automated | Vintage |  |
-| Blightsteel Colossus | `mbs-99` | manual | Vintage |  |
+| Blightsteel Colossus | `mbs-99` | partial | Vintage | Its shuffle back into the library happens as a trigger just after it reaches the graveyard. |
 | Blisterspit Gremlin | `iko-108` | automated | Hobbit |  |
 | Blood Crypt | `dis-171` | automated | Vintage |  |
 | Bloodbraid Challenger | `m3c-122` | automated | Vintage |  |
@@ -141,13 +141,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Candelabra of Tawnos | `atq-43` | automated | Vintage |  |
 | Cantankerous Keepers | `hob-122` | automated | Hobbit |  |
 | Capture Sphere | `2x2-42` | automated | Hobbit |  |
-| Carnivorous Cultivator | `fra-100` | manual | Vintage |  |
+| Carnivorous Cultivator | `fra-100` | partial | Vintage | The prepared copy of Enroot is an ability here (it can't be countered as a spell). |
 | Cast Down | `clb-119` | automated | Hobbit |  |
 | Cast into the Fire | `ltr-118` | automated | Hobbit |  |
 | Cathar Commando | `mid-10` | automated | Vintage |  |
 | Cathar's Shield | `emn-192` | automated | Hobbit |  |
 | Cathodion | `2xm-237` | automated | Hobbit |  |
-| Caustic Bronco | `otj-82` | manual | Vintage |  |
+| Caustic Bronco | `otj-82` | partial | Vintage | Saddle is by hand: if it was saddled, the opponent loses the life instead (adjust by hand). |
 | Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
@@ -166,7 +166,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | City of Traitors | `exo-143` | automated | Vintage |  |
 | Clarion Conqueror | `tdm-5` | automated | Vintage |  |
 | Cliffhaven Vampire | `ogw-153` | automated | Hobbit |  |
-| Cloak and Dagger, Entwined | `msh-419` | manual | Vintage |  |
+| Cloak and Dagger, Entwined | `msh-419` | automated | Vintage |  |
 | Coalition Relic | `fut-161` | automated | Vintage |  |
 | Coalition Warbrute | `dmu-118` | automated | Hobbit |  |
 | Coat of Arms | `dds-58` | automated | Hobbit |  |
@@ -211,7 +211,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Dark Ritual | `lea-98` | automated | Vintage |  |
 | Darkslick Shores | `otc-281` | automated | Vintage |  |
 | Darksteel Axe | `2xm-247` | automated | Hobbit |  |
-| Dauthi Voidwalker | `mh2-397` | manual | Vintage |  |
+| Dauthi Voidwalker | `mh2-397` | automated | Vintage |  |
 | Dawnstrike Vanguard | `eoe-10` | automated | Hobbit |  |
 | Daysquad Marshal | `iko-8` | automated | Hobbit |  |
 | Daze | `nem-30` | automated | Vintage |  |
@@ -271,9 +271,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Elvenking's Halls | `hob-182` | automated | Hobbit |  |
 | Elvenking's Harper | `hob-38` | automated | Hobbit |  |
 | Elvish Spirit Guide | `me2-159` | automated | Vintage |  |
-| Embereth Shieldbreaker | `eld-122` | manual | Vintage |  |
+| Embereth Shieldbreaker | `eld-122` | automated | Vintage |  |
 | Emberwilde Captain | `cmr-175` | automated | Vintage |  |
-| Emeritus of Abundance | `sos-339` | manual | Vintage |  |
+| Emeritus of Abundance | `sos-339` | partial | Vintage | The prepared copy of Regrowth is an ability here (it can't be countered as a spell). |
 | Emperor of Bones | `mh3-90` | automated | Vintage |  |
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
 | Emrakul, the Aeons Torn | `roe-4` | partial | Vintage | Protection from spells that have one or more colors is by hand. |
@@ -296,7 +296,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Esika's Chariot | `khm-169` | partial | Vintage | Crew 4 and the attack trigger (copy a token) are by hand. |
 | Esper Sentinel | `mh2-12` | automated | Vintage |  |
 | Essence Scatter | `sos-47` | automated | Hobbit |  |
-| Etali, Primal Conqueror | `mom-137` | manual | Vintage |  |
+| Etali, Primal Conqueror | `mom-137` | partial | Vintage | The exiled spells stay castable for free until end of turn (not only as the ability resolves); transforming costs {9}{G} here (pay 2 life for {G} by hand). |
 | Etched Cornfield | `dsk-258` | automated | Hobbit |  |
 | Eternal Thirst | `jmp-229` | automated | Hobbit |  |
 | Everflowing Chalice | `eoc-137` | automated | Hobbit |  |
@@ -339,7 +339,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Force of Negation | `mh1-52` | automated | Vintage |  |
 | Force of Vigor | `plst-mh1-164` | automated | Vintage |  |
 | Force of Will | `all-28` | automated | Vintage |  |
-| Forensic Gadgeteer | `mkm-57` | manual | Vintage |  |
+| Forensic Gadgeteer | `mkm-57` | partial | Vintage | Its {1} discount on artifacts' activated abilities is by hand. |
 | Formidable Speaker | `ecl-176` | automated | Vintage |  |
 | Forth Eorlingas! | `ltc-139` | automated | Vintage |  |
 | Fracture | `soc-310` | automated | Hobbit |  |
@@ -415,7 +415,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Griselbrand | `phel-106` | automated | Vintage |  |
 | Grist, the Hunger Tide | `mh2-202` | automated | Vintage |  |
 | Guardian of the Halls | `hob-127` | automated | Hobbit |  |
-| Guide of Souls | `mh3-29` | manual | Vintage |  |
+| Guide of Souls | `mh3-29` | partial | Vintage | The Angel creature type is not added. |
 | Gundabad Opportunist | `hob-101` | automated | Hobbit |  |
 | Gut, True Soul Zealot | `clb-180` | automated | Vintage |  |
 | Guy in the Chair | `spm-102` | automated | Hobbit |  |
@@ -478,7 +478,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Kaito, Bane of Nightmares | `dsk-220` | partial | Vintage | Its +1 emblem ("Ninjas you control get +1/+1") is by hand. |
 | Kaldra Compleat | `mh2-227` | automated | Vintage |  |
 | Kami of Whispered Hopes | `soc-273` | automated | Hobbit |  |
-| Kappa Cannoneer | `nec-14` | manual | Vintage |  |
+| Kappa Cannoneer | `nec-14` | partial | Vintage | Improvise (tapping artifacts to help pay) is by hand. |
 | Karai, Future of the Foot | `tmt-151` | automated | Hobbit |  |
 | Karakas | `leg-303` | automated | Vintage |  |
 | Karn, Scion of Urza | `dom-1` | automated | Vintage |  |
@@ -512,7 +512,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Leyline Binding | `dmu-24` | automated | Vintage |  |
 | Leyline Invocation | `stx-136` | automated | Hobbit |  |
 | Library of Alexandria | `arn-76` | automated | Vintage |  |
-| Life // Death | `apc-130` | manual | Vintage |  |
+| Life // Death | `apc-130` | automated | Vintage |  |
 | Lightning Bolt | `lea-161` | automated | Vintage |  |
 | Lightning Greaves | `mrd-199` | partial | Vintage | Shroud is modelled as hexproof: you can't target your own equipped creature either. |
 | Lim-Dûl's Vault | `c13-197` | automated | Vintage |  |
@@ -599,7 +599,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mox Pearl | `lea-263` | automated | Vintage |  |
 | Mox Ruby | `lea-264` | automated | Vintage |  |
 | Mox Sapphire | `lea-265` | automated | Vintage |  |
-| Multiversal Passage | `spm-180` | manual | Vintage |  |
+| Multiversal Passage | `spm-180` | partial | Vintage | It taps for any color: spend only the chosen basic land type's color. |
 | Murder | `dsk-110` | automated | Hobbit |  |
 | Murky Sewer | `dsk-263` | automated | Hobbit |  |
 | My Precious | `hob-176` | automated | Hobbit |  |
@@ -607,7 +607,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mystic Confluence | `c15-14` | automated | Vintage |  |
 | Mystic Monastery | `trc-543` | automated | Hobbit |  |
 | Mystical Tutor | `mir-80` | automated | Vintage |  |
-| Nadu, Winged Wisdom | `mh3-193` | manual | Vintage |  |
+| Nadu, Winged Wisdom | `mh3-193` | automated | Vintage |  |
 | Naomi, Pillar of Order | `neo-229` | automated | Hobbit |  |
 | Narset, Parter of Veils | `war-61` | automated | Vintage |  |
 | Nasty End | `ltr-99` | automated | Hobbit |  |
@@ -619,7 +619,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Night's Whisper | `5dn-55` | automated | Vintage |  |
 | Nightblade Brigade | `tdm-85` | automated | Hobbit |  |
 | Nighthowl Pursuer | `hob-78` | automated | Hobbit |  |
-| Nissa, Who Shakes the World | `war-169` | manual | Vintage |  |
+| Nissa, Who Shakes the World | `war-169` | partial | Vintage | The extra {G} from tapping Forests, the animated land's vigilance, and the −8 emblem (lands have indestructible) are by hand. |
 | No More Lies | `mkm-221` | automated | Vintage |  |
 | Noble Hierarch | `con-87` | automated | Vintage |  |
 | Nog, Ambitious Cadet | `trk-249` | manual | Vintage |  |
@@ -896,7 +896,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Eagles Are Coming! | `hob-12` | automated | Hobbit |  |
 | The Earth King | `tla-172` | automated | Hobbit |  |
 | The Echoverse Fulcrum | `fra-169` | automated | Vintage |  |
-| The Fantasticar | `msc-433` | manual | Vintage |  |
+| The Fantasticar | `msc-433` | automated | Vintage |  |
 | The Great Goblin | `hob-158` | automated | Hobbit |  |
 | The Legend of Roku | `tla-145` | automated | Vintage |  |
 | The Lonely Mountain | `hob-187` | automated | Hobbit |  |
@@ -988,7 +988,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Unruly Mob | `mid-40` | automated | Hobbit |  |
 | Unsummon | `fra-46` | automated | Hobbit |  |
 | Upheaval | `ody-113` | automated | Vintage |  |
-| Urborg, Tomb of Yawgmoth | `plst-uma-254` | manual | Vintage |  |
+| Urborg, Tomb of Yawgmoth | `plst-uma-254` | partial | Vintage | Other lands become Swamps, but tapping them for {B} that way is by hand. |
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
 | Ursine Monstrosity | `dsc-36` | partial | Vintage | It must attack each combat if able: do that by hand. |
 | Urza, Lord High Artificer | `mh1-75` | partial | Vintage | "Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand. |
@@ -1051,5 +1051,5 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
 | Zero, Incorporeal Sensate | `trk-258` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |
-| Zirda, the Dawnwaker | `iko-233` | manual | Vintage |  |
+| Zirda, the Dawnwaker | `iko-233` | partial | Vintage | Companion and the {2} discount on activated abilities are by hand. |
 | Zuran Orb | `ice-350` | automated | Vintage |  |
