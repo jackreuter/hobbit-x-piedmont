@@ -227,9 +227,9 @@ export const BATCH3: CardDef[] = [
     }, { targets: [{ ...T.creature(), min: 0, max: 1 }] })],
   }),
   vintageCard('usg-171', { // Yawgmoth's Will
-    partial: 'Only the cards in your graveyard as it resolves become playable, and only cards cast or played that way are exiled.',
+    // The engine reads turnFlags yawgWill:<player>: graveyardCost() (play from your graveyard) and moveObject (exiled instead).
     spell: { resolve: (c) => {
-      for (const id of c.s.players[c.controller].graveyard) if (id !== c.item?.obj) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: true });
+      c.s.turnFlags[`yawgWill:${c.controller}`] = true;
       log(c.s, `${c.s.players[c.controller].name} may play cards from their graveyard this turn`);
     } },
   }),

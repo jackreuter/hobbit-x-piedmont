@@ -108,7 +108,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
           else { const t = randomTargets(s, bd.spell?.targets ?? [], p, id, r, true); if (t) actions.push({ type: 'cast', card: id, back: true, targets: t }); }
         }
         if (def.types.includes('Land')) {
-          if (o.zone !== 'graveyard' || graveyardPermit(s, p, o) !== undefined) actions.push({ type: 'playLand', card: id });
+          if (o.zone !== 'graveyard' || graveyardPermit(s, p, o) !== undefined || graveyardCost(s, o) !== undefined) actions.push({ type: 'playLand', card: id });
           continue;
         }
         // Try the card's different ways of being cast: its Adventure, kicked, an X, an alternative cost.

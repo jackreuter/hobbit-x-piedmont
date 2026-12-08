@@ -60,7 +60,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined || fromTop;
   if (playable) {
     if (d.types.includes('Land')) {
-      if (o.zone !== 'graveyard' || gyPermit !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
+      if (o.zone !== 'graveyard' || gyPermit !== undefined || graveyardCost(s, o) !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
       const esc = o.zone === 'graveyard' ? escapeOf(s, o) : undefined;
       const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : retrace ? 'retrace, discarding a land card' : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';

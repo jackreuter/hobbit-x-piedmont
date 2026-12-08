@@ -318,4 +318,17 @@ describe('vintage batch 11', () => {
     expect(s.players[0].life).toBe(17);
     expect(s.players[0].manaPool.C).toBe(3);
   });
+
+  it("Yawgmoth's Will: play lands and cast spells from your graveyard this turn; cards going there are exiled", () => {
+    let s = scenario({ p0: { battlefield: [SWAMP, SWAMP, SWAMP, MOUNTAIN], hand: ['usg-171', BEAR], graveyard: [BOLT, FOREST] } });
+    s = settle(cast(s, 0, 'usg-171'));
+    expect(inZone(s, 0, 'exile', 'usg-171')).toBe(true); // Will itself is exiled
+    s = settle(cast(s, 0, BOLT, { targets: [[player(1)]] }, 'graveyard'));
+    expect(s.players[1].life).toBe(17);
+    expect(inZone(s, 0, 'exile', BOLT)).toBe(true);
+    s = settle(act(s, 0, { type: 'playLand', card: find(s, 0, 'graveyard', FOREST) }));
+    expect(on(s, 0, FOREST)).toBeDefined();
+    discard(s, s.players[0].hand[0]);
+    expect(inZone(s, 0, 'exile', BEAR)).toBe(true);
+  });
 });

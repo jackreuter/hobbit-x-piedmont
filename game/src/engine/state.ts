@@ -375,6 +375,11 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     log(s, `${getDef(o.def).name} is exiled instead of entering the battlefield`);
     to = 'exile';
   }
+  // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn, exile that card instead."
+  if (to === 'graveyard' && !o.token && s.turnFlags[`yawgWill:${o.owner}`] && !getDef(o.def).shufflesInsteadOfGraveyard) {
+    log(s, `${getDef(o.def).name} is exiled instead (Yawgmoth's Will)`);
+    to = 'exile';
+  }
   // Blightsteel Colossus: "If it would be put into a graveyard from anywhere, shuffle it into its owner's library instead."
   const shuffledIn = to === 'graveyard' && !o.token && !!getDef(o.def).shufflesInsteadOfGraveyard;
   if (shuffledIn) { to = 'library'; log(s, `${getDef(o.def).name} is shuffled into its owner's library instead`); }

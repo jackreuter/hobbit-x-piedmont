@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 528 | 10 | 2 |
-| All | 1037 | 1025 | 10 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 529 | 9 | 2 |
+| All | 1037 | 1026 | 9 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -1047,7 +1047,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Wrath of God | `lea-45` | automated | Vintage |  |
 | Wrenn and Six | `mh1-217` | automated | Vintage |  |
 | Xander's Lounge | `snc-260` | automated | Vintage |  |
-| Yawgmoth's Will | `usg-171` | partial | Vintage | Only the cards in your graveyard as it resolves become playable, and only cards cast or played that way are exiled. |
+| Yawgmoth's Will | `usg-171` | automated | Vintage |  |
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
 | Zero, Incorporeal Sensate | `trk-258` | automated | Vintage |  |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |

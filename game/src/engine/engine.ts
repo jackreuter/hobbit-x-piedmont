@@ -1611,6 +1611,8 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   if (d.mayhem && s.turnFlags[`discarded:${o.id}`]) return d.mayhem;
   const esc = escapeOf(s, o);
   if (esc && s.players[o.owner].graveyard.filter((id) => id !== o.id).length >= esc.exile) return esc.cost;
+  // Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard" (their normal costs).
+  if (s.turnFlags[`yawgWill:${o.owner}`]) return d.cost ?? '';
   return undefined;
 }
 
