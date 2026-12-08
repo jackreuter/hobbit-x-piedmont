@@ -1,13 +1,15 @@
-// Emblems (rule 114): Dack Fayden, Teferi, Tezzeret, Kaito and Nissa.
+// Emblems (rule 114): Dack Fayden, Teferi, Tezzeret, Kaito, Nissa and Wrenn and Six; and retrace (Six, Wrenn and Six).
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { draw } from '../src/engine/effects';
 import { chars, giveEmblem } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, player, settle, tgt } from './cardkit';
-import { passUntil, scenario } from './helpers';
+import { menuFor } from '../src/client/logic';
+import { apply } from '../src/engine/engine';
+import { find, passUntil, scenario } from './helpers';
 
-const [BEAR, BOLT, ORB, SOL_RING, SHINOBI, KAITO] = ['hob-133', 'lea-161', '30a-528', 'lea-269', 'mh1-199', 'dsk-220'];
+const [BEAR, BOLT, ORB, SOL_RING, SHINOBI, KAITO, SIX] = ['hob-133', 'lea-161', '30a-528', 'lea-269', 'mh1-199', 'dsk-220', 'mh3-169'];
 const [MOUNTAIN, FOREST] = ['basic-mountain', 'basic-forest'];
 const pick = (id: number) => (q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === id)] : defaultAnswer(q));
 
@@ -77,5 +79,33 @@ describe('emblems', () => {
     s = passUntil(s, (x) => x.turn > start + 1, 400, true);
     expect(s.players[0].emblems).toHaveLength(1);
     expect(chars(s, s.objects[on(s, 0, SHINOBI)]).power).toBe(6);
+  });
+
+  it('Six: on your turn, cast a permanent card from your graveyard by discarding a land card', () => {
+    let s = scenario({ p0: { battlefield: [SIX, FOREST, FOREST, FOREST, FOREST, FOREST], hand: [MOUNTAIN], graveyard: [BEAR] } });
+    const bear = s.players[0].graveyard[0];
+    const land = s.players[0].hand[0];
+    expect(menuFor(s, 0, bear).some((m) => m.label.includes('retrace, discarding a land card'))).toBe(true);
+    expect(apply(s, 0, { type: 'cast', card: bear }).error).toBeDefined(); // the discard is required
+    s = settle(cast(s, 0, BEAR, { sacrifice: [land] }, 'graveyard'));
+    expect(on(s, 0, BEAR)).toBeDefined();
+    expect(inZone(s, 0, 'graveyard', MOUNTAIN)).toBe(true);
+    expect(s.players[0].hand).toHaveLength(0);
+  });
+
+  it("Six doesn't give lands or instants retrace", () => {
+    const s = scenario({ p0: { battlefield: [SIX, MOUNTAIN, MOUNTAIN], hand: [FOREST], graveyard: [BOLT, MOUNTAIN] } });
+    const [bolt, mountain] = s.players[0].graveyard;
+    expect(menuFor(s, 0, bolt).filter((m) => m.group === 'cast')).toEqual([]);
+    expect(menuFor(s, 0, mountain).filter((m) => m.group === 'cast')).toEqual([]);
+  });
+
+  it("Wrenn and Six's emblem: instants and sorceries in your graveyard have retrace, and go back to the graveyard", () => {
+    let s = scenario({ p0: { battlefield: [MOUNTAIN], hand: [FOREST], graveyard: [BOLT] } });
+    giveEmblem(s, 0, 'emblem-wrenn-and-six');
+    s = settle(cast(s, 0, BOLT, { sacrifice: [find(s, 0, 'hand', FOREST)], targets: [[player(1)]] }, 'graveyard'));
+    expect(s.players[1].life).toBe(17);
+    expect(inZone(s, 0, 'graveyard', BOLT)).toBe(true);
+    expect(inZone(s, 0, 'graveyard', FOREST)).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf } from '../engine/abilities';
-import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, targetCandidates, type Action } from '../engine/engine';
+import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
 import { manaValue, parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
@@ -53,7 +53,8 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   if (o.faceDown && o.controller === p && o.zone === 'battlefield' && d.types.includes('Creature')) items.push({ group: 'ability', label: `Turn face up ${d.cost ?? '{0}'}`, build: newBuild('Turn face up', { type: 'turnFaceUp', card: id }, id, []) });
   const permitted = (o.zone === 'exile' || o.zone === 'graveyard') && s.mayPlay.some((m) => m.id === id && m.player === p && m.untilTurn >= s.turn);
   const gyPermit = o.zone === 'graveyard' && !permitted ? graveyardPermit(s, p, o) : undefined;
-  const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) ?? (gyPermit !== undefined ? d.cost ?? '' : undefined) : undefined;
+  const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) ?? (gyPermit !== undefined || retraceOf(s, p, o) ? d.cost ?? '' : undefined) : undefined;
+  const retrace = fromGraveyard !== undefined && retracing(s, p, o);
   const fromTop = o.zone === 'library' && libraryTopPermit(s, p, o) !== undefined; // Bolas's Citadel
   const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined || fromTop;
   if (playable) {
@@ -61,14 +62,14 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
       if (o.zone !== 'graveyard' || gyPermit !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
       const esc = o.zone === 'graveyard' ? escapeOf(s, o) : undefined;
-      const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
+      const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : retrace ? 'retrace, discarding a land card' : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
       const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];
       const xs = xCount(d.cost) ? Array.from({ length: Math.min(9, manaSources(s, p) + 1) }, (_, i) => i).filter((x) => x > 0) : [undefined];
       for (const x of xs) {
         const xl = x !== undefined ? ` with X = ${x}` : '';
-        variants.push({ label: `Cast${how}${xl}`, extra: x !== undefined ? { x } : {}, sac: d.additionalCost?.sacrifice });
+        variants.push({ label: `Cast${how}${xl}`, extra: x !== undefined ? { x } : {}, sac: retrace ? RETRACE_DISCARD : d.additionalCost?.sacrifice });
         if (d.kicker && fromGraveyard === undefined) {
           const kicks = d.kicker.x ? Math.min(9, manaSources(s, p)) : d.kicker.multi ? 3 : 1;
           for (let k = 1; k <= kicks; k++) {

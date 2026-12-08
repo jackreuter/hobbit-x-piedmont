@@ -1,4 +1,4 @@
-import { crewPower } from './state';
+import { crewPower, emblemObject } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import { spellParts, spellTargets } from './spells';
@@ -875,7 +875,7 @@ function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
   if (o.zone === 'library') return libraryTopPermit(s, p, o) !== undefined;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
-  if (o.zone === 'graveyard') return o.owner === p && (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined);
+  if (o.zone === 'graveyard') return o.owner === p && (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined || retraceOf(s, p, o));
   return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn
     && (m.whileControls === undefined || (s.objects[m.whileControls]?.zone === 'battlefield' && s.objects[m.whileControls].controller === p)));
 }
@@ -1026,7 +1026,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (a.x !== undefined && (!Number.isInteger(a.x) || a.x < 0 || a.x > 30)) return 'choose a value for X';
   const cost = castCost(s, p, d, a, targets);
   const sac = a.sacrifice ?? [];
-  const serr = validateSacrifice(s, p, alt?.sacrifice ?? (alt?.skipAdditional ? undefined : face.additionalCost?.sacrifice), sac, o.id);
+  const retrace = retracing(s, p, o); // its land discard replaces any other additional sacrifice here
+  const serr = validateSacrifice(s, p, retrace ? RETRACE_DISCARD : alt?.sacrifice ?? (alt?.skipAdditional ? undefined : face.additionalCost?.sacrifice), sac, o.id);
   if (serr) return serr;
   const returned = a.returned ?? [];
   const rerr = validateSacrifice(s, p, alt?.returnPermanent, returned, o.id);
@@ -1074,7 +1075,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (fromGraveyard && !permit && graveyardCost(s, o) === undefined) useGraveyardPermit(s, p, o);
   const esc = escapeOf(s, o);
   const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!esc;
-  if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
+  if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; if (retrace) extra.retraced = 1; }
   if (escaping) {
     // Escape's additional cost: exile other cards from your graveyard (the oldest ones).
     const others = s.players[p].graveyard.slice(0, esc!.exile);
@@ -1111,7 +1112,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const life = (alt?.life ?? 0) + 2 * phyrexian + citadelLife;
   if (life) { loseLife(s, p, life); log(s, `${s.players[p].name} pays ${life} life`); }
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
-  const how = fromTop ? ` from the top of their library, paying ${citadelLife} life` : a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
+  const how = fromTop ? ` from the top of their library, paying ${citadelLife} life` : a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : extra.retraced ? ' with retrace' : d.flashback ? ' with flashback' : d.mayhem ? ' with mayhem' : ' from their graveyard') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
@@ -1501,6 +1502,22 @@ function useGraveyardPermit(s: GameState, p: PlayerId, o: GameObject): void {
   if (id !== undefined && getDef(s.objects[id].def).graveyardPermission?.oncePerTurn) s.turnFlags[`gyPermit:${id}`] = true;
 }
 
+/** Retrace's additional cost: discard a land card. */
+export const RETRACE_DISCARD: SacrificeSpec = { count: 1, zone: 'hand', prompt: 'Retrace: discard a land card', filter: (_s, o) => getDef(o.def).types.includes('Land') };
+
+/** Does a permanent p controls, or one of p's emblems, give this card in p's graveyard retrace? */
+export function retraceOf(s: GameState, p: PlayerId, o: GameObject): boolean {
+  if (o.zone !== 'graveyard' || o.owner !== p || getDef(o.def).types.includes('Land') || !getDef(o.def).cost) return false;
+  if (s.battlefield.some((id) => { const x = s.objects[id]; const g = getDef(x.def).grantsRetrace; return !!g && x.controller === p && !lostAbilities(s, x) && g(s, x, o); })) return true;
+  return (s.players[p].emblems ?? []).some((em) => getDef(em.def).grantsRetrace?.(s, emblemObject(p, em), o));
+}
+
+/** Is casting this graveyard card a retrace (retrace applies and no other way to cast it from there does)? */
+export function retracing(s: GameState, p: PlayerId, o: GameObject): boolean {
+  return o.zone === 'graveyard' && !s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)
+    && graveyardCost(s, o) === undefined && graveyardPermit(s, p, o) === undefined && retraceOf(s, p, o);
+}
+
 /** A card's escape ability: its own, or one granted to nonland cards in your graveyard (Underworld Breach). */
 export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: number } | undefined {
   const d = getDef(o.def);
@@ -1515,7 +1532,7 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
   const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
   const base = o?.zone === 'library' ? '' // Bolas's Citadel: life instead of the mana cost
     : a.adventure ? d.adventure?.cost
-    : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o) ?? (graveyardPermit(s, p, o) !== undefined ? d.cost : undefined)
+    : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o) ?? (graveyardPermit(s, p, o) !== undefined || retraceOf(s, p, o) ? d.cost : undefined)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
     : d.cost;
   const free = o?.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.free);

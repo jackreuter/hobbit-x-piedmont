@@ -404,7 +404,7 @@ export const BATCH5: CardDef[] = [
     } },
   }),
   vintageCard('mh3-169', { // Six
-    partial: 'Retrace (casting permanent cards from your graveyard by discarding a land) is by hand.',
+    grantsRetrace: (s, self, card) => s.active === self.controller && getDef(card.def).types.some((t) => ['Artifact', 'Creature', 'Enchantment', 'Planeswalker', 'Battle'].includes(t)) && !getDef(card.def).types.includes('Land'),
     triggers: [attacksSelf('Whenever Six attacks, mill three cards. You may put a land card from among them into your hand.', (c) => {
       const lands = mill(c.s, c.controller, 3).filter((id) => exists(c.s, id, 'graveyard') && hasType(c.s.objects[id], 'Land'));
       if (!lands.length) return;

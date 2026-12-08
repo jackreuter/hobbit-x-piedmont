@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 444 | 94 | 2 |
-| All | 1037 | 941 | 94 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 446 | 92 | 2 |
+| All | 1037 | 943 | 92 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -796,7 +796,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Simian Spirit Guide | `plc-122` | automated | Vintage |  |
 | Sink into Stupor | `mh3-241` | automated | Vintage |  |
 | Sisay's Ring | `cmr-340` | automated | Hobbit |  |
-| Six | `mh3-169` | partial | Vintage | Retrace (casting permanent cards from your graveyard by discarding a land) is by hand. |
+| Six | `mh3-169` | automated | Vintage |  |
 | Skitter of Lizards | `cns-151` | automated | Hobbit |  |
 | Skullclamp | `dst-140` | automated | Vintage |  |
 | Skyclave Apparition | `znr-39` | partial | Vintage | When it leaves, the exiled card's owner gets an X/X blue Illusion (X = its mana value): make it by hand. |
@@ -1045,7 +1045,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Worldspine Wurm | `rtr-140` | automated | Vintage |  |
 | Wose Pathfinder | `ltr-190` | automated | Hobbit |  |
 | Wrath of God | `lea-45` | automated | Vintage |  |
-| Wrenn and Six | `mh1-217` | partial | Vintage | Its ultimate's emblem (instants and sorceries in your graveyard have retrace) isn't automated yet: track it yourselves with the manual fixes. |
+| Wrenn and Six | `mh1-217` | automated | Vintage |  |
 | Xander's Lounge | `snc-260` | automated | Vintage |  |
 | Yawgmoth's Will | `usg-171` | partial | Vintage | Only the cards in your graveyard as it resolves become playable, and only cards cast or played that way are exiled. |
 | Zagoth Triome | `iko-259` | automated | Vintage |  |

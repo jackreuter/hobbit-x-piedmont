@@ -234,6 +234,11 @@ export interface CardDef {
   graveyardPermission?: { allows: (s: GameState, self: GameObject, card: GameObject) => boolean; oncePerTurn?: boolean; yourTurnOnly?: boolean };
   /** As a permanent: each nonland card in its controller's graveyard has escape for its mana cost plus exiling three other cards (Underworld Breach). */
   grantsEscape?: boolean;
+  /**
+   * Retrace for cards in its controller's graveyard that match (Six; Wrenn and Six's emblem): they may be cast from
+   * there by discarding a land card in addition to their other costs. Works from a permanent or an emblem.
+   */
+  grantsRetrace?: (s: GameState, self: GameObject, card: GameObject) => boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

@@ -1,7 +1,6 @@
 // Vintage cube planeswalkers. Loyalty costs, timing and once-a-turn are the engine's (CostSpec.loyalty); these
-// definitions add what each ability does. Emblems are in emblems.ts (giveEmblem); Wrenn and Six's (retrace) isn't
-// modelled yet: it pays its loyalty and says so in the log, and its `partial` note tells players to track it.
-import type { CardDef, Ctx } from '../../engine/def';
+// definitions add what each ability does. Their emblems are in emblems.ts (giveEmblem).
+import type { CardDef } from '../../engine/def';
 import {
   addCounters, atNextEndStep, changeController, chooseAndDiscard, creaturesOf, dealDamage, destroy, discard, draw, exile, firstObj,
   firstPlayer, gainLife, grant, loseLife, makeTokens, pump, queueAbility, sacrifice, T, untap,
@@ -15,8 +14,6 @@ import {
 } from '../lib';
 
 const isType = (s: GameState, o: GameObject, ...types: string[]) => chars(s, o).types.some((t) => types.includes(t));
-const emblem = (c: Ctx, text: string) => log(c.s, `${c.s.players[c.controller].name} gets an emblem: "${text}" (not automated: track it yourselves)`);
-const EMBLEM_NOTE = (what: string) => `Its ultimate's emblem (${what}) isn't automated yet: track it yourselves with the manual fixes.`;
 
 export const PLANESWALKER_TOKENS: CardDef[] = [
   {
@@ -97,14 +94,13 @@ export const PLANESWALKERS: CardDef[] = [
     ],
   }),
   card('mh1-217', { // Wrenn and Six
-    partial: EMBLEM_NOTE('instants and sorceries in your graveyard have retrace'),
     activated: [
       loyalty(1, 'Return up to one target land card from your graveyard to your hand.', (c) => {
         const id = firstObj(c);
         if (id !== undefined) moveObject(c.s, id, 'hand');
       }, { targets: [TT.upTo(TT.cardInGraveyard('Up to one target land card in your graveyard', (_s, o, ctl) => o.owner === ctl && hasType(o, 'Land')))] }),
       loyalty(-1, 'Wrenn and Six deals 1 damage to any target.', (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 1); }, { targets: [TT.any()] }),
-      loyalty(-7, 'You get an emblem with "Instant and sorcery cards in your graveyard have retrace."', (c) => emblem(c, 'Instant and sorcery cards in your graveyard have retrace.')),
+      loyalty(-7, 'You get an emblem with "Instant and sorcery cards in your graveyard have retrace."', (c) => giveEmblem(c.s, c.controller, 'emblem-wrenn-and-six')),
     ],
   }),
   card('eld-197', { // Oko, Thief of Crowns

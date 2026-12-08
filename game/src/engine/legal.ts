@@ -1,6 +1,6 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, graveyardCost, graveyardPermit, libraryTopPermit, possibleBlockers, targetCandidates, type Action } from './engine';
+import { apply, graveyardCost, graveyardPermit, libraryTopPermit, possibleBlockers, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from './engine';
 import { parseCost, xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
@@ -94,7 +94,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
       const playable = [
         ...s.players[p].hand,
         ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
-        ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
+        ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined || retraceOf(s, p, s.objects[id]))),
         ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
       ];
       for (const id of playable) {
@@ -113,7 +113,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const specs = (!adventure ? def.spell?.targetsFor?.({ kicked }) : undefined) ?? (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
         const t = randomTargets(s, specs, p, id, r);
         const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
-        const sacrifice = sacFor(altDef?.sacrifice ?? (altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice), id);
+        const sacrifice = sacFor(retracing(s, p, o) ? RETRACE_DISCARD : altDef?.sacrifice ?? (altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice), id);
         const returned = sacFor(altDef?.returnPermanent, id);
         if (!t || sacrifice === null || returned === null) continue;
         const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;

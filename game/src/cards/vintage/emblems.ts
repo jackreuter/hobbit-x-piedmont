@@ -3,7 +3,7 @@
 // the game (emit() and chars() read them). Its `text` is what the client shows.
 import type { CardDef } from '../../engine/def';
 import { changeController, firstObj } from '../../engine/effects';
-import { register } from '../../engine/registry';
+import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, moveObject, nameOf } from '../../engine/state';
 import { artifactYouControl, isCreatureObj, robotCounters } from '../lib';
 
@@ -38,6 +38,9 @@ export const EMBLEMS: CardDef[] = [
       on: (_s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller,
       targets: [artifactYouControl()],
       resolve: (c) => robotCounters(c.s, firstObj(c)) }],
+  }),
+  emblem('emblem-wrenn-and-six', 'Wrenn and Six emblem', 'Instant and sorcery cards in your graveyard have retrace. (You may cast them from your graveyard by discarding a land card in addition to paying their other costs.)', {
+    grantsRetrace: (_s, _self, card) => getDef(card.def).types.some((t) => t === 'Instant' || t === 'Sorcery'),
   }),
   emblem('emblem-kaito', 'Kaito, Bane of Nightmares emblem', 'Ninjas you control get +1/+1.', {
     statics: [{ text: 'Ninjas you control get +1/+1.', layer: '7c',
