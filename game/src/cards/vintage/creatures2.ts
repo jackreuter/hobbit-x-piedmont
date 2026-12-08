@@ -94,7 +94,7 @@ export const CREATURES2: CardDef[] = [
   vintageCard('stx-306', { // Sedgemoor Witch
     statics: [{ text: 'Ward—Pay 3 life.', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardLife = 3; } }],
     triggers: [{ text: 'Magecraft — Whenever you cast or copy an instant or sorcery spell, create a 1/1 black and green Pest creature token with "When this token dies, you gain 1 life."',
-      on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && e.types.some((t) => t === 'Instant' || t === 'Sorcery'),
+      on: (_s, e, self) => (e.kind === 'cast' || e.kind === 'copy') && e.controller === self.controller && e.types.some((t) => t === 'Instant' || t === 'Sorcery'),
       resolve: (c) => void makeTokens(c.s, 'token-pest', c.controller) }],
   }),
   vintageCard('dsk-136', { // Fear of Missing Out

@@ -1399,6 +1399,7 @@ export function copyStackItem(c: Ctx, it: StackItem, controller: PlayerId, opts:
     });
   }
   s.stack.push(copy);
+  emit(s, { kind: 'copy', stackId: copy.id, controller, types: d.types });
   log(s, `${s.players[controller].name} copies ${name}${d.types.some((t) => t !== 'Instant' && t !== 'Sorcery') ? ' (the copy will be a token)' : ''}`);
   return copy.id;
 }

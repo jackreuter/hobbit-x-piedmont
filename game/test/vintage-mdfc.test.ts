@@ -92,6 +92,21 @@ describe('copies offered as a spell resolves', () => {
   });
 });
 
+describe('the Chain of Smog combo', () => {
+  it('Witherbloom Apprentice + Chain of Smog on yourself: magecraft triggers for the cast and every copy', () => {
+    let s = scenario({ p0: { battlefield: ['plst-stx-247', SWAMP, SWAMP], hand: [SMOG] } });
+    let copies = 0;
+    s = settle(cast(s, 0, SMOG, { targets: [[player(0)]] }), Array(40).fill((q: Question) => {
+      if (q.kind === 'option' && /Copy Chain of Smog/.test(q.prompt)) return copies++ < 3 ? 1 : 0;
+      if (q.kind === 'yesno') return false; // keep targeting yourself
+      return defaultAnswer(q);
+    }), 200);
+    expect(copies).toBe(4); // asked after the spell and each of the three copies
+    expect(s.players[1].life).toBe(16); // the cast and three copies
+    expect(s.players[0].life).toBe(24);
+  });
+});
+
 describe('incubate and saddle', () => {
   it('Sunfall incubates: an Incubator token with counters that transforms for {2} into a Phyrexian artifact creature', () => {
     let s = scenario({ p0: { battlefield: [...Array(5).fill(PLAINS), MOUNTAIN, MOUNTAIN], hand: ['mom-40'] }, p1: { battlefield: [BEAR, BEAR] } });

@@ -198,6 +198,7 @@ export type GameEvent =
   | { kind: 'exert'; source: Snapshot; controller: PlayerId }
   | { kind: 'chapterResolved'; source: Snapshot; controller: PlayerId; final: boolean }
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
+  | { kind: 'copy'; stackId: number; controller: PlayerId; types: CardType[] } // a spell was copied (magecraft: "cast or copy")
   | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[]; manaValue?: number; manaSpent?: number; treasureSpent?: number }
   | { kind: 'attacks'; attacker: ObjId; controller: PlayerId; /** The planeswalker it attacks (else the player). */ at?: ObjId }
   | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number; attackerSnapshots?: Snapshot[] }

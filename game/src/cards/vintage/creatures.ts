@@ -219,7 +219,7 @@ export const CREATURES: CardDef[] = [
     ],
   }),
   vintageCard('bro-223', { triggers: [{ text: 'Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token.', on: youCast(noncreatureCast), resolve: (c) => void makeTokens(c.s, 'token-soldier-artifact', c.controller) }] }), // Third Path Iconoclast
-  vintageCard('plst-stx-247', { triggers: [{ text: 'Magecraft — Whenever you cast an instant or sorcery spell, each opponent loses 1 life and you gain 1 life.', on: youCast((_s, e) => e.types.includes('Instant') || e.types.includes('Sorcery')), resolve: (c) => { loseLife(c.s, opponent(c.controller), 1); gainLife(c.s, c.controller, 1); } }] }), // Witherbloom Apprentice
+  vintageCard('plst-stx-247', { triggers: [{ text: 'Magecraft — Whenever you cast or copy an instant or sorcery spell, each opponent loses 1 life and you gain 1 life.', on: (_s, e, self) => (e.kind === 'cast' || e.kind === 'copy') && e.controller === self.controller && e.types.some((t) => t === 'Instant' || t === 'Sorcery'), resolve: (c) => { loseLife(c.s, opponent(c.controller), 1); gainLife(c.s, c.controller, 1); } }] }), // Witherbloom Apprentice
   vintageCard('tla-109', { triggers: [{ text: 'Whenever a player casts a noncreature spell, they lose 2 life.', on: (_s, e) => e.kind === 'cast' && !e.types.includes('Creature'), resolve: (c) => { if (c.event?.kind === 'cast') loseLife(c.s, c.event.controller, 2); } }] }), // Mai, Scornful Striker
   vintageCard('dmu-107', { // Sheoldred, the Apocalypse
     triggers: [
