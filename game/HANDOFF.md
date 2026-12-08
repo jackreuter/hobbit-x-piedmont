@@ -3,6 +3,8 @@
 Context for picking this work up in a new session. Architecture details are in `README.md`; this file is
 about where things stand, how the owner likes to work, and the traps.
 
+> Working on the vintage cube (branch `vintage-cube`)? Start with [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
+
 ## What this is
 
 - A deterministic Magic rules engine for the cards in the Hobbit Cube, plus a Preact client and a Cloudflare

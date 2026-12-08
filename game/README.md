@@ -80,7 +80,8 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
   manual. `npm run support` regenerates it; `test/support.test.ts` fails when it's stale.
 - **Importing a deck**: Deck → "Paste a deck list (CubeCobra)…" in the lobby. `src/deck-import.ts` reads CubeCobra's
   export formats (plain/MTGO text, Arena, XMage, Forge, MTGO .dek, Cockatrice); the sideboard becomes the draft pool for
-  the preparation table, and basics are added up to 40. The Worker checks the deck against that pool.
+  the preparation table, and a short list gets basics added up to 40 (not if it has a conspiracy). The Worker checks the
+  deck against that pool. A deck that isn't 40 cards gets a warning but can still be confirmed (Advantageous Proclamation).
 - **Planeswalkers.** Loyalty abilities are `loyalty(n, text, resolve)` in `src/cards/lib.ts`; the engine charges the
   loyalty and enforces once per turn at sorcery speed (`loyaltyAnyTime` for The Wandering Emperor). Damage to a
   planeswalker removes loyalty and one with none goes to the graveyard. Attackers can be sent at a planeswalker
@@ -98,7 +99,8 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
   the venture resolves. 🗝️ and 🏰 in the UI.
 - **Extra turns** (`s.extraTurns`, Time Walk).
 - `npm run test:fuzz` includes random games with decks of the automated vintage cards.
-- Not yet: transforming double-faced cards, companions and conspiracies, emblems; bots only play the preset Hobbit decks.
+- Not yet: companions, conspiracies (manual) and emblems; abilities on the stack can't be targeted.
+- Status, conventions and next steps for this work: [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
 
 ## Playing against a bot
 
