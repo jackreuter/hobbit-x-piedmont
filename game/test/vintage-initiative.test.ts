@@ -61,4 +61,29 @@ describe('the initiative', () => {
     s = advance(s, (x) => x.active === 1);
     expect(count(s, 0, 'token-faerie-dragon')).toBe(1);
   });
+  it('only one player has it: taking it moves it, and only the holder ventures at upkeep', () => {
+    const lands = Array(6).fill('basic-mountain');
+    const lib = Array(20).fill('basic-mountain');
+    let s = scenario({ p0: { battlefield: lands, hand: ['clb-167'], library: lib }, p1: { battlefield: lands, hand: ['clb-167'], library: lib } });
+    s = settle(cast(s, 0, 'clb-167'));
+    expect(s.initiative).toBe(0);
+    s = advance(s, (x) => x.active === 1 && x.step === 'main1');
+    s = settle(cast(s, 1, 'clb-167'));
+    expect(s.initiative).toBe(1);
+    const room0 = s.undercity?.[0];
+    s = advance(s, (x) => x.active === 0 && x.step === 'main1');
+    expect(s.initiative).toBe(1);
+    expect(s.undercity?.[0]).toBe(room0); // p0 didn't venture: they no longer have it
+  });
+  it('taking it twice in a turn ventures twice (combat damage, then an initiative creature)', () => {
+    let s = scenario({ p0: { battlefield: [BEAR, ...Array(4).fill('basic-forest'), 'basic-mountain'], hand: ['clb-167'], library: Array(20).fill(PLAINS) } });
+    s.initiative = 1;
+    s = act(passUntil(s, (x) => x.pending?.kind === 'attackers'), 0, { type: 'attack', attackers: [on(s, 0, BEAR)] });
+    s = advance(s, (x) => x.step === 'main2');
+    expect(s.initiative).toBe(0);
+    expect(s.undercity?.[0]).toBe(0); // Secret Entrance
+    s = settle(cast(s, 0, 'clb-167'));
+    expect(s.initiative).toBe(0);
+    expect(s.undercity?.[0]).toBeGreaterThan(0); // ventured again, to the next room
+  });
 });

@@ -241,13 +241,12 @@ export class GameRoom extends DurableObject<Env> {
       return json({ seat: meta.seats[0] });
     }
     if (url.pathname === '/cancel' && req.method === 'POST') {
-      if (!(await this.load())) return json({ error: 'no such waiting room' }, 404);
-      if (this.meta!.opts || this.sess || this.meta!.over) return json({ error: 'Only waiting rooms can be cancelled.' }, 409);
-      if (this.connected().some(Boolean)) return json({ error: 'Someone is in this room. Wait until both players have left.' }, 409);
-      this.meta!.cancelled = true;
-      await this.ctx.storage.put('meta', this.meta);
-      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
-      await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
+      // Close a game from the lobby: a waiting room, or a game in progress that nobody is in (a bot
+      // doesn't count). Its record is saved first, like a finished game's.
+      if (!(await this.load())) return json({ error: 'no such game' }, 404);
+      if (this.connected().some(Boolean)) return json({ error: 'Someone is in this game. Wait until the players have left.' }, 409);
+      if (this.sess) { try { await this.logGame(true); } catch { /* logging is best-effort */ } }
+      await this.cancelNow();
       return json({ ok: true });
     }
     if (url.pathname === '/log' && req.method === 'POST') {

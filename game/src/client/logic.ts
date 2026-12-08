@@ -343,6 +343,19 @@ export function ptOf(s: GameState, id: ObjId): { power: number; toughness: numbe
 // ---------- hints ----------
 
 /** Cards p could play right now (hand, or exile with permission), tried with the first legal choices. */
+/**
+ * A card in p's graveyard that can be cast or activated from there at all (flashback, escape, retrace,
+ * a graveyard permission, or an ability like Seasoned Pyromancer's), whether or not it's affordable now.
+ */
+export function usableFromGraveyard(s: GameState, p: PlayerId, id: ObjId): boolean {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'graveyard' || o.owner !== p) return false;
+  try {
+    if (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined || retraceOf(s, p, o)) return true;
+    return activatedOf(s, o).some(({ ab }) => ab.zone === 'graveyard');
+  } catch { return false; }
+}
+
 export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   const s = withAutoPay(state);
   const out = new Set<ObjId>();
@@ -350,7 +363,7 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   const ids = [
     ...s.players[p].hand,
     ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
-    ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
+    ...s.players[p].graveyard.filter((id) => usableFromGraveyard(s, p, id)),
     ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
     ...(s.players[p].companion ?? []), // its {3} special action
   ];
@@ -358,7 +371,7 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
     if (!s.objects[id]) continue;
     // Try each way of casting it with the first legal choices.
     for (const m of menuFor(s, p, id)) {
-      if ((m.group !== 'cast' && !(m.group === 'ability' && s.objects[id].zone === 'companion')) || !m.build) continue;
+      if ((m.group !== 'cast' && !(m.group === 'ability' && (s.objects[id].zone === 'companion' || s.objects[id].zone === 'graveyard'))) || !m.build) continue;
       const b = m.build;
       try {
         const targets = b.specs.map((sp) => targetCandidates(s, sp, p, id, [], b.action.type === 'cast').slice(0, sp.min ?? 1));

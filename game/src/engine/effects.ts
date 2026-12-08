@@ -147,8 +147,9 @@ export function ventureUndercity(s: GameState, p: PlayerId): void {
 /** "You take the initiative": you get it (if you didn't have it) and venture into the Undercity (CR 725.2). */
 export function takeInitiative(s: GameState, p: PlayerId): void {
   if (s.initiative !== p) {
+    const from = s.initiative;
     s.initiative = p;
-    log(s, `${s.players[p].name} takes the initiative`);
+    log(s, `${s.players[p].name} takes the initiative${from !== undefined ? ` from ${s.players[from].name}` : ''}`);
     emit(s, { kind: 'initiative', player: p });
   }
   ventureUndercity(s, p);
@@ -159,8 +160,9 @@ export const completedDungeon = (s: GameState, p: PlayerId) => (s.dungeonsComple
 /** "You become the monarch." */
 export function becomeMonarch(s: GameState, p: PlayerId): void {
   if (s.monarch === p) return;
+  const from = s.monarch;
   s.monarch = p;
-  log(s, `${s.players[p].name} becomes the monarch`);
+  log(s, `${s.players[p].name} becomes the monarch${from !== undefined ? ` (${s.players[from].name} no longer is)` : ''}`);
   emit(s, { kind: 'monarch', player: p });
 }
 

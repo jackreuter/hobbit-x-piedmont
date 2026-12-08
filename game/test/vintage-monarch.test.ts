@@ -19,6 +19,15 @@ describe('vintage monarch', () => {
     const t = settle(passUntil(s, (x) => x.active === 1, 200, true));
     expect(t.players[0].hand.length).toBe(before + 1);
   });
+  it('there is only one monarch: becoming it takes it from the other player', () => {
+    let s = scenario();
+    becomeMonarch(s, 0);
+    becomeMonarch(s, 1);
+    expect(s.monarch).toBe(1);
+    const before = s.players[0].hand.length;
+    s = settle(passUntil(s, (x) => x.active === 1, 200, true));
+    expect(s.players[0].hand.length).toBe(before); // p0 no longer draws for it
+  });
   it('combat damage to the monarch steals it', () => {
     let s = scenario({ p0: { battlefield: [BEAR] } });
     becomeMonarch(s, 1);

@@ -128,3 +128,16 @@ describe('saved decks', () => {
     expect(deckText({ main: ['lea-83', 'basic-island', 'basic-island'], side: ['lea-232'] })).toMatch(/^1 Time Walk\n2 Island\n\nSideboard\n1 Black Lotus$/);
   });
 });
+
+describe('graveyard highlight', () => {
+  it('marks cards usable from the graveyard (an ability like Seasoned Pyromancer\'s), not others', async () => {
+    const { usableFromGraveyard } = await import('../src/client/logic');
+    const { scenario } = await import('./helpers');
+    const s = scenario({ p0: { graveyard: ['mh1-145', 'lea-161', 'dka-87'] } });
+    const [pyro, bolt, looting] = s.players[0].graveyard;
+    expect(usableFromGraveyard(s, 0, looting)).toBe(true); // flashback
+    expect(usableFromGraveyard(s, 0, pyro)).toBe(true);
+    expect(usableFromGraveyard(s, 0, bolt)).toBe(false);
+    expect(usableFromGraveyard(s, 1, pyro)).toBe(false); // only your own graveyard
+  });
+});

@@ -19,7 +19,7 @@ import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, T
 import { activatedOf, manaColorsOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
-  buildCandidates, buildNeed, skippableStep, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
+  buildCandidates, buildNeed, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
@@ -377,7 +377,7 @@ function Setup() {
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
-                  {g.status === 'open' && people === 0 && <button class="tiny" disabled={busy} onClick={() => cancelRoom(g.id)}>Cancel lobby</button>}
+                  {people === 0 && <button class="tiny" disabled={busy} title="Remove this game from the lobby" onClick={() => (g.status === 'open' || confirm('Close this game? It ends here and leaves the lobby.')) && cancelRoom(g.id)}>{g.status === 'open' ? 'Cancel lobby' : 'Close game'}</button>}
                   {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
@@ -557,14 +557,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     for (const d of allDefs()) if (d.image) new Image().src = d.image;
     new Image().src = 'https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
   }, []);
-  // Keyboard: Space/Enter = the prompt's main button, Esc = cancel.
+  // Keyboard: Space/Enter = the prompt's main button, Esc = cancel, Z = undo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() !== 'z') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts alone
       if (e.key === 'Escape') { setUi(EMPTY_UI); cancelRef.current(); return; }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undoRef.current();
         return;
@@ -598,7 +598,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     return true;
   };
   const override = (o: Override) => act(viewer, { type: 'override', override: o });
-  // Ctrl/⌘+Z: undo your own mana tap instantly; anything bigger needs the other player's OK.
+  // Z: undo your own mana tap instantly; anything bigger needs the other player's OK.
   const quickUndo = () => {
     const me = ctl.seat ?? decider;
     if (ctl.canFreeUndo(me)) { ctl.freeUndo(me); return; }
@@ -1424,7 +1424,7 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
         {shown.length ? shown.map((id) => (
           <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
             onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
+            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
@@ -1452,7 +1452,7 @@ function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: Playe
         {ids.map((id, i) => (
           <div key={id} class="pv-item" style={{ zIndex: i + 1 }}
             onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
+            <MiniPileCard s={s} id={id} cls={`${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
           </div>
         ))}
       </div>
@@ -1498,7 +1498,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful, onChanne
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <LifeTotal life={pl.life} />
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.monarch === p ? <span class="monarch" title="The monarch: draws a card at the beginning of their end step">👑</span> : null}{s.initiative === p ? <span class="monarch" title="Has the initiative: ventures into the Undercity at their upkeep">🗝️</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="monarch" title={`Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰</span> : null}{onChannel && s.turnFlags[`channel:${p}`] ? <button type="button" class="companion-chip channel-chip" title="Channel: until end of turn, pay 1 life to add {C}" onClick={(e) => { e.stopPropagation(); onChannel(); }}>1 life → {'{C}'}</button> : null}{(pl.companion ?? []).map((id) => s.objects[id] && <button key={id} type="button" class={`companion-chip ${cardProps.playable?.has(id) ? 'playable' : ''}`} title={`Companion: ${getDef(s.objects[id].def).name}. {3}: put it into your hand (as a sorcery).`} onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as unknown as MouseEvent); }} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}>{getDef(s.objects[id].def).name}</button>)}{(pl.emblems ?? []).map((em) => <span key={em.id} class="monarch emblem" title={`Emblem (${getDef(em.def).name.replace(/ emblem$/, '')}): ${getDef(em.def).text ?? ''}`}>🎖️</span>)}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{s.active === p && s.dayNight ? <span class="monarch" title={s.dayNight === 'day' ? 'Day: if the active player casts no spells this turn, it becomes night' : 'Night: if the active player casts two or more spells this turn, it becomes day'}>{s.dayNight === 'day' ? '☀️' : '🌙'}</span> : null}<span class="hand-count" title={`${pl.hand.length} ${pl.hand.length === 1 ? 'card' : 'cards'} in hand`}>✋{pl.hand.length}</span></div>
+        <div class="pname">{pl.name}{s.monarch === p ? <span class="status-chip" title="The monarch: draws a card at the beginning of their end step. Only one player is the monarch.">👑 Monarch</span> : null}{s.initiative === p ? <span class="status-chip" title="Has the initiative: ventures into the Undercity at their upkeep. Only one player has it.">🗝️ Initiative</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="dungeon-progress" title={`Dungeon progress (not the initiative). Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰{s.undercity?.[p] !== undefined ? s.undercity[p]! + 1 : '✓'}</span> : null}{onChannel && s.turnFlags[`channel:${p}`] ? <button type="button" class="companion-chip channel-chip" title="Channel: until end of turn, pay 1 life to add {C}" onClick={(e) => { e.stopPropagation(); onChannel(); }}>1 life → {'{C}'}</button> : null}{(pl.companion ?? []).map((id) => s.objects[id] && <button key={id} type="button" class={`companion-chip ${cardProps.playable?.has(id) ? 'playable' : ''}`} title={`Companion: ${getDef(s.objects[id].def).name}. {3}: put it into your hand (as a sorcery).`} onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as unknown as MouseEvent); }} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}>{getDef(s.objects[id].def).name}</button>)}{(pl.emblems ?? []).map((em) => <span key={em.id} class="monarch emblem" title={`Emblem (${getDef(em.def).name.replace(/ emblem$/, '')}): ${getDef(em.def).text ?? ''}`}>🎖️</span>)}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{s.active === p && s.dayNight ? <span class="monarch" title={s.dayNight === 'day' ? 'Day: if the active player casts no spells this turn, it becomes night' : 'Night: if the active player casts two or more spells this turn, it becomes day'}>{s.dayNight === 'day' ? '☀️' : '🌙'}</span> : null}<span class="hand-count" title={`${pl.hand.length} ${pl.hand.length === 1 ? 'card' : 'cards'} in hand`}>✋{pl.hand.length}</span></div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful?.(k) ? 'spendable' : ''}`}
@@ -1556,8 +1556,8 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
     },
     onPointerCancel: () => { drag.current = null; setGhost(null); },
   } : {};
-  // A new card in hand (a draw): after it flies in from the library, it rises into view and glows
-  // for a moment, so draws don't go unnoticed in the half-hidden fan.
+  // A new card in hand (a draw): after it flies in from the library, it bobs up a little and glows
+  // briefly, so draws don't go unnoticed in the half-hidden fan.
   const seen = useRef<Set<ObjId> | null>(null);
   useLayoutEffect(() => {
     const prev = seen.current;
@@ -1568,14 +1568,9 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
       if (prev.has(id)) continue;
       const el = fan.current.querySelector<HTMLElement>(`.fan-card[data-key="${id}"] .card`);
       if (!el) continue;
-      const delay = 600 + 150 * k++;
-      el.animate([
-        { transform: 'none' },
-        { transform: 'translateY(-50%) scale(1.08)', offset: 0.2 },
-        { transform: 'translateY(-50%) scale(1.08)', offset: 0.75 },
-        { transform: 'none' },
-      ], { duration: 1700, delay, easing: 'ease-in-out' });
-      setTimeout(() => { el.classList.add('just-drawn'); setTimeout(() => el.classList.remove('just-drawn'), 1700); }, delay);
+      const delay = 550 + 100 * k++; // once the flight from the library has landed
+      el.animate([{ transform: 'none' }, { transform: 'translateY(-16%)' }, { transform: 'none' }], { duration: 450, delay, easing: 'ease-out' });
+      setTimeout(() => { el.classList.add('just-drawn'); setTimeout(() => el.classList.remove('just-drawn'), 900); }, delay);
     }
   }, [ids.join(',')]);
   const mid = (n - 1) / 2;
@@ -1707,7 +1702,10 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const lib = s.players[owner].library.filter((id) => s.objects[id]);
+  // Cards you can choose come first (sorted by name), then the rest of the library.
+  const all = s.players[owner].library.filter((id) => s.objects[id]);
+  const byName = (a: ObjId, b: ObjId) => getDef(s.objects[a].def).name.localeCompare(getDef(s.objects[b].def).name);
+  const lib = [...all.filter((id) => q.options.includes(id)).sort(byName), ...all.filter((id) => !q.options.includes(id)).sort(byName)];
   // The window takes up to 94% × 92% of the screen; its title and button row take ~110px.
   const { lw, per } = libraryLayout(lib.length, Math.min(size.w * 0.94, 1400) - 40, size.h * 0.92 - 110);
   const cols = Array.from({ length: Math.ceil(lib.length / per) }, (_, i) => lib.slice(i * per, (i + 1) * per));

@@ -676,8 +676,11 @@ button.mana { min-width: 34px; }
 .hand-fan .fan-card.dragging { opacity: .35; }
 .hand-drag-ghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -60%) rotate(-3deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); }
 .hand-drag-ghost img { width: 100%; display: block; border-radius: 6px; }
-/* A card just drawn glows while it rises into view. */
-.card.just-drawn { box-shadow: 0 0 0 3px var(--gold), 0 0 22px 6px rgba(240, 200, 90, .8) !important; z-index: 60; }
+/* A card just drawn glows briefly. */
+.card.just-drawn { animation: drawn-glow .9s ease-out; }
+@keyframes drawn-glow { from { box-shadow: 0 0 0 2px var(--gold), 0 0 14px 3px rgba(240, 200, 90, .75); } to { box-shadow: 0 0 0 0 transparent; } }
+/* A graveyard card you can cast or activate from there: a soft gold glow (green when you can do it right now). */
+.card.pile.gy-usable:not(.playable) { box-shadow: 0 0 0 2px rgba(166, 124, 30, .8), 0 0 9px rgba(240, 200, 90, .55); }
 
 /* The player badges: compact, so they don't cover the table. Empty mana types are hidden. */
 .player-badge { width: auto; gap: 6px; padding: 2px 9px 2px 5px; border-radius: 9px; }
@@ -690,3 +693,6 @@ button.mana { min-width: 34px; }
 .player-badge .mana-sym.zero { display: none; }
 .player-badge .mana-sym { font-size: 13px; }
 .player-badge .mana-sym i { width: 15px; height: 15px; }
+/* Who holds the monarch / the initiative (one player at most), and each player's own dungeon progress. */
+.status-chip { font: 700 11px var(--label); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 35%, var(--page)); border: 1px solid var(--gold); white-space: nowrap; }
+.dungeon-progress { font: 600 11px var(--label); color: var(--ink-soft); opacity: .75; }
