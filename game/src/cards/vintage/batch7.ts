@@ -1,11 +1,12 @@
 // Vintage cube cards, batch 7: converge and sunburst, divided damage, escalate, and assorted artifacts and lands.
+import { activatedOf, manaColorsOf } from '../../engine/abilities';
 import type { CardDef, Ctx, ModeDef } from '../../engine/def';
 import { addCounters, addMana, atNextEndStep, dealDamage, discard, draw, firstObj, gainLife, loseLife, makeTokens, pump, sacrifice, T } from '../../engine/effects';
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
 import { animate, chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
-import type { ObjId, PlayerId } from '../../engine/types';
+import type { ManaType, ObjId, PlayerId } from '../../engine/types';
 import { etb, hasSubtype, hasType, isCreatureObj, srcSnap, TT } from '../lib';
 import { chooseModes } from './modal';
 import { vintageCard } from './index';
@@ -110,9 +111,13 @@ export const BATCH7: CardDef[] = [
     } },
   }),
   vintageCard('vis-137', { // Squandered Resources
-    partial: 'It adds any color (choose one the sacrificed land could make).',
     activated: [{ text: 'Sacrifice a land: Add one mana of any type the sacrificed land could produce.',
-      cost: { sacrifice: { count: 1, prompt: 'Sacrifice a land', filter: (s, o) => chars(s, o).types.includes('Land') } }, mana: { produce: 'any' } }],
+      cost: { sacrifice: { count: 1, prompt: 'Sacrifice a land', filter: (s, o) => chars(s, o).types.includes('Land') } },
+      // Before a land is chosen (menus), what any of your lands could make.
+      mana: { produce: ['W', 'U', 'B', 'R', 'G', 'C'], colors: (s, self, sacrificed) => {
+        const lands = sacrificed.length ? sacrificed : s.battlefield.filter((id) => s.objects[id].controller === self.controller && id !== self.id && chars(s, s.objects[id]).types.includes('Land'));
+        return [...new Set(lands.flatMap((id) => activatedOf(s, s.objects[id]).flatMap(({ ab }) => (ab.mana ? (ab.mana.fixed ? Object.keys(ab.mana.fixed) as ManaType[] : manaColorsOf(s, ab, s.objects[id])) : []))))];
+      } } }],
   }),
   vintageCard('mh3-215', { // Arena of Glory
     partial: 'The haste for a creature spell paid with its exert mana is by hand.',

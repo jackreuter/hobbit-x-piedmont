@@ -438,7 +438,18 @@ export const MISC: CardDef[] = [
     } },
   }),
   vintageCard('mh1-75', { // Urza, Lord High Artificer
-    partial: '"Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand.',
+    activated: [
+      { text: 'Tap an untapped artifact you control: Add {U}.', cost: { tapOther: { count: 1, prompt: 'Tap an untapped artifact you control', filter: (s, o) => !o.tapped && chars(s, o).types.includes('Artifact') } }, mana: { produce: ['U'] } },
+      { text: '{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.', cost: { mana: '{5}' },
+        resolve: (c) => {
+          const lib = c.s.players[c.controller].library;
+          shuffle(c.s, lib);
+          const top = lib[0];
+          if (top === undefined) return;
+          const n = moveObject(c.s, top, 'exile');
+          if (n !== null) { c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: c.s.turn, free: true }); log(c.s, `Urza exiles ${getDef(c.s.objects[n].def).name}: it may be played free this turn`); }
+        } },
+    ],
     triggers: [etb('When Urza enters, create a 0/0 colorless Construct artifact creature token with "This token gets +1/+1 for each artifact you control."', (c) => void makeTokens(c.s, 'token-construct-urza', c.controller))],
   }),
 

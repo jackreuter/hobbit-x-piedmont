@@ -7,7 +7,7 @@ import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './de
 import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, untap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
-import { abilityByRef, activatedOf } from './abilities';
+import { abilityByRef, activatedOf, manaColorsOf } from './abilities';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
@@ -1183,6 +1183,10 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     if (new Set(crew).size !== crew.length) return 'choose different creatures to crew';
     for (const id of crew) { const x = s.objects[id]; if (!x || x.zone !== 'battlefield' || x.controller !== p || x.tapped || id === o.id || !isCreature(s, x)) return 'crew with untapped creatures you control'; }
     if (crew.reduce((n, id) => n + crewPower(s, obj(s, id)), 0) < c.tapPower) return `crew ${c.tapPower}: tap creatures with total power ${c.tapPower} or more`;
+  } else if (c.tapOther) {
+    const spec = c.tapOther;
+    if (crew.length !== spec.count || new Set(crew).size !== crew.length) return spec.prompt;
+    for (const id of crew) { const x = s.objects[id]; if (!x || x.zone !== 'battlefield' || x.controller !== p || x.tapped || id === o.id || !spec.filter(s, x, o.id)) return spec.prompt; }
   } else if (crew.length) return 'there is no crew cost';
   const toExile = a.exile ?? [];
   if (c.exile) {
@@ -1202,7 +1206,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
 
   let color: ManaType | undefined;
   if (ab.mana) {
-    const opts = ab.mana.produce === 'any' ? (['W', 'U', 'B', 'R', 'G'] as ManaType[]) : ab.mana.produce;
+    const opts = manaColorsOf(s, ab, o, a.sacrifice ?? []);
     color = a.color ?? (opts.length === 1 ? opts[0] : undefined);
     if (!ab.mana.fixed && (!color || !opts.includes(color))) return 'choose a mana color';
     if (ab.mana.pair && (!a.color2 || !opts.includes(a.color2))) return 'choose a mana color';
@@ -1248,6 +1252,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (ab.special) { ab.special(s, p, extra); return; }
   if (ab.mana?.fixed) {
     for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
+    if (c.tap) extraManaOnTap(s, o, p);
     ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
@@ -1260,6 +1265,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
       if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
     };
     if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
+    if (c.tap) extraManaOnTap(s, o, p);
     ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
@@ -1483,7 +1489,9 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
     for (const { ab } of activatedOf(s, o)) {
       const c = ab.cost;
       if (!ab.mana || !c.tap || c.mana || c.sacrificeSelf || c.sacrifice || c.payLife) continue;
-      out.push({ id, produce: ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce, amount: manaAmount(s, ab, o) });
+      const produce = manaColorsOf(s, ab, o);
+      if (!produce.length) continue; // e.g. Chrome Mox with nothing imprinted
+      out.push({ id, produce, amount: manaAmount(s, ab, o) });
       break;
     }
   }
@@ -1542,6 +1550,16 @@ export function mustAttackers(s: GameState, options: ObjId[]): ObjId[] {
     const f = getDef(o.def).mustAttack;
     return !!f && !lostAbilities(s, o) && f(s, o);
   });
+}
+
+/** "Whenever you tap a creature/Forest for mana, add an additional {G}" (Badgermole Cub, Nissa): a triggered mana ability, done at once. */
+function extraManaOnTap(s: GameState, tapped: GameObject, p: PlayerId): void {
+  for (const id of s.battlefield) {
+    const x = s.objects[id], f = getDef(x.def).extraManaOnTap;
+    if (!f || x.controller !== p || lostAbilities(s, x)) continue;
+    const k = f(s, x, tapped);
+    if (k) s.players[p].manaPool[k] += 1;
+  }
 }
 
 /** Retrace's additional cost: discard a land card. */
@@ -1747,7 +1765,7 @@ export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
       const o = s.objects[id]; if (o.controller !== p) continue;
       activatedOf(s, o).forEach(({ ab }, ability) => {
         if (!ab.mana || ab.mana.restrict) return;
-        const colors = ab.mana.fixed ? [undefined] : ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] as ManaType[] : ab.mana.produce;
+        const colors = ab.mana.fixed ? [undefined] : manaColorsOf(s, ab, o);
         const sac = ab.cost?.sacrifice;
         const sacrifices: ObjId[][] = sac ? s.battlefield.filter(x => s.objects[x].controller === p && (!sac.another || x !== id) && sac.filter(s, obj(s, x), id)).map(x => [x]) : [[]];
         for (const color of colors) for (const color2 of ab.mana.pair ? colors : [undefined]) for (const sacrifice of sacrifices) {

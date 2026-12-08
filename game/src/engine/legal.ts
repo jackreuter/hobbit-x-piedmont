@@ -2,7 +2,7 @@ import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
 import { apply, graveyardCost, graveyardPermit, libraryTopPermit, mustAttackers, possibleBlockers, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from './engine';
 import { parseCost, xCount } from './mana';
-import { activatedOf } from './abilities';
+import { activatedOf, manaColorsOf } from './abilities';
 import { getDef } from './registry';
 import { canBlock, isAttackablePlaneswalker } from './engine';
 import { chars, obj } from './state';
@@ -148,8 +148,15 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
               if (x !== id && xo.controller === p && !xo.tapped && chars(s, xo).types.includes('Creature')) { crew.push(x); sum += crewPower(s, xo); }
             }
             if (sum < ab.cost.tapPower) return;
+          } else if (ab.cost.tapOther) {
+            const spec = ab.cost.tapOther;
+            const opts = s.battlefield.filter((x) => x !== id && obj(s, x).controller === p && !obj(s, x).tapped && spec.filter(s, obj(s, x), id));
+            if (opts.length < spec.count) return;
+            crew = sample(opts, spec.count, spec.count, r);
           }
-          const color = ab.mana && ab.mana.produce !== 'any' ? pick(ab.mana.produce, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
+          const colors = ab.mana ? manaColorsOf(s, ab, o, sacrifice ?? []) : [];
+          if (ab.mana && !ab.mana.fixed && !colors.length) return;
+          const color = colors.length ? pick(colors, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
           actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, exile, crew });
         });
       }

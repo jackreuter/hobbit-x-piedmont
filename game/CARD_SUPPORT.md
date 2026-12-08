@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 477 | 61 | 2 |
-| All | 1037 | 974 | 61 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 486 | 52 | 2 |
+| All | 1037 | 983 | 52 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Avacyn's Pilgrim | `isd-170` | automated | Vintage |  |
 | Avatar of Burgeoning Echoes | `fra-122` | automated | Vintage |  |
 | Azog, Moria's Ruin | `hob-61` | automated | Hobbit |  |
-| Badgermole Cub | `tla-326` | partial | Vintage | The extra {G} when you tap a creature for mana is by hand. |
+| Badgermole Cub | `tla-326` | automated | Vintage |  |
 | Badlands | `lea-277` | automated | Vintage |  |
 | Bagel and Schmear | `spm-161` | automated | Hobbit |  |
 | Balance | `lea-3` | automated | Vintage |  |
@@ -160,7 +160,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Chatter of the Squirrel | `2xm-157` | automated | Hobbit |  |
 | Chief Warg's Company | `hob-151` | automated | Hobbit |  |
 | Chromatic Star | `tsp-251` | automated | Vintage |  |
-| Chrome Mox | `mrd-152` | partial | Vintage | Its mana is any color: spend only the imprinted card's colors. |
+| Chrome Mox | `mrd-152` | automated | Vintage |  |
 | Chronicler of Heroes | `2x2-193` | automated | Hobbit |  |
 | City of Brass | `tmc-62` | automated | Vintage |  |
 | City of Traitors | `exo-143` | automated | Vintage |  |
@@ -217,7 +217,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Daze | `nem-30` | automated | Vintage |  |
 | Deal Broker | `cns-61` | automated | Vintage |  |
 | Death-Greeter's Champion | `moc-30` | automated | Vintage |  |
-| Deathrite Shaman | `rtr-213` | partial | Vintage | Its mana ability uses the stack here (activate it before you cast). |
+| Deathrite Shaman | `rtr-213` | automated | Vintage |  |
 | Deceive the Messenger | `ltr-47` | automated | Hobbit |  |
 | Deep-Cavern Bat | `lci-102` | automated | Vintage |  |
 | Delighted Halfling | `ltr-158` | automated | Vintage |  |
@@ -599,7 +599,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mox Pearl | `lea-263` | automated | Vintage |  |
 | Mox Ruby | `lea-264` | automated | Vintage |  |
 | Mox Sapphire | `lea-265` | automated | Vintage |  |
-| Multiversal Passage | `spm-180` | partial | Vintage | It taps for any color: spend only the chosen basic land type's color. |
+| Multiversal Passage | `spm-180` | automated | Vintage |  |
 | Murder | `dsk-110` | automated | Hobbit |  |
 | Murky Sewer | `dsk-263` | automated | Hobbit |  |
 | My Precious | `hob-176` | automated | Hobbit |  |
@@ -619,7 +619,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Night's Whisper | `5dn-55` | automated | Vintage |  |
 | Nightblade Brigade | `tdm-85` | automated | Hobbit |  |
 | Nighthowl Pursuer | `hob-78` | automated | Hobbit |  |
-| Nissa, Who Shakes the World | `war-169` | partial | Vintage | The extra {G} from tapping Forests and the animated land's vigilance are by hand. |
+| Nissa, Who Shakes the World | `war-169` | automated | Vintage |  |
 | No More Lies | `mkm-221` | automated | Vintage |  |
 | Noble Hierarch | `con-87` | automated | Vintage |  |
 | Nog, Ambitious Cadet | `trk-249` | automated | Vintage |  |
@@ -643,7 +643,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Omnath, Locus of Creation | `znr-232` | automated | Vintage |  |
 | Once Upon a Time | `eld-169` | automated | Vintage |  |
 | Orcish Bowmasters | `ltr-103` | automated | Vintage |  |
-| Orcish Lumberjack | `ice-210` | partial | Vintage | All three mana are one color (choose {R} or {G}); make a mix by hand. |
+| Orcish Lumberjack | `ice-210` | automated | Vintage |  |
 | Orcish Medicine | `ltr-104` | automated | Hobbit |  |
 | Orcrist, Goblin-cleaver | `hob-177` | automated | Hobbit |  |
 | Ordinary Bear | `hob-133` | automated | Hobbit |  |
@@ -835,7 +835,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Spider-UK | `msc-777` | automated | Hobbit |  |
 | Spirebluff Canal | `kld-249` | automated | Vintage |  |
 | Springheart Nantuko | `mh3-171` | automated | Vintage |  |
-| Squandered Resources | `vis-137` | partial | Vintage | It adds any color (choose one the sacrificed land could make). |
+| Squandered Resources | `vis-137` | automated | Vintage |  |
 | Squire's Lightblade | `eoe-36` | automated | Hobbit |  |
 | Staff of the Storyteller | `onc-10` | automated | Vintage |  |
 | Starry-Eyed Skyrider | `tdm-25` | automated | Hobbit |  |
@@ -988,10 +988,10 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Unruly Mob | `mid-40` | automated | Hobbit |  |
 | Unsummon | `fra-46` | automated | Hobbit |  |
 | Upheaval | `ody-113` | automated | Vintage |  |
-| Urborg, Tomb of Yawgmoth | `plst-uma-254` | partial | Vintage | Other lands become Swamps, but tapping them for {B} that way is by hand. |
+| Urborg, Tomb of Yawgmoth | `plst-uma-254` | automated | Vintage |  |
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
 | Ursine Monstrosity | `dsc-36` | automated | Vintage |  |
-| Urza, Lord High Artificer | `mh1-75` | partial | Vintage | "Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand. |
+| Urza, Lord High Artificer | `mh1-75` | automated | Vintage |  |
 | Urza's Bauble | `me1-170` | automated | Vintage |  |
 | Urza's Saga | `mh2-259` | automated | Vintage |  |
 | Vampiric Tutor | `vis-72` | automated | Vintage |  |
@@ -1037,7 +1037,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Witch-king, Sky Scourge | `ltc-511` | automated | Hobbit |  |
 | Witch's Cottage | `eld-249` | automated | Hobbit |  |
 | Witherbloom Apprentice | `plst-stx-247` | automated | Vintage |  |
-| Wizard's Rockets | `ltr-252` | partial | Vintage | Its {X} mana ability is by hand: sacrifice it and add the mana with the manual fixes. |
+| Wizard's Rockets | `ltr-252` | partial | Vintage | X of 3 or more is by hand (X = 1 and X = 2 are offered): sacrifice it and add the mana with the manual fixes. |
 | Wood Elves | `hob-142` | automated | Hobbit |  |
 | Wooded Foothills | `ons-330` | automated | Vintage |  |
 | Woodfall Primus | `shm-135` | automated | Vintage |  |

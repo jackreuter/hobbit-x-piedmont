@@ -1,6 +1,6 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
-import { abilityByRef, activatedOf } from '../engine/abilities';
+import { abilityByRef, activatedOf, manaColorsOf } from '../engine/abilities';
 import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
 import { manaValue, parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
@@ -33,6 +33,7 @@ export interface Build {
   exileInstead?: boolean;
   /** Crew N: the chosen creatures are tapped; done once their total power reaches N. */
   crew?: number;
+  tapInstead?: boolean;         // the picked permanents are tapped, not sacrificed (Urza: "tap an untapped artifact you control")
   crewSum?: number;
   specs: TargetSpec[];
   targets: Target[][];
@@ -119,14 +120,15 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   const zoneOk = (z: string) => (z === 'battlefield' ? o.controller === p : o.owner === p);
   activatedOf(s, o).forEach(({ ab }, i) => {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
-    const colors = ab.mana ? (ab.mana.produce === 'any' ? ALL : ab.mana.produce) : undefined;
+    const colors = ab.mana ? manaColorsOf(s, ab, o) : undefined;
     const discardSpec = ab.cost.discard ? { count: ab.cost.discard, another: true, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
     const crewSpec = ab.cost.tapPower ? { count: 99, another: true, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
-    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.exile ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
+    const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.exile ?? ab.cost.tapOther ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
     if (ab.mana?.pair) b.pair = true;
     if (discardSpec) b.discardInstead = true;
     if (ab.cost.exile) b.exileInstead = true;
     if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
+    if (ab.cost.tapOther) b.tapInstead = true;
     items.push({ group: 'ability', label: ab.text, build: b });
   });
 
@@ -223,7 +225,7 @@ export function finishBuild(b: Build): Action {
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
   if (b.exileInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, exile: b.sacrifice };
   if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };
-  if (b.crew !== undefined && b.action.type === 'activate') return { ...b.action, targets: b.targets, crew: b.sacrifice };
+  if ((b.crew !== undefined || b.tapInstead) && b.action.type === 'activate') return { ...b.action, targets: b.targets, crew: b.sacrifice };
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
 }
 

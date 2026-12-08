@@ -231,13 +231,13 @@ export const BATCH8: CardDef[] = [
       })],
   }),
   vintageCard('war-169', { // Nissa, Who Shakes the World
-    partial: 'The extra {G} from tapping Forests and the animated land\'s vigilance are by hand.',
+    extraManaOnTap: (s, _self, tapped) => (chars(s, tapped).subtypes.includes('Forest') ? 'G' : undefined),
     activated: [
       loyalty(1, 'Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that\'s still a land.', (c) => {
         const id = firstObj(c);
         if (id === undefined || !exists(c.s, id, 'battlefield')) return;
         const o = obj(c.s, id);
-        o.memory = { ...(o.memory ?? {}), earthbent: 1, earthbendTimestamp: c.s.timestamp++ };
+        o.memory = { ...(o.memory ?? {}), earthbent: 1, earthbendTimestamp: c.s.timestamp++, copyAddKeywords: 'vigilance' }; // haste comes with earthbent
         addCounters(c.s, id, '+1/+1', 3);
         untap(c.s, id);
       }, { targets: [{ ...T.where('Up to one target noncreature land you control', (s, o, p) => o.controller === p && chars(s, o).types.includes('Land') && !chars(s, o).types.includes('Creature')), min: 0, max: 1 }] }),
@@ -262,12 +262,10 @@ export const BATCH8: CardDef[] = [
     ],
   }),
   vintageCard('plst-uma-254', { // Urborg, Tomb of Yawgmoth
-    partial: 'Other lands become Swamps, but tapping them for {B} that way is by hand.',
     statics: [{ text: 'Each land is a Swamp in addition to its other land types.', layer: 4, affects: (s, _self, o) => o.zone === 'battlefield' && chars(s, o).types.includes('Land'), apply: (c) => { if (!c.subtypes.includes('Swamp')) c.subtypes.push('Swamp'); } }],
-    activated: [{ text: '{T}: Add {B}. (Urborg is a Swamp.)', cost: { tap: true }, mana: { produce: ['B'] } }],
+    // Being a Swamp gives it (and every other land) "{T}: Add {B}." (basic land types' abilities: activatedOf).
   }),
   vintageCard('spm-180', { // Multiversal Passage
-    partial: 'It taps for any color: spend only the chosen basic land type\'s color.',
     asEnters: (c) => {
       const types = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
       const pick = types[c.ask<number>(c.controller, { kind: 'option', prompt: 'Choose a basic land type', options: types })] ?? 'Island';
@@ -276,7 +274,7 @@ export const BATCH8: CardDef[] = [
       const pay = c.s.players[c.controller].life > 2 && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay 2 life to have it enter untapped?' });
       if (pay) loseLife(c.s, c.controller, 2); else o.tapped = true;
     },
-    activated: [{ text: '{T}: Add one mana of the chosen type\'s color.', cost: { tap: true }, mana: { produce: 'any' } }],
+    // "This land is the chosen type": that basic land type gives it its mana ability (activatedOf).
   }),
   vintageCard('pdsk-42p', { // Abhorrent Oculus
     additionalCost: { sacrifice: { count: 6, zone: 'graveyard', prompt: 'Exile six cards from your graveyard', filter: () => true } },
@@ -305,7 +303,7 @@ export const BATCH8: CardDef[] = [
     },
   }),
   vintageCard('tla-326', { // Badgermole Cub
-    partial: 'The extra {G} when you tap a creature for mana is by hand.',
+    extraManaOnTap: (s, _self, tapped) => (isCreatureObj(s, tapped) ? 'G' : undefined),
     triggers: [etb('When this creature enters, earthbend 1.', (c) => {
       const t = firstObj(c);
       if (t === undefined || !exists(c.s, t, 'battlefield')) return;

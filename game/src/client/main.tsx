@@ -16,7 +16,7 @@ import { getDef } from '../engine/registry';
 import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
-import { activatedOf } from '../engine/abilities';
+import { activatedOf, manaColorsOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, skippableStep, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
@@ -732,7 +732,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       // Mana tapped while paying goes straight toward the cost (as much of it as the cost still needs).
       const mab = activatedOf(s, s.objects[a.source])[a.ability]?.ab;
       const m = mab?.mana;
-      const k = a.color ?? (m && m.produce !== 'any' && m.produce.length === 1 ? m.produce[0] : undefined);
+      const only = mab && m ? manaColorsOf(s, mab, s.objects[a.source]) : [];
+      const k = a.color ?? (only.length === 1 ? only[0] : undefined);
       // Fixed mana ({U}{B}, {C}{C}...) and a second chosen color (Great Hall) go toward the cost too.
       const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : [];
       if (extraMana.length && payCost) {

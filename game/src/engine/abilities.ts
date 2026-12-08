@@ -4,7 +4,7 @@ import { chars, lostAbilities } from './state';
 import type { ActivatedDef } from './def';
 import { gainLife } from './effects';
 import { getDef } from './registry';
-import type { GameObject, GameState } from './types';
+import type { GameObject, GameState, ManaType, ObjId } from './types';
 
 /** "{2}, {T}, Sacrifice this artifact: You gain 3 life." */
 export const FOOD_ABILITY: ActivatedDef = {
@@ -14,12 +14,17 @@ export const FOOD_ABILITY: ActivatedDef = {
 /** Emrakul's land: "{T}: Add {C}{C}." */
 export const CC_ABILITY: ActivatedDef = { text: '{T}: Add {C}{C}.', cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 } } };
 
+/** A basic land type's intrinsic mana ability ("{T}: Add {B}." for a Swamp), for lands that gained the type (Urborg). */
+const BASIC_TYPES: Record<string, ManaType> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+const BASIC_ABILITY = Object.fromEntries(Object.entries(BASIC_TYPES).map(([t, k]) => [k, { text: `{T}: Add {${k}}. (${t})`, cost: { tap: true }, mana: { produce: [k] } } as ActivatedDef])) as Record<ManaType, ActivatedDef>;
+
 /** Where an ability comes from, so it resolves as it was even if the source changes meanwhile. */
-export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number };
+export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number } | { basic: ManaType };
 
 export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
   if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : CC_ABILITY;
   if ('granted' in ref) return getDef(ref.granted).grantsActivated?.abilities[ref.index];
+  if ('basic' in ref) return BASIC_ABILITY[ref.basic];
   return getDef(ref.def).activated?.[ref.index];
 }
 
@@ -33,6 +38,10 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     const lock = getDef(x.def).locksActivations;
     if (lock && lock(s, x, o) && !lostAbilities(s, x)) return [];
   }
+  // Basic land types it has but wasn't printed with give it their mana abilities (Urborg, Multiversal Passage).
+  const printed = d.subtypes ?? [];
+  const c = chars(s, o);
+  if (c.types.includes('Land')) for (const t of c.subtypes) if (BASIC_TYPES[t] && !printed.includes(t)) out.push({ ab: BASIC_ABILITY[BASIC_TYPES[t]], ref: { basic: BASIC_TYPES[t] } });
   // Abilities other permanents give it ("Planeswalkers you control have ..."), after its own.
   for (const id of s.battlefield) {
     const x = s.objects[id];
@@ -50,4 +59,13 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     }
   }
   return out;
+}
+
+/** The colors a mana ability can make right now (`produce`, narrowed by `colors`: Chrome Mox, Squandered Resources). */
+export function manaColorsOf(s: GameState, ab: ActivatedDef, self: GameObject, sacrificed: ObjId[] = []): ManaType[] {
+  if (!ab.mana) return [];
+  const base: ManaType[] = ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce;
+  if (!ab.mana.colors) return base;
+  const allowed = ab.mana.colors(s, self, sacrificed);
+  return base.filter((k) => allowed.includes(k));
 }

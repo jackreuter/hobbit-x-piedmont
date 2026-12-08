@@ -3,10 +3,10 @@ import type { ActivatedDef, CardDef, StaticDef } from '../../engine/def';
 import {
   addCounters, atNextEndStep, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, makeTokens, sacrifice, T, untap,
 } from '../../engine/effects';
-import { getDef, register, registerSpecial } from '../../engine/registry';
+import { defColors, getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, snapshot } from '../../engine/state';
-import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
+import type { GameObject, GameState, ManaType, ObjId, PlayerId } from '../../engine/types';
 import { dies, drawDiscard, equip, equipped, etb, exileUntilLeaves, fetchCard, hasType, isCreatureObj, leaves, returnHeld, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
@@ -52,15 +52,17 @@ export const ARTIFACTS: CardDef[] = [
     })],
   }),
   vintageCard('mrd-152', { // Chrome Mox
-    partial: 'Its mana is any color: spend only the imprinted card\'s colors.',
     triggers: [etb('Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.', (c) => {
       const options = c.s.players[c.controller].hand.filter((id) => !hasType(c.s.objects[id], 'Artifact') && !hasType(c.s.objects[id], 'Land'));
       const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Imprint: you may exile a nonartifact, nonland card from your hand', options, min: 0, max: Math.min(1, options.length) });
       if (pick === undefined) return;
       log(c.s, `Chrome Mox imprints ${getDef(c.s.objects[pick].def).name}`);
+      const self = c.s.objects[c.sourceId];
+      if (self?.zone === 'battlefield') self.memory = { ...(self.memory ?? {}), imprint: c.s.objects[pick].def };
       moveObject(c.s, pick, 'exile');
     })],
-    activated: [{ text: "{T}: Add one mana of any of the exiled card's colors.", cost: { tap: true }, mana: { produce: 'any' } }],
+    activated: [{ text: "{T}: Add one mana of any of the exiled card's colors.", cost: { tap: true },
+      mana: { produce: 'any', colors: (_s, self) => (self.memory?.imprint ? defColors(getDef(String(self.memory.imprint))) as ManaType[] : []) } }],
   }),
   vintageCard('lea-231', { statics: [doesntUntap], activated: [untapSelf('{3}')] }), // Basalt Monolith
   vintageCard('ulg-126', { statics: [doesntUntap], activated: [untapSelf('{4}')] }), // Grim Monolith
@@ -95,8 +97,12 @@ export const ARTIFACTS: CardDef[] = [
     triggers: [dies('When this artifact is put into a graveyard from the battlefield, draw a card.', (c) => draw(c.s, c.controller))],
   }),
   vintageCard('ltr-252', { // Wizard's Rockets
-    partial: 'Its {X} mana ability is by hand: sacrifice it and add the mana with the manual fixes.',
+    partial: 'X of 3 or more is by hand (X = 1 and X = 2 are offered): sacrifice it and add the mana with the manual fixes.',
     entersTapped: true,
+    activated: [
+      { text: '{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = 1)', cost: { mana: '{1}', tap: true, sacrificeSelf: true }, mana: { produce: 'any' } },
+      { text: '{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = 2)', cost: { mana: '{2}', tap: true, sacrificeSelf: true }, mana: { produce: 'any', pair: true } },
+    ],
     triggers: [dies('When this artifact is put into a graveyard from the battlefield, draw a card.', (c) => draw(c.s, c.controller))],
   }),
   // ---- spellbombs, maps and utility

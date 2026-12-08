@@ -57,6 +57,8 @@ export interface CostSpec {
   addCounter?: { counter: string; count: number };
   /** Tap untapped creatures you control with this much total power (crew). */
   tapPower?: number;
+  /** Tap untapped permanents you control (other than this) matching the spec (Urza: "Tap an untapped artifact you control"); the action's `crew` lists them. */
+  tapOther?: SacrificeSpec;
   /**
    * A loyalty ability: put (positive) or remove (negative) this many loyalty counters. Loyalty abilities are
    * activated only as a sorcery and once each turn per permanent (CR 606.3), unless loyaltyAnyTime says otherwise.
@@ -76,6 +78,8 @@ export interface ActivatedDef {
   mana?: {
     produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>>;
     /** Spend this mana only on... */ restrict?: ManaRestriction;
+    /** The colors it can make right now, narrowing `produce` (Chrome Mox: the imprinted card's; Squandered Resources: what the sacrificed land could make). */
+    colors?: (s: GameState, self: GameObject, sacrificed: ObjId[]) => ManaType[];
     /** Two mana in any combination of colors (the action names both). */ pair?: boolean;
     /** Also happens when the mana is made (Ancient Tomb: "This land deals 2 damage to you"). */ after?: (s: GameState, self: GameObject, p: PlayerId) => void;
   };
@@ -251,6 +255,8 @@ export interface CardDef {
   mustAttack?: (s: GameState, self: GameObject) => boolean;
   /** As a permanent: protection it has right now beyond colors and players (Hexdrinker: ['Instant'], then ['everything']). */
   protection?: (s: GameState, self: GameObject) => string[];
+  /** As a permanent: an extra mana when its controller taps a matching permanent for mana (Badgermole Cub: creatures; Nissa: Forests). */
+  extraManaOnTap?: (s: GameState, self: GameObject, tapped: GameObject) => ManaType | undefined;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

@@ -5,7 +5,7 @@ import { copySpell } from '../../engine/engine';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
-import type { ObjId, PlayerId } from '../../engine/types';
+import type { GameObject, GameState, ManaType, ObjId, PlayerId } from '../../engine/types';
 import { castThisTurn, counterTargetSpell, etb, exileUntilLeaves, hasSubtype, hasType, isCreatureObj, returnHeld, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
@@ -50,10 +50,12 @@ export const BATCH3: CardDef[] = [
       resolve: (c) => { for (const t of c.targets[0] ?? []) if (t.kind === 'object' && exists(c.s, t.id, 'battlefield')) untap(c.s, t.id); } }],
   }),
   vintageCard('ice-210', { // Orcish Lumberjack
-    partial: 'All three mana are one color (choose {R} or {G}); make a mix by hand.',
-    activated: [{ text: '{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}.',
-      cost: { tap: true, sacrifice: { count: 1, prompt: 'Sacrifice a Forest', filter: (s, o) => o.controller === s.objects[o.id]?.controller && hasSubtype(o, 'Forest') } },
-      mana: { produce: ['R', 'G'], amount: 3 } }],
+    // "Any combination of {R} and/or {G}": one ability per combination.
+    activated: (['RRR', 'RRG', 'RGG', 'GGG'] as const).map((combo) => ({
+      text: `{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}. (${combo.split('').map((k) => `{${k}}`).join('')})`,
+      cost: { tap: true, sacrifice: { count: 1, prompt: 'Sacrifice a Forest', filter: (s: GameState, o: GameObject) => hasSubtype(o, 'Forest') && s.objects[o.id]?.zone === 'battlefield' } },
+      mana: { produce: [...new Set(combo.split(''))] as ManaType[], fixed: { R: combo.split('R').length - 1, G: combo.split('G').length - 1 } },
+    })),
   }),
   vintageCard('tsr-398', { // Manifold Key
     activated: [

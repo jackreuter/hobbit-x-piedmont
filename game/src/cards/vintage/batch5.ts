@@ -189,7 +189,7 @@ export const BATCH5: CardDef[] = [
     })],
   }),
   vintageCard('rtr-213', { // Deathrite Shaman
-    partial: 'Its mana ability uses the stack here (activate it before you cast).',
+    // Its first ability targets, so it isn't a mana ability (CR 605.1a): it uses the stack, as here.
     activated: [
       { text: '{T}: Exile target land card from a graveyard. Add one mana of any color.', cost: { tap: true },
         targets: [TT.cardInGraveyard('Target land card in a graveyard', (_s, o) => getDef(o.def).types.includes('Land'))],
