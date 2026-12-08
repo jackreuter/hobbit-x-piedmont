@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 524 | 14 | 2 |
-| All | 1037 | 1021 | 14 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 525 | 13 | 2 |
+| All | 1037 | 1022 | 13 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -153,7 +153,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
 | Chain Lightning | `leg-137` | automated | Vintage |  |
 | Chain of Smog | `ons-132` | automated | Vintage |  |
-| Channel | `lea-188` | partial | Vintage | Choose how much life to pay as it resolves; the {C} goes into your mana pool then. |
+| Channel | `lea-188` | automated | Vintage |  |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
 | Chaos Defiler | `40k-110` | automated | Vintage |  |
 | Chaos Orb | `30a-528` | automated | Vintage |  |

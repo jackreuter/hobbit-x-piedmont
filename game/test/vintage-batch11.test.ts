@@ -308,4 +308,13 @@ describe('vintage batch 11', () => {
     expect(s.battlefield.filter((id) => s.objects[id].def === SOL_RING && s.objects[id].controller === 0)).toHaveLength(2);
     expect(s.mayPlay).toHaveLength(0); // nothing left castable later
   });
+
+  it('Channel: until end of turn, pay 1 life for {C} any time (the channel action)', () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST], hand: ['lea-188'] } });
+    expect(apply(s, 0, { type: 'channel' }).error).toBeDefined();
+    s = settle(cast(s, 0, 'lea-188'));
+    for (let i = 0; i < 3; i++) s = act(s, 0, { type: 'channel' });
+    expect(s.players[0].life).toBe(17);
+    expect(s.players[0].manaPool.C).toBe(3);
+  });
 });

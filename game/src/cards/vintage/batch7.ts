@@ -100,15 +100,8 @@ export const BATCH7: CardDef[] = [
     partial: 'Escalate discards happen as it resolves rather than as you cast it.',
     spell: { modes: escalated(BRUTALITY) },
   }),
-  vintageCard('lea-188', { // Channel
-    partial: 'Choose how much life to pay as it resolves; the {C} goes into your mana pool then.',
-    spell: { resolve: (c) => {
-      const max = Math.max(0, c.s.players[c.controller].life - 1);
-      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Channel: pay how much life for {C} each?', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
-      if (!x) return;
-      loseLife(c.s, c.controller, x);
-      addMana(c.s, c.controller, 'C', x);
-    } },
+  vintageCard('lea-188', { // Channel (the {C} comes from the "channel" action: a button by your name this turn)
+    spell: { resolve: (c) => { c.s.turnFlags[`channel:${c.controller}`] = true; log(c.s, `${c.s.players[c.controller].name} may pay 1 life for {C} any time this turn`); } },
   }),
   vintageCard('vis-137', { // Squandered Resources
     activated: [{ text: 'Sacrifice a land: Add one mana of any type the sacrificed land could produce.',

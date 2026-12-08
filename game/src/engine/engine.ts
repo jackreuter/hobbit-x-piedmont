@@ -20,6 +20,7 @@ import type {
 
 export type Action =
   | { type: 'pass' }
+  | { type: 'channel' } // Channel: "pay 1 life: add {C}" this turn, any time you could activate a mana ability
   | { type: 'playLand'; card: ObjId; /** Play a modal double-faced card's back face (a land). */ back?: boolean }
   | {
     splices?: { card: ObjId; targets: Target[][]; mode?: number }[];
@@ -916,6 +917,7 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
         case 'playLand': err = useBackFace(s, a.card, a.back) ?? playLand(s, p, a.card); break;
         case 'cast': err = cast(s, p, a); break;
         case 'activate': err = activate(s, p, a); break;
+        case 'channel': err = channelMana(s, p); break;
         case 'turnFaceUp': {
           const o = s.objects[a.card];
           if (!o || o.zone !== 'battlefield' || o.controller !== p || !o.faceDown || !getDef(o.def).types.includes('Creature')) return 'only a manifested creature card can turn face up';
@@ -1671,6 +1673,16 @@ export function setDayNight(s: GameState, to: 'day' | 'night'): void {
     const d = getDef(s.objects[id].def);
     if ((to === 'night' && d.daybound) || (to === 'day' && d.nightbound)) transform(s, id);
   }
+}
+
+/** Channel: "Until end of turn, any time you could activate a mana ability, you may pay 1 life. If you do, add {C}." */
+function channelMana(s: GameState, p: PlayerId): string | undefined {
+  if (!s.turnFlags[`channel:${p}`]) return "Channel isn't active";
+  if (s.players[p].life < 1) return "you don't have the life to pay";
+  loseLife(s, p, 1);
+  s.players[p].manaPool.C += 1;
+  log(s, `${s.players[p].name} pays 1 life for {C} (Channel)`);
+  return undefined;
 }
 
 /** Retrace's additional cost: discard a land card. */
