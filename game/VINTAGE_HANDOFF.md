@@ -27,34 +27,49 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 - Joe isn't reading the code closely, and Jack may inherit it someday. Keep core-engine changes small and
   general, put card-specific logic in card files, and avoid slowing the engine down.
 
-## Where things stand (2026-12-08, after batch 10)
+## Where things stand (2026-12-08, end of day)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **440 automated, 98 partial, 2 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **477 automated, 61 partial, 2 manual** of 540.
 
 - **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
 - **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
-- **Partial (98):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
-  players do by hand. Joe wants these automated where it's reasonable (skip only the genuinely hard ones). Plan,
-  grouped so one engine piece fixes several cards:
-  1. Emblems (Dack, Teferi, Tezzeret, Wrenn and Six, Kaito, Nissa).
-  2. Quick fixes: missing creature types, Green Sun's Zenith shuffle, persist, battle cry, "must attack",
-     **Questing Beast's "combat damage can't be prevented"** (it matters: protection from Mother/Giver of Runes
-     prevents damage).
-  3. Companions (Lurrus, Lutri, Zirda).
-  4. Smaller mechanics: splice, overload, retrace, eternalize, miracle, crew, saddle, emerge, improvise, ward, warp.
-  5. Targeting abilities on the stack (Tidebinder, Redirect Lightning, Ertai): the biggest engine change.
-- Batch 10 (`batch10.ts`) added the last manual cards and these general pieces:
-  - Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via the new `ActivatedDef.special`: a special
-    action that skips the stack); bestow (`bestow()` in `keywords.ts`, altCosts `bestow` in the engine);
-    Class levels (`classLevelUp()` in `batch10.ts`); `animate()` in `state.ts` (becomes a P/T creature with no
-    duration); `CardDef.grantsActivated` ("planeswalkers you control have ...").
-- **Not checked in a real browser yet:** Citadel's face-up top library card (`Piles` in `src/client/main.tsx`),
-  Booster Tutor's 15-card pick, the deck-size warning, and batch 10's menus (Kicker X, plot from hand, bestow).
-  All are covered by tests only.
-- `test/vintage-manual.test.ts` now uses a test-only manual copy of Pillage the Bog (`test-manual-pillage`).
-- Test gotchas met in batch 10: `scenario()` starts on turn 3 and doesn't mark token defs as tokens (use
-  `makeTokens`); calling `destroy()` directly skips state-based actions (use a real action); `passUntil` stops
-  at questions, so `settle` them.
+- **Partial (61):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
+  players do by hand. Joe wants these automated where it's reasonable (skip only the genuinely hard ones).
+  Done today: emblems, retrace, protection, and two rounds of quick fixes. What's left, roughly by size:
+  - Mana color restrictions (Chrome Mox, Multiversal Passage, Squandered Resources, Orcish Lumberjack, Badgermole
+    Cub, Nissa's extra {G}, Urborg, Urza's {U}, Deathrite's mana ability on the stack, Wizard's Rockets' {X}).
+  - Companions (Lurrus, Lutri, Zirda), splice onto Arcane (Goryo's, Through the Breach), overload (Winds of
+    Abandon), eternalize, miracle, crew 4 (Esika's Chariot), saddle, emerge, improvise, ward—pay life, warp,
+    reconfigure, daybound, adventure for Virtue of Loyalty, "prepare" copies, meld.
+  - Copy effects (Chain Lightning, Chain of Smog, Saheeli), cost taxes and discounts (Anointed Peacekeeper,
+    Elite Spellbinder, Zero, Forensic Gadgeteer, Zirda, Otawara), and assorted one-offs.
+  - Targeting abilities on the stack (Tidebinder, Redirect Lightning, Ertai): the biggest engine change.
+- General pieces added today (look here before writing something new):
+  - Batch 10: Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via `ActivatedDef.special`: a special
+    action that skips the stack); bestow (`bestow()`, altCosts `bestow`; a bestowed spell is an Aura spell on the
+    stack via `chars()`); Class levels (`classLevelUp()`); `animate()` in `state.ts`; `CardDef.grantsActivated`.
+  - Emblems: `PlayerState.emblems`, `giveEmblem()`, definitions in `emblems.ts` (triggers fire from `emit()`,
+    statics apply in `chars()`); the client shows a 🎖️ per emblem.
+  - Retrace: `CardDef.grantsRetrace` (permanent or emblem), `retraceOf()`/`retracing()`/`RETRACE_DISCARD`.
+  - Protection: `Chars.protectionFromTypes` (card types, 'everything', 'colored spells'), `CardDef.protection`,
+    `protectFrom(..., types)`, `kindOfSource()`; `targetLegal`/`targetCandidates` take `casting` (a spell being
+    cast); `PlayerState.protectedFromEverything` (The One Ring).
+  - `CardDef.damageCantBePrevented` (Questing Beast), `mustAttack` + `mustAttackers()` (also goad;
+    `memory.mustAttackTurn`), `blocksOnly`, `PlayerState.noLifeGain`, `PlayerState.spellsCast`,
+    `graveyardPermission.mark` (Serra Paragon), `turnFlags.landPlayed` (Fastbond), DelayedTrigger `at: 'main'`
+    (Mana Drain), `memory.sacrificeAtCleanup` (Necromancy), `extra.notSorceryTiming`, `memory.protectedFromOpponents`.
+  - Spell filters ("noncreature spell" etc.) and cast events read types through `chars()`.
+- **Bugs found and fixed today:** Skyclave Apparition returned the exiled card when it left (it used
+  `exileUntilLeaves`; the engine returns `memory.held` cards automatically, so use another key for permanent
+  exiles). Necromancy couldn't be cast at instant speed (a nonexistent `flash` field; use `flashIf`).
+- **Not checked in a real browser yet:** Citadel's face-up top library card, Booster Tutor's 15-card pick, the
+  deck-size warning, batch 10's menus (Kicker X, plot from hand, bestow), the emblem badge, retrace's discard
+  prompt, Galvanic Discharge's energy choice. All are covered by tests only.
+- Test gotchas: `scenario()` starts on turn 3 and doesn't mark token defs as tokens (use `makeTokens`);
+  calling `destroy()` directly skips state-based actions (use a real action); `passUntil` stops at questions, so
+  `settle` them; `on()` throws when the card is missing; give the other player priority (`act(s, 0, { type:
+  'pass' })`) before they cast. The long fuzz tests sometimes time out under load (rerun one alone: ~45–90 s).
+- Tests for today's partial-card fixes are in `test/vintage-quickfixes.test.ts` and `test/vintage-emblems.test.ts`.
 
 ## How to add a card (the pattern every batch follows)
 
