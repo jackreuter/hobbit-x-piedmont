@@ -1,4 +1,5 @@
 import { crewPower } from '../engine/state';
+import { UNDERCITY } from '../cards/vintage/initiative';
 import { DeckEditor } from './deck-editor';
 import { render } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -1425,7 +1426,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <LifeTotal life={pl.life} />
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.monarch === p ? <span class="monarch" title="The monarch: draws a card at the beginning of their end step">👑</span> : null}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span></div>
+        <div class="pname">{pl.name}{s.monarch === p ? <span class="monarch" title="The monarch: draws a card at the beginning of their end step">👑</span> : null}{s.initiative === p ? <span class="monarch" title="Has the initiative: ventures into the Undercity at their upkeep">🗝️</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="monarch" title={`Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰</span> : null}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span></div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful?.(k) ? 'spendable' : ''}`}

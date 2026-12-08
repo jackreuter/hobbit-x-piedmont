@@ -30,6 +30,7 @@ import './vintage/spells';
 import './vintage/creatures';
 import './vintage/artifacts';
 import './vintage/monarch';
+import './vintage/initiative';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

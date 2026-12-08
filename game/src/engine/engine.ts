@@ -4,7 +4,7 @@ import { crewPower } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
@@ -570,6 +570,8 @@ function beginStep(s: GameState): void {
         s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
       }
       s.delayed = s.delayed.filter((x) => x.at !== 'upkeep');
+      // "At the beginning of the upkeep of the player who has the initiative, that player ventures into Undercity."
+      if (s.initiative === a) ventureUndercity(s, a);
       givePriority(s);
       return;
     case 'main2':

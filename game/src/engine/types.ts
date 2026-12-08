@@ -179,6 +179,7 @@ export type GameEvent =
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
   | { kind: 'monarch'; player: PlayerId }
+  | { kind: 'initiative'; player: PlayerId }
   | { kind: 'scry'; player: PlayerId; surveil: boolean }
   | { kind: 'tapped'; id: ObjId }
   | { kind: 'discard'; player: PlayerId; card: Snapshot; newId?: ObjId | null }
@@ -287,6 +288,12 @@ export interface GameState {
   logAt: number[];
   /** Who is the monarch (CR 724), if anyone. */
   monarch?: PlayerId;
+  /** Who has the initiative (CR 725), if anyone. */
+  initiative?: PlayerId;
+  /** Each player's current room in the Undercity (absent: not in it). */
+  undercity?: Partial<Record<PlayerId, number>>;
+  /** How many dungeons each player has completed. */
+  dungeonsCompleted?: Partial<Record<PlayerId, number>>;
   /** Extra turns to take after this one, next first. */
   extraTurns?: PlayerId[];
   turnFlags: Record<string, true | number>; // per-turn bookkeeping ("once each turn", draws), cleared each turn

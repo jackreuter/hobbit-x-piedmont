@@ -95,7 +95,7 @@ const anyCard = () => true;
 const counterSpell: CardDef['spell'] = spell([TT.spell()], (c) => void counterTargetSpell(c));
 
 /** Explore: reveal the top card; a land goes to hand, otherwise a +1/+1 counter and you may put the card into your graveyard. */
-function explore(c: Ctx, id: ObjId): void {
+export function explore(c: Ctx, id: ObjId): void {
   const top = c.s.players[c.controller].library[0];
   if (top === undefined) { if (exists(c.s, id, 'battlefield')) addCounters(c.s, id, '+1/+1', 1); return; }
   log(c.s, `${c.s.players[c.controller].name} reveals ${getDef(c.s.objects[top].def).name}`);

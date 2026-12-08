@@ -94,10 +94,34 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
   emit(s, { kind: 'damage', source, target, amount, combat });
   // Combat damage to the monarch makes the attacking creature's controller the monarch (CR 724.2).
   if (combat && target.kind === 'player' && s.monarch === target.id && source.controller !== target.id) becomeMonarch(s, source.controller);
+  // Combat damage to the player with the initiative: the attacking creature's controller takes it (CR 725.2).
+  if (combat && target.kind === 'player' && s.initiative === target.id && source.controller !== target.id) takeInitiative(s, source.controller);
   // Forth Eorlingas!: combat damage to a player this turn makes its caster the monarch.
   if (combat && target.kind === 'player' && target.id !== source.controller && s.turnFlags[`monarchOnCombatDamage:${source.controller}`]) becomeMonarch(s, source.controller);
   return amount;
 }
+
+/** The Undercity's stand-in source: dungeon room abilities come from a dungeon card, not a permanent. */
+export function dungeonSource(p: PlayerId): Snapshot {
+  return { id: -1, def: 'dungeon-undercity', owner: p, controller: p, zone: 'exile', counters: {}, power: 0, toughness: 0, types: [], subtypes: [], keywords: [] } as unknown as Snapshot;
+}
+
+/** Venture into the Undercity: a trigger that moves p to the next room and resolves that room (cards/vintage/initiative.ts). */
+export function ventureUndercity(s: GameState, p: PlayerId): void {
+  s.triggerQueue.push({ def: 'dungeon-undercity', ability: -1, controller: p, sourceId: -1, source: dungeonSource(p), event: { kind: 'initiative', player: p }, special: { name: 'ventureUndercity', data: {} } });
+}
+
+/** "You take the initiative": you get it (if you didn't have it) and venture into the Undercity (CR 725.2). */
+export function takeInitiative(s: GameState, p: PlayerId): void {
+  if (s.initiative !== p) {
+    s.initiative = p;
+    log(s, `${s.players[p].name} takes the initiative`);
+    emit(s, { kind: 'initiative', player: p });
+  }
+  ventureUndercity(s, p);
+}
+
+export const completedDungeon = (s: GameState, p: PlayerId) => (s.dungeonsCompleted?.[p] ?? 0) > 0;
 
 /** "You become the monarch." */
 export function becomeMonarch(s: GameState, p: PlayerId): void {

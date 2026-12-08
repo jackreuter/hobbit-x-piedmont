@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 264 | 28 | 248 |
-| All | 1037 | 761 | 28 | 248 |
+| Vintage (Vintage 6 Man Cube) | 540 | 268 | 29 | 243 |
+| All | 1037 | 765 | 29 | 243 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -148,7 +148,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cathar's Shield | `emn-192` | automated | Hobbit |  |
 | Cathodion | `2xm-237` | automated | Hobbit |  |
 | Caustic Bronco | `otj-82` | manual | Vintage |  |
-| Caves of Chaos Adventurer | `clb-167` | manual | Vintage |  |
+| Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
 | Celestial Colonnade | `wwk-133` | manual | Vintage |  |
 | Chain Lightning | `leg-137` | manual | Vintage |  |
@@ -319,7 +319,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Fell Beast of Mordor | `ltc-513` | automated | Hobbit |  |
 | Fell Beast's Shriek | `ltc-508` | automated | Hobbit |  |
 | Fertilid | `moc-296` | automated | Hobbit |  |
-| Feywild Caretaker | `clb-69` | manual | Vintage |  |
+| Feywild Caretaker | `clb-69` | automated | Vintage |  |
 | Fiery Confluence | `c15-26` | manual | Vintage |  |
 | Fiery Islet | `mh1-238` | automated | Vintage |  |
 | Figure of Destiny | `eve-139` | manual | Vintage |  |
@@ -759,7 +759,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Scythecat Cub | `j25-24` | manual | Vintage |  |
 | Seachrome Coast | `som-229` | automated | Vintage |  |
 | Sear | `ecl-154` | automated | Vintage |  |
-| Seasoned Dungeoneer | `clb-660` | manual | Vintage |  |
+| Seasoned Dungeoneer | `clb-660` | partial | Vintage | Protection from creatures is noted in the log; enforce it by hand. |
 | Seasoned Pyromancer | `mh1-145` | partial | Vintage | Its graveyard ability ({3}{R}{R}, exile it: two 1/1 Elementals) is by hand. |
 | Seat of the Synod | `mrd-283` | automated | Vintage |  |
 | Securitron Squadron | `pip-23` | manual | Vintage |  |
@@ -978,7 +978,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Undercity Sewers | `mkm-270` | automated | Vintage |  |
 | Underground Mortuary | `mkm-271` | automated | Vintage |  |
 | Underground Sea | `lea-285` | automated | Vintage |  |
-| Undermountain Adventurer | `clb-260` | manual | Vintage |  |
+| Undermountain Adventurer | `clb-260` | automated | Vintage |  |
 | Underworld Breach | `thb-161` | manual | Vintage |  |
 | Unearth | `ulg-72` | automated | Vintage |  |
 | Uneasy Partings | `hob-58` | automated | Hobbit |  |
@@ -1027,7 +1027,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Well-Worn Spatula | `hob-180` | automated | Hobbit |  |
 | Wheel of Fortune | `lea-183` | automated | Vintage |  |
 | Whirlwing Stormbrood | `tdm-234` | automated | Hobbit |  |
-| White Plume Adventurer | `clb-49` | manual | Vintage |  |
+| White Plume Adventurer | `clb-49` | automated | Vintage |  |
 | Wilderland Scrounger | `hob-141` | automated | Hobbit |  |
 | Wilt | `iko-176` | automated | Hobbit |  |
 | Winds of Abandon | `mh1-37` | manual | Vintage |  |
