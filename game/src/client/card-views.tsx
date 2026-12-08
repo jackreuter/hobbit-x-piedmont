@@ -164,11 +164,17 @@ export function ColorPips({ colors }: { colors: readonly Color[] }) {
 }
 
 /** The hovered card, large, with its text. */
-export function CardPreview({ k, placeholder = 'Hover a card to see it here' }: { k: string | null; placeholder?: string }) {
+export function CardPreview({ k, placeholder = 'Hover a card to see it here', counts }: {
+  k: string | null; placeholder?: string;
+  /** Where copies of the card are, e.g. { 'main deck': 7, sideboard: 0 }: shown under the card. */
+  counts?: Record<string, readonly string[]>;
+}) {
   if (!k) return <div class="card-preview empty">{placeholder}</div>;
   const d = getDef(k);
+  const where = counts ? Object.entries(counts).map(([z, keys]) => [z, keys.filter((x) => x === k).length] as const).filter(([, n]) => n > 0) : [];
   return (
     <div class="card-preview">
+      {where.length > 0 && <div class="preview-count">{where.map(([z, n]) => <span key={z}><b>×{n}</b> in {z}</span>)}</div>}
       {d.image ? <img src={d.image} alt={d.name} /> : <div class="card-preview-text"><h3>{d.name}</h3><p class="muted">{d.cost}</p><p>{d.text}</p></div>}
     </div>
   );

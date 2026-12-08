@@ -842,6 +842,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) showError(err); else setPaused(false);
   };
+  // Once the tapped mana covers the cost, cast it: no separate Confirm click.
+  useEffect(() => { if (paying && payReady) confirmPay(); }, [paying, payReady]);
 
   const advanceBuild = (b: Build) => {
     let next = b;
@@ -1531,30 +1533,39 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
   const swallowClick = useRef(false);
   const [ghost, setGhost] = useState<{ id: ObjId; x: number; y: number; w: number } | null>(null);
   const dragHandlers = (id: ObjId) => onPlay && !mulligan ? {
+    // The drag follows the pointer on the whole window rather than through pointer capture: capturing
+    // on press retargets the click to the fan wrapper, so a plain click (e.g. choosing a card to
+    // discard) never reached the card; and a quick flick can leave the card before its first move.
     onPointerDown: (e: PointerEvent) => {
       if (e.button !== 0) return;
-      drag.current = { id, x: e.clientX, y: e.clientY, moved: false };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      const el = e.currentTarget as HTMLElement;
+      const d = { id, x: e.clientX, y: e.clientY, moved: false };
+      drag.current = d;
+      const move = (ev: PointerEvent) => {
+        if (drag.current !== d) return;
+        if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 10) return;
+        if (!d.moved) getSelection()?.removeAllRanges();
+        d.moved = true;
+        const w = el.querySelector('.card')?.getBoundingClientRect().width ?? 120;
+        setGhost({ id, x: ev.clientX, y: ev.clientY, w: Math.min(w, 160) });
+      };
+      const done = (ev: PointerEvent) => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', done);
+        removeEventListener('pointercancel', done);
+        if (drag.current !== d) return;
+        drag.current = null;
+        setGhost(null);
+        if (!d.moved || ev.type === 'pointercancel') return;
+        swallowClick.current = true; // the click that follows a drag isn't a click
+        setTimeout(() => { swallowClick.current = false; }, 0);
+        const top = fan.current?.getBoundingClientRect().top ?? innerHeight;
+        if (ev.clientY < Math.min(top, innerHeight - 160)) onPlay(d.id, ev.clientX, ev.clientY);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', done);
+      addEventListener('pointercancel', done);
     },
-    onPointerMove: (e: PointerEvent) => {
-      const d = drag.current;
-      if (!d || d.id !== id) return;
-      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
-      d.moved = true;
-      const w = (e.currentTarget as HTMLElement).querySelector('.card')?.getBoundingClientRect().width ?? 120;
-      setGhost({ id, x: e.clientX, y: e.clientY, w: Math.min(w, 160) });
-    },
-    onPointerUp: (e: PointerEvent) => {
-      const d = drag.current;
-      drag.current = null;
-      setGhost(null);
-      if (!d?.moved) return;
-      swallowClick.current = true; // the click that follows a drag isn't a click
-      setTimeout(() => { swallowClick.current = false; }, 0);
-      const top = fan.current?.getBoundingClientRect().top ?? innerHeight;
-      if (e.clientY < Math.min(top, innerHeight - 160)) onPlay(d.id, e.clientX, e.clientY);
-    },
-    onPointerCancel: () => { drag.current = null; setGhost(null); },
   } : {};
   // A new card in hand (a draw): after it flies in from the library, it bobs up a little and glows
   // briefly, so draws don't go unnoticed in the half-hidden fan.
@@ -1957,7 +1968,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'priority':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: {s.stack.length ? 'respond, or pass' : STEP_LABEL[s.step]}</div>
+          <div class="ptitle">{s.stack.length ? `${name}: respond, or pass` : `${decider === s.active ? name : s.players[s.active].name}: ${STEP_LABEL[s.step]}`}{decider !== s.active && !s.stack.length ? <span class="muted small"> ({name} has priority)</span> : null}</div>
           <div class="muted small">{s.stack.length
             ? 'Passing lets the top of the stack resolve. Click a card to respond instead.'
             : 'Click a card to play it. Click a land to tap it for mana.'}</div>

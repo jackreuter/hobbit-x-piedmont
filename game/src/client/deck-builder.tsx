@@ -237,7 +237,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
         </section>
 
         <aside class="builder-side paper">
-          <CardPreview k={hover} />
+          <CardPreview k={hover} counts={{ 'main deck': work.main, sideboard: work.side }} />
           <div class="side-block">
             <h3>Basic lands</h3>
             <div class="basics">

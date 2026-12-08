@@ -696,3 +696,7 @@ button.mana { min-width: 34px; }
 /* Who holds the monarch / the initiative (one player at most), and each player's own dungeon progress. */
 .status-chip { font: 700 11px var(--label); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 35%, var(--page)); border: 1px solid var(--gold); white-space: nowrap; }
 .dungeon-progress { font: 600 11px var(--label); color: var(--ink-soft); opacity: .75; }
+
+/* Dragging cards around the table shouldn't select page text (inputs stay selectable). */
+.tablewrap, .hand-fan, .hand-drag-ghost, .deck-workshop { -webkit-user-select: none; user-select: none; }
+.tablewrap :is(input, textarea), .deck-workshop :is(input, textarea) { -webkit-user-select: text; user-select: text; }

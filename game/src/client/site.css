@@ -94,9 +94,9 @@ button.card-img:hover { outline: 2px solid var(--gold); }
 .card-column-cards button.card-img:hover { outline: 0; box-shadow: 0 0 0 2px var(--gold), 0 2px 4px #0006; }
 button.card-img img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .card-img-name { display: block; padding: 8px 6px; font: 600 12px var(--label); color: var(--ink); text-align: left; }
-.card-count { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.75); color: #fff; font: 700 13px var(--label); border-radius: 8px; padding: 1px 6px; }
+.card-count { position: absolute; right: 4px; top: 4px; background: rgba(0,0,0,.75); color: #fff; font: 700 13px var(--label); border-radius: 8px; padding: 1px 6px; }
 
-.card-preview { width: 100%; aspect-ratio: 5 / 7; border-radius: 12px; overflow: hidden; background: #0002; display: grid; place-items: center; }
+.card-preview { position: relative; width: 100%; aspect-ratio: 5 / 7; border-radius: 12px; overflow: hidden; background: #0002; display: grid; place-items: center; }
 .card-preview img { width: 100%; height: 100%; object-fit: cover; }
 .card-preview.empty { color: var(--ink-soft); font-style: italic; font-size: 14px; text-align: center; padding: 20px; aspect-ratio: auto; min-height: 120px; border: 1px dashed var(--rule); background: transparent; }
 .card-preview-text { padding: 14px; text-align: left; }
@@ -178,3 +178,11 @@ button.card-img img { width: 100%; height: 100%; display: block; object-fit: cov
 .draft-done a.button-link.primary { color: var(--page); }
 .draft-picks { margin: 0 8px; }
 @media (max-width: 860px) { .draft-body { grid-template-columns: 1fr; } .draft-side { position: static; } .pack-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } }
+
+/* How many copies of the hovered card the deck holds (stacked basics hide their count). */
+.card-preview .preview-count { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  background: rgba(0,0,0,.78); color: #fff; font: 600 14px var(--label); border-radius: 8px; padding: 5px 10px; }
+.card-preview .preview-count b { font-size: 16px; }
+/* Dragging cards shouldn't select page text. */
+.builder, .deck-workshop, .card-columns, .pack-grid, .deck-page .felt { -webkit-user-select: none; user-select: none; }
+.builder :is(input, textarea) { -webkit-user-select: text; user-select: text; }

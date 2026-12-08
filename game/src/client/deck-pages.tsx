@@ -216,7 +216,7 @@ export function DeckPage({ id }: { id: string }) {
           {d.notes && <><h2>Notes</h2><p class="notes">{d.notes}</p></>}
         </div>
         <aside class="deck-page-side">
-          <CardPreview k={hover} />
+          <CardPreview k={hover} counts={{ 'main deck': d.main, sideboard: d.side }} />
           {d.main.length > 0 && <>
             <h3>Curve</h3>
             <ManaCurve keys={d.main} />
