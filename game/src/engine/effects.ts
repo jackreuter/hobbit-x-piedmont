@@ -92,7 +92,19 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
   }
   if (source.keywords.includes('lifelink')) gainLife(s, source.controller, amount);
   emit(s, { kind: 'damage', source, target, amount, combat });
+  // Combat damage to the monarch makes the attacking creature's controller the monarch (CR 724.2).
+  if (combat && target.kind === 'player' && s.monarch === target.id && source.controller !== target.id) becomeMonarch(s, source.controller);
+  // Forth Eorlingas!: combat damage to a player this turn makes its caster the monarch.
+  if (combat && target.kind === 'player' && target.id !== source.controller && s.turnFlags[`monarchOnCombatDamage:${source.controller}`]) becomeMonarch(s, source.controller);
   return amount;
+}
+
+/** "You become the monarch." */
+export function becomeMonarch(s: GameState, p: PlayerId): void {
+  if (s.monarch === p) return;
+  s.monarch = p;
+  log(s, `${s.players[p].name} becomes the monarch`);
+  emit(s, { kind: 'monarch', player: p });
 }
 
 export function destroy(s: GameState, id: ObjId): void {

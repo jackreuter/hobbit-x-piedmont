@@ -78,6 +78,7 @@ export interface ActivatedDef {
     produce: ManaType[] | 'any'; amount?: number | ((s: GameState, self: GameObject) => number); fixed?: Partial<Record<ManaType, number>>;
     /** Spend this mana only on... */ restrict?: ManaRestriction;
     /** Two mana in any combination of colors (the action names both). */ pair?: boolean;
+    /** Also happens when the mana is made (Ancient Tomb: "This land deals 2 damage to you"). */ after?: (s: GameState, self: GameObject, p: PlayerId) => void;
   };
   targets?: TargetSpec[];
   resolve?: (ctx: Ctx) => void;
@@ -218,7 +219,7 @@ export interface CardDef {
   loyaltyAnyTime?: (s: GameState, self: GameObject) => boolean;
 
   /** Instants and sorceries, and the "enchant" target of Auras. */
-  spell?: { targetsFor?: (extra: { kicked?: number; x?: number }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
+  spell?: { targetsFor?: (extra: { kicked?: number; x?: number; alt?: string }) => TargetSpec[]; targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
   triggers?: TriggerDef[];
   grantedTriggers?: TriggerDef[];
   grantsTriggersTo?: (s: GameState, provider: GameObject | Snapshot, host: GameObject | Snapshot) => boolean;
@@ -249,6 +250,14 @@ export interface CardDef {
     anyTime?: boolean;
     /** Sneak: the creature enters tapped and attacking. */
     entersAttacking?: boolean;
+    /** Pitch: also exile cards from your hand (Force of Will: "exile a blue card from your hand"). */
+    exileFromHand?: { count: number; prompt: string; filter: (d: CardDef) => boolean };
+    /** Sacrifice permanents instead of the card's additional cost (Mine Collapse: "sacrifice a Mountain"). */
+    sacrifice?: SacrificeSpec;
+    /** Also pay this much life. */
+    life?: number;
+    /** Evoke: sacrificed when it enters. */
+    evoke?: boolean;
   }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;

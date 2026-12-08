@@ -90,7 +90,7 @@ export interface PlayerState {
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
 
 /** What restricted mana may be spent on. */
-export type ManaRestriction = 'elf' | 'creature' | 'legendary';
+export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact';
 
 export interface StackItem {
   granted?: boolean;
@@ -178,6 +178,7 @@ export type GameEvent =
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
+  | { kind: 'monarch'; player: PlayerId }
   | { kind: 'scry'; player: PlayerId; surveil: boolean }
   | { kind: 'tapped'; id: ObjId }
   | { kind: 'discard'; player: PlayerId; card: Snapshot; newId?: ObjId | null }
@@ -284,6 +285,10 @@ export interface GameState {
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */
   logAt: number[];
+  /** Who is the monarch (CR 724), if anyone. */
+  monarch?: PlayerId;
+  /** Extra turns to take after this one, next first. */
+  extraTurns?: PlayerId[];
   turnFlags: Record<string, true | number>; // per-turn bookkeeping ("once each turn", draws), cleared each turn
   delayed: DelayedTrigger[];
   mayPlay: MayPlay[];

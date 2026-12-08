@@ -78,6 +78,16 @@ function ritual(text: string): CardDef['spell'] | undefined {
  */
 const CUBE_NAMES = new Map(cube.cards.map((c) => [c.key, c.name]));
 
+/**
+ * A vintage card definition: its data, the cube's name for it, and the simple mana abilities its text has
+ * (first, so ability numbers start with them), then the behaviour's own abilities.
+ */
+export function vintageCard(key: string, behaviour: Parameters<typeof card>[1] = {}): CardDef {
+  const d = DATA[key];
+  const activated = [...simpleManaAbilities(d.text), ...(behaviour.activated ?? [])];
+  return card(key, { name: CUBE_NAMES.get(key) ?? d.name, ...behaviour, ...(activated.length ? { activated } : {}) });
+}
+
 /** A card the engine doesn't automate yet: data, simple mana, starting loyalty; the rest is by hand. */
 export function manualCard(key: string): CardDef {
   const d = DATA[key];

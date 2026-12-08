@@ -5,6 +5,8 @@ export interface ManaCost {
   colored: Record<ManaType, number>; // C here means "specifically colorless" ({C})
   /** Hybrid symbols like {G/W}: each is paid with one mana of either color. */
   hybrid?: ManaType[][];
+  /** Phyrexian symbols ({U/P}): counted in `colored`, but each may be paid with 2 life instead (cast action `phyrexian`). */
+  phyrexian?: ManaType[];
 }
 
 const EMPTY = (): Record<ManaType, number> => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
@@ -19,9 +21,8 @@ export function parseCost(cost: string | undefined): ManaCost {
     if (/^\d+$/.test(sym)) out.generic += Number(sym);
     else if ('WUBRGC'.includes(sym) && sym.length === 1) out.colored[sym as ManaType]++;
     else if (/^[WUBRG]\/[WUBRG]$/.test(sym)) (out.hybrid ??= []).push(sym.split('/') as ManaType[]);
-    // Phyrexian mana ({U/P}) is paid with its color for now; paying 2 life instead isn't automated yet
-    // (do it by hand: lose 2 life and add the mana with the manual actions).
-    else if (/^[WUBRG]\/P$/.test(sym)) out.colored[sym[0] as ManaType]++;
+    // Phyrexian mana ({U/P}): its color, or 2 life (the cast action says how many are paid with life).
+    else if (/^[WUBRG]\/P$/.test(sym)) { out.colored[sym[0] as ManaType]++; (out.phyrexian ??= []).push(sym[0] as ManaType); }
     // Snow mana ({S}) is treated as generic for now: the engine doesn't track snow sources yet.
     else if (sym === 'S') out.generic++;
     else if (sym === 'X') continue; // X is chosen on casting (see xCount)
@@ -44,7 +45,8 @@ export function addCosts(a: ManaCost, b: ManaCost): ManaCost {
   const colored = EMPTY();
   for (const k of Object.keys(colored) as ManaType[]) colored[k] = a.colored[k] + b.colored[k];
   const hybrid = [...(a.hybrid ?? []), ...(b.hybrid ?? [])];
-  return { generic: a.generic + b.generic, colored, ...(hybrid.length ? { hybrid } : {}) };
+  const phyrexian = [...(a.phyrexian ?? []), ...(b.phyrexian ?? [])];
+  return { generic: a.generic + b.generic, colored, ...(hybrid.length ? { hybrid } : {}), ...(phyrexian.length ? { phyrexian } : {}) };
 }
 
 export function totalCost(c: ManaCost): number {
@@ -115,7 +117,8 @@ export function canCommitMana(cost: ManaCost, committed: Record<ManaType, number
 
 export function costText(c: ManaCost): string {
   let out = c.generic ? `{${c.generic}}` : '';
-  for (const k of MANA_TYPES) out += `{${k}}`.repeat(c.colored[k]);
+  const phyrexian = (k: ManaType) => (c.phyrexian ?? []).filter((x) => x === k).length;
+  for (const k of MANA_TYPES) out += `{${k}}`.repeat(Math.max(0, c.colored[k] - phyrexian(k))) + `{${k}/P}`.repeat(Math.min(c.colored[k], phyrexian(k)));
   for (const symbol of c.hybrid ?? []) out += `{${symbol.join('/')}}`;
   return out || '{0}';
 }

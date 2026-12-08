@@ -1,7 +1,7 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
 import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
-import { xCount } from './mana';
+import { parseCost, xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
 import { canBlock, isAttackablePlaneswalker } from './engine';
@@ -109,11 +109,13 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const specs = (!adventure ? def.spell?.targetsFor?.({ kicked }) : undefined) ?? (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
         const t = randomTargets(s, specs, p, id, r);
         const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
-        const sacrifice = sacFor(altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice, id);
+        const sacrifice = sacFor(altDef?.sacrifice ?? (altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice), id);
         const returned = sacFor(altDef?.returnPermanent, id);
         if (!t || sacrifice === null || returned === null) continue;
         const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;
-        actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined });
+        const phyrexianSymbols = parseCost(adventure ? def.adventure!.cost : altDef ? altDef.cost : def.cost).phyrexian?.length ?? 0;
+        const phyrexian = phyrexianSymbols && r() < 0.5 ? 1 + Math.floor(r() * phyrexianSymbols) : undefined;
+        actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
       }
       const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
       for (const id of sources) {

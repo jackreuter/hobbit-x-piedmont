@@ -24,6 +24,12 @@ import './cube2';
 import './cube3';
 import './cube4';
 import './vintage/planeswalkers';
+import './vintage/pitch';
+import './vintage/lands';
+import './vintage/spells';
+import './vintage/creatures';
+import './vintage/artifacts';
+import './vintage/monarch';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

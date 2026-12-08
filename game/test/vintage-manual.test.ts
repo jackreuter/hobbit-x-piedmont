@@ -7,12 +7,12 @@ import { menuFor } from '../src/client/logic';
 import { activate, cast, inZone, on, settle } from './cardkit';
 import { act, find, scenario } from './helpers';
 
-const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', RAGAVAN = 'mh2-138', LOTUS = 'lea-232', SOL_RING = 'lea-269', HYMN = 'fem-38a';
+const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', RAGAVAN = 'mh2-138', LOTUS = 'lea-232', VAULT = 'lea-259', SOL_RING = 'lea-269', BALANCE = 'lea-3';
 
 describe('manual vintage cards', () => {
   it('are flagged manual and keep their printed stats', () => {
     expect(getDef(RAGAVAN)).toMatchObject({ manual: true, name: 'Ragavan, Nimble Pilferer', power: 2, toughness: 1 });
-    expect(getDef(HYMN).manual).toBe(true);
+    expect(getDef(BALANCE).manual).toBe(true);
   });
   it('dual lands, Moxen-like rocks and Black Lotus make mana', () => {
     let s = scenario({ p0: { battlefield: [BADLANDS, LOTUS, SOL_RING], hand: [RAGAVAN] } });
@@ -30,9 +30,9 @@ describe('manual vintage cards', () => {
     expect(on(s, 0, RAGAVAN)).toBeDefined();
   });
   it('a manual sorcery resolves doing nothing, leaving its text to the players', () => {
-    let s = scenario({ p0: { battlefield: ['basic-swamp', 'basic-swamp'], hand: [HYMN] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
-    s = settle(cast(s, 0, HYMN)); // no targets: choosing them is part of doing its text by hand
-    expect(inZone(s, 0, 'graveyard', HYMN)).toBe(true);
+    let s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains'], hand: [BALANCE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
+    s = settle(cast(s, 0, BALANCE)); // no targets: choosing them is part of doing its text by hand
+    expect(inZone(s, 0, 'graveyard', BALANCE)).toBe(true);
     expect(s.players[1].hand).toHaveLength(2);
   });
   it('Dark Ritual adds {B}{B}{B}', () => {
@@ -48,13 +48,11 @@ describe('manual vintage cards', () => {
     const loyalty = menuFor(s, 0, oko).find((m) => m.label === 'Add loyalty counter')!;
     s = act(s, 0, { type: 'override', override: loyalty.override! });
     expect(s.objects[oko].counters.loyalty).toBe(5);
-    // Black Lotus is in hand: its menu offers the mana its text makes, for playing it by hand.
-    s = scenario({ p0: { hand: [LOTUS] } });
-    const labels = menuFor(s, 0, find(s, 0, 'hand', LOTUS)).filter((m) => m.group === 'manual').map((m) => m.label);
-    expect(labels).toContain('Add {G} to your mana pool');
-    const add = menuFor(s, 0, find(s, 0, 'hand', LOTUS)).find((m) => m.label === 'Add {U} to your mana pool')!;
+    // Mana Vault (still manual) is in hand: its menu offers the mana its text makes, for playing it by hand.
+    s = scenario({ p0: { hand: [VAULT] } });
+    const add = menuFor(s, 0, find(s, 0, 'hand', VAULT)).find((m) => m.group === 'manual' && m.label === 'Add {C} to your mana pool')!;
     s = act(s, 0, { type: 'override', override: add.override! });
-    expect(s.players[0].manaPool.U).toBe(1);
+    expect(s.players[0].manaPool.C).toBe(1);
   });
   it('reads simple mana abilities from card text', () => {
     expect(simpleManaAbilities('({T}: Add {B} or {R}.)')[0].mana).toEqual({ produce: ['B', 'R'] });

@@ -2,7 +2,7 @@
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf } from '../engine/abilities';
 import { apply, freeManaSources, graveyardCost, targetCandidates, type Action } from '../engine/engine';
-import { xCount } from '../engine/mana';
+import { parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
 import { chars } from '../engine/state';
@@ -74,7 +74,14 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
       }
       if (fromGraveyard === undefined) {
         for (const alt of d.altCosts ?? []) {
-          variants.push({ label: `Cast for ${alt.name} ${alt.cost}`, extra: { alt: alt.name }, sac: alt.skipAdditional ? undefined : d.additionalCost?.sacrifice, returnSpec: alt.returnPermanent });
+          const also = [alt.exileFromHand?.prompt.replace(/^Exile/, 'exile'), alt.life ? `pay ${alt.life} life` : ''].filter(Boolean).join(', ');
+          const cost = alt.cost && alt.cost !== '{0}' ? ` ${alt.cost}` : '';
+          variants.push({ label: `Cast for ${alt.name}${cost}${also ? ` (${also})` : ''}`, extra: { alt: alt.name }, sac: alt.sacrifice ?? (alt.skipAdditional ? undefined : d.additionalCost?.sacrifice), returnSpec: alt.returnPermanent });
+        }
+        // Phyrexian mana: pay some or all of the {U/P} symbols with 2 life each.
+        const phyrexian = parseCost(d.cost).phyrexian ?? [];
+        for (let n = 1; n <= phyrexian.length; n++) {
+          variants.push({ label: `Cast paying ${2 * n} life for ${phyrexian.slice(0, n).map((k) => `{${k}/P}`).join('')}`, extra: { phyrexian: n }, sac: d.additionalCost?.sacrifice });
         }
       }
       for (const v of variants) {

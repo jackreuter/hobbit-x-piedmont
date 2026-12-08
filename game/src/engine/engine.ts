@@ -4,7 +4,7 @@ import { crewPower } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, phaseIn, sacrificeQuiet, tap } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap } from './effects';
 import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
@@ -28,6 +28,7 @@ export type Action =
     /** Times kicked (kicker: 0 or 1; multikicker: any). */ kicked?: number;
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
+    /** How many Phyrexian mana symbols ({U/P}) are paid with 2 life each. */ phyrexian?: number;
   }
   | { type: 'turnFaceUp'; card: ObjId; pay?: ManaPay }
   | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
@@ -298,6 +299,10 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
   if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
 }
 
+registerSpecial('evokeSacrifice', {
+  text: () => 'Sacrifice it (evoked)',
+  resolve: (c, d) => { const id = Number(d.id); if (exists(c.s, id, 'battlefield')) sacrifice(c.s, id); },
+});
 registerSpecial('enlistPower', {
   text: () => 'Enlist — add the enlisted creature’s power until end of turn',
   resolve: (c, data) => {
@@ -448,6 +453,10 @@ function resolveTopTask(s: GameState, ask: Ask): void {
         }
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         d.onResolve?.(s, n, item);
+        // Evoke: "When it enters, if its evoke cost was paid, its controller sacrifices it."
+        if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.evoke) {
+          s.triggerQueue.push({ def: item.def, ability: -1, controller: item.controller, sourceId: n, source: snapshot(s, s.objects[n]), event: { kind: 'lifeGain', player: item.controller, amount: 0 }, special: { name: 'evokeSacrifice', data: { id: n } } });
+        }
         // Warp: exiled at the next end step, then castable from exile on a later turn.
         if (item.alt === 'warp') {
           s.delayed.push({ at: 'end', controller: item.controller, sourceId: n, source: snapshot(s, s.objects[n]), special: { name: 'warpExile', data: { id: n } } });
@@ -569,6 +578,9 @@ function beginStep(s: GameState): void {
       return;
     case 'end':
       emit(s, { kind: 'step', step: 'end', active: a });
+      // "At the beginning of the monarch's end step, that player draws a card."
+      // (Drawn right away rather than as a trigger on the stack: nothing in the cube responds to it.)
+      if (s.monarch === a) { log(s, `${s.players[a].name} draws a card for being the monarch`); draw(s, a, 1); }
       for (const d of s.delayed.filter((x) => x.at === 'end')) {
         s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
       }
@@ -619,7 +631,10 @@ function nextStep(s: GameState): void {
     s.step = 'beginCombat';
   } else if (s.step === 'cleanup') {
     s.turn++;
-    s.active = opponent(s.active);
+    // Extra turns ("take an extra turn after this one") come first, the most recently created first (CR 500.7).
+    const extra = s.extraTurns?.shift();
+    s.active = extra ?? opponent(s.active);
+    if (extra !== undefined) log(s, `${s.players[extra].name} takes an extra turn`);
     s.step = 'untap';
     s.turnLog = [];
     s.turnFlags = {};
@@ -783,10 +798,22 @@ function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[]
   return n;
 }
 
+/** Cards in hand that can pay a pitch cost ("exile a blue card from your hand"). */
+function pitchOptions(s: GameState, p: PlayerId, source: ObjId, spec: { filter: (d: CardDef) => boolean }): ObjId[] {
+  return s.players[p].hand.filter((id) => id !== source && spec.filter(getDef(s.objects[id].def)));
+}
+
 function castTask(s: GameState, ask: Ask, task: Task): void {
   const { player: p, action } = task.cast!;
   const o = obj(s, action.card), d = getDef(o.def);
   const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask }) ?? {} : {};
+  const pitch = action.alt ? d.altCosts?.find((x) => x.name === action.alt)?.exileFromHand : undefined;
+  if (pitch) {
+    const options = pitchOptions(s, p, o.id, pitch);
+    const pick = options.length === pitch.count ? options : ask<ObjId[]>(p, { kind: 'objects', prompt: pitch.prompt, options, min: pitch.count, max: pitch.count, reveal: options });
+    for (const id of pick) { log(s, `${s.players[p].name} exiles ${getDef(s.objects[id].def).name} from their hand`); moveObject(s, id, 'exile'); }
+    paid.pitched = pick.length;
+  }
   const selected = chooseSplices(s, ask, p, action.card, (parts) => {
     const trial = structuredClone(s);
     trial.autoPay = true;
@@ -855,20 +882,28 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (a.alt) {
     if (!alt) return `no ${a.alt} cost`;
     if (!alt.condition(s, p)) return `can't use ${a.alt} now`;
+    if (alt.life && s.players[p].life < alt.life) return `you need ${alt.life} life to pay`;
+    if (alt.exileFromHand && paidCastingCost?.pitched === undefined && pitchOptions(s, p, o.id, alt.exileFromHand).length < alt.exileFromHand.count) return alt.exileFromHand.prompt.replace(/^Exile/, 'you need to exile');
+  }
+  const phyrexian = a.phyrexian ?? 0;
+  if (phyrexian) {
+    const symbols = parseCost(a.adventure ? d.adventure?.cost : a.alt ? alt?.cost : d.cost).phyrexian ?? [];
+    if (!Number.isInteger(phyrexian) || phyrexian < 0 || phyrexian > symbols.length) return 'too many Phyrexian symbols paid with life';
+    if (s.players[p].life < 2 * phyrexian) return `you need ${2 * phyrexian} life to pay`;
   }
   if (a.kicked && !d.kicker) return "that spell can't be kicked";
   if (a.kicked && !d.kicker!.multi && a.kicked > 1) return 'it can only be kicked once';
   if (a.x !== undefined && (!Number.isInteger(a.x) || a.x < 0 || a.x > 30)) return 'choose a value for X';
   const cost = castCost(s, p, d, a, targets);
   const sac = a.sacrifice ?? [];
-  const serr = validateSacrifice(s, p, alt?.skipAdditional ? undefined : face.additionalCost?.sacrifice, sac, o.id);
+  const serr = validateSacrifice(s, p, alt?.sacrifice ?? (alt?.skipAdditional ? undefined : face.additionalCost?.sacrifice), sac, o.id);
   if (serr) return serr;
   const returned = a.returned ?? [];
   const rerr = validateSacrifice(s, p, alt?.returnPermanent, returned, o.id);
   if (rerr) return rerr;
 
   if (!a.adventure && d.canPayCastingCost && !d.canPayCastingCost(s, p, o.id)) return 'cannot pay the additional casting cost';
-  if (!a.adventure && d.castingCost && paidCastingCost === undefined) {
+  if (!a.adventure && (d.castingCost || alt?.exileFromHand) && paidCastingCost === undefined) {
     const err = cast(structuredClone(s), p, { ...a, splices: [] }, {});
     if (err) return err;
     s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
@@ -908,7 +943,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
   const treasureBefore = s.players[p].treasureSpent ?? 0;
-  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
+  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
   if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) delete s.turnFlags[`affinity:${p}`];
   if (d.delve) {
@@ -923,6 +958,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     sacrificeQuiet(s, id);
   }
   for (const id of returned) moveObject(s, id, 'hand');
+  const life = (alt?.life ?? 0) + 2 * phyrexian;
+  if (life) { loseLife(s, p, life); log(s, `${s.players[p].name} pays ${life} life`); }
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
   const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
@@ -1035,6 +1072,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
 
   if (ab.mana?.fixed) {
     for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
+    ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -1046,6 +1084,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
       if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
     };
     if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
+    ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
     return;
   }
@@ -1303,6 +1342,8 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
     const colored = Object.values(cost.colored).reduce((a2, b2) => a2 + b2, 0) + (cost.hybrid?.length ?? 0);
     cost = { generic: cost.generic + colored, colored: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, hybrid: [] };
   }
+  // Phyrexian symbols paid with 2 life each instead of mana.
+  for (const k of (cost.phyrexian ?? []).slice(0, a.phyrexian ?? 0)) cost.colored[k] = Math.max(0, cost.colored[k] - 1);
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
