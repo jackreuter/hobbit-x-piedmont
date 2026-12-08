@@ -4,9 +4,7 @@ import type { Chars, Ctx } from './def';
 import { emptyPool, manaValue } from './mana';
 import { defColors, getDef } from './registry';
 import { shuffle } from './rng';
-import type {
-  GameEvent, GameObject, GameState, Keyword, ObjId, PlayerId, PlayerState, Snapshot, ZoneName,
-} from './types';
+import type { Color, GameEvent, GameObject, GameState, Keyword, ObjId, PlayerId, PlayerState, Snapshot, ZoneName } from './types';
 
 export const opponent = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
@@ -246,6 +244,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
     c.subtypes = [...c.subtypes.filter((t) => !CREATURE_TYPES.includes(t)), 'Elk'];
     c.colors = ['G'];
   }
+  if (typeof o.memory?.setColors === 'string') c.colors = o.memory.setColors.split('').filter(Boolean) as Color[]; // "except it's black" (eternalize)
   if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
   if (o.memory?.notCreature) c.types = c.types.filter((t) => t !== 'Creature'); // Enduring Innocence: "It's an enchantment. (It's not a creature.)"
   if (typeof o.memory?.copyAddKeywords === 'string') for (const k of o.memory.copyAddKeywords.split(',')) if (k) c.keywords.add(k as never);
@@ -621,6 +620,11 @@ export function emit(s: GameState, e: GameEvent): void {
   if (e.kind === 'monarch') for (const pl of s.players) for (const id of [...pl.exile]) {
     const o = s.objects[id];
     if (o?.memory?.jailer !== undefined && Number(o.memory.jailer) !== e.player) moveObject(s, id, 'battlefield', { controller: o.owner });
+  }
+  // Miracle: the first card a player draws each turn (revealed as it's drawn).
+  if (e.kind === 'draw' && Number(s.turnFlags[`draws:${e.player}`]) === 1 && s.objects[e.card] && getDef(s.objects[e.card].def).miracle) {
+    const card = s.objects[e.card];
+    s.triggerQueue.push({ def: card.def, ability: -1, controller: e.player, sourceId: card.id, source: snapshot(s, card), event: e, special: { name: 'miracle', data: { card: card.id, def: card.def } } });
   }
   // Serra Paragon's rider: "When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life."
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.newId !== null && e.obj.memory?.paragon) {

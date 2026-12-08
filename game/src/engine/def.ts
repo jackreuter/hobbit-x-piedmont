@@ -190,6 +190,12 @@ export interface CardDef {
   splitSecond?: boolean;
   /** Splice onto instant or sorcery: as you cast one, you may reveal this from your hand and pay this cost to add its effects. */
   splice?: string;
+  /** Improvise: untapped artifacts you control can tap for {C} to help cast it (restricted mana, tapped while paying). */
+  improvise?: boolean;
+  /** Miracle cost: when it's the first card you drew this turn, you may cast it for this. */
+  miracle?: string;
+  /** Splice only onto spells with this subtype ("Splice onto Arcane"); without it, onto any instant or sorcery. */
+  spliceOnto?: string;
   /** Dáin: with an enduring story, creatures can't attack you unless their controller pays {1} each. */
   attackTax?: boolean;
   /** Delve: exile cards from your graveyard to pay generic mana. */
@@ -329,6 +335,8 @@ export interface CardDef {
     evoke?: boolean;
     /** Dash: it gains haste and returns to its owner's hand at the beginning of the next end step. */
     dash?: boolean;
+    /** Emerge: the cost is reduced by the sacrificed permanent's mana value. */
+    reduceBySacrifice?: boolean;
     /**
      * Bestow: cast as an Aura targeting a creature (the card's own statics make it an Aura while bestowed, see
      * bestow() in cards/vintage/keywords.ts). If the target is illegal it resolves as a creature instead of

@@ -4,6 +4,7 @@ import '../src/cards';
 import { becomeMonarch, discard, draw, makeTokens } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
 import { apply } from '../src/engine/engine';
+import { activatedOf } from '../src/engine/abilities';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, player, settle, tgt } from './cardkit';
 import { act, find, passUntil, scenario } from './helpers';
@@ -11,6 +12,9 @@ import { act, find, passUntil, scenario } from './helpers';
 const [WITCH, VIRTUE, TOUCH, OTAWARA, GADGETEER, ZIRDA, FOMO, JAILER, LEOVOLD, BLIGHTSTEEL, VAULT, COMET] =
   ['stx-306', 'woe-38', 'neo-40', 'neo-271', 'mkm-57', 'iko-233', 'dsk-136', 'cn2-18', 'cn2-77', 'mbs-99', 'me4-234', 'mb2-79'];
 const [BEAR, BOLT, ORB, SOL_RING] = ['hob-133', 'lea-161', '30a-528', 'lea-269'];
+const [GORYO, BREACH, NOG] = ['bok-67', 'chk-193', 'trk-249'];
+const [WINDS, RHONAS, METAMORPHOSIS, CRAB, KAPPA, SASH] = ['mh1-37', 'mh3-152', 'dsc-21', 'mh3-85', 'nec-14', 'neo-26'];
+const SWAMP = 'basic-swamp';
 const [SPELLBINDER, PEACEKEEPER, CHARIOT, SAHEELI, JEWEL, RIDDLER, ROBBER] = ['stx-17', 'dmu-383', 'khm-169', 'war-234', 'c18-54', 'eoe-72', 'eld-138'];
 const [MOUNTAIN, PLAINS, ISLAND, FOREST] = ['basic-mountain', 'basic-plains', 'basic-island', 'basic-forest'];
 const yes = (q: Question) => (q.kind === 'yesno' ? true : defaultAnswer(q));
@@ -199,5 +203,79 @@ describe('vintage batch 11', () => {
     expect(s.mayPlay.find((m) => m.id === exiled)?.rogueTurnsOnly).toBe(true);
     s = passUntil(s, (x) => x.active === 0 && x.turn > 3 && x.step === 'main1', 200, true);
     expect(apply(s, 0, { type: 'cast', card: exiled, targets: [[player(1)]] }).error).toBeDefined(); // no Rogue attack yet this turn
+  });
+
+  it("Splice onto Arcane: Goryo's Vengeance spliced onto Through the Breach", () => {
+    let s = scenario({ p0: { battlefield: [MOUNTAIN, ...Array(7).fill('basic-swamp')], hand: [BREACH, GORYO, BEAR], graveyard: [NOG] } }); // {4}{R} + splice {2}{B}
+    const nog = s.players[0].graveyard[0];
+    s = settle(cast(s, 0, BREACH), [yes, (q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === nog)] : defaultAnswer(q)),
+      (q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q)), yes, yes, yes]);
+    expect(on(s, 0, NOG)).toBeDefined(); // Goryo's part
+    expect(on(s, 0, BEAR)).toBeDefined(); // Through the Breach
+    expect(inZone(s, 0, 'hand', GORYO)).toBe(true); // a spliced card stays in hand
+  });
+
+  it("Splice onto Arcane needs an Arcane spell", () => {
+    const s = scenario({ p0: { battlefield: [MOUNTAIN, 'basic-swamp', 'basic-swamp', 'basic-swamp'], hand: [BOLT, GORYO], graveyard: [NOG] } });
+    const r = apply(s, 0, { type: 'cast', card: s.players[0].hand[0], targets: [[player(1)]] });
+    expect(r.error).toBeUndefined();
+    expect(r.state!.pending?.kind).not.toBe('question'); // no splice offered onto Lightning Bolt
+  });
+
+  it('Winds of Abandon overloaded exiles each creature you don\'t control; they search for basics', () => {
+    let s = scenario({ p0: { battlefield: Array(6).fill(PLAINS), hand: [WINDS] }, p1: { battlefield: [BEAR, BEAR], library: [FOREST, FOREST, ISLAND] } });
+    s = settle(cast(s, 0, WINDS, { alt: 'overload', targets: [] }), [(q: Question) => (q.kind === 'objects' ? q.options.slice(0, q.max) : defaultAnswer(q))]);
+    expect(s.battlefield.filter((id) => s.objects[id].def === BEAR)).toHaveLength(0);
+    expect(s.battlefield.filter((id) => s.objects[id].controller === 1 && s.objects[id].tapped)).toHaveLength(2);
+  });
+
+  it('Fanatic of Rhonas: eternalize makes a 4/4 black Zombie token copy', () => {
+    let s = scenario({ p0: { battlefield: Array(4).fill(FOREST), graveyard: [RHONAS] } });
+    s = settle(activate(s, 0, RHONAS, 1, {}, 'graveyard')); // 0 is its parsed "{T}: Add {G}."
+    const token = on(s, 0, RHONAS);
+    const ch = chars(s, s.objects[token]);
+    expect(s.objects[token].token).toBe(true);
+    expect([ch.power, ch.toughness, ch.colors, ch.subtypes.includes('Zombie')]).toEqual([4, 4, ['B'], true]);
+    expect(inZone(s, 0, 'exile', RHONAS)).toBe(true);
+  });
+
+  it('Metamorphosis Fanatic: miracle when it is the first card you draw this turn', () => {
+    let s = scenario({ p0: { battlefield: [SWAMP, SWAMP], library: [METAMORPHOSIS, BEAR] } });
+    draw(s, 0, 1);
+    s = settle(s, [yes, yes, yes]);
+    expect(on(s, 0, METAMORPHOSIS)).toBeDefined();
+  });
+
+  it('Crabomination: emerge by sacrificing an artifact, cost reduced by its mana value', () => {
+    const s = scenario({ p0: { battlefield: [...Array(6).fill(SWAMP), 'lea-232'], hand: [CRAB] } }); // Black Lotus: mana value 0
+    const lotus = on(s, 0, 'lea-232');
+    expect(apply(s, 0, { type: 'cast', card: s.players[0].hand[0], alt: 'emerge', sacrifice: [lotus] }).error).toBeDefined(); // {5}{B}{B} is seven
+    const s2 = scenario({ p0: { battlefield: [...Array(6).fill(SWAMP), 'mh2-227'], hand: [CRAB] } }); // Kaldra Compleat: mana value 7
+    expect(apply(s2, 0, { type: 'cast', card: s2.players[0].hand[0], alt: 'emerge', sacrifice: [on(s2, 0, 'mh2-227')] }).error).toBeUndefined();
+  });
+
+  it('Kappa Cannoneer: improvise lets artifacts tap to help pay', () => {
+    let s = scenario({ p0: { battlefield: [ISLAND, SOL_RING, ORB, 'lea-232', 'lea-269', 'bok-163'], hand: [KAPPA] } });
+    for (const id of s.battlefield.filter((x) => ['30a-528', 'lea-232', 'bok-163'].includes(s.objects[x].def))) {
+      const i = activatedOf(s, s.objects[id]).findIndex(({ ab }) => ab.mana?.restrict === 'improvise');
+      expect(i).toBeGreaterThan(-1);
+      s = act(s, 0, { type: 'activate', source: id, ability: i });
+    }
+    const r = apply(s, 0, { type: 'cast', card: s.players[0].hand[0] }); // {5}{U}: three improvise {C}, the Island and a Sol Ring
+    expect(r.error).toBeUndefined();
+  });
+
+  it('Lion Sash: reconfigure attaches it (no longer a creature) and unattaches it', () => {
+    let s = scenario({ p0: { battlefield: [SASH, BEAR, PLAINS, PLAINS, PLAINS, PLAINS] } });
+    const sash = on(s, 0, SASH), bear = on(s, 0, BEAR);
+    s.objects[sash].counters['+1/+1'] = 2;
+    const base = chars(s, s.objects[bear]).power;
+    s = settle(activate(s, 0, SASH, 0, { targets: [[tgt(bear)]] }));
+    expect(s.objects[sash].attachedTo).toBe(bear);
+    expect(chars(s, s.objects[sash]).types).not.toContain('Creature');
+    expect(chars(s, s.objects[bear]).power).toBe(base + 2);
+    s = settle(activate(s, 0, SASH, 1));
+    expect(s.objects[sash].attachedTo).toBeNull();
+    expect(chars(s, s.objects[sash]).types).toContain('Creature');
   });
 });

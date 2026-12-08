@@ -1,7 +1,7 @@
 // Vintage cube cards, batch 7: converge and sunburst, divided damage, escalate, and assorted artifacts and lands.
 import { activatedOf, manaColorsOf } from '../../engine/abilities';
 import type { CardDef, Ctx, ModeDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, dealDamage, discard, draw, firstObj, gainLife, loseLife, makeTokens, pump, sacrifice, T } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, attach, dealDamage, discard, draw, firstObj, gainLife, loseLife, makeTokens, pump, sacrifice, T } from '../../engine/effects';
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
@@ -152,7 +152,7 @@ export const BATCH7: CardDef[] = [
       } }],
   }),
   vintageCard('mh3-85', { // Crabomination
-    partial: 'Emerge (sacrificing an artifact to reduce the cost) is by hand.',
+    altCosts: [{ name: 'emerge', cost: '{5}{B}{B}', condition: () => true, reduceBySacrifice: true, sacrifice: { count: 1, prompt: 'Emerge: sacrifice an artifact', filter: (s, o) => chars(s, o).types.includes('Artifact') } }],
     triggers: [etb('When this creature enters, target opponent exiles the top card of their library, a card at random from their graveyard, and a card at random from their hand. You may cast a spell from among cards exiled this way without paying its mana cost.', (c) => {
       const t = c.targets[0]?.[0];
       const p: PlayerId = t?.kind === 'player' ? t.id : opponent(c.controller);
@@ -204,8 +204,21 @@ export const BATCH7: CardDef[] = [
     ],
   }),
   vintageCard('neo-26', { // Lion Sash
-    partial: 'Reconfigure (attaching it as Equipment) is by hand.',
-    activated: [{ text: '{W}: Exile target card from a graveyard. If it was a permanent card, put a +1/+1 counter on this permanent.', cost: { mana: '{W}' },
+    statics: [
+      { text: "Reconfigure: while attached, this isn't a creature.", layer: 4, affects: (s, self, o) => self.id === o.id && o.attachedTo !== null && exists(s, o.attachedTo, 'battlefield'),
+        apply: (c) => { c.types = c.types.filter((t) => t !== 'Creature'); c.subtypes = c.subtypes.filter((t) => t !== 'Cat'); } },
+      { text: 'Equipped creature gets +1/+1 for each +1/+1 counter on this Equipment.', layer: '7c', affects: (_s, self, o) => self.attachedTo === o.id,
+        apply: (c, _s, self) => { const n = self.counters['+1/+1'] ?? 0; c.power += n; c.toughness += n; } },
+    ],
+    activated: [
+      { text: 'Reconfigure {2}: Attach to target creature you control. Reconfigure only as a sorcery.', cost: { mana: '{2}' }, sorcery: true,
+        condition: (_s, self) => self.attachedTo === null,
+        targets: [T.where('Target creature you control', (s, o, p) => o.controller === p && isCreatureObj(s, o))],
+        resolve: (c) => { const id = firstObj(c); if (id !== undefined && id !== c.sourceId && exists(c.s, c.sourceId, 'battlefield') && exists(c.s, id, 'battlefield')) attach(c.s, c.sourceId, id); } },
+      { text: 'Reconfigure {2}: Unattach from a creature. Reconfigure only as a sorcery.', cost: { mana: '{2}' }, sorcery: true,
+        condition: (_s, self) => self.attachedTo !== null,
+        resolve: (c) => { const o = c.s.objects[c.sourceId]; if (o?.zone === 'battlefield') o.attachedTo = null; } },
+      { text: '{W}: Exile target card from a graveyard. If it was a permanent card, put a +1/+1 counter on this permanent.', cost: { mana: '{W}' },
       targets: [TT.cardInGraveyard('Target card in a graveyard', () => true)],
       resolve: (c) => {
         const id = firstObj(c);
@@ -213,7 +226,8 @@ export const BATCH7: CardDef[] = [
         const permanent = isPermanentCard(c.s.objects[id].def);
         moveObject(c.s, id, 'exile');
         if (permanent && exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, '+1/+1', 1);
-      } }],
+      } },
+    ],
   }),
   vintageCard('ulg-80', { // Goblin Welder
     activated: [{ text: "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. That player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",

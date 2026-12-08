@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 505 | 33 | 2 |
-| All | 1037 | 1002 | 33 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 513 | 25 | 2 |
+| All | 1037 | 1010 | 25 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -190,7 +190,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Coursers' Accord | `rtr-154` | automated | Hobbit |  |
 | Court of Garenbrig | `woc-25` | automated | Vintage |  |
 | Coveted Jewel | `c18-54` | automated | Vintage |  |
-| Crabomination | `mh3-85` | partial | Vintage | Emerge (sacrificing an artifact to reduce the cost) is by hand. |
+| Crabomination | `mh3-85` | automated | Vintage |  |
 | Creeping Tar Pit | `wwk-134` | automated | Vintage |  |
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
 | Crumbling Necropolis | `msc-237` | automated | Hobbit |  |
@@ -309,7 +309,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Faerie Mastermind | `mom-58` | automated | Vintage |  |
 | Faithless Looting | `dka-87` | automated | Vintage |  |
 | Fallen Shinobi | `mh1-199` | automated | Vintage |  |
-| Fanatic of Rhonas | `mh3-152` | partial | Vintage | Eternalize from the graveyard is by hand. |
+| Fanatic of Rhonas | `mh3-152` | automated | Vintage |  |
 | Fastbond | `lea-192` | automated | Vintage |  |
 | Fatal Push | `aer-57` | automated | Vintage |  |
 | Fateful Discovery | `hob-40` | automated | Hobbit |  |
@@ -401,7 +401,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Gollum, Riddle Master | `hob-70` | automated | Hobbit |  |
 | Gollum, Silent Slinker | `hob-71` | automated | Hobbit |  |
 | Gorbag of Minas Morgul | `ltr-86` | automated | Hobbit |  |
-| Goryo's Vengeance | `bok-67` | partial | Vintage | Splice onto Arcane is not offered. |
+| Goryo's Vengeance | `bok-67` | automated | Vintage |  |
 | Gothmog, Morgul Lieutenant | `ltr-87` | automated | Hobbit |  |
 | Graveshifter | `ecl-104` | automated | Hobbit |  |
 | Great Fierce Bee | `hob-73` | automated | Hobbit |  |
@@ -478,7 +478,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Kaito, Bane of Nightmares | `dsk-220` | automated | Vintage |  |
 | Kaldra Compleat | `mh2-227` | automated | Vintage |  |
 | Kami of Whispered Hopes | `soc-273` | automated | Hobbit |  |
-| Kappa Cannoneer | `nec-14` | partial | Vintage | Improvise (tapping artifacts to help pay) is by hand. |
+| Kappa Cannoneer | `nec-14` | automated | Vintage |  |
 | Karai, Future of the Foot | `tmt-151` | automated | Hobbit |  |
 | Karakas | `leg-303` | automated | Vintage |  |
 | Karn, Scion of Urza | `dom-1` | automated | Vintage |  |
@@ -517,7 +517,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Lightning Greaves | `mrd-199` | automated | Vintage |  |
 | Lim-Dûl's Vault | `c13-197` | automated | Vintage |  |
 | Lingering Souls | `dka-12` | automated | Vintage |  |
-| Lion Sash | `neo-26` | partial | Vintage | Reconfigure (attaching it as Equipment) is by hand. |
+| Lion Sash | `neo-26` | automated | Vintage |  |
 | Lion's Eye Diamond | `mir-307` | automated | Vintage |  |
 | Little Bear | `hob-128` | automated | Hobbit |  |
 | Living Brain, Mechanical Marvel | `spm-167` | automated | Hobbit |  |
@@ -559,7 +559,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Memnarch, the Warden | `frc-15` | automated | Vintage |  |
 | Memory Jar | `ulg-129` | automated | Vintage |  |
 | Memory Lapse | `hml-32a` | automated | Vintage |  |
-| Metamorphosis Fanatic | `dsc-21` | partial | Vintage | Miracle is by hand. |
+| Metamorphosis Fanatic | `dsc-21` | automated | Vintage |  |
 | Meticulous Archive | `mkm-264` | automated | Vintage |  |
 | Michelangelo, Mutant BFF | `tmt-120` | automated | Hobbit |  |
 | Midnight Snack | `fdn-65` | automated | Hobbit |  |
@@ -931,7 +931,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Thranduil's Company | `hob-168` | automated | Hobbit |  |
 | Thranduil's Decree | `hob-56` | automated | Hobbit |  |
 | Thrór's Map | `hob-179` | automated | Hobbit |  |
-| Through the Breach | `chk-193` | partial | Vintage | Splice onto Arcane is not offered. |
+| Through the Breach | `chk-193` | automated | Vintage |  |
 | Through the Forest Gate | `hob-137` | automated | Hobbit |  |
 | Thundering Falls | `mkm-269` | automated | Vintage |  |
 | Thwart the Enemy | `iko-173` | automated | Hobbit |  |
@@ -1030,7 +1030,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | White Plume Adventurer | `clb-49` | automated | Vintage |  |
 | Wilderland Scrounger | `hob-141` | automated | Hobbit |  |
 | Wilt | `iko-176` | automated | Hobbit |  |
-| Winds of Abandon | `mh1-37` | partial | Vintage | Overload is not offered. |
+| Winds of Abandon | `mh1-37` | automated | Vintage |  |
 | Windswept Heath | `ons-328` | automated | Vintage |  |
 | Wishclaw Talisman | `peld-110p` | automated | Vintage |  |
 | Witch Enchanter | `mh3-239` | automated | Vintage |  |

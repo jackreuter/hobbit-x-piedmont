@@ -112,7 +112,7 @@ export interface PlayerState {
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
 
 /** What restricted mana may be spent on. */
-export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact';
+export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'improvise';
 
 export interface StackItem {
   granted?: boolean;
@@ -136,7 +136,7 @@ export interface StackItem {
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
   /** An activated ability's origin (for abilities a permanent gained). */
-  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number } | { basic: ManaType };
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' } | { granted: string; index: number } | { basic: ManaType };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */

@@ -7,7 +7,7 @@ import {
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { animate, chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import {
   attacks, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf,
@@ -41,11 +41,17 @@ export const CREATURES: CardDef[] = [
   vintageCard('me2-159', { activated: [spiritGuide('G')] }), // Elvish Spirit Guide
   vintageCard('plc-122', { activated: [spiritGuide('R')] }), // Simian Spirit Guide
   vintageCard('mh3-152', { // Fanatic of Rhonas
-    partial: 'Eternalize from the graveyard is by hand.',
-    activated: [{
+    activated: [
+      { text: "Eternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)",
+        zone: 'graveyard', sorcery: true, cost: { mana: '{2}{G}{G}', exileSelf: true },
+        resolve: (c) => {
+          for (const id of makeTokens(c.s, 'mh3-152', c.controller, 1)) { animate(c.s, id, 4, 4, 'Zombie'); c.s.objects[id].memory = { ...(c.s.objects[id].memory ?? {}), setColors: 'B' }; }
+        } },
+      {
       text: 'Ferocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.', cost: { tap: true },
       condition: (s, self) => creaturesOf(s, self.controller).some((id) => chars(s, s.objects[id]).power >= 4), mana: { produce: ['G'], fixed: { G: 4 } },
-    }],
+      },
+    ],
   }),
   vintageCard('zen-168', { // Lotus Cobra
     triggers: [landfall('Landfall — Whenever a land you control enters, add one mana of any color.', (c) => {

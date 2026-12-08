@@ -381,6 +381,23 @@ registerSpecial('earthbendReturn', {
   },
 });
 
+// Miracle: "You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn." (queued by emit())
+registerSpecial('miracle', {
+  text: (d) => `Miracle ${getDef(String(d.def)).miracle}`,
+  resolve: (ctx, d) => {
+    const id = d.card as ObjId, p = ctx.controller;
+    if (!exists(ctx.s, id, 'hand')) return;
+    const cost = parseCost(getDef(ctx.s.objects[id].def).miracle);
+    const trial = structuredClone(ctx.s); trial.autoPay = true;
+    if (!payMana(trial, p, cost)) return;
+    if (!ctx.ask<boolean>(p, { kind: 'yesno', prompt: `Miracle: cast ${nameOf(ctx.s, id)} for ${getDef(ctx.s.objects[id].def).miracle}?` })) return;
+    const auto = ctx.s.autoPay; ctx.s.autoPay = true;
+    const paid = payMana(ctx.s, p, cost);
+    ctx.s.autoPay = auto;
+    if (paid) castWithoutPaying(ctx, id);
+  },
+});
+
 registerSpecial('ward', {
   text: (d) => (d.life ? `Ward—Pay ${d.life} life` : d.sac ? `Ward—sacrifice ${d.sac} permanents` : `Ward {${d.amount}}`),
   resolve: (ctx, d) => {
@@ -991,12 +1008,17 @@ function castTask(s: GameState, ask: Ask, task: Task): void {
   if (error) throw new Error(`Validated cast failed: ${error}`);
 }
 
+/** Can `card` be spliced onto a spell of `host`? */
+function spliceFits(host: CardDef, card: CardDef): boolean {
+  return !!card.splice && (!card.spliceOnto || (host.subtypes ?? []).includes(card.spliceOnto));
+}
+
 function chooseSplices(s: GameState, ask: Ask, p: PlayerId, source: ObjId,
   affordable: (parts: NonNullable<CastAction['splices']>) => boolean): NonNullable<CastAction['splices']> {
   const selected: NonNullable<CastAction['splices']> = [];
   for (const id of s.players[p].hand) {
     const d = getDef(s.objects[id].def);
-    if (id === source || !d.splice) continue;
+    if (id === source || !spliceFits(getDef(s.objects[source].def), d)) continue;
     const choices = d.spell?.modes ?? [d.spell];
     const viable = choices.map((text, mode) => ({ text, mode })).filter(({ text }) =>
       (text?.targets ?? []).every((spec) => targetCandidates(s, spec, p, source).length >= (spec.min ?? 1)));
@@ -1084,7 +1106,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     return;
   }
   if (a.splices === undefined && face.types.some((t) => t === 'Instant' || t === 'Sorcery')
-    && s.players[p].hand.some((id) => id !== a.card && getDef(s.objects[id].def).splice)) {
+    && s.players[p].hand.some((id) => id !== a.card && spliceFits(d, getDef(s.objects[id].def)))) {
     // Validate payment before starting a resumable casting decision. No cast event or priority yet.
     const err = cast(structuredClone(s), p, { ...a, splices: [] });
     if (err) return err;
@@ -1097,7 +1119,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     const h = s.objects[part.card];
     const sd = h && getDef(h.def);
     if (!face.types.some((t) => t === 'Instant' || t === 'Sorcery') || !h || h.zone !== 'hand' || h.owner !== p
-      || part.card === a.card || seen.has(part.card) || !sd?.splice) return 'illegal splice card';
+      || part.card === a.card || seen.has(part.card) || !sd || !spliceFits(d, sd)) return 'illegal splice card';
     seen.add(part.card);
     if (sd.spell?.modes && (part.mode === undefined || !sd.spell.modes[part.mode])) return 'choose a splice mode';
     const text = sd.spell?.modes ? sd.spell.modes[part.mode!] : sd.spell;
@@ -1138,7 +1160,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   s.stack.push(item);
   const treasureBefore = s.players[p].treasureSpent ?? 0;
   s.players[p].colorsSpent = '';
-  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
+  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'improvise' ? !!d.improvise && !a.adventure : r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
   // Converge / sunburst: the number of colors of mana spent to cast it.
   extra.converge = new Set((s.players[p].colorsSpent ?? '').replace(/C/g, '')).size;
@@ -1644,6 +1666,10 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
+  // Emerge: "reduced by that creature's/artifact's mana value".
+  const emerge = a.alt ? d.altCosts?.find((x) => x.name === a.alt) : undefined;
+  const sacrificed = a.sacrifice?.[0] !== undefined ? s.objects[a.sacrifice[0]] : undefined;
+  if (emerge?.reduceBySacrifice && sacrificed) cost.generic = Math.max(0, cost.generic - chars(s, sacrificed).manaValue);
   const permitCost = o && o.zone === 'exile' ? s.mayPlay.find((m) => m.id === o.id && m.player === p)?.extraCost : undefined;
   if (permitCost) cost.generic += permitCost; // Elite Spellbinder
   // Delve: each card exiled from your graveyard pays {1} (as many as help; the oldest cards go first).

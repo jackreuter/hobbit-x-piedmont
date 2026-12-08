@@ -209,7 +209,7 @@ export const BATCH8: CardDef[] = [
     ],
   }),
   vintageCard('nec-14', { // Kappa Cannoneer
-    partial: 'Improvise (tapping artifacts to help pay) is by hand.',
+    improvise: true,
     statics: [{ text: 'Ward {4}', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardCosts.push(4); c.ward += 4; } }],
     triggers: [yourEntersTrigger('Whenever this creature or another artifact you control enters, put a +1/+1 counter on this creature. It can\'t be blocked this turn.',
       (s, id, self) => id === self.id || chars(s, s.objects[id]).types.includes('Artifact'),

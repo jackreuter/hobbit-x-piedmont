@@ -18,11 +18,14 @@ export const CC_ABILITY: ActivatedDef = { text: '{T}: Add {C}{C}.', cost: { tap:
 const BASIC_TYPES: Record<string, ManaType> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
 const BASIC_ABILITY = Object.fromEntries(Object.entries(BASIC_TYPES).map(([t, k]) => [k, { text: `{T}: Add {${k}}. (${t})`, cost: { tap: true }, mana: { produce: [k] } } as ActivatedDef])) as Record<ManaType, ActivatedDef>;
 
+/** Improvise: an untapped artifact helps pay for an improvise spell its controller holds ({C}, spendable only on that). */
+export const IMPROVISE_ABILITY: ActivatedDef = { text: '{T}: Add {C}. (Improvise: spend this only to cast a spell with improvise.)', cost: { tap: true }, mana: { produce: ['C'], restrict: 'improvise' } };
+
 /** Where an ability comes from, so it resolves as it was even if the source changes meanwhile. */
-export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number } | { basic: ManaType };
+export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' } | { granted: string; index: number } | { basic: ManaType };
 
 export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
-  if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : CC_ABILITY;
+  if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : ref.special === 'improvise' ? IMPROVISE_ABILITY : CC_ABILITY;
   if ('granted' in ref) return getDef(ref.granted).grantsActivated?.abilities[ref.index];
   if ('basic' in ref) return BASIC_ABILITY[ref.basic];
   return getDef(ref.def).activated?.[ref.index];
@@ -38,6 +41,8 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     const lock = getDef(x.def).locksActivations;
     if (lock && lock(s, x, o) && !lostAbilities(s, x)) return [];
   }
+  // Improvise: while its controller has an improvise spell in hand, an artifact can tap to help pay for it.
+  if (s.players[o.controller].hand.some((id) => getDef(s.objects[id].def).improvise) && chars(s, o).types.includes('Artifact')) out.push({ ab: IMPROVISE_ABILITY, ref: { special: 'improvise' } });
   // Basic land types it has but wasn't printed with give it their mana abilities (Urborg, Multiversal Passage).
   const printed = d.subtypes ?? [];
   const c = chars(s, o);

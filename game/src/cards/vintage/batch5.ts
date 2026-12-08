@@ -144,7 +144,7 @@ export const BATCH5: CardDef[] = [
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'graveyard')) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn }); } }],
   }),
   vintageCard('dsc-21', { // Metamorphosis Fanatic
-    partial: 'Miracle is by hand.',
+    miracle: '{1}{B}',
     triggers: [etb('When this creature enters, return up to one target creature card from your graveyard to the battlefield with a lifelink counter on it.', (c) => {
       const id = firstObj(c);
       if (id !== undefined && exists(c.s, id, 'graveyard')) moveObject(c.s, id, 'battlefield', { controller: c.controller, counters: { lifelink: 1 } });

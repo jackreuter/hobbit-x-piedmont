@@ -265,7 +265,7 @@ export const MISC: CardDef[] = [
     ],
   }),
   vintageCard('bok-67', { // Goryo's Vengeance
-    partial: 'Splice onto Arcane is not offered.',
+    splice: '{2}{B}', spliceOnto: 'Arcane',
     spell: { targets: [TT.cardInGraveyard('Target legendary creature card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.includes('Creature') && !!getDef(o.def).supertypes?.includes('Legendary'))],
       resolve: (c) => {
         const id = firstObj(c);
@@ -277,7 +277,7 @@ export const MISC: CardDef[] = [
       } },
   }),
   vintageCard('chk-193', { // Through the Breach
-    partial: 'Splice onto Arcane is not offered.',
+    splice: '{2}{R}{R}', spliceOnto: 'Arcane',
     spell: { resolve: (c) => {
       const options = c.s.players[c.controller].hand.filter((id) => hasType(c.s.objects[id], 'Creature'));
       const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put a creature card from your hand onto the battlefield', options, min: 0, max: Math.min(1, options.length) });
@@ -327,15 +327,26 @@ export const MISC: CardDef[] = [
     } },
   }),
   vintageCard('mh1-37', { // Winds of Abandon
-    partial: 'Overload is not offered.',
-    spell: { targets: [T.where("Target creature you don't control", (s, o, p) => isCreatureObj(s, o) && o.controller !== p)], resolve: (c) => {
-      const id = firstObj(c);
-      if (id === undefined || !exists(c.s, id, 'battlefield')) return;
-      const p = obj(c.s, id).controller;
-      moveObject(c.s, id, 'exile');
-      const land = searchLibrary({ ...c, controller: p }, p, 'Search for a basic land card', (o) => !!getDef(o.def).supertypes?.includes('Basic') && hasType(o, 'Land'));
-      if (land !== undefined) moveObject(c.s, land, 'battlefield', { controller: p, tapped: true });
-    } },
+    altCosts: [{ name: 'overload', cost: '{4}{W}{W}', condition: () => true }],
+    spell: {
+      // Overload: "target" becomes "each", so no target.
+      targetsFor: (extra) => (extra.alt === 'overload' ? [] : [T.where("Target creature you don't control", (s, o, p) => isCreatureObj(s, o) && o.controller !== p)]),
+      resolve: (c) => {
+        const ids = c.item?.alt === 'overload'
+          ? c.s.battlefield.filter((id) => c.s.objects[id].controller !== c.controller && isCreatureObj(c.s, c.s.objects[id]))
+          : [firstObj(c)].filter((id): id is number => id !== undefined && exists(c.s, id, 'battlefield'));
+        const count = new Map<PlayerId, number>();
+        for (const id of ids) { const p = obj(c.s, id).controller; if (moveObject(c.s, id, 'exile') !== null) count.set(p, (count.get(p) ?? 0) + 1); }
+        // "For each creature exiled this way, its controller searches their library for a basic land card."
+        for (const [p, n] of count) {
+          const lib = c.s.players[p].library;
+          const options = lib.filter((id) => !!getDef(c.s.objects[id].def).supertypes?.includes('Basic') && hasType(c.s.objects[id], 'Land'));
+          const picks = c.ask<ObjId[]>(p, { kind: 'objects', prompt: `Search for up to ${n} basic land card${n === 1 ? '' : 's'}`, options, min: 0, max: Math.min(n, options.length), library: p });
+          for (const id of picks) moveObject(c.s, id, 'battlefield', { controller: p, tapped: true });
+          shuffle(c.s, lib);
+        }
+      },
+    },
   }),
 
   vintageCard('ltr-103', { // Orcish Bowmasters
