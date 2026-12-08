@@ -101,6 +101,12 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         if (!s.objects[id]) continue;
         const o = obj(s, id);
         const def = getDef(o.def);
+        // A modal double-faced card's back face (Witch Enchanter's land, The Sensational She-Hulk).
+        if (def.modalBack && o.zone === 'hand') {
+          const bd = getDef(def.modalBack);
+          if (bd.types.includes('Land')) actions.push({ type: 'playLand', card: id, back: true });
+          else { const t = randomTargets(s, bd.spell?.targets ?? [], p, id, r, true); if (t) actions.push({ type: 'cast', card: id, back: true, targets: t }); }
+        }
         if (def.types.includes('Land')) {
           if (o.zone !== 'graveyard' || graveyardPermit(s, p, o) !== undefined) actions.push({ type: 'playLand', card: id });
           continue;

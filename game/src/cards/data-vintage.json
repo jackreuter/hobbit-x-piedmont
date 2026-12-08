@@ -4705,7 +4705,8 @@
   "toughness": 2,
   "types": [
    "Creature"
-  ]
+  ],
+  "modalBack": "mh3-239b"
  },
  "mh3-241": {
   "cost": "{1}{U}{U}",
@@ -4732,7 +4733,8 @@
   "text": "Return target spell or nonland permanent an opponent controls to its owner's hand.",
   "types": [
    "Instant"
-  ]
+  ],
+  "modalBack": "mh3-241b"
  },
  "mh3-242": {
   "back": "mh3-242b",
@@ -5461,7 +5463,9 @@
   "toughness": 3,
   "types": [
    "Creature"
-  ]
+  ],
+  "modalBack": "msh-18b",
+  "back": "msh-18b"
  },
  "msh-415": {
   "cost": "{2}{G}",
@@ -8563,5 +8567,57 @@
   "types": [
    "Creature"
   ]
+ },
+ "mh3-239b": {
+  "name": "Witch-Blessed Meadow",
+  "cost": "",
+  "types": [
+   "Land"
+  ],
+  "supertypes": [],
+  "subtypes": [],
+  "text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}.",
+  "colors": [],
+  "keywords": [],
+  "image": "https://cards.scryfall.io/normal/back/6/2/62061e7c-cf19-4f03-b8fa-2bdba62d6b0b.jpg?1783911236",
+  "modalFace": true
+ },
+ "mh3-241b": {
+  "name": "Soporific Springs",
+  "cost": "",
+  "types": [
+   "Land"
+  ],
+  "supertypes": [],
+  "subtypes": [],
+  "text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+  "colors": [],
+  "keywords": [],
+  "image": "https://cards.scryfall.io/normal/back/5/3/5358b87a-1a29-426d-b165-40c97da2c14d.jpg?1783911236",
+  "modalFace": true
+ },
+ "msh-18b": {
+  "name": "The Sensational She-Hulk",
+  "cost": "{3}{G}{W}{W}",
+  "types": [
+   "Creature"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "subtypes": [
+   "Gamma",
+   "Hero"
+  ],
+  "text": "Reach, trample\nYour opponents can't cast spells during your turn.\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.",
+  "colors": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "image": "https://cards.scryfall.io/normal/back/6/1/61237530-ad49-469c-a952-67c92315708e.jpg?1783902978",
+  "power": 6,
+  "toughness": 6,
+  "modalFace": true
  }
 }

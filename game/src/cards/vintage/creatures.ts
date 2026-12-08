@@ -9,10 +9,7 @@ import { parseCost } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { animate, chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
-import {
-  attacks, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf,
-  srcSnap, TT, typecycling, youCast,
-} from '../lib';
+import { attacks, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf, payLifeOrTapped, srcSnap, TT, typecycling, youCast } from '../lib';
 import { vintageCard } from './index';
 
 const isType = (s: GameState, o: GameObject, ...types: string[]) => chars(s, o).types.some((t) => types.includes(t));
@@ -61,6 +58,7 @@ export const CREATURES: CardDef[] = [
   }),
   // ---- enters-the-battlefield value
   vintageCard('vma-160', { triggers: [etb('When this creature enters, it deals 4 damage to target creature.', (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 4); }, { targets: [T.creature()] })] }), // Flametongue Kavu
+  vintageCard('mh3-239b', { frontFace: 'mh3-239', asEnters: payLifeOrTapped(3) }), // Witch-Blessed Meadow (modal back face; "{T}: Add {W}." is parsed)
   vintageCard('mh3-239', { triggers: [etb('When this creature enters, destroy target artifact or enchantment an opponent controls.', killFirst, { targets: [artOrEnch('Target artifact or enchantment an opponent controls', (_s, o, c) => o.controller !== c)] })] }), // Witch Enchanter
   vintageCard('bro-12', { // Loran of the Third Path
     triggers: [etb('When Loran enters, destroy up to one target artifact or enchantment.', killFirst, { targets: [TT.upTo(artOrEnch('Up to one target artifact or enchantment'))] })],

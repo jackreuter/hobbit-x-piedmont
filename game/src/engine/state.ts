@@ -156,7 +156,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
     power: d.power ?? 0,
     toughness: d.toughness ?? 0,
     keywords: new Set(d.keywords ?? []),
-    manaValue: d.token ? 0 : d.frontFace ? (o.token ? 0 : manaValue(getDef(d.frontFace).cost)) : manaValue(d.cost),
+    manaValue: d.token ? 0 : d.frontFace && !d.modalFace ? (o.token ? 0 : manaValue(getDef(d.frontFace).cost)) : manaValue(d.cost),
     noAbilities: false,
     noUntap: false,
     ward: 0, wardCosts: [],
@@ -416,7 +416,8 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy && to !== 'battlefield')))) {
     // A clone ("enter as a copy") is its own card again once it leaves.
     const printed = typeof o.memory?.cardDef === 'string' ? o.memory.cardDef : o.def;
-    const front = getDef(printed).frontFace ?? printed;
+    // A modal double-faced card cast or played as its back face stays that face on the stack and battlefield.
+    const front = getDef(printed).modalFace && (to === 'stack' || to === 'battlefield') ? printed : getDef(printed).frontFace ?? printed;
     // "Return it to the battlefield transformed": it enters as its back face.
     const startDef = to === 'battlefield' && opts.transformed && getDef(front).back ? getDef(front).back! : front;
     const d = getDef(startDef);

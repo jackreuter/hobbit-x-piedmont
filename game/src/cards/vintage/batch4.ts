@@ -1,11 +1,11 @@
 // Vintage cube cards, batch 4: protection from colors, entry and casting restrictions, clones.
 import type { CardDef, Ctx } from '../../engine/def';
-import { firstObj, grant, T } from '../../engine/effects';
+import { dealDamage, firstObj, grant, T, transform } from '../../engine/effects';
 import { protectFrom } from '../../engine/protection';
 import { getDef, register } from '../../engine/registry';
 import { becomeCopy, chars, exists } from '../../engine/state';
 import type { ObjId, PlayerId, ProtectionColor } from '../../engine/types';
-import { hasType } from '../lib';
+import { hasType, isCreatureObj, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
 const COLOR_NAMES: Record<ProtectionColor, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
@@ -48,9 +48,26 @@ export const BATCH4: CardDef[] = [
     locksActivations: (s, _self, o) => chars(s, o).types.some((t) => t === 'Artifact' || t === 'Creature' || t === 'Planeswalker'),
   }),
   vintageCard('c14-5', { exilesUncastCreatures: true }), // Containment Priest
-  vintageCard('msh-18', { // Jennifer Walters
-    partial: 'Transforming into She-Hulk is by hand.',
+  vintageCard('msh-18', { // Jennifer Walters (a modal double-faced card that can also transform)
     opponentsCantCastOnYourTurn: true,
+    activated: [{ text: '{3}{G}{W}{W}: Transform Jennifer Walters. Activate only as a sorcery.', cost: { mana: '{3}{G}{W}{W}' }, sorcery: true,
+      resolve: (c) => void transform(c.s, c.sourceId) }],
+  }),
+  vintageCard('msh-18b', { // The Sensational She-Hulk
+    frontFace: 'msh-18',
+    keywords: ['reach', 'trample'],
+    opponentsCantCastOnYourTurn: true,
+    triggers: [{ text: 'Whenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.',
+      on: (s, e, self) => e.kind === 'damage' && e.target.kind === 'object' && e.amount > 0 && !s.turnFlags[`sheHulk:${self.id}`]
+        && !!s.objects[e.target.id] && s.objects[e.target.id].controller === self.controller && isCreatureObj(s, s.objects[e.target.id]),
+      optional: 'Have The Sensational She-Hulk deal that much damage to any target?',
+      targets: [TT.any()],
+      resolve: (c) => {
+        const e = c.event, t = c.targets[0]?.[0];
+        if (e?.kind !== 'damage' || !t || c.s.turnFlags[`sheHulk:${c.sourceId}`]) return;
+        c.s.turnFlags[`sheHulk:${c.sourceId}`] = true; // "Do this only once each turn."
+        dealDamage(c.s, srcSnap(c), t, e.amount);
+      } }],
   }),
   vintageCard('tsr-321', { // True-Name Nemesis
     asEnters: (c) => {

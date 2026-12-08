@@ -8,10 +8,7 @@ import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, hasKw, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
-import {
-  bounce, counterTargetSpell, counterUnlessPays, cycling, drawDiscard, fetchCard, hasType, isBasicLand, isCreatureObj, lookAndTake, mvOf, srcSnap,
-  TT, typecycling,
-} from '../lib';
+import { bounce, counterTargetSpell, counterUnlessPays, cycling, drawDiscard, fetchCard, hasType, isBasicLand, isCreatureObj, lookAndTake, mvOf, payLifeOrTapped, srcSnap, TT, typecycling } from '../lib';
 import { vintageCard } from './index';
 
 const isType = (s: GameState, o: GameObject, ...types: string[]) => chars(s, o).types.some((t) => types.includes(t));
@@ -140,6 +137,7 @@ export const SPELLS: CardDef[] = [
     { text: 'Counter target blue spell.', targets: [TT.spell('Target blue spell', (s, o) => chars(s, o).colors.includes('U'))], resolve: (c) => void counterTargetSpell(c) },
     { text: 'Destroy target blue permanent.', targets: [T.where('Target blue permanent', (s, o) => chars(s, o).colors.includes('U'))], resolve: kill },
   ] } }),
+  vintageCard('mh3-241b', { frontFace: 'mh3-241', asEnters: payLifeOrTapped(3) }), // Soporific Springs (modal back face)
   vintageCard('mh3-241', { // Sink into Stupor
     spell: spell([{
       prompt: 'Target spell or nonland permanent an opponent controls',

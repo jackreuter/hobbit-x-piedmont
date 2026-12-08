@@ -20,11 +20,12 @@ import type {
 
 export type Action =
   | { type: 'pass' }
-  | { type: 'playLand'; card: ObjId }
+  | { type: 'playLand'; card: ObjId; /** Play a modal double-faced card's back face (a land). */ back?: boolean }
   | {
     splices?: { card: ObjId; targets: Target[][]; mode?: number }[];
     type: 'cast'; card: ObjId; targets?: Target[][]; mode?: number; alt?: string; sacrifice?: ObjId[]; pay?: ManaPay;
     /** Cast the Adventure half. */ adventure?: boolean;
+    /** Cast a modal double-faced card's back face. */ back?: boolean;
     /** Times kicked (kicker: 0 or 1; multikicker: any). */ kicked?: number;
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
@@ -898,7 +899,7 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
             s.priority = opponent(p);
           }
           return;
-        case 'playLand': err = playLand(s, p, a.card); break;
+        case 'playLand': err = useBackFace(s, a.card, a.back) ?? playLand(s, p, a.card); break;
         case 'cast': err = cast(s, p, a); break;
         case 'activate': err = activate(s, p, a); break;
         case 'turnFaceUp': {
@@ -1038,7 +1039,24 @@ function chooseSplices(s: GameState, ask: Ask, p: PlayerId, source: ObjId,
   return selected;
 }
 
+/**
+ * Turn a modal double-faced card in its owner's hand (or another zone it's being played from) into its back face for
+ * casting or playing it (moveObject keeps that face on the stack and battlefield). An error if it has no back face.
+ */
+function useBackFace(s: GameState, id: ObjId, back: boolean | undefined): string | undefined {
+  if (!back) return undefined;
+  const o = s.objects[id];
+  if (!o || o.zone === 'battlefield' || o.zone === 'stack') return "you can't play that face";
+  if (getDef(o.def).modalFace) return undefined; // already (a resumed cast)
+  const b = getDef(o.def).modalBack;
+  if (!b) return "that card has no back face to play";
+  o.def = b;
+  return undefined;
+}
+
 function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, paidCastingCost?: Record<string, number>): string | undefined {
+  const backErr = useBackFace(s, a.card, a.back);
+  if (backErr) return backErr;
   const o = s.objects[a.card];
   if (!o || !playableZone(s, p, o)) return "you can't cast that card";
   const d = getDef(o.def);
@@ -1355,9 +1373,14 @@ export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controlle
  * when it resolves or is countered it ceases to exist.
  */
 export function copySpell(c: Ctx, stackId: number, controller: PlayerId, opts: { nonLegendary?: boolean } = {}): number | null {
+  const it = c.s.stack.find((x) => x.id === stackId && x.kind === 'spell');
+  return it ? copyStackItem(c, it, controller, opts) : null;
+}
+
+/** Copy a spell from its stack item, even one that's resolving now (Chain Lightning: "copy this spell"). */
+export function copyStackItem(c: Ctx, it: StackItem, controller: PlayerId, opts: { nonLegendary?: boolean } = {}): number | null {
   const s = c.s;
-  const it = s.stack.find((x) => x.id === stackId && x.kind === 'spell');
-  if (!it || getDef(it.def).uncopyable) return null;
+  if (it.kind !== 'spell' || getDef(it.def).uncopyable) return null;
   const o = createObject(s, it.def, controller, 'stack', { token: true });
   o.memory = { copy: 1 };
   const { flashback: _f, fromGraveyard: _g, ...keep } = it.extra ?? {};

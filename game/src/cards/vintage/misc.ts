@@ -1,7 +1,7 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
-import { payMana } from '../../engine/engine';
+import { copyStackItem, payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
@@ -211,8 +211,13 @@ export const MISC: CardDef[] = [
     } },
   }),
   vintageCard('ons-132', { // Chain of Smog
-    partial: 'The discarding player may copy it: do that by hand.',
-    spell: { targets: [T.player()], resolve: (c) => discardN(c, firstPlayer(c) ?? opponent(c.controller), 2) },
+    spell: { targets: [T.player()], resolve: (c) => {
+      const p = firstPlayer(c) ?? opponent(c.controller);
+      discardN(c, p, 2);
+      // "That player may copy this spell and may choose a new target for that copy."
+      // (An option with "don't" first, so a default answer ends the chain rather than copying forever.)
+      if (c.item && c.ask<number>(p, { kind: 'option', prompt: 'Copy Chain of Smog?', options: ["Don't copy it", 'Copy it'] }) === 1) copyStackItem(c, c.item, p);
+    } },
   }),
   vintageCard('fra-338', { // Sphinx of False Conclusions
     triggers: [
@@ -220,8 +225,22 @@ export const MISC: CardDef[] = [
       { text: 'Whenever this creature attacks, draw a card, then discard a card.', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => { draw(c.s, c.controller, 1); discardN(c, c.controller, 1); } }],
   }),
   vintageCard('leg-137', { // Chain Lightning
-    partial: 'The targeted player or controller may pay {R}{R} to copy it: do that by hand.',
-    spell: { targets: [TT.any()], resolve: (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 3); } },
+    spell: { targets: [TT.any()], resolve: (c) => {
+      const t = c.targets[0]?.[0];
+      if (!t) return;
+      const p = t.kind === 'player' ? t.id : c.s.objects[t.id]?.controller;
+      dealDamage(c.s, srcSnap(c), t, 3);
+      // "Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell
+      // and may choose a new target for that copy."
+      if (p === undefined || !c.item) return;
+      const trial = structuredClone(c.s); trial.autoPay = true;
+      if (!payMana(trial, p, parseCost('{R}{R}'))) return;
+      if (!c.ask<boolean>(p, { kind: 'yesno', prompt: 'Pay {R}{R} to copy Chain Lightning?' })) return;
+      const auto = c.s.autoPay; c.s.autoPay = true;
+      const paid = payMana(c.s, p, parseCost('{R}{R}'));
+      c.s.autoPay = auto;
+      if (paid) copyStackItem(c, c.item, p);
+    } },
   }),
   vintageCard('lea-3', { // Balance
     spell: { resolve: (c) => {

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 513 | 25 | 2 |
-| All | 1037 | 1010 | 25 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 516 | 22 | 2 |
+| All | 1037 | 1013 | 22 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -151,8 +151,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
-| Chain Lightning | `leg-137` | partial | Vintage | The targeted player or controller may pay {R}{R} to copy it: do that by hand. |
-| Chain of Smog | `ons-132` | partial | Vintage | The discarding player may copy it: do that by hand. |
+| Chain Lightning | `leg-137` | automated | Vintage |  |
+| Chain of Smog | `ons-132` | automated | Vintage |  |
 | Channel | `lea-188` | partial | Vintage | Choose how much life to pay as it resolves; the {C} goes into your mana pool then. |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
 | Chaos Defiler | `40k-110` | automated | Vintage |  |
@@ -470,7 +470,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Jace, Wielder of Mysteries | `plst-war-54` | automated | Vintage |  |
 | Jacked Rabbit | `blc-9` | automated | Vintage |  |
 | Jadzia Dax, Living Legacy | `trk-204` | automated | Vintage |  |
-| Jennifer Walters | `msh-18` | partial | Vintage | Transforming into She-Hulk is by hand. |
+| Jennifer Walters | `msh-18` | automated | Vintage |  |
 | Jetmir's Garden | `snc-250` | automated | Vintage |  |
 | Jhessian Thief | `ima-61` | automated | Hobbit |  |
 | Jiang Yanggu, Never Alone | `fra-261` | automated | Hobbit |  |

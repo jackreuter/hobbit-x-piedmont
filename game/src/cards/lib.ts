@@ -1,4 +1,4 @@
-import { amass, orderCards } from '../engine/effects';
+import { amass, loseLife, orderCards } from '../engine/effects';
 import { copyPermanent } from '../engine/effects';
 import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
@@ -20,6 +20,7 @@ export interface CardData {
   /** Two-faced cards (transform, modal, split, prepare): both faces' text, for showing and for later work. */
   layout?: string; faces?: { name: string; cost: string; type: string; text: string }[];
   /** A transforming card's back face key. */ back?: string;
+  /** A modal double-faced card's back face key, and the flag on that back face. */ modalBack?: string; modalFace?: boolean;
   adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
 }
 
@@ -39,6 +40,7 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
   return {
     key, colors: d.colors, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
     power: d.power, toughness: d.toughness, text: d.text, image: d.image, ...(d.back ? { back: d.back } : {}),
+    ...(d.modalBack ? { modalBack: d.modalBack } : {}), ...(d.modalFace ? { modalFace: true } : {}),
     // Planeswalkers enter with their printed loyalty (CR 306.5b).
     ...(d.loyalty !== undefined ? { entersWithCounters: { loyalty: d.loyalty } } : {}),
     ...behaviour,
@@ -415,3 +417,11 @@ export function robotCounters(s: GameState, id: ObjId | undefined): void {
   counterOn(s, id, 3);
   if (!isCreatureObj(s, obj(s, id))) animate(s, id, 0, 0, 'Robot');
 }
+
+/** "As this land enters, you may pay N life. If you don't, it enters tapped." (modal double-faced lands) */
+export const payLifeOrTapped = (n: number) => (c: Ctx): void => {
+  const o = c.s.objects[c.sourceId];
+  const can = c.s.players[c.controller].life >= n;
+  if (can && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Pay ${n} life to have it enter untapped?` })) loseLife(c.s, c.controller, n);
+  else if (o) o.tapped = true;
+};

@@ -101,6 +101,12 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
         if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, m.targets ?? []));
         else mk(v.label, undefined, d.spell?.targetsFor?.(v.extra) ?? d.spell?.targets ?? []);
       }
+      // A modal double-faced card's back face (from your hand): play it if it's a land, else cast it.
+      if (d.modalBack && o.zone === 'hand') {
+        const bd = getDef(d.modalBack);
+        if (bd.types.includes('Land')) items.push({ group: 'cast', label: `Play ${bd.name}`, build: newBuild('Play land', { type: 'cast', card: id, back: true }, id, []) });
+        else items.push({ group: 'cast', label: `Cast ${bd.name} ${bd.cost ?? ''}`.trim(), build: newBuild(`Cast ${bd.name}`, { type: 'cast', card: id, back: true }, id, bd.spell?.targets ?? [], bd.additionalCost?.sacrifice) });
+      }
       // The Adventure half (from your hand only).
       if (d.adventure && o.zone === 'hand') {
         const a = d.adventure;
@@ -221,7 +227,7 @@ export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {
   if (b.action.type === 'turnFaceUp') return b.action;
-  if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card };
+  if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card, ...(b.action.back ? { back: true } : {}) };
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };
   if (b.exileInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, exile: b.sacrifice };
   if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };

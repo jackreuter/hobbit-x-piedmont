@@ -220,6 +220,10 @@ export interface CardDef {
   frontFace?: string;
   /** A transforming card's back face (its own definition, '<key>b'); the permanent swaps to it when it transforms. */
   back?: string;
+  /** A modal double-faced card's back face ('<key>b'): it may be cast or played instead of the front (cast/playLand `back`). */
+  modalBack?: string;
+  /** This is a modal double-faced card's back face: on the stack and battlefield it stays this face, with its own mana value. */
+  modalFace?: boolean;
   crewBonus?: number;
   enlist?: boolean;
   exertOnAttack?: boolean;
