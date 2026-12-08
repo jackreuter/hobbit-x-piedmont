@@ -78,6 +78,8 @@ export interface PlayerState {
   manaPool: Record<ManaType, number>;
   treasurePool?: Partial<Record<ManaType, number>>;
   treasureSpent?: number;
+  /** Mana symbols spent since the current spell's payment began (for converge and sunburst). */
+  colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
   drewFromEmpty: boolean;

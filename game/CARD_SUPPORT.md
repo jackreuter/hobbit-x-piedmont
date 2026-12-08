@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 417 | 72 | 51 |
-| All | 1037 | 914 | 72 | 51 |
+| Vintage (Vintage 6 Man Cube) | 540 | 424 | 81 | 35 |
+| All | 1037 | 921 | 81 | 35 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Archon of Cruelty | `mh2-75` | automated | Vintage |  |
 | Archon of Emeria | `znr-4` | automated | Vintage |  |
 | Arcum's Astrolabe | `mh1-220` | automated | Vintage |  |
-| Arena of Glory | `mh3-215` | manual | Vintage |  |
+| Arena of Glory | `mh3-215` | partial | Vintage | The haste for a creature spell paid with its exert mana is by hand. |
 | Arid Mesa | `zen-211` | automated | Vintage |  |
 | Armory Automaton | `c16-51` | automated | Hobbit |  |
 | Armory of Iroas | `cmr-299` | automated | Hobbit |  |
@@ -153,7 +153,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
 | Chain Lightning | `leg-137` | partial | Vintage | The targeted player or controller may pay {R}{R} to copy it: do that by hand. |
 | Chain of Smog | `ons-132` | partial | Vintage | The discarding player may copy it: do that by hand. |
-| Channel | `lea-188` | manual | Vintage |  |
+| Channel | `lea-188` | partial | Vintage | Choose how much life to pay as it resolves; the {C} goes into your mana pool then. |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
 | Chaos Defiler | `40k-110` | automated | Vintage |  |
 | Chaos Orb | `30a-528` | manual | Vintage |  |
@@ -171,7 +171,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Coalition Warbrute | `dmu-118` | automated | Hobbit |  |
 | Coat of Arms | `dds-58` | automated | Hobbit |  |
 | Cogwork Librarian | `cns-58` | automated | Vintage |  |
-| Collective Brutality | `emn-85` | manual | Vintage |  |
+| Collective Brutality | `emn-85` | partial | Vintage | Escalate discards happen as it resolves rather than as you cast it. |
 | Comet, Stellar Pup | `mb2-79` | partial | Vintage | On a 6, the two extra activations this turn are by hand. |
 | Commercial District | `mkm-259` | automated | Vintage |  |
 | Common Bond | `rtr-151` | automated | Hobbit |  |
@@ -190,7 +190,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Coursers' Accord | `rtr-154` | automated | Hobbit |  |
 | Court of Garenbrig | `woc-25` | automated | Vintage |  |
 | Coveted Jewel | `c18-54` | partial | Vintage | When an opponent's unblocked attackers hit you, they draw three and gain control of it: do that by hand. |
-| Crabomination | `mh3-85` | manual | Vintage |  |
+| Crabomination | `mh3-85` | partial | Vintage | Emerge (sacrificing an artifact to reduce the cost) is by hand. |
 | Creeping Tar Pit | `wwk-134` | automated | Vintage |  |
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
 | Crumbling Necropolis | `msc-237` | automated | Hobbit |  |
@@ -274,7 +274,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Embereth Shieldbreaker | `eld-122` | manual | Vintage |  |
 | Emberwilde Captain | `cmr-175` | automated | Vintage |  |
 | Emeritus of Abundance | `sos-339` | manual | Vintage |  |
-| Emperor of Bones | `mh3-90` | manual | Vintage |  |
+| Emperor of Bones | `mh3-90` | automated | Vintage |  |
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
 | Emrakul, the Aeons Torn | `roe-4` | partial | Vintage | Protection from spells that have one or more colors is by hand. |
 | Emrakul, the Exigent Doom | `fra-1` | automated | Hobbit |  |
@@ -326,7 +326,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Figure of Fable | `ecl-372` | partial | Vintage | Its creature types are not added, and protection from opponents at the last stage is by hand. |
 | Fíli the Pathfinder | `hob-14` | automated | Hobbit |  |
 | Final Vengeance | `dsk-99` | automated | Hobbit |  |
-| Fire Covenant | `ice-289` | manual | Vintage |  |
+| Fire Covenant | `ice-289` | automated | Vintage |  |
 | Fire of Orthanc | `hoc-193` | automated | Hobbit |  |
 | Flame Slash | `cn2-157` | automated | Hobbit, Vintage |  |
 | Flametongue Kavu | `vma-160` | automated | Vintage |  |
@@ -370,7 +370,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Generous Plunderer | `big-11` | automated | Vintage |  |
 | Get Lost | `lci-14` | automated | Vintage |  |
 | Getaway Barrel | `hob-98` | automated | Hobbit |  |
-| Ghost Vacuum | `dsk-326` | manual | Vintage |  |
+| Ghost Vacuum | `dsk-326` | partial | Vintage | The returned creatures are 1/1 Spirits: set their base power and toughness by hand. |
 | Giant's Boulder | `hob-173` | automated | Hobbit |  |
 | Gift of Strands | `hoc-208` | automated | Hobbit |  |
 | Gigantic Big Bear | `hob-126` | automated | Hobbit |  |
@@ -392,7 +392,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Goblin Plate Mail | `hob-157` | automated | Hobbit |  |
 | Goblin Rally | `jmp-329` | automated | Hobbit |  |
 | Goblin Tunneler | `ddt-49` | automated | Hobbit |  |
-| Goblin Welder | `ulg-80` | manual | Vintage |  |
+| Goblin Welder | `ulg-80` | automated | Vintage |  |
 | Goblin-town | `hob-183` | automated | Hobbit |  |
 | Goblin-town Flunkies | `hob-100` | automated | Hobbit |  |
 | Godless Shrine | `gpt-157` | automated | Vintage |  |
@@ -517,7 +517,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Lightning Greaves | `mrd-199` | partial | Vintage | Shroud is modelled as hexproof: you can't target your own equipped creature either. |
 | Lim-Dûl's Vault | `c13-197` | automated | Vintage |  |
 | Lingering Souls | `dka-12` | automated | Vintage |  |
-| Lion Sash | `neo-26` | manual | Vintage |  |
+| Lion Sash | `neo-26` | partial | Vintage | Reconfigure (attaching it as Equipment) is by hand. |
 | Lion's Eye Diamond | `mir-307` | automated | Vintage |  |
 | Little Bear | `hob-128` | automated | Hobbit |  |
 | Living Brain, Mechanical Marvel | `spm-167` | automated | Hobbit |  |
@@ -664,7 +664,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Path to Exile | `con-15` | automated | Vintage |  |
 | Patient Instructor | `hob-162` | automated | Hobbit |  |
 | Peculiar Lighthouse | `dsk-265` | automated | Hobbit |  |
-| Pentad Prism | `5dn-143` | manual | Vintage |  |
+| Pentad Prism | `5dn-143` | automated | Vintage |  |
 | Pest Infestation | `c21-65` | automated | Vintage |  |
 | Phantom General | `ddk-14` | automated | Hobbit |  |
 | Phelia, Exuberant Shepherd | `pmh3-40s` | automated | Vintage |  |
@@ -681,7 +681,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Preordain | `m11-70` | automated | Vintage |  |
 | Primal Witchstalker | `fra-144` | automated | Hobbit |  |
 | Prince Imrahil the Fair | `ltr-219` | automated | Hobbit |  |
-| Prismatic Ending | `mh2-25` | manual | Vintage |  |
+| Prismatic Ending | `mh2-25` | automated | Vintage |  |
 | Prismatic Vista | `mh1-244` | automated | Vintage |  |
 | Proctor of Potential | `fra-145` | automated | Hobbit |  |
 | Prophetic Prism | `woe-249` | automated | Hobbit |  |
@@ -720,7 +720,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Remand | `rav-63` | automated | Vintage |  |
 | Reprieve | `ltr-26` | automated | Hobbit, Vintage |  |
 | Restart Sequence | `acr-30` | automated | Hobbit |  |
-| Restless Vinestalk | `woe-261` | manual | Vintage |  |
+| Restless Vinestalk | `woe-261` | automated | Vintage |  |
 | Retrofitter Foundry | `c18-57` | automated | Vintage |  |
 | Return to Nature | `moc-309` | automated | Hobbit |  |
 | Reverent Howl | `hob-81` | automated | Hobbit |  |
@@ -731,7 +731,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Rising of the Day | `ltr-145` | automated | Hobbit |  |
 | Risky Research | `spm-62` | automated | Hobbit |  |
 | Riverpyre Verge | `dft-260` | automated | Vintage |  |
-| Robber of the Rich | `eld-138` | manual | Vintage |  |
+| Robber of the Rich | `eld-138` | partial | Vintage | The exiled cards stay castable only during the turn they were exiled (not every turn you attack with a Rogue). |
 | Rohirrim Chargers | `ltc-496` | automated | Hobbit |  |
 | Roll-Roll-Roll-Roll | `hob-54` | automated | Hobbit |  |
 | Rosie Cotton of South Lane | `ltr-27` | automated | Hobbit |  |
@@ -835,7 +835,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Spider-UK | `msc-777` | automated | Hobbit |  |
 | Spirebluff Canal | `kld-249` | automated | Vintage |  |
 | Springheart Nantuko | `mh3-171` | manual | Vintage |  |
-| Squandered Resources | `vis-137` | manual | Vintage |  |
+| Squandered Resources | `vis-137` | partial | Vintage | It adds any color (choose one the sacrificed land could make). |
 | Squire's Lightblade | `eoe-36` | automated | Hobbit |  |
 | Staff of the Storyteller | `onc-10` | automated | Vintage |  |
 | Starry-Eyed Skyrider | `tdm-25` | automated | Hobbit |  |
@@ -902,7 +902,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Lonely Mountain | `hob-187` | automated | Hobbit |  |
 | The Lord of the Eagles | `hob-46` | automated | Hobbit |  |
 | The Master of Lake-town | `hob-77` | automated | Hobbit |  |
-| The Mightstone and Weakstone | `bro-238` | manual | Vintage |  |
+| The Mightstone and Weakstone | `bro-238` | partial | Vintage | Melding with Urza, Lord Protector is by hand. |
 | The Misty Mountains Cold | `hob-104` | automated | Hobbit |  |
 | The Mountain-king's Return | `hob-22` | automated | Hobbit |  |
 | The Mouth of Sauron | `ltr-216` | automated | Hobbit |  |
@@ -945,7 +945,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tireless Tracker | `soi-233` | partial | Vintage | The +1/+1 counter when you sacrifice a Clue is by hand. |
 | Tishana's Tidebinder | `plci-81p` | manual | Vintage |  |
 | Titania, Protector of Argoth | `c14-50` | automated | Vintage |  |
-| Together as One | `sos-307` | manual | Vintage |  |
+| Together as One | `sos-307` | automated | Vintage |  |
 | Tolarian Academy | `usg-330` | automated | Vintage |  |
 | Tom Bombadil | `ltr-234` | automated | Hobbit |  |
 | Tom, Bert, and William | `hob-169` | automated | Hobbit |  |

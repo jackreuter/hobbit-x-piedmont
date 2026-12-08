@@ -1015,8 +1015,11 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
   const treasureBefore = s.players[p].treasureSpent ?? 0;
+  s.players[p].colorsSpent = '';
   const perr = payWith(s, p, cost, a.pay, (r) => (r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
+  // Converge / sunburst: the number of colors of mana spent to cast it.
+  extra.converge = new Set((s.players[p].colorsSpent ?? '').replace(/C/g, '')).size;
   if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) delete s.turnFlags[`affinity:${p}`];
   if (d.delve) {
     const n = castCost(s, p, d, a, targets, true).generic - cost.generic;
@@ -1949,6 +1952,7 @@ export type { Decision };
 /** Mana identity survives floating; spend Treasure mana first within each chosen color. */
 function recordManaSpent(s: GameState, p: PlayerId, before: Record<ManaType, number>, after: Record<ManaType, number>): void {
   const pl = s.players[p];
+  for (const k of Object.keys(before) as ManaType[]) if (before[k] > after[k] && !(pl.colorsSpent ?? '').includes(k)) pl.colorsSpent = (pl.colorsSpent ?? '') + k;
   if (!pl.treasurePool) return;
   for (const k of Object.keys(before) as ManaType[]) {
     const spent = Math.min(pl.treasurePool[k] ?? 0, Math.max(0, before[k] - after[k]));
