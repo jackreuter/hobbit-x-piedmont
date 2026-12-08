@@ -130,7 +130,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         if (!targets) continue;
         actions.push({ type: 'cast', card: id, targets, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
       }
-      const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
+      const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard, ...(s.players[p].companion ?? [])];
       for (const id of sources) {
         const o = obj(s, id);
         activatedOf(s, o).forEach(({ ab }, i) => {

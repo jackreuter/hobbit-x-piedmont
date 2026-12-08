@@ -329,6 +329,7 @@ function zoneList(s: GameState, o: { zone: ZoneName; owner: PlayerId }): ObjId[]
     case 'battlefield': return s.battlefield;
     case 'stack': return null; // stack items hold spell cards
     case 'phased': return (s.phased ??= []);
+    case 'companion': return (p.companion ??= []);
     default: return p[o.zone];
   }
 }

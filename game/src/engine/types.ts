@@ -7,7 +7,7 @@ export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
 /** A color protection can name; 'C' is colorless. */
 export type ProtectionColor = Color | 'C';
 export type ManaType = Color | 'C';
-export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased';
+export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased' | 'companion';
 export type ObjId = number;
 
 export type CardType =
@@ -86,6 +86,8 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** Its companion, outside the game until it's put into hand ({3}, as a sorcery): a deck's `companion:<key>` entry. */
+  companion?: ObjId[];
   /** Skips their next turn (Time Vault). */
   skipNextTurn?: boolean;
   /** The player has protection from everything until their next turn (The One Ring): can't be targeted or dealt damage. */
@@ -136,7 +138,7 @@ export interface StackItem {
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
   /** An activated ability's origin (for abilities a permanent gained). */
-  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' } | { granted: string; index: number } | { basic: ManaType };
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' } | { granted: string; index: number } | { basic: ManaType };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */

@@ -1,4 +1,4 @@
-import { chars, lostAbilities } from './state';
+import { chars, log, lostAbilities, moveObject, nameOf } from './state';
 // The activated abilities a permanent has right now: its own, plus any it gained (a Food copy's Food
 // ability, a land Emrakul enchanted, Thranduil borrowing Elf abilities from its controller's graveyard).
 import type { ActivatedDef } from './def';
@@ -21,11 +21,21 @@ const BASIC_ABILITY = Object.fromEntries(Object.entries(BASIC_TYPES).map(([t, k]
 /** Improvise: an untapped artifact helps pay for an improvise spell its controller holds ({C}, spendable only on that). */
 export const IMPROVISE_ABILITY: ActivatedDef = { text: '{T}: Add {C}. (Improvise: spend this only to cast a spell with improvise.)', cost: { tap: true }, mana: { produce: ['C'], restrict: 'improvise' } };
 
+/** Companion: "you may put it into your hand from outside the game for {3} as a sorcery" (a special action). */
+export const COMPANION_ABILITY: ActivatedDef = {
+  text: 'Companion — {3}: Put this card into your hand. Activate only as a sorcery.', zone: 'companion', sorcery: true, cost: { mana: '{3}' },
+  special: (s, p, _extra, id) => {
+    if (s.objects[id]?.zone !== 'companion') return;
+    log(s, `${s.players[p].name} puts their companion ${nameOf(s, id)} into their hand`);
+    moveObject(s, id, 'hand');
+  },
+};
+
 /** Where an ability comes from, so it resolves as it was even if the source changes meanwhile. */
-export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' } | { granted: string; index: number } | { basic: ManaType };
+export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' } | { granted: string; index: number } | { basic: ManaType };
 
 export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
-  if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : ref.special === 'improvise' ? IMPROVISE_ABILITY : CC_ABILITY;
+  if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : ref.special === 'improvise' ? IMPROVISE_ABILITY : ref.special === 'companion' ? COMPANION_ABILITY : CC_ABILITY;
   if ('granted' in ref) return getDef(ref.granted).grantsActivated?.abilities[ref.index];
   if ('basic' in ref) return BASIC_ABILITY[ref.basic];
   return getDef(ref.def).activated?.[ref.index];
@@ -35,6 +45,7 @@ export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
 export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; ref: AbilityRef }[] {
   const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const out: { ab: ActivatedDef; ref: AbilityRef }[] = (d.activated ?? []).map((ab, index) => ({ ab, ref: { def: o.def, index } }));
+  if (o.zone === 'companion' && d.companion) out.push({ ab: COMPANION_ABILITY, ref: { special: 'companion' } });
   if (o.zone !== 'battlefield') return out;
   for (const id of s.battlefield) {
     const x = s.objects[id];

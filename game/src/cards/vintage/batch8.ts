@@ -1,4 +1,5 @@
 // Vintage cube cards, batch 8: prepare and split cards, infect and poison, shadow, energy, and more.
+import { COMPANIONS } from './keywords';
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, draw, firstObj, gainLife, loseLife, makeTokens, sacrifice, searchLibrary, T, transform, untap } from '../../engine/effects';
 import { manaValue } from '../../engine/mana';
@@ -307,7 +308,7 @@ export const BATCH8: CardDef[] = [
     }, { targets: [T.where('Target land you control', (s, o, p) => o.controller === p && chars(s, o).types.includes('Land'))] })],
   }),
   vintageCard('iko-233', { // Zirda, the Dawnwaker
-    partial: 'Companion (starting outside the game) is by hand.',
+    companion: COMPANIONS.zirda.companion,
     abilityDiscount: (_s, self, source, ab) => (!ab.mana && (source.zone === 'battlefield' ? source.controller : source.owner) === self.controller ? 2 : 0),
     activated: [{ text: "{1}, {T}: Target creature can't block this turn.", cost: { mana: '{1}', tap: true }, targets: [T.creature()],
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) { const o = obj(c.s, id); o.memory = { ...(o.memory ?? {}), cantBlockTurn: c.s.turn }; } } }],

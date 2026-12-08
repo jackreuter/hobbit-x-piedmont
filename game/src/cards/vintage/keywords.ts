@@ -1,8 +1,9 @@
 // Vintage cube cards built on storm, cascade, escape, dash and ninjutsu (engine: castKeywordTriggers,
 // graveyardCost and the dash resolution step in engine.ts; ninjutsu is a hand ability defined here).
+import { manaValue } from '../../engine/mana';
 import type { ActivatedDef, CardDef, Ctx, StaticDef, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, draw, firstObj, gainLife, makeTokens, mayPlayFromExile, sacrifice } from '../../engine/effects';
-import { register } from '../../engine/registry';
+import { getDef, register } from '../../engine/registry';
 import { exists, log, moveObject, nameOf, on as onEv } from '../../engine/state';
 import type { GameEvent, GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import { etb, hasType, mill, srcSnap, TT } from '../lib';
@@ -160,3 +161,21 @@ export const KEYWORD_CARDS: CardDef[] = [
 
 register(...KEYWORD_CARDS);
 
+const PERMANENT_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
+const isPermanentDef = (k: string) => getDef(k).types.some((t) => PERMANENT_TYPES.includes(t));
+
+/**
+ * Companion: the deckbuilding condition. A deck names its companion with a `companion:<key>` entry; in the game the
+ * card waits in its owner's companion zone (the {3} special action is COMPANION_ABILITY in engine/abilities.ts).
+ */
+export function companion(text: string, ok: (deck: string[]) => boolean): Pick<CardDef, 'companion'> {
+  return { companion: { text, ok } };
+}
+export const COMPANIONS = {
+  lurrus: companion('Each permanent card in your starting deck has mana value 2 or less.', (deck) => deck.every((k) => !isPermanentDef(k) || manaValue(getDef(k).cost) <= 2)),
+  lutri: companion('Each nonland card in your starting deck has a different name.', (deck) => {
+    const names = deck.filter((k) => !getDef(k).types.includes('Land')).map((k) => getDef(k).name);
+    return new Set(names).size === names.length;
+  }),
+  zirda: companion('Each permanent card in your starting deck has an activated ability.', (deck) => deck.every((k) => !isPermanentDef(k) || (getDef(k).activated?.length ?? 0) > 0)),
+};

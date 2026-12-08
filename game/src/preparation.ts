@@ -1,4 +1,5 @@
 import { BASICS } from './cards';
+import { COMPANION_PREFIX } from './engine/engine';
 import { getDef, hasDef } from './engine/registry';
 import type { PlayerId } from './engine/types';
 
@@ -19,13 +20,33 @@ export function remainingPool(pool: readonly string[], deck: readonly string[]):
 /** Decks are 40 cards, but other sizes are allowed (Advantageous Proclamation lowers the minimum): only a warning. */
 export const DECK_SIZE = 40;
 export const MAX_DECK_SIZE = 250;
+/** (Count the main deck only: a companion isn't part of it.) */
 export function deckSizeWarning(n: number): string | null {
   return n === DECK_SIZE ? null : `This deck has ${n} cards, not ${DECK_SIZE}.`;
 }
+/** A deck's main cards and its companion (the `companion:<key>` entry), if any. */
+export function splitCompanion(deck: readonly string[]): { main: string[]; companion: string | null } {
+  const c = deck.find((k) => k.startsWith(COMPANION_PREFIX));
+  return { main: deck.filter((k) => !k.startsWith(COMPANION_PREFIX)), companion: c ? c.slice(COMPANION_PREFIX.length) : null };
+}
+/** Why this card can't be this deck's companion (null if it can). */
+export function companionProblem(key: string, main: readonly string[]): string | null {
+  const c = hasDef(key) ? getDef(key).companion : undefined;
+  if (!c) return `${hasDef(key) ? getDef(key).name : key} isn't a companion.`;
+  return c.ok([...main]) ? null : `${getDef(key).name} can't be your companion: ${c.text}`;
+}
 export function validateDeck(deck: unknown, pool: readonly string[]): string | null {
   if (!Array.isArray(deck) || deck.length < 1 || deck.length > MAX_DECK_SIZE) return `Confirm a deck of 1 to ${MAX_DECK_SIZE} cards.`;
+  if (deck.some((k) => typeof k !== 'string')) return 'That deck contains an unavailable card.';
+  const { main, companion } = splitCompanion(deck as string[]);
+  if (deck.filter((k) => (k as string).startsWith(COMPANION_PREFIX)).length > 1) return 'A deck can have only one companion.';
+  if (companion !== null) {
+    const problem = companionProblem(companion, main);
+    if (problem) return problem;
+  }
   const rest = [...pool];
-  for (const k of deck) {
+  for (const raw of deck as string[]) {
+    const k = raw.startsWith(COMPANION_PREFIX) ? raw.slice(COMPANION_PREFIX.length) : raw; // the companion comes from your pool too
     if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return 'That deck contains an unavailable card.';
     if (isBasic(k)) continue;
     const i = rest.indexOf(k);

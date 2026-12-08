@@ -349,12 +349,13 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
     ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
     ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
     ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
+    ...(s.players[p].companion ?? []), // its {3} special action
   ];
   for (const id of ids) {
     if (!s.objects[id]) continue;
     // Try each way of casting it with the first legal choices.
     for (const m of menuFor(s, p, id)) {
-      if (m.group !== 'cast' || !m.build) continue;
+      if ((m.group !== 'cast' && !(m.group === 'ability' && s.objects[id].zone === 'companion')) || !m.build) continue;
       const b = m.build;
       try {
         const targets = b.specs.map((sp) => targetCandidates(s, sp, p, id, [], b.action.type === 'cast').slice(0, sp.min ?? 1));

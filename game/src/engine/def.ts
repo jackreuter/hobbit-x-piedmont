@@ -71,7 +71,7 @@ export interface ActivatedDef {
   text: string;
   cost: CostSpec;
   /** Zone the ability works from (default battlefield). */
-  zone?: 'battlefield' | 'hand' | 'graveyard';
+  zone?: 'battlefield' | 'hand' | 'graveyard' | 'companion';
   /** Present for mana abilities, which resolve immediately without using the stack. */
   /** A mana cost that depends on the targets (Ent-Draught Basin: {X} where X is the target's power). */
   costFor?: (s: GameState, targets: Target[][], self: GameObject) => string;
@@ -99,7 +99,7 @@ export interface ActivatedDef {
    * A special action (rule 116), not an ability: once its costs are paid this runs at once, without using the
    * stack. `extra` holds what the costs did (e.g. exiledAs: the card's id in exile). Plot uses it.
    */
-  special?: (s: GameState, p: PlayerId, extra: Record<string, number>) => void;
+  special?: (s: GameState, p: PlayerId, extra: Record<string, number>, sourceId: ObjId) => void;
 }
 
 export interface TriggerDef {
@@ -280,6 +280,8 @@ export interface CardDef {
   skipTurnToUntap?: boolean;
   /** As a permanent: while its controller has one or fewer cards in hand, each draw instruction draws one more (Quantum Riddler). */
   drawsPlusOne?: boolean;
+  /** Companion: the deckbuilding condition (a deck's starting cards, without the companion) and its text. */
+  companion?: { text: string; ok: (deck: string[]) => boolean };
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

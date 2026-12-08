@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 518 | 20 | 2 |
-| All | 1037 | 1015 | 20 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 521 | 17 | 2 |
+| All | 1037 | 1018 | 17 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -533,9 +533,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Lotus Petal | `tmp-294` | automated | Vintage |  |
 | Loxodon Warhammer | `c21-249` | automated | Hobbit |  |
 | Luminarch Aspirant | `znr-24` | automated | Vintage |  |
-| Lurrus of the Dream-Den | `iko-226` | partial | Vintage | Companion (starting outside the game) is by hand. |
+| Lurrus of the Dream-Den | `iko-226` | automated | Vintage |  |
 | Lush Portico | `mkm-263` | automated | Vintage |  |
-| Lutri, the Spellchaser | `iko-227` | partial | Vintage | Companion (starting outside the game) is by hand. |
+| Lutri, the Spellchaser | `iko-227` | automated | Vintage |  |
 | Maalfeld Twins | `fdn-523` | automated | Hobbit |  |
 | Magda, Brazen Outlaw | `khm-142` | automated | Vintage |  |
 | Magnificent End | `hob-20` | automated | Hobbit |  |
@@ -1051,5 +1051,5 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
 | Zero, Incorporeal Sensate | `trk-258` | automated | Vintage |  |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |
-| Zirda, the Dawnwaker | `iko-233` | partial | Vintage | Companion (starting outside the game) is by hand. |
+| Zirda, the Dawnwaker | `iko-233` | automated | Vintage |  |
 | Zuran Orb | `ice-350` | automated | Vintage |  |

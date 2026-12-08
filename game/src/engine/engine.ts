@@ -58,6 +58,9 @@ export interface NewGameOpts {
   autoPayFor?: PlayerId[];
 }
 
+/** A deck entry naming its companion (`companion:<key>`): it starts outside the game, not in the library. */
+export const COMPANION_PREFIX = 'companion:';
+
 export function newGame(opts: NewGameOpts): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const names = opts.names ?? ['Player 1', 'Player 2'];
@@ -71,7 +74,10 @@ export function newGame(opts: NewGameOpts): GameState {
     ...(opts.autoPayFor?.length ? { autoPayFor: [...opts.autoPayFor] } : {}),
   };
   for (const p of [0, 1] as PlayerId[]) {
-    for (const key of opts.decks[p]) createObject(s, key, p, 'library');
+    for (const key of opts.decks[p]) {
+      if (key.startsWith(COMPANION_PREFIX)) createObject(s, key.slice(COMPANION_PREFIX.length), p, 'companion'); // starts outside the game
+      else createObject(s, key, p, 'library');
+    }
     shuffle(s, s.players[p].library);
   }
   s.active = opts.first ?? (randInt(s, 2) as PlayerId);
@@ -1317,7 +1323,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (c.exileSelf) { const n = moveObject(s, o.id, 'exile'); if (n !== null) extra.exiledAs = n; }
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
-  if (ab.special) { ab.special(s, p, extra); return; }
+  if (ab.special) { ab.special(s, p, extra, o.id); return; }
   if (ab.mana?.fixed) {
     for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
     if (c.tap) extraManaOnTap(s, o, p);

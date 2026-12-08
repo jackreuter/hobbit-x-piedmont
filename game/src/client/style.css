@@ -487,6 +487,10 @@ button.mana { min-width: 34px; }
 .mana-sym.r i { background-image: var(--sym-r); } .mana-sym.g i { background-image: var(--sym-g); } .mana-sym.c i { background-image: var(--sym-c); }
 
 .hand-count { font: 12px var(--label); color: var(--ink-soft); margin-left: 4px; }
+/* A companion waiting outside the game: click it to pay {3} and put it into your hand. */
+.companion-chip { font: 12px var(--label); margin-left: 6px; padding: 1px 6px; border: 1px solid var(--ink-soft); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.companion-chip::before { content: 'Companion: '; color: var(--ink-soft); }
+.companion-chip.playable { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 
 /* Opponent's piles mirror yours: graveyard and exile on the outside of the library. */
 .half.top .piles { flex-direction: row-reverse; }

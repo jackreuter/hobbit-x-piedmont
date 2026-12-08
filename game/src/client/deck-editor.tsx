@@ -3,7 +3,8 @@ import { BASICS } from '../cards';
 import { deckDisplayName } from '../decks';
 import { getDef, hasDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
-import { deckSizeWarning, isBasic, MAX_DECK_SIZE, preparationStatus, remainingPool, type WaitingRoom } from '../preparation';
+import { companionProblem, deckSizeWarning, isBasic, MAX_DECK_SIZE, preparationStatus, remainingPool, splitCompanion, type WaitingRoom } from '../preparation';
+import { COMPANION_PREFIX } from '../engine/engine';
 import type { Controller } from './controller';
 import './deck-editor.css';
 import './scroll.css';
@@ -20,12 +21,13 @@ const columnFor = (key: string) => {
 };
 function initialPieces(room: WaitingRoom, storageKey: string): Piece[] {
   const make = (def: string, zone: Zone, id: number): Piece => ({ id, def, zone, column: columnFor(def) });
-  const initial = [...room.deck.map((d, i) => make(d, 'deck', i)), ...remainingPool(room.pool, room.deck).map((d, i) => make(d, 'sideboard', room.deck.length + i))];
+  const main = splitCompanion(room.deck).main; // the companion stays in the sideboard (picked separately)
+  const initial = [...main.map((d, i) => make(d, 'deck', i)), ...remainingPool(room.pool, main).map((d, i) => make(d, 'sideboard', main.length + i))];
   try {
     const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
     if (cached?.pool === JSON.stringify(room.pool) && Array.isArray(cached.pieces) && cached.pieces.length < 200) {
       const p: Piece[] = cached.pieces;
-      if (room.players[room.seat]?.ready && p.filter(x => x.zone === 'deck').map(x => x.def).sort().join(',') !== [...room.deck].sort().join(',')) return initial;
+      if (room.players[room.seat]?.ready && p.filter(x => x.zone === 'deck').map(x => x.def).sort().join(',') !== [...main].sort().join(',')) return initial;
       const nonBasics = (keys: string[]) => keys.filter(k => !isBasic(k)).sort().join(',');
       if (new Set(p.map(x => x.id)).size === p.length && p.every(x => Number.isInteger(x.id) && hasDef(x.def) && ['deck', 'sideboard'].includes(x.zone) && Number.isInteger(x.column) && x.column >= 0 && x.column < 8) && nonBasics(p.map(x => x.def)) === nonBasics(room.pool)) return p;
     }
@@ -36,6 +38,7 @@ function initialPieces(room: WaitingRoom, storageKey: string): Piece[] {
 export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: WaitingRoom; onQuit: () => void }) {
   const storageKey = `hobbit-preparation:${location.hash}:${room.seat}`;
   const [pieces, setPieces] = useState(() => initialPieces(room, storageKey));
+  const [companion, setCompanion] = useState<string | null>(() => splitCompanion(room.deck).companion);
   const [groupCreatures, setGroupCreatures] = useState(() => {
     try { return localStorage.getItem(`${storageKey}:group-creatures`) === 'true'; } catch { return false; }
   });
@@ -105,7 +108,11 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
       return a.column - b.column || manaValue(da.cost) - manaValue(db.cost) || da.name.localeCompare(db.name);
     }));
   };
-  const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.(deck.map(x => x.def), value); };
+  // Companion: a companion card from your sideboard, chosen here; it starts the game outside it ({3}: put it into your hand).
+  const companionOptions = [...new Set(pieces.filter(x => x.zone === 'sideboard' && getDef(x.def).companion).map(x => x.def))];
+  const chosenCompanion = companion && companionOptions.includes(companion) ? companion : null;
+  const companionIssue = chosenCompanion ? companionProblem(chosenCompanion, deck.map(x => x.def)) : null;
+  const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.([...deck.map(x => x.def), ...(chosenCompanion ? [COMPANION_PREFIX + chosenCompanion] : [])], value); };
   const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Deck' : 'Your sideboard'}>
     <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2></div>
     <div class="deck-columns">{COLUMNS.map(column => {
@@ -166,6 +173,14 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
         {deckSizeWarning(deck.length) && <span class="warn deck-size-warning" title="Allowed, for example with Advantageous Proclamation">{deckSizeWarning(deck.length)} You can still confirm it.</span>}
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
+        {companionOptions.length > 0 && <label class="deck-companion">Companion{' '}
+          <select disabled={disabled} value={chosenCompanion ?? ''} onChange={e => setCompanion((e.currentTarget as HTMLSelectElement).value || null)}>
+            <option value="">None</option>
+            {companionOptions.map(k => <option key={k} value={k}>{getDef(k).name}</option>)}
+          </select>
+          {chosenCompanion && <span class="deck-companion-rule" title={getDef(chosenCompanion).companion!.text}>{getDef(chosenCompanion).companion!.text}</span>}
+        </label>}
+        {companionIssue && <span class="warn" role="alert">{companionIssue} Choose another companion or none to confirm.</span>}
         <div class="deck-mana-summary"><table aria-label="Mana pips and sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Pips</th><th scope="col" title="Source cards, once per mana type, including conditional sources such as Treasure makers and land searches.">Sources</th></tr></thead><tbody>
           {DECK_COLORS.map(c => { const def = BASICS[c], name = getDef(def).name; return <tr key={c}><th scope="row"><div class="deck-land-adjust">{def && <button aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button>}<span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span>{def && <button aria-label={`Add ${name}`} title={`Add ${name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button>}</div></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} sources`}>{stats.sources[c] + stats.conditional[c]}</td></tr>; })}
         </tbody></table></div>
@@ -177,7 +192,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <div class="deck-sidebar-art" aria-hidden="true" />
         <div class="deck-footer">
           {ready && <div class="deck-ready-message">Deck confirmed, waiting for opponent</div>}
-          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && (deck.length < 1 || deck.length > MAX_DECK_SIZE))} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && (deck.length < 1 || deck.length > MAX_DECK_SIZE || !!companionIssue))} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
         </div>
       </aside></div>
     </div>

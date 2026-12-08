@@ -9,7 +9,7 @@ import { becomeCopy, chars, exists, giveEmblem, log, moveObject, obj, opponent }
 import type { ObjId, PlayerId } from '../../engine/types';
 import { counterUnlessPays, etb, srcSnap, hasType, isCreatureObj, landEnters, loyalty, mill, TT } from '../lib';
 import { vintageCard } from './index';
-import { ninjutsu } from './keywords';
+import { COMPANIONS, ninjutsu } from './keywords';
 
 const PERMANENT = (types: string[]) => types.some((t) => ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].includes(t));
 const mvCard = (key: string) => manaValue(getDef(key).cost);
@@ -41,7 +41,7 @@ export const BATCH6_TOKENS: CardDef[] = [
 
 export const BATCH6: CardDef[] = [
   vintageCard('iko-226', { // Lurrus of the Dream-Den
-    partial: 'Companion (starting outside the game) is by hand.',
+    companion: COMPANIONS.lurrus.companion,
     graveyardPermission: { oncePerTurn: true, yourTurnOnly: true, allows: (_s, _self, o) => PERMANENT(getDef(o.def).types) && !getDef(o.def).types.includes('Land') && mvCard(o.def) <= 2 },
   }),
   vintageCard('dmu-32', { // Serra Paragon
@@ -58,7 +58,7 @@ export const BATCH6: CardDef[] = [
       on: (s, e, self) => landEnters(s, e, self) !== null, resolve: (c) => void makeTokens(c.s, 'token-moloid', c.controller) }],
   }),
   vintageCard('iko-227', { // Lutri, the Spellchaser
-    partial: 'Companion (starting outside the game) is by hand.',
+    companion: COMPANIONS.lutri.companion,
     triggers: [enteredFromStack('When Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.', (c) => {
       const id = firstObj(c);
       const it = id !== undefined ? stackItemFor(c.s, id) : undefined;
