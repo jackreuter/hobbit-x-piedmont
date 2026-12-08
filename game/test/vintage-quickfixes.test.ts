@@ -1,16 +1,18 @@
 // Vintage cube partial cards made fully automated ("quick fixes" from VINTAGE_HANDOFF.md).
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
-import { dealDamage } from '../src/engine/effects';
+import { dealDamage, gainLife, makeTokens } from '../src/engine/effects';
 import { protectFrom } from '../src/engine/protection';
-import { apply } from '../src/engine/engine';
+import { apply, canBlock } from '../src/engine/engine';
 import { chars, snapshot } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
-import { activate, defaultAnswer, on, settle, tgt } from './cardkit';
+import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
 import { act, passUntil, scenario } from './helpers';
 
-const [BEAR, BEAST, DESTINY, FABLE, BOLT] = ['hob-133', 'eld-171', 'eve-139', 'ecl-372', 'lea-161'];
-const GUIDE = 'mh3-29';
+const [BEAR, BEAST, DESTINY, FABLE, BOLT, ORB] = ['hob-133', 'eld-171', 'eve-139', 'ecl-372', 'lea-161', '30a-528'];
+const [GUIDE, DRC, URSINE, SOL_RING] = ['mh3-29', 'mh2-121', 'dsc-36', 'lea-269'];
+const [PRIMUS, EVANGELIST, GSZ, TRACKER, NEMESIS, DISCHARGE, GREAVES, BORROWER, SKYDIVER, WST_SPIRIT] =
+  ['shm-135', 'lci-34', 'mbs-81', 'soi-233', 'dsk-157', 'mh3-122', 'mrd-199', 'eld-39', 'otc-118', 'token-spirit-wst'];
 const [MOUNTAIN, FOREST] = ['basic-mountain', 'basic-forest'];
 
 describe('vintage quick fixes', () => {
@@ -65,5 +67,93 @@ describe('vintage quick fixes', () => {
     expect(chars(s, s.objects[bear]).keywords.has('flying')).toBe(true);
     expect(chars(s, s.objects[bear]).subtypes).toContain('Angel');
     expect(s.players[0].energy).toBe(0);
+  });
+
+  it("Dragon's Rage Channeler attacks each combat if able, but only with delirium", () => {
+    const attackStep = (gy: string[]) => {
+      const s = scenario({ p0: { battlefield: [DRC], graveyard: gy } });
+      return { s: passUntil(s, (x) => x.pending?.kind === 'attackers', 20), drc: on(s, 0, DRC) };
+    };
+    let { s, drc } = attackStep([FOREST, BEAR, BOLT, SOL_RING]);
+    expect(apply(s, 0, { type: 'attack', attackers: [] }).error).toMatch(/must attack/);
+    expect(apply(s, 0, { type: 'attack', attackers: [drc] }).error).toBeUndefined();
+    ({ s } = attackStep([FOREST, BEAR]));
+    expect(apply(s, 0, { type: 'attack', attackers: [] }).error).toBeUndefined();
+  });
+
+  it('Ursine Monstrosity attacks this combat if able after its beginning-of-combat trigger', () => {
+    let s = scenario({ p0: { battlefield: [URSINE], library: [BEAR, BEAR, BEAR] } });
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 30);
+    expect(apply(s, 0, { type: 'attack', attackers: [] }).error).toMatch(/must attack/);
+  });
+
+  it('Woodfall Primus has persist: it comes back once with a -1/-1 counter', () => {
+    let s = scenario({ p0: { battlefield: [PRIMUS] }, p1: { battlefield: [ORB, MOUNTAIN, MOUNTAIN] } });
+    s = act(s, 0, { type: 'pass' });
+    s = settle(activate(s, 1, ORB, 0, { targets: [[tgt(on(s, 0, PRIMUS))]] })); // it comes back, and its ETB destroys a Mountain
+    const back = on(s, 0, PRIMUS);
+    expect(back).toBeDefined();
+    expect(s.objects[back].counters['-1/-1']).toBe(1);
+  });
+
+  it('Sanguine Evangelist has battle cry', () => {
+    let s = scenario({ p0: { battlefield: [EVANGELIST, BEAR] } });
+    const bear = on(s, 0, BEAR), evangelist = on(s, 0, EVANGELIST);
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = settle(act(s, 0, { type: 'attack', attackers: [evangelist, bear] }));
+    expect(chars(s, s.objects[bear]).power).toBe(5);
+    expect(chars(s, s.objects[evangelist]).power).toBe(2); // a 2/1: not itself
+  });
+
+  it("Green Sun's Zenith shuffles itself into its owner's library", () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST, FOREST, FOREST], hand: [GSZ], library: [TRACKER, BEAR] } });
+    s = settle(cast(s, 0, GSZ, { x: 3 }), [(q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q))]);
+    expect(on(s, 0, TRACKER)).toBeDefined();
+    expect(inZone(s, 0, 'library', GSZ)).toBe(true);
+    expect(inZone(s, 0, 'graveyard', GSZ)).toBe(false);
+  });
+
+  it('Tireless Tracker gets a +1/+1 counter when you sacrifice a Clue', () => {
+    let s = scenario({ p0: { battlefield: [TRACKER, FOREST, FOREST], library: [BEAR, BEAR] } });
+    const [clue] = makeTokens(s, 'token-clue', 0, 1);
+    s = settle(act(s, 0, { type: 'activate', source: clue, ability: 0 }));
+    expect(s.objects[on(s, 0, TRACKER)].counters['+1/+1']).toBe(1);
+    expect(s.players[0].hand).toHaveLength(1);
+  });
+
+  it("Screaming Nemesis: a player it damages this way can't gain life for the rest of the game", () => {
+    let s = scenario({ p0: { battlefield: [NEMESIS] }, p1: { battlefield: [MOUNTAIN], hand: [BOLT] } });
+    s = act(s, 0, { type: 'pass' });
+    s = settle(cast(s, 1, BOLT, { targets: [[tgt(on(s, 0, NEMESIS))]] }), [(q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'player' && t.id === 1)] : defaultAnswer(q))]);
+    expect(s.players[1].life).toBe(17);
+    expect(s.players[1].noLifeGain).toBe(true);
+    gainLife(s, 1, 5);
+    expect(s.players[1].life).toBe(17);
+  });
+
+  it('Galvanic Discharge: get three energy, pay any amount for that much damage, keep the rest', () => {
+    let s = scenario({ p0: { battlefield: [MOUNTAIN], hand: [DISCHARGE] }, p1: { battlefield: [BEAR] } });
+    s.players[0].energy = 1;
+    const bear = on(s, 1, BEAR);
+    s = settle(cast(s, 0, DISCHARGE, { targets: [[tgt(bear)]] }), [(q: Question) => (q.kind === 'option' ? q.options.indexOf('2') : defaultAnswer(q))]);
+    expect(s.objects[bear].damage).toBe(2);
+    expect(s.players[0].energy).toBe(2);
+  });
+
+  it('Lightning Greaves gives shroud: not even its controller can target the creature', () => {
+    const s = scenario({ p0: { battlefield: [GREAVES, BEAR, MOUNTAIN], hand: [BOLT] } });
+    const bear = on(s, 0, BEAR);
+    s.objects[on(s, 0, GREAVES)].attachedTo = bear;
+    expect(chars(s, s.objects[bear]).keywords.has('shroud')).toBe(true);
+    expect(apply(s, 0, { type: 'cast', card: s.players[0].hand[0], targets: [[tgt(bear)]] }).error).toMatch(/target/i);
+  });
+
+  it("Brazen Borrower blocks only flyers; Wan Shi Tong's Spirits can't block non-Spirits", () => {
+    const s = scenario({ p0: { battlefield: [BORROWER, BEAR] }, p1: { battlefield: [BEAR, SKYDIVER] } });
+    const borrower = s.objects[on(s, 0, BORROWER)];
+    expect(canBlock(s, borrower, s.objects[on(s, 1, BEAR)])).toBe(false);
+    expect(canBlock(s, borrower, s.objects[on(s, 1, SKYDIVER)])).toBe(true);
+    const [spirit] = makeTokens(s, WST_SPIRIT, 0, 1);
+    expect(canBlock(s, s.objects[spirit], s.objects[on(s, 1, BEAR)])).toBe(false);
   });
 });

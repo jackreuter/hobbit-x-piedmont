@@ -47,7 +47,7 @@ export function draw(s: GameState, p: PlayerId, n = 1): void {
 export const drawsThisTurn = (s: GameState, p: PlayerId): number => Number(s.turnFlags[`draws:${p}`]) || 0;
 
 export function gainLife(s: GameState, p: PlayerId, n: number): void {
-  if (n <= 0) return;
+  if (n <= 0 || s.players[p].noLifeGain) return;
   s.players[p].life += n;
   emit(s, { kind: 'lifeGain', player: p, amount: n });
 }

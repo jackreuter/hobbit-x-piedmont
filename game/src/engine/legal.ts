@@ -1,6 +1,6 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, graveyardCost, graveyardPermit, libraryTopPermit, possibleBlockers, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from './engine';
+import { apply, graveyardCost, graveyardPermit, libraryTopPermit, mustAttackers, possibleBlockers, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from './engine';
 import { parseCost, xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
@@ -60,7 +60,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     case 'attackers':
     {
       // A random attack, then fallbacks for when it can't be made (Dáin's tax unpaid, a goaded creature left home).
-      const goaded = d.options.filter((id) => Number(s.objects[id].memory?.goadUntil) > s.turn);
+      const goaded = mustAttackers(s, d.options);
       const attackers = sample(d.options, 0, d.options.length, r);
       // Some attackers go after a random planeswalker the opponent controls.
       const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));

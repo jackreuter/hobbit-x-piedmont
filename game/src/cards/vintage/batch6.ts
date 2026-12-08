@@ -36,7 +36,7 @@ export const BATCH6_TOKENS: CardDef[] = [
   { key: 'token-beast-44', name: 'Beast', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Beast'], power: 4, toughness: 4 },
   { key: 'token-rogue-22', name: 'Rogue', token: true, colors: ['B'], types: ['Creature'], subtypes: ['Rogue'], power: 2, toughness: 2 },
   { key: 'token-spirit-wst', name: 'Spirit', token: true, colors: [], types: ['Creature'], subtypes: ['Spirit'], power: 1, toughness: 1,
-    blockRestriction: (s, _a, blocker) => chars(s, blocker).subtypes.includes('Spirit') },
+    blockRestriction: (s, _a, blocker) => chars(s, blocker).subtypes.includes('Spirit'), blocksOnly: (s, _b, attacker) => chars(s, attacker).subtypes.includes('Spirit') },
 ];
 
 export const BATCH6: CardDef[] = [
@@ -172,7 +172,6 @@ export const BATCH6: CardDef[] = [
       on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && !e.types.includes('Creature'), resolve: (c) => void makeTokens(c.s, 'token-servo', c.controller) }],
   }),
   vintageCard('tle-182', { // Wan Shi Tong, All-Knowing
-    partial: "The Spirit tokens' \"can't block non-Spirit creatures\" is by hand.",
     triggers: [
       etb("When Wan Shi Tong enters, target nonland permanent's owner puts it into their library second from the top or on the bottom.", (c) => {
         const id = firstObj(c);

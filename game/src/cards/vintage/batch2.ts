@@ -1,6 +1,6 @@
 // Vintage cube cards, batch 2: self-contained creatures, artifacts and spells.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, searchLibrary, T, untap } from '../../engine/effects';
+import { addCounters, addMana, gainLife, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, searchLibrary, T, untap } from '../../engine/effects';
 import { payMana } from '../../engine/engine';
 import { manaValue, parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -38,7 +38,7 @@ export const BATCH2_TOKENS: CardDef[] = [
   { key: 'token-rabbit', name: 'Rabbit', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Rabbit'], power: 1, toughness: 1 },
   { key: 'token-elemental-53', name: 'Elemental', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Elemental'], power: 5, toughness: 3 },
   { key: 'token-pest-2', name: 'Pest', token: true, colors: ['B', 'G'], types: ['Creature'], subtypes: ['Pest'], power: 1, toughness: 1,
-    triggers: [{ text: 'When this token dies, you gain 1 life.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => { c.s.players[c.controller].life += 1; } }] },
+    triggers: [{ text: 'When this token dies, you gain 1 life.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => gainLife(c.s, c.controller, 1) }] },
 ];
 
 export const BATCH2: CardDef[] = [
@@ -57,7 +57,7 @@ export const BATCH2: CardDef[] = [
     } }],
   }),
   vintageCard('eld-39', { // Brazen Borrower
-    partial: '"Can block only creatures with flying" is by hand.',
+    blocksOnly: (s, _blocker, attacker) => chars(s, attacker).keywords.has('flying'),
     adventure: { spell: { targets: [T.where('Target nonland permanent an opponent controls', (s, o, p) => o.controller !== p && !chars(s, o).types.includes('Land'))], resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'hand'); } } },
   }),
   vintageCard('hob-305', { // Bejeweled Warg

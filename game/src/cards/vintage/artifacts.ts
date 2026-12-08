@@ -192,9 +192,8 @@ export const ARTIFACTS: CardDef[] = [
   }),
   // ---- equipment
   vintageCard('mrd-199', { // Lightning Greaves
-    statics: [{ text: 'Equipped creature has haste and shroud.', layer: 6, affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => { c.keywords.add('haste'); c.keywords.add('hexproof'); } }],
+    statics: [{ text: 'Equipped creature has haste and shroud.', layer: 6, affects: (_s, self, o) => self.attachedTo === o.id, apply: (c) => { c.keywords.add('haste'); c.keywords.add('shroud'); } }],
     activated: [equip('{0}')],
-    partial: 'Shroud is modelled as hexproof: you can\'t target your own equipped creature either.',
   }),
   vintageCard('dst-140', { // Skullclamp
     statics: [equipped(1, -1)],

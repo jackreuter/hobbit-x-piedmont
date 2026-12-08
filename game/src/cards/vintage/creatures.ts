@@ -10,7 +10,7 @@ import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import {
-  attacks, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf,
+  attacks, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf,
   srcSnap, TT, typecycling, youCast,
 } from '../lib';
 import { vintageCard } from './index';
@@ -86,8 +86,15 @@ export const CREATURES: CardDef[] = [
     activated: [typecycling('Forestcycling', '{1}', (o) => (getDef(o.def).subtypes ?? []).includes('Forest'))],
   }),
   vintageCard('shm-135', { // Woodfall Primus
-    partial: "Persist isn't automated: when it dies without a -1/-1 counter, return it by hand with one.",
-    triggers: [etb('When this creature enters, destroy target noncreature permanent.', killFirst, { targets: [T.where('Target noncreature permanent', (s, o) => !isCreatureObj(s, o))] })],
+    triggers: [
+      etb('When this creature enters, destroy target noncreature permanent.', killFirst, { targets: [T.where('Target noncreature permanent', (s, o) => !isCreatureObj(s, o))] }),
+      dies("Persist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)", (c) => {
+        const e = c.event;
+        if (e?.kind !== 'zoneChange' || e.newId === null || !exists(c.s, e.newId, 'graveyard') || (e.obj.counters['-1/-1'] ?? 0) > 0) return;
+        const n = moveObject(c.s, e.newId, 'battlefield', { controller: e.obj.owner });
+        if (n !== null) addCounters(c.s, n, '-1/-1', 1);
+      }),
+    ],
   }),
   vintageCard('ala-202', { // Tidehollow Sculler
     triggers: [
@@ -140,8 +147,9 @@ export const CREATURES: CardDef[] = [
     ],
   }),
   vintageCard('lci-34', { // Sanguine Evangelist
-    partial: 'Battle cry (+1/+0 to each other attacker) is by hand.',
     triggers: [
+      attacks('Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)', (c) =>
+        pump(c.s, (c.s.combat?.attackers ?? []).filter((id) => id !== c.sourceId && exists(c.s, id, 'battlefield')), 1, 0)),
       etb('When this creature enters, create a 1/1 black Bat creature token with flying.', (c) => void makeTokens(c.s, 'token-bat', c.controller)),
       dies('When this creature dies, create a 1/1 black Bat creature token with flying.', (c) => void makeTokens(c.s, 'token-bat', c.controller)),
     ],
@@ -183,8 +191,12 @@ export const CREATURES: CardDef[] = [
     })],
   }),
   vintageCard('soi-233', { // Tireless Tracker
-    partial: 'The +1/+1 counter when you sacrifice a Clue is by hand.',
-    triggers: [landfall('Landfall — Whenever a land you control enters, investigate.', (c) => void investigate(c.s, c.controller))],
+    triggers: [
+      landfall('Landfall — Whenever a land you control enters, investigate.', (c) => void investigate(c.s, c.controller)),
+      { text: 'Whenever you sacrifice a Clue, put a +1/+1 counter on this creature.',
+        on: (_s, e, self) => e.kind === 'sacrifice' && e.controller === self.controller && e.obj.subtypes.includes('Clue'),
+        resolve: (c) => counterOn(c.s, c.sourceId) },
+    ],
   }),
   vintageCard('bro-223', { triggers: [{ text: 'Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token.', on: youCast(noncreatureCast), resolve: (c) => void makeTokens(c.s, 'token-soldier-artifact', c.controller) }] }), // Third Path Iconoclast
   vintageCard('plst-stx-247', { triggers: [{ text: 'Magecraft — Whenever you cast an instant or sorcery spell, each opponent loses 1 life and you gain 1 life.', on: youCast((_s, e) => e.types.includes('Instant') || e.types.includes('Sorcery')), resolve: (c) => { loseLife(c.s, opponent(c.controller), 1); gainLife(c.s, c.controller, 1); } }] }), // Witherbloom Apprentice

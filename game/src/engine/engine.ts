@@ -1502,6 +1502,19 @@ function useGraveyardPermit(s: GameState, p: PlayerId, o: GameObject): void {
   if (id !== undefined && getDef(s.objects[id].def).graveyardPermission?.oncePerTurn) s.turnFlags[`gyPermit:${id}`] = true;
 }
 
+/**
+ * The possible attackers that must attack if able: goaded ones, ones whose card says so right now (mustAttack),
+ * and ones told to this turn (memory.mustAttackTurn: Ursine Monstrosity).
+ */
+export function mustAttackers(s: GameState, options: ObjId[]): ObjId[] {
+  return options.filter((id) => {
+    const o = s.objects[id];
+    if (Number(o.memory?.goadUntil) > s.turn || Number(o.memory?.mustAttackTurn) === s.turn) return true;
+    const f = getDef(o.def).mustAttack;
+    return !!f && !lostAbilities(s, o) && f(s, o);
+  });
+}
+
 /** Retrace's additional cost: discard a land card. */
 export const RETRACE_DISCARD: SacrificeSpec = { count: 1, zone: 'hand', prompt: 'Retrace: discard a land card', filter: (_s, o) => getDef(o.def).types.includes('Land') };
 
@@ -1765,8 +1778,8 @@ function declareAttackers(s: GameState, ids: ObjId[], options: ObjId[], ask?: As
     if (!isAttackablePlaneswalker(s, pw)) return "that isn't a planeswalker you can attack";
     attackAt[id] = pw;
   }
-  // Goad (Fell Beast's Shriek): a goaded creature attacks each combat if able.
-  for (const id of options) if (!ids.includes(id) && Number(s.objects[id].memory?.goadUntil) > s.turn) return `${nameOf(s, id)} is goaded: it must attack`;
+  // Goad (Fell Beast's Shriek) and "attacks each combat if able".
+  for (const id of mustAttackers(s, options)) if (!ids.includes(id)) return `${nameOf(s, id)} must attack this combat if able`;
   // Dáin, Lord of the Iron Hills: with an enduring story, attacking him costs {1} per creature (tapped for you).
   const defender = opponent(s.active);
   if (ids.length && s.players[defender].enduringStory && s.battlefield.some((x) => s.objects[x].controller === defender && getDef(s.objects[x].def).attackTax && !lostAbilities(s, s.objects[x]))) {
@@ -1843,6 +1856,8 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   if (s.turnFlags.groundCantBlock && !b.keywords.has('flying')) return false; // Fire of Orthanc
   const br = getDef(attacker.def).blockRestriction;
   if (br && !lostAbilities(s, attacker) && !br(s, attacker, blocker)) return false;
+  const bo = getDef(blocker.def).blocksOnly;
+  if (bo && !lostAbilities(s, blocker) && !bo(s, blocker, attacker)) return false;
   if (a.keywords.has('flying') && !b.keywords.has('flying') && !b.keywords.has('reach')) return false;
   // Shadow (a shadow counter, from Minas Morgul): blocks and is blocked only by creatures with shadow.
   if (((attacker.counters.shadow ?? 0) > 0) !== ((blocker.counters.shadow ?? 0) > 0)) return false;

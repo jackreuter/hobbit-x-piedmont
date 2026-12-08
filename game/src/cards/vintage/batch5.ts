@@ -233,12 +233,13 @@ export const BATCH5: CardDef[] = [
     ],
   }),
   vintageCard('dsc-36', { // Ursine Monstrosity
-    partial: 'It must attack each combat if able: do that by hand.',
-    triggers: [{ text: 'At the beginning of combat on your turn, mill a card. Until end of turn, this creature gains indestructible and gets +1/+1 for each card type among cards in your graveyard.',
+    triggers: [{ text: 'At the beginning of combat on your turn, mill a card and choose an opponent at random. This creature attacks that player this combat if able. Until end of turn, this creature gains indestructible and gets +1/+1 for each card type among cards in your graveyard.',
       on: (_s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller,
       resolve: (c) => {
         mill(c.s, c.controller, 1);
         if (!exists(c.s, c.sourceId, 'battlefield')) return;
+        const o = c.s.objects[c.sourceId];
+        o.memory = { ...(o.memory ?? {}), mustAttackTurn: c.s.turn }; // two players: the opponent is the random one
         const n = graveyardTypes(c.s, [c.controller]);
         grant(c.s, [c.sourceId], ['indestructible']);
         if (n) pump(c.s, [c.sourceId], n, n);

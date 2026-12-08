@@ -86,6 +86,8 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** Can't gain life for the rest of the game (Screaming Nemesis). */
+  noLifeGain?: boolean;
   /**
    * Emblems this player has (rule 114): they last for the rest of the game. `def` is an emblem definition
    * (CardDef with emblem: true) whose triggers and statics work from here; `id` identifies it as a trigger

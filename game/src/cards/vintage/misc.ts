@@ -159,8 +159,17 @@ export const MISC: CardDef[] = [
     } }],
   }),
   vintageCard('mh3-122', { // Galvanic Discharge
-    partial: 'Unspent energy is not tracked: it deals all three.',
-    spell: { targets: [creatureOrWalker()], resolve: (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 3); } },
+    spell: { targets: [creatureOrWalker()], resolve: (c) => {
+      const pl = c.s.players[c.controller];
+      pl.energy = (pl.energy ?? 0) + 3;
+      // "then you may pay any amount of {E}": the most first, so a quick answer deals the most damage.
+      const options = Array.from({ length: pl.energy + 1 }, (_, i) => pl.energy! - i);
+      const pay = options[c.ask<number>(c.controller, { kind: 'option', prompt: `Galvanic Discharge: pay how much energy? (you have ${pl.energy})`, options: options.map(String) })] ?? 0;
+      pl.energy -= pay;
+      log(c.s, `${pl.name} pays ${pay} energy (${pl.energy} left)`);
+      const t = c.targets[0]?.[0];
+      if (t && pay > 0) dealDamage(c.s, srcSnap(c), t, pay);
+    } },
   }),
   vintageCard('2xm-6', { // Auriok Salvagers
     activated: [{ text: '{1}{W}: Return target artifact card with mana value 1 or less from your graveyard to your hand.', cost: { mana: '{1}{W}' },
@@ -168,12 +177,18 @@ export const MISC: CardDef[] = [
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'graveyard')) moveObject(c.s, id, 'hand'); } }],
   }),
   vintageCard('dsk-157', { // Screaming Nemesis
-    partial: "\"Can't gain life for the rest of the game\" is by hand.",
     triggers: [{
-      text: 'Whenever this creature is dealt damage, it deals that much damage to any other target.',
+      text: "Whenever this creature is dealt damage, it deals that much damage to any other target. If a player is dealt damage this way, they can't gain life for the rest of the game.",
       on: (_s, e, self) => e.kind === 'damage' && e.target.kind === 'object' && e.target.id === self.id && e.amount > 0,
       targets: [{ ...TT.any('Any other target'), filter: (s, t, c, src) => TT.any().filter(s, t, c, src) && !(t.kind === 'object' && t.id === src) }],
-      resolve: (c) => { const e = c.event; const t = c.targets[0]?.[0]; if (t && e?.kind === 'damage') dealDamage(c.s, srcSnap(c), t, e.amount); },
+      resolve: (c) => {
+        const e = c.event; const t = c.targets[0]?.[0];
+        if (!t || e?.kind !== 'damage') return;
+        if (dealDamage(c.s, srcSnap(c), t, e.amount) > 0 && t.kind === 'player') {
+          c.s.players[t.id].noLifeGain = true;
+          log(c.s, `${c.s.players[t.id].name} can't gain life for the rest of the game`);
+        }
+      },
     }],
   }),
   vintageCard('wwk-133', { // Celestial Colonnade

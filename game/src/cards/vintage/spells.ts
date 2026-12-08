@@ -250,10 +250,15 @@ export const SPELLS: CardDef[] = [
     spell: { resolve: (c) => tutor(c, (o) => hasType(o, 'Creature') && defIsGreen(o), 'Search for a green creature card', 'battlefield') },
   }),
   vintageCard('mbs-81', { // Green Sun's Zenith
-    partial: 'It goes to the graveyard instead of being shuffled into the library: shuffle it in by hand.',
     spell: { resolve: (c) => {
       const x = Number(c.item?.extra?.x ?? 0);
       tutor(c, (o) => hasType(o, 'Creature') && defIsGreen(o) && mvOf(o.def) <= x, `Search for a green creature card with mana value ${x} or less`, 'battlefield');
+      // "Shuffle Green Sun's Zenith into its owner's library." (a copy just ceases to exist instead)
+      if (!c.item?.extra?.copy && exists(c.s, c.sourceId, 'stack')) {
+        const owner = c.s.objects[c.sourceId].owner;
+        moveObject(c.s, c.sourceId, 'library');
+        shuffle(c.s, c.s.players[owner].library);
+      }
     } },
   }),
   // ---- draw and selection

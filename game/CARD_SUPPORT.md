@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 450 | 88 | 2 |
-| All | 1037 | 947 | 88 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 461 | 77 | 2 |
+| All | 1037 | 958 | 77 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -127,7 +127,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Brain Freeze | `scg-29` | automated | Vintage |  |
 | Brainstorm | `ice-61` | automated | Vintage |  |
 | Brainsurge | `mh3-399` | automated | Vintage |  |
-| Brazen Borrower | `eld-39` | partial | Vintage | "Can block only creatures with flying" is by hand. |
+| Brazen Borrower | `eld-39` | automated | Vintage |  |
 | Bred for the Hunt | `cm2-151` | automated | Hobbit |  |
 | Breeding Pool | `dis-172` | automated | Vintage |  |
 | Brigid, Clachan's Heart | `ecl-7` | automated | Hobbit |  |
@@ -240,7 +240,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Dori, Bearer of Friends | `hob-94` | automated | Hobbit |  |
 | Down in the Valley | `hob-124` | automated | Hobbit |  |
 | Down, Down to Goblin-town | `hob-65` | automated | Hobbit |  |
-| Dragon's Rage Channeler | `mh2-121` | partial | Vintage | With delirium it must attack each combat: do that by hand. |
+| Dragon's Rage Channeler | `mh2-121` | automated | Vintage |  |
 | Dragonback Lancer | `tdm-9` | automated | Hobbit |  |
 | Drana's Emissary | `bfz-210` | automated | Hobbit |  |
 | Dreaded Bat-Cloud | `hob-66` | automated | Hobbit |  |
@@ -359,7 +359,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Galadriel's Dismissal | `ltc-500` | automated | Hobbit |  |
 | Galion, Elvenking's Butler | `hob-125` | automated | Hobbit |  |
 | Gallant Citizen | `msc-820` | automated | Hobbit |  |
-| Galvanic Discharge | `mh3-122` | partial | Vintage | Unspent energy is not tracked: it deals all three. |
+| Galvanic Discharge | `mh3-122` | automated | Vintage |  |
 | Gandalf, Spark Starter | `hob-97` | automated | Hobbit |  |
 | Gandalf, Wandering Wizard | `hob-41` | automated | Hobbit |  |
 | Gangly Stompling | `ecl-226` | automated | Hobbit |  |
@@ -408,7 +408,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Great Gilded Boat | `hob-42` | automated | Hobbit |  |
 | Great Hall of the Citadel | `ltr-254` | automated | Hobbit |  |
 | Great Ugly-Looking Goblin | `hob-74` | automated | Hobbit |  |
-| Green Sun's Zenith | `mbs-81` | partial | Vintage | It goes to the graveyard instead of being shuffled into the library: shuffle it in by hand. |
+| Green Sun's Zenith | `mbs-81` | automated | Vintage |  |
 | Grief | `mh2-311` | automated | Vintage |  |
 | Grim Monolith | `ulg-126` | automated | Vintage |  |
 | Grindstone | `tmp-290` | automated | Vintage |  |
@@ -514,7 +514,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Library of Alexandria | `arn-76` | automated | Vintage |  |
 | Life // Death | `apc-130` | automated | Vintage |  |
 | Lightning Bolt | `lea-161` | automated | Vintage |  |
-| Lightning Greaves | `mrd-199` | partial | Vintage | Shroud is modelled as hexproof: you can't target your own equipped creature either. |
+| Lightning Greaves | `mrd-199` | automated | Vintage |  |
 | Lim-Dûl's Vault | `c13-197` | automated | Vintage |  |
 | Lingering Souls | `dka-12` | automated | Vintage |  |
 | Lion Sash | `neo-26` | partial | Vintage | Reconfigure (attaching it as Equipment) is by hand. |
@@ -745,7 +745,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Salt Vampire | `trk-127` | automated | Vintage |  |
 | Samut, Hazoret's Champion | `fra-251` | automated | Vintage |  |
 | Sandbender Scavengers | `tla-239` | automated | Hobbit |  |
-| Sanguine Evangelist | `lci-34` | partial | Vintage | Battle cry (+1/+0 to each other attacker) is by hand. |
+| Sanguine Evangelist | `lci-34` | automated | Vintage |  |
 | Saruman's Trickery | `ltr-68` | automated | Hobbit |  |
 | Savage Mansion | `spm-183` | automated | Hobbit |  |
 | Savai Triome | `iko-253` | automated | Vintage |  |
@@ -753,7 +753,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Scalding Tarn | `zen-223` | automated | Vintage |  |
 | Scorpion, Seething Striker | `spm-64` | automated | Hobbit |  |
 | Scorpion's Sting | `spm-65` | automated | Hobbit |  |
-| Screaming Nemesis | `dsk-157` | partial | Vintage | "Can't gain life for the rest of the game" is by hand. |
+| Screaming Nemesis | `dsk-157` | automated | Vintage |  |
 | Scrounging Bandar | `cmr-252` | automated | Hobbit |  |
 | Scrubland | `lea-281` | automated | Vintage |  |
 | Scythecat Cub | `j25-24` | automated | Vintage |  |
@@ -942,7 +942,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Time Walk | `lea-83` | automated | Vintage |  |
 | Timetwister | `lea-84` | automated | Vintage |  |
 | Tinker | `ulg-45` | automated | Vintage |  |
-| Tireless Tracker | `soi-233` | partial | Vintage | The +1/+1 counter when you sacrifice a Clue is by hand. |
+| Tireless Tracker | `soi-233` | automated | Vintage |  |
 | Tishana's Tidebinder | `plci-81p` | partial | Vintage | The ability to counter is chosen as the trigger resolves rather than targeted. |
 | Titania, Protector of Argoth | `c14-50` | automated | Vintage |  |
 | Together as One | `sos-307` | automated | Vintage |  |
@@ -990,7 +990,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Upheaval | `ody-113` | automated | Vintage |  |
 | Urborg, Tomb of Yawgmoth | `plst-uma-254` | partial | Vintage | Other lands become Swamps, but tapping them for {B} that way is by hand. |
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
-| Ursine Monstrosity | `dsc-36` | partial | Vintage | It must attack each combat if able: do that by hand. |
+| Ursine Monstrosity | `dsc-36` | automated | Vintage |  |
 | Urza, Lord High Artificer | `mh1-75` | partial | Vintage | "Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand. |
 | Urza's Bauble | `me1-170` | automated | Vintage |  |
 | Urza's Saga | `mh2-259` | automated | Vintage |  |
@@ -1013,7 +1013,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Vow to Erebor | `hob-31` | automated | Hobbit |  |
 | Walking Ballista | `aer-181` | automated | Vintage |  |
 | Wall of Roots | `tdc-278` | automated | Hobbit |  |
-| Wan Shi Tong, All-Knowing | `tle-182` | partial | Vintage | The Spirit tokens' "can't block non-Spirit creatures" is by hand. |
+| Wan Shi Tong, All-Knowing | `tle-182` | automated | Vintage |  |
 | Warbeast of Gorgoroth | `ltr-152` | automated | Hobbit |  |
 | Warg Tactics | `hob-139` | automated | Hobbit |  |
 | Wargling | `hob-140` | automated | Hobbit |  |
@@ -1040,7 +1040,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Wizard's Rockets | `ltr-252` | partial | Vintage | Its {X} mana ability is by hand: sacrifice it and add the mana with the manual fixes. |
 | Wood Elves | `hob-142` | automated | Hobbit |  |
 | Wooded Foothills | `ons-330` | automated | Vintage |  |
-| Woodfall Primus | `shm-135` | partial | Vintage | Persist isn't automated: when it dies without a -1/-1 counter, return it by hand with one. |
+| Woodfall Primus | `shm-135` | automated | Vintage |  |
 | Woodland Weavemaster | `hob-143` | automated | Hobbit |  |
 | Worldspine Wurm | `rtr-140` | automated | Vintage |  |
 | Wose Pathfinder | `ltr-190` | automated | Hobbit |  |

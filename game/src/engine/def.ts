@@ -241,6 +241,8 @@ export interface CardDef {
   grantsRetrace?: (s: GameState, self: GameObject, card: GameObject) => boolean;
   /** As a permanent: damage that can't be prevented, protection included (Questing Beast: "Combat damage that would be dealt by creatures you control can't be prevented"). */
   damageCantBePrevented?: (s: GameState, self: GameObject, source: Snapshot, combat: boolean) => boolean;
+  /** As a creature: it attacks each combat if able while this holds (Dragon's Rage Channeler with delirium). */
+  mustAttack?: (s: GameState, self: GameObject) => boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */
@@ -342,6 +344,8 @@ export interface CardDef {
   drawsTwo?: boolean;
   /** As a creature: equip abilities targeting it cost this much less (Dwarven Mauler). */
   equipDiscount?: number;
+  /** As a blocking creature: the attackers it may block (Brazen Borrower: only creatures with flying). */
+  blocksOnly?: (s: GameState, blocker: GameObject, attacker: GameObject) => boolean;
   /** As an attacking creature: blockers it can't be blocked by (e.g. power 2 or less). */
   blockRestriction?: (s: GameState, attacker: GameObject, blocker: GameObject) => boolean;
   /** As a permanent: replace a creature dying with exile (return true if replaced; may do more, like make a token). */

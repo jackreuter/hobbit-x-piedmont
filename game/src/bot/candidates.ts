@@ -1,6 +1,6 @@
 // Legal moves for a bot: the random generator from legal.ts sampled many times, plus the simple
 // choices it might miss, each checked with apply() on the real state.
-import { apply, isAttackablePlaneswalker, type Action } from '../engine/engine';
+import { apply, isAttackablePlaneswalker, mustAttackers, type Action } from '../engine/engine';
 import { randomCandidates } from '../engine/legal';
 import type { GameState, PlayerId } from '../engine/types';
 import type { Rnd } from './types';
@@ -21,6 +21,7 @@ export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples 
   if (d.kind === 'priority') add({ type: 'pass' });
   if (d.kind === 'attackers') {
     add({ type: 'attack', attackers: [] });
+    add({ type: 'attack', attackers: mustAttackers(s, d.options) }); // only what must attack
     for (const id of d.options) add({ type: 'attack', attackers: [id] });
     add({ type: 'attack', attackers: [...d.options] });
     // Attacking each planeswalker the opponent controls, alone and with everything.

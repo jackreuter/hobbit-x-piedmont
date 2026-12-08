@@ -2,7 +2,7 @@
 // attacks when it's safe or lethal, blocks to survive or trade well, and aims harmful effects at you.
 // It never responds at instant speed or uses non-mana abilities yet. A starting point to improve on.
 import type { Action } from '../../engine/engine';
-import { canBlock } from '../../engine/engine';
+import { canBlock, mustAttackers } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef } from '../../engine/registry';
 import { chars, obj } from '../../engine/state';
@@ -85,6 +85,8 @@ export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Actio
     // Safe: nothing that can block it would kill it without dying itself.
     return able.every((b) => power(s, b) < toughness(s, a) && !has(s, b, 'deathtouch')) || able.length === 0;
   }).map((o) => o.id);
+  const must = mustAttackers(s, s.pending.options); // goaded, "attacks each combat if able"
+  for (const id of must) if (!attackers.includes(id)) attackers.push(id);
   // Not going for the kill: spend attackers on the opponent's planeswalkers, the easiest to finish off first,
   // while it takes no more than what's needed (the rest still go at the player).
   const at: Record<ObjId, ObjId> = {};
@@ -105,7 +107,7 @@ export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Actio
   const choice: Action = { type: 'attack', attackers, ...(Object.keys(at).length ? { at } : {}) };
   if (isLegal(choice)) return choice;
   const plain: Action = { type: 'attack', attackers };
-  return isLegal(plain) ? plain : { type: 'attack', attackers: [] };
+  return isLegal(plain) ? plain : { type: 'attack', attackers: must };
 }
 
 function declareBlockers(ctx: BotContext): Action | undefined {

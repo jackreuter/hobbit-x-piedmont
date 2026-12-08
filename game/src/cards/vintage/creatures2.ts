@@ -56,7 +56,7 @@ export const CREATURE2_TOKENS: CardDef[] = [
 
 export const CREATURES2: CardDef[] = [
   vintageCard('mh2-121', { // Dragon's Rage Channeler
-    partial: 'With delirium it must attack each combat: do that by hand.',
+    mustAttack: (s, self) => delirium(s, self.controller),
     triggers: [{ text: 'Whenever you cast a noncreature spell, surveil 1.', on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && !e.types.includes('Creature'), resolve: (c) => surveil(c, 1) }],
     statics: [{ text: 'Delirium — +2/+2 and flying.', layer: '7c', affects: (s, self, o) => self.id === o.id && delirium(s, self.controller), apply: (c) => { c.power += 2; c.toughness += 2; c.keywords.add('flying'); } }],
   }),

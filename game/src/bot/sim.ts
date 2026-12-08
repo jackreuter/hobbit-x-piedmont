@@ -2,7 +2,7 @@
 // opponent's hand, both libraries), so `determinize` fills them with blank placeholder cards; then
 // `simulate` plays an action and carries the game on (the opponent passing, or blocking as asked)
 // until the bot has its next real decision.
-import { apply, type Action } from '../engine/engine';
+import { apply, mustAttackers, type Action } from '../engine/engine';
 import { randomAnswer } from '../engine/legal';
 import { hasDef, register } from '../engine/registry';
 import type { GameObject, GameState, PlayerId, Step } from '../engine/types';
@@ -96,7 +96,7 @@ export function continueSim(s: GameState, me: PlayerId, rnd: Rnd, opp: OpponentM
     try {
       let r = apply(s, d.player, a);
       if (r.error && (d.kind === 'blockers' || d.kind === 'attackers')) {
-        r = apply(s, d.player, d.kind === 'blockers' ? { type: 'block', blocks: [] } : { type: 'attack', attackers: [] });
+        r = apply(s, d.player, d.kind === 'blockers' ? { type: 'block', blocks: [] } : { type: 'attack', attackers: mustAttackers(s, d.options) });
       }
       if (r.error) return null;
       s = r.state;
