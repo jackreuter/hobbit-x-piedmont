@@ -296,7 +296,8 @@ function putTriggersTask(s: GameState, ask: Ask): void {
 
 function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targets: Target[][]): void {
   const ids = [...new Set(targets.flat().filter((t) => t.kind === 'object').map((t) => t.id))];
-  if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
+  const players = [...new Set(targets.flat().filter((t) => t.kind === 'player').map((t) => t.id as PlayerId))];
+  if (ids.length || players.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids, ...(players.length ? { players } : {}) });
 }
 
 registerSpecial('dashReturn', {
@@ -381,10 +382,17 @@ registerSpecial('earthbendReturn', {
 });
 
 registerSpecial('ward', {
-  text: (d) => (d.sac ? `Ward—sacrifice ${d.sac} permanents` : `Ward {${d.amount}}`),
+  text: (d) => (d.life ? `Ward—Pay ${d.life} life` : d.sac ? `Ward—sacrifice ${d.sac} permanents` : `Ward {${d.amount}}`),
   resolve: (ctx, d) => {
     const it = ctx.s.stack.find((i) => i.id === d.stackId);
     if (!it) return;
+    if (d.life) {
+      const n = Number(d.life), pl = ctx.s.players[it.controller];
+      const can = pl.life >= n && !ctx.s.turnFlags[`noLifeLoss:${it.controller}`];
+      if (can && ctx.ask<boolean>(it.controller, { kind: 'yesno', prompt: `Ward: pay ${n} life, or ${getDef(it.def).name} is countered` })) { loseLife(ctx.s, it.controller, n); return; }
+      counterItem(ctx.s, it.id);
+      return;
+    }
     if (d.sac) {
       const need = Number(d.sac);
       const mine = ctx.s.battlefield.filter((id) => ctx.s.objects[id].controller === it.controller);
@@ -624,6 +632,14 @@ function cleanupTask(s: GameState, ask: Ask): void {
     revertTemporaryCopy(s, s.objects[id]);
   }
   s.effects = s.effects.filter((e) => e.until !== 'eot');
+  // Time Vault: "If you would begin your turn while this artifact is tapped, you may skip that turn instead." Asked
+  // here, just before that turn (nothing can happen in between); the turn is skipped as it would begin.
+  const next = s.extraTurns?.[0] ?? opponent(p);
+  const vault = s.battlefield.find((id) => { const o = s.objects[id]; return o.controller === next && o.tapped && getDef(o.def).skipTurnToUntap && !lostAbilities(s, o); });
+  if (vault !== undefined && !s.players[next].skipNextTurn && ask<boolean>(next, { kind: 'yesno', prompt: `Skip your next turn to untap ${nameOf(s, vault)}?` })) {
+    s.players[next].skipNextTurn = true;
+    untap(s, vault);
+  }
   nextStep(s);
 }
 
@@ -765,8 +781,17 @@ function nextStep(s: GameState): void {
   } else if (s.step === 'cleanup') {
     s.turn++;
     // Extra turns ("take an extra turn after this one") come first, the most recently created first (CR 500.7).
-    const extra = s.extraTurns?.shift();
-    s.active = extra ?? opponent(s.active);
+    let extra = s.extraTurns?.shift();
+    let next = extra ?? opponent(s.active);
+    // A skipped turn (Time Vault): play goes on as if it had happened.
+    while (s.players[next].skipNextTurn) {
+      s.players[next].skipNextTurn = false;
+      log(s, `${s.players[next].name} skips their turn`);
+      s.turn++;
+      extra = s.extraTurns?.shift();
+      next = extra ?? opponent(next);
+    }
+    s.active = next;
     if (extra !== undefined) log(s, `${s.players[extra].name} takes an extra turn`);
     s.step = 'untap';
     s.turnLog = [];
@@ -1165,7 +1190,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   const loyaltyKey = `loyalty:${o.id}`;
   if (c.loyalty !== undefined) {
     if (!(d.loyaltyAnyTime?.(s, o) && !lostAbilities(s, o)) && !sorcerySpeed(s, p)) return 'loyalty abilities: sorcery speed only';
-    if (s.turnFlags[loyaltyKey]) return 'only one loyalty ability per planeswalker each turn';
+    if (s.turnFlags[loyaltyKey] && !(Number(s.turnFlags[`extraLoyalty:${o.id}`]) > 0)) return 'only one loyalty ability per planeswalker each turn';
     if (c.loyalty < 0 && (o.counters.loyalty ?? 0) < -c.loyalty) return 'not enough loyalty';
   }
   if (c.tap) {
@@ -1236,6 +1261,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (c.addCounter) o.counters[c.addCounter.counter] = (o.counters[c.addCounter.counter] ?? 0) + c.addCounter.count;
   if (c.loyalty !== undefined) {
     o.counters.loyalty = (o.counters.loyalty ?? 0) + c.loyalty;
+    if (s.turnFlags[loyaltyKey]) s.turnFlags[`extraLoyalty:${o.id}`] = Number(s.turnFlags[`extraLoyalty:${o.id}`]) - 1; // Comet's extra activations
     s.turnFlags[loyaltyKey] = true;
   }
   for (const id of crew) tap(s, id);
@@ -1642,6 +1668,12 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
   if (ab.isEquip && self && !s.turnFlags[`equipped:${self.controller}`] && s.players[self.controller].enduringStory
     && s.battlefield.some((id) => s.objects[id].controller === self.controller && getDef(s.objects[id].def).freeFirstEquip && !lostAbilities(s, s.objects[id]))) return parseCost('');
   if (ab.costReduction && self) cost.generic = Math.max(0, cost.generic - ab.costReduction(s, self));
+  if (self) for (const id of s.battlefield) {
+    const x = s.objects[id], f = getDef(x.def).abilityDiscount;
+    if (!f || lostAbilities(s, x)) continue;
+    const total = cost.generic + Object.values(cost.colored).reduce((a, b) => a + b, 0) + (cost.hybrid?.length ?? 0);
+    cost.generic -= Math.max(0, Math.min(f(s, x, self, ab), cost.generic, total - 1)); // not below one mana
+  }
   if (ab.isEquip) {
     const t = targets[0]?.[0];
     const disc = t?.kind === 'object' && s.objects[t.id] ? getDef(s.objects[t.id].def).equipDiscount ?? 0 : 0;

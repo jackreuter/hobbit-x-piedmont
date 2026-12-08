@@ -3,6 +3,7 @@ import { CREATURE_TYPES } from './creature-types';
 import type { Chars, Ctx } from './def';
 import { emptyPool, manaValue } from './mana';
 import { defColors, getDef } from './registry';
+import { shuffle } from './rng';
 import type {
   GameEvent, GameObject, GameState, Keyword, ObjId, PlayerId, PlayerState, Snapshot, ZoneName,
 } from './types';
@@ -200,9 +201,9 @@ function computeChars(s: GameState, o: GameObject): Chars {
         for (const st of applicable) {
           effects.push({ timestamp: src.timestamp, apply: () => {
             if (!st.affects(s, src, o)) return;
-            const keywords = new Set(c.keywords), ward = c.ward, wardCosts = [...c.wardCosts], wardSac = c.wardSac;
+            const keywords = new Set(c.keywords), ward = c.ward, wardCosts = [...c.wardCosts], wardSac = c.wardSac, wardLife = c.wardLife;
             st.apply(c, s, src, o);
-            if (layer === '6' && src.timestamp <= abilityRemovalTime(s, o)) { c.keywords = keywords; c.ward = ward; c.wardCosts = wardCosts; c.wardSac = wardSac; }
+            if (layer === '6' && src.timestamp <= abilityRemovalTime(s, o)) { c.keywords = keywords; c.ward = ward; c.wardCosts = wardCosts; c.wardSac = wardSac; c.wardLife = wardLife; }
           } });
         }
       }
@@ -374,6 +375,9 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     log(s, `${getDef(o.def).name} is exiled instead of entering the battlefield`);
     to = 'exile';
   }
+  // Blightsteel Colossus: "If it would be put into a graveyard from anywhere, shuffle it into its owner's library instead."
+  const shuffledIn = to === 'graveyard' && !o.token && !!getDef(o.def).shufflesInsteadOfGraveyard;
+  if (shuffledIn) { to = 'library'; log(s, `${getDef(o.def).name} is shuffled into its owner's library instead`); }
   // Dauthi Voidwalker: "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it."
   let voided = false;
   if (to === 'graveyard' && !o.token && s.battlefield.some((pid) => { const x = s.objects[pid]; return x.controller !== o.owner && getDef(x.def).voidsOpponentGraveyards && !lostAbilities(s, x); })) { to = 'exile'; voided = true; }
@@ -455,6 +459,7 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     const [held, owner] = part.split(':').map(Number);
     if (exists(s, held, 'exile')) moveObject(s, held, 'battlefield', { controller: owner as PlayerId });
   } });
+  if (shuffledIn) shuffle(s, s.players[o.owner].library);
   if (newId !== null && to === 'battlefield') emitEntersWithCounters(s, s.objects[newId]);
   return newId;
 }
@@ -611,6 +616,12 @@ export function emit(s: GameState, e: GameEvent): void {
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent && Number(e.obj.memory.earthbendTimestamp ?? e.obj.timestamp ?? 0) > (e.obj.abilityRemovalAt ?? -1)) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.owner, sourceId: e.newId, source: e.obj, event: e, special: { name: 'earthbendReturn', data: { id: e.newId } } });
   }
+  // Palace Jailer: "exile target creature an opponent controls until an opponent becomes the monarch". The exiled card
+  // remembers the Jailer's controller (memory.jailer), so it returns even if the Jailer is gone.
+  if (e.kind === 'monarch') for (const pl of s.players) for (const id of [...pl.exile]) {
+    const o = s.objects[id];
+    if (o?.memory?.jailer !== undefined && Number(o.memory.jailer) !== e.player) moveObject(s, id, 'battlefield', { controller: o.owner });
+  }
   // Serra Paragon's rider: "When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life."
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.newId !== null && e.obj.memory?.paragon) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.controller, sourceId: e.newId, source: e.obj, event: e, special: { name: 'paragonRider', data: { id: e.newId } } });
@@ -644,8 +655,8 @@ export function emit(s: GameState, e: GameEvent): void {
       const o = s.objects[id];
       if (!o || o.zone !== 'battlefield' || o.controller === e.controller) continue;
       const wards = chars(s, o).wardCosts;
-      const wardSac = chars(s, o).wardSac ?? 0;
-      for (const payment of [...wards.map(amount => ({ amount, sac: 0 })), ...(wardSac > 0 ? [{ amount: 0, sac: wardSac }] : [])]) {
+      const wardSac = chars(s, o).wardSac ?? 0, wardLife = chars(s, o).wardLife ?? 0;
+      for (const payment of [...wards.map(amount => ({ amount, sac: 0 })), ...(wardSac > 0 ? [{ amount: 0, sac: wardSac }] : []), ...(wardLife > 0 ? [{ amount: 0, sac: 0, life: wardLife }] : [])]) {
         s.triggerQueue.push({
           def: o.def, ability: -1, controller: o.controller, sourceId: o.id, source: snapshot(s, o), event: e,
           special: { name: 'ward', data: { stackId: e.stackId, ...payment } },

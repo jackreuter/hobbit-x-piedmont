@@ -123,17 +123,7 @@ export const BATCH8: CardDef[] = [
   }),
   vintageCard('mbs-99', { // Blightsteel Colossus
     keywords: ['trample', 'infect', 'indestructible'],
-    triggers: [{ text: "If Blightsteel Colossus would be put into a graveyard from anywhere, reveal it and shuffle it into its owner's library instead.", lookBack: true,
-      on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'graveyard' && e.obj.id === self.id,
-      resolve: (c) => {
-        const e = c.event;
-        if (e?.kind !== 'zoneChange' || e.newId === null || !exists(c.s, e.newId, 'graveyard')) return;
-        const owner = c.s.objects[e.newId].owner;
-        moveObject(c.s, e.newId, 'library');
-        shuffle(c.s, c.s.players[owner].library);
-        log(c.s, 'Blightsteel Colossus is shuffled into its owner\'s library');
-      } }],
-    partial: 'Its shuffle back into the library happens as a trigger just after it reaches the graveyard.',
+    shufflesInsteadOfGraveyard: true, // a replacement effect (moveObject)
   }),
   vintageCard('mh2-397', { // Dauthi Voidwalker
     keywords: ['shadow'],
@@ -195,7 +185,7 @@ export const BATCH8: CardDef[] = [
       } }],
   }),
   vintageCard('mkm-57', { // Forensic Gadgeteer
-    partial: 'Its {1} discount on artifacts\' activated abilities is by hand.',
+    abilityDiscount: (s, self, source) => (source.controller === self.controller && source.zone === 'battlefield' && chars(s, source).types.includes('Artifact') ? 1 : 0),
     triggers: [{ text: 'Whenever you cast an artifact spell, investigate.', on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && e.types.includes('Artifact'),
       resolve: (c) => void makeTokens(c.s, 'token-clue', c.controller) }],
   }),
@@ -313,7 +303,8 @@ export const BATCH8: CardDef[] = [
     }, { targets: [T.where('Target land you control', (s, o, p) => o.controller === p && chars(s, o).types.includes('Land'))] })],
   }),
   vintageCard('iko-233', { // Zirda, the Dawnwaker
-    partial: 'Companion and the {2} discount on activated abilities are by hand.',
+    partial: 'Companion (starting outside the game) is by hand.',
+    abilityDiscount: (_s, self, source, ab) => (!ab.mana && (source.zone === 'battlefield' ? source.controller : source.owner) === self.controller ? 2 : 0),
     activated: [{ text: "{1}, {T}: Target creature can't block this turn.", cost: { mana: '{1}', tap: true }, targets: [T.creature()],
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) { const o = obj(c.s, id); o.memory = { ...(o.memory ?? {}), cantBlockTurn: c.s.turn }; } } }],
   }),

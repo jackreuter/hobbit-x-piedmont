@@ -86,6 +86,8 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** Skips their next turn (Time Vault). */
+  skipNextTurn?: boolean;
   /** The player has protection from everything until their next turn (The One Ring): can't be targeted or dealt damage. */
   protectedFromEverything?: boolean;
   /** Spells this player has cast this game (copies aren't cast): Once Upon a Time. */
@@ -195,7 +197,7 @@ export type GameEvent =
   | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[]; manaValue?: number; manaSpent?: number; treasureSpent?: number }
   | { kind: 'attacks'; attacker: ObjId; controller: PlayerId; /** The planeswalker it attacks (else the player). */ at?: ObjId }
   | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number; attackerSnapshots?: Snapshot[] }
-  | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[] }
+  | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[]; /** Players it targets (Leovold). */ players?: PlayerId[] }
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }

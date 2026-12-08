@@ -146,8 +146,8 @@ export const LANDS: CardDef[] = [
     })],
   }),
   vintageCard('neo-271', { // Otawara, Soaring City
-    partial: "Its channel cost isn't reduced for legendary creatures you control: tap that much less by hand.",
-    activated: [channel('{3}{U}', "Return target artifact, creature, enchantment, or planeswalker to its owner's hand.", {
+    activated: [channel('{3}{U}', "Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.", {
+      costReduction: (s, self) => creaturesOf(s, self.owner).filter((id) => chars(s, s.objects[id]).supertypes.includes('Legendary')).length,
       targets: [T.where('Target artifact, creature, enchantment, or planeswalker', (s, o) => ['Artifact', 'Creature', 'Enchantment', 'Planeswalker'].some((t) => chars(s, o).types.includes(t as never)))],
     }, (c) => { const id = firstObj(c); if (id !== undefined) bounce(c.s, id); })],
   }),

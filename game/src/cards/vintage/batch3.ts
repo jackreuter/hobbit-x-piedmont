@@ -197,10 +197,10 @@ export const BATCH3: CardDef[] = [
       } }],
   }),
   vintageCard('cn2-77', { // Leovold, Emissary of Trest
-    partial: 'Only targeting a permanent you control draws a card; you being targeted yourself is by hand.',
     limitsOpponentDraws: true,
     triggers: [{ text: 'Whenever you or a permanent you control becomes the target of a spell or ability an opponent controls, you may draw a card.', optional: 'Draw a card?',
-      on: (s, e, self) => targetedByOpponent(s, e, self, () => true), resolve: (c) => draw(c.s, c.controller, 1) }],
+      on: (s, e, self) => targetedByOpponent(s, e, self, () => true) || (e.kind === 'targeted' && e.controller !== self.controller && !!e.players?.includes(self.controller)),
+      resolve: (c) => draw(c.s, c.controller, 1) }],
   }),
   vintageCard('tdm-161', { // Surrak, Elusive Hunter
     triggers: [{ text: 'Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card.',

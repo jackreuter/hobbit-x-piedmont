@@ -145,6 +145,8 @@ export interface Chars {
   wardCosts: number[];
   /** Ward—sacrifice N permanents (Emrakul). */
   wardSac?: number;
+  /** Ward—Pay N life (Sedgemoor Witch). */
+  wardLife?: number;
   cantAttack: boolean;
   cantBlock: boolean;
   cantBeBlocked: boolean;
@@ -257,6 +259,15 @@ export interface CardDef {
   protection?: (s: GameState, self: GameObject) => string[];
   /** As a permanent: an extra mana when its controller taps a matching permanent for mana (Badgermole Cub: creatures; Nissa: Forests). */
   extraManaOnTap?: (s: GameState, self: GameObject, tapped: GameObject) => ManaType | undefined;
+  /**
+   * As a permanent: generic mana this much less for an activated ability of `source` (Forensic Gadgeteer, Zirda);
+   * it can't reduce the mana in the cost to less than one mana.
+   */
+  abilityDiscount?: (s: GameState, self: GameObject, source: GameObject, ab: ActivatedDef) => number;
+  /** "If this would be put into a graveyard from anywhere, shuffle it into its owner's library instead" (Blightsteel Colossus). */
+  shufflesInsteadOfGraveyard?: boolean;
+  /** "If you would begin your turn while this is tapped, you may skip that turn instead. If you do, untap it." (Time Vault) */
+  skipTurnToUntap?: boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

@@ -1,6 +1,6 @@
 // More vintage cube creatures.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, dealDamage, discard, draw, firstObj, gainLife, makeTokens, pump, surveil, T } from '../../engine/effects';
+import { addCounters, dealDamage, discard, draw, firstObj, gainLife, makeTokens, pump, surveil, T, untap } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
 import { chars, exists } from '../../engine/state';
 import { CREATURE_TYPES } from '../../engine/creature-types';
@@ -92,18 +92,24 @@ export const CREATURES2: CardDef[] = [
     }],
   }),
   vintageCard('stx-306', { // Sedgemoor Witch
-    partial: 'Ward—Pay 3 life is by hand.',
+    statics: [{ text: 'Ward—Pay 3 life.', layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.wardLife = 3; } }],
     triggers: [{ text: 'Magecraft — Whenever you cast or copy an instant or sorcery spell, create a 1/1 black and green Pest creature token with "When this token dies, you gain 1 life."',
       on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && e.types.some((t) => t === 'Instant' || t === 'Sorcery'),
       resolve: (c) => void makeTokens(c.s, 'token-pest', c.controller) }],
   }),
   vintageCard('dsk-136', { // Fear of Missing Out
-    partial: 'The delirium extra combat is by hand.',
-    triggers: [etb('When this creature enters, discard a card, then draw a card.', (c) => {
-      const hand = c.s.players[c.controller].hand;
-      if (hand.length) { const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Discard a card', options: [...hand], min: 1, max: 1 }); if (d !== undefined) discard(c.s, d); }
-      draw(c.s, c.controller, 1);
-    })],
+    triggers: [
+      etb('When this creature enters, discard a card, then draw a card.', (c) => {
+        const hand = c.s.players[c.controller].hand;
+        if (hand.length) { const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Discard a card', options: [...hand], min: 1, max: 1 }); if (d !== undefined) discard(c.s, d); }
+        draw(c.s, c.controller, 1);
+      }),
+      { text: 'Delirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase.',
+        on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && delirium(s, self.controller)
+          && s.turnLog.filter((x) => x.kind === 'attacks' && x.attacker === self.id).length === 1,
+        targets: [T.creature()],
+        resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) untap(c.s, id); c.s.extraCombats += 1; } },
+    ],
   }),
   vintageCard('eve-139', { // Figure of Destiny
     ...figure([

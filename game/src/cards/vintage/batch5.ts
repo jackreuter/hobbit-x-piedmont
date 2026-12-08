@@ -120,8 +120,8 @@ export const BATCH5: CardDef[] = [
       resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) sacrifice(c.s, c.sourceId); } }],
   }),
   vintageCard('me4-234', { // Time Vault
-    partial: 'Skipping a turn to untap it is by hand.',
     entersTapped: true,
+    skipTurnToUntap: true,
     statics: [{ text: "This artifact doesn't untap during your untap step.", layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (c) => { c.noUntap = true; } }],
     activated: [{ text: '{T}: Take an extra turn after this one.', cost: { tap: true }, resolve: (c) => { (c.s.extraTurns ??= []).unshift(c.controller); log(c.s, `${c.s.players[c.controller].name} will take an extra turn`); } }],
   }),

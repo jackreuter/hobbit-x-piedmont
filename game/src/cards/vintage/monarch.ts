@@ -27,29 +27,15 @@ export const MONARCH: CardDef[] = [
     ],
   }),
   vintageCard('cn2-18', { // Palace Jailer
-    partial: 'If Palace Jailer has left the battlefield when an opponent becomes the monarch, return the exiled creature by hand.',
     triggers: [
       monarchEtb('this creature'),
       etb('When this creature enters, exile target creature an opponent controls until an opponent becomes the monarch.', (c) => {
         const id = firstObj(c);
         if (id === undefined || !exists(c.s, id, 'battlefield')) return;
-        const owner = obj(c.s, id).owner;
         const n = moveObject(c.s, id, 'exile');
-        const src = c.s.objects[c.sourceId];
-        if (n !== null && src?.zone === 'battlefield') src.memory = { ...(src.memory ?? {}), jailed: `${src.memory?.jailed ?? ''}${n}:${owner},` };
+        // It returns when an opponent of this player becomes the monarch (engine: emit()), Jailer or no Jailer.
+        if (n !== null) c.s.objects[n].memory = { jailer: c.controller };
       }, { targets: [T.creatureOpponentControls()] }),
-      {
-        text: 'When an opponent becomes the monarch, the exiled creature returns.',
-        on: (_s, e, self) => e.kind === 'monarch' && e.player !== self.controller && !!self.memory?.jailed,
-        resolve: (c) => {
-          const src = c.s.objects[c.sourceId];
-          for (const part of String(src?.memory?.jailed ?? '').split(',').filter(Boolean)) {
-            const [id, owner] = part.split(':').map(Number);
-            if (exists(c.s, id, 'exile')) moveObject(c.s, id, 'battlefield', { controller: owner as PlayerId });
-          }
-          if (src?.memory) delete src.memory.jailed;
-        },
-      },
     ],
   }),
   vintageCard('ltc-139', { // Forth Eorlingas!

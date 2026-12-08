@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 486 | 52 | 2 |
-| All | 1037 | 983 | 52 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 497 | 41 | 2 |
+| All | 1037 | 994 | 41 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -99,7 +99,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Blast of Genius | `uma-197` | automated | Hobbit |  |
 | Blazemire Verge | `dsk-256` | automated | Vintage |  |
 | Bleachbone Verge | `dft-250` | automated | Vintage |  |
-| Blightsteel Colossus | `mbs-99` | partial | Vintage | Its shuffle back into the library happens as a trigger just after it reaches the graveyard. |
+| Blightsteel Colossus | `mbs-99` | automated | Vintage |  |
 | Blisterspit Gremlin | `iko-108` | automated | Hobbit |  |
 | Blood Crypt | `dis-171` | automated | Vintage |  |
 | Bloodbraid Challenger | `m3c-122` | automated | Vintage |  |
@@ -172,7 +172,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Coat of Arms | `dds-58` | automated | Hobbit |  |
 | Cogwork Librarian | `cns-58` | automated | Vintage |  |
 | Collective Brutality | `emn-85` | partial | Vintage | Escalate discards happen as it resolves rather than as you cast it. |
-| Comet, Stellar Pup | `mb2-79` | partial | Vintage | On a 6, the two extra activations this turn are by hand. |
+| Comet, Stellar Pup | `mb2-79` | automated | Vintage |  |
 | Commercial District | `mkm-259` | automated | Vintage |  |
 | Common Bond | `rtr-151` | automated | Hobbit |  |
 | Common Crook | `msc-792` | automated | Hobbit |  |
@@ -314,7 +314,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Fatal Push | `aer-57` | automated | Vintage |  |
 | Fateful Discovery | `hob-40` | automated | Hobbit |  |
 | Fateful End | `thb-133` | automated | Hobbit |  |
-| Fear of Missing Out | `dsk-136` | partial | Vintage | The delirium extra combat is by hand. |
+| Fear of Missing Out | `dsk-136` | automated | Vintage |  |
 | Fearsome Goblin Pair | `hob-156` | automated | Hobbit |  |
 | Fell Beast of Mordor | `ltc-513` | automated | Hobbit |  |
 | Fell Beast's Shriek | `ltc-508` | automated | Hobbit |  |
@@ -339,7 +339,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Force of Negation | `mh1-52` | automated | Vintage |  |
 | Force of Vigor | `plst-mh1-164` | automated | Vintage |  |
 | Force of Will | `all-28` | automated | Vintage |  |
-| Forensic Gadgeteer | `mkm-57` | partial | Vintage | Its {1} discount on artifacts' activated abilities is by hand. |
+| Forensic Gadgeteer | `mkm-57` | automated | Vintage |  |
 | Formidable Speaker | `ecl-176` | automated | Vintage |  |
 | Forth Eorlingas! | `ltc-139` | automated | Vintage |  |
 | Fracture | `soc-310` | automated | Hobbit |  |
@@ -508,7 +508,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Legolas, Counter of Kills | `ltr-212` | automated | Hobbit |  |
 | Legolas's Quick Reflexes | `ltc-493` | automated | Hobbit |  |
 | Leonardo, Leader in Blue | `tmt-16` | automated | Hobbit |  |
-| Leovold, Emissary of Trest | `cn2-77` | partial | Vintage | Only targeting a permanent you control draws a card; you being targeted yourself is by hand. |
+| Leovold, Emissary of Trest | `cn2-77` | automated | Vintage |  |
 | Leyline Binding | `dmu-24` | automated | Vintage |  |
 | Leyline Invocation | `stx-136` | automated | Hobbit |  |
 | Library of Alexandria | `arn-76` | automated | Vintage |  |
@@ -650,14 +650,14 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Oreplate Pangolin | `eoe-150` | automated | Hobbit |  |
 | Ori, Keeper of Songs | `hob-23` | automated | Hobbit |  |
 | Origin of the Hidden Ones | `acr-36` | automated | Hobbit |  |
-| Otawara, Soaring City | `neo-271` | partial | Vintage | Its channel cost isn't reduced for legendary creatures you control: tap that much less by hand. |
+| Otawara, Soaring City | `neo-271` | automated | Vintage |  |
 | Ouroboroid | `eoe-201` | automated | Vintage |  |
 | Oust | `roe-40` | automated | Vintage |  |
 | Outland Liberator | `dbl-190` | partial | Vintage | Daybound isn't tracked: transform it by hand. |
 | Overgrown Tomb | `rav-279` | automated | Vintage |  |
 | Pacifism | `msc-575` | automated | Hobbit |  |
 | Painter's Servant | `shm-257` | manual | Vintage |  |
-| Palace Jailer | `cn2-18` | partial | Vintage | If Palace Jailer has left the battlefield when an opponent becomes the monarch, return the exiled creature by hand. |
+| Palace Jailer | `cn2-18` | automated | Vintage |  |
 | Palantír of Orthanc | `ltr-247` | automated | Vintage |  |
 | Parallax Wave | `nem-17` | automated | Vintage |  |
 | Part in Friendship | `hob-134` | automated | Hobbit |  |
@@ -763,7 +763,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Seasoned Pyromancer | `mh1-145` | automated | Vintage |  |
 | Seat of the Synod | `mrd-283` | automated | Vintage |  |
 | Securitron Squadron | `pip-23` | automated | Vintage |  |
-| Sedgemoor Witch | `stx-306` | partial | Vintage | Ward—Pay 3 life is by hand. |
+| Sedgemoor Witch | `stx-306` | automated | Vintage |  |
 | Seeker of Insight | `akh-69` | automated | Hobbit |  |
 | Selesnya Guildgate | `fdn-694` | automated | Hobbit |  |
 | Selfless Police Captain | `msc-774` | automated | Hobbit |  |
@@ -938,7 +938,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tidehollow Sculler | `ala-202` | automated | Vintage |  |
 | Tidings of War | `hob-115` | automated | Hobbit |  |
 | Time Spiral | `usg-103` | automated | Vintage |  |
-| Time Vault | `me4-234` | partial | Vintage | Skipping a turn to untap it is by hand. |
+| Time Vault | `me4-234` | automated | Vintage |  |
 | Time Walk | `lea-83` | automated | Vintage |  |
 | Timetwister | `lea-84` | automated | Vintage |  |
 | Tinker | `ulg-45` | automated | Vintage |  |
@@ -951,7 +951,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tom, Bert, and William | `hob-169` | automated | Hobbit |  |
 | Tome Shredder | `stx-117` | automated | Hobbit |  |
 | Torsten, Founder of Benalia | `dmc-47` | automated | Vintage |  |
-| Touch the Spirit Realm | `neo-40` | partial | Vintage | Its channel ability is by hand. |
+| Touch the Spirit Realm | `neo-40` | automated | Vintage |  |
 | Towashi Guide-Bot | `neo-262` | automated | Hobbit |  |
 | Toxic Deluge | `c13-96` | automated | Vintage |  |
 | Track Down | `m21-211` | automated | Hobbit |  |
@@ -1002,7 +1002,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Vibrant Cityscape | `tmc-82` | automated | Hobbit |  |
 | Vicious Rivalry | `sos-359` | automated | Vintage |  |
 | Vindicate | `apc-126` | automated | Vintage |  |
-| Virtue of Loyalty | `woe-38` | partial | Vintage | Its Adventure (Ardenvale Fealty) is by hand. |
+| Virtue of Loyalty | `woe-38` | automated | Vintage |  |
 | Vivi Ornitier | `fin-248` | automated | Vintage |  |
 | Vivid Creek | `ncc-444` | automated | Hobbit |  |
 | Vivid Grove | `ncc-445` | automated | Hobbit |  |
@@ -1051,5 +1051,5 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
 | Zero, Incorporeal Sensate | `trk-258` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |
-| Zirda, the Dawnwaker | `iko-233` | partial | Vintage | Companion and the {2} discount on activated abilities are by hand. |
+| Zirda, the Dawnwaker | `iko-233` | partial | Vintage | Companion (starting outside the game) is by hand. |
 | Zuran Orb | `ice-350` | automated | Vintage |  |

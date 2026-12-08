@@ -125,7 +125,6 @@ export const BATCH6: CardDef[] = [
     ],
   }),
   vintageCard('mb2-79', { // Comet, Stellar Pup
-    partial: 'On a 6, the two extra activations this turn are by hand.',
     activated: [loyalty(0, 'Roll a six-sided die and do what it says (squirrels, regrowth, damage, or +1).', (c) => {
       const o = c.s.objects[c.sourceId];
       const roll = randInt(c.s, 6) + 1;
@@ -148,7 +147,7 @@ export const BATCH6: CardDef[] = [
         const target = choice === 0 ? { kind: 'player' as const, id: p } : choice === 1 ? { kind: 'player' as const, id: c.controller } : { kind: 'object' as const, id: options[choice - 2] };
         if (n && (target.kind === 'player' || exists(c.s, target.id, 'battlefield'))) dealDamage(c.s, srcSnap(c), target, n);
         shift(-2);
-      } else shift(1);
+      } else { shift(1); c.s.turnFlags[`extraLoyalty:${c.sourceId}`] = 2; log(c.s, 'Comet may activate his loyalty ability two more times this turn'); }
     })],
   }),
   vintageCard('war-220', { // Tamiyo, Collector of Tales

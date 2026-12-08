@@ -27,6 +27,7 @@ registerSpecial('sneakAttackSacrifice', {
 });
 
 export const ARTIFACT_TOKENS: CardDef[] = [
+  { key: 'token-knight-vigilance', name: 'Knight', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Knight'], power: 2, toughness: 2, keywords: ['vigilance'] },
   { key: 'token-golem', name: 'Golem', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Golem'], power: 3, toughness: 3 },
   { key: 'token-thopter', name: 'Thopter', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Thopter'], power: 1, toughness: 1, keywords: ['flying'] },
   { key: 'token-cat', name: 'Cat', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Cat'], power: 2, toughness: 2 },
@@ -163,7 +164,7 @@ export const ARTIFACTS: CardDef[] = [
     } }],
   }),
   vintageCard('woe-38', { // Virtue of Loyalty
-    partial: 'Its Adventure (Ardenvale Fealty) is by hand.',
+    adventure: { spell: { resolve: (c) => void makeTokens(c.s, 'token-knight-vigilance', c.controller) } }, // Ardenvale Fealty
     triggers: [{
       text: 'At the beginning of your end step, put a +1/+1 counter on each creature you control. Untap those creatures.',
       on: (_s, e, self) => e.kind === 'step' && e.step === 'end' && e.active === self.controller,
@@ -179,7 +180,14 @@ export const ARTIFACTS: CardDef[] = [
     ],
   }),
   vintageCard('neo-40', { // Touch the Spirit Realm
-    partial: 'Its channel ability is by hand.',
+    activated: [{ text: "Channel — {1}{W}, Discard this card: Exile target artifact or creature. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+      zone: 'hand', cost: { mana: '{1}{W}', discardSelf: true }, targets: [T.where('Target artifact or creature', (s, o) => isType(s, o, 'Artifact', 'Creature'))],
+      resolve: (c) => {
+        const id = firstObj(c);
+        if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+        const n = moveObject(c.s, id, 'exile');
+        if (n !== null) atNextEndStep(c, { name: 'returnFromExile', data: { ids: [n] } });
+      } }],
     triggers: [
       etb('When this enchantment enters, exile up to one target artifact or creature until this enchantment leaves the battlefield.', (c) => exileUntilLeaves(c, firstObj(c)), {
         targets: [TT.upTo(T.where('Up to one target artifact or creature', (s, o) => isType(s, o, 'Artifact', 'Creature')))],
