@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 306 | 41 | 193 |
-| All | 1037 | 803 | 41 | 193 |
+| Vintage (Vintage 6 Man Cube) | 540 | 309 | 44 | 187 |
+| All | 1037 | 806 | 44 | 187 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Armus, Skin of Evil | `trk-91` | automated | Vintage |  |
 | Arwen, Mortal Queen | `ltr-193` | manual | Vintage |  |
 | Assassin Gauntlet | `acr-12` | automated | Hobbit |  |
-| Atraxa, Grand Unifier | `one-196` | manual | Vintage |  |
+| Atraxa, Grand Unifier | `one-196` | automated | Vintage |  |
 | Attercop | `hob-116` | automated | Hobbit |  |
 | Auriok Salvagers | `2xm-6` | automated | Vintage |  |
 | Avacyn's Pilgrim | `isd-170` | automated | Vintage |  |
@@ -276,7 +276,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Emeritus of Abundance | `sos-339` | manual | Vintage |  |
 | Emperor of Bones | `mh3-90` | manual | Vintage |  |
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
-| Emrakul, the Aeons Torn | `roe-4` | manual | Vintage |  |
+| Emrakul, the Aeons Torn | `roe-4` | partial | Vintage | Protection from spells that have one or more colors is by hand. |
 | Emrakul, the Exigent Doom | `fra-1` | automated | Hobbit |  |
 | Emry, Lurker of the Loch | `brc-81` | manual | Vintage |  |
 | Enchanted River's Grasp | `hob-39` | automated | Hobbit |  |
@@ -303,7 +303,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Evolving Wilds | `msc-240` | automated | Hobbit |  |
 | Exhume | `usg-134` | automated | Vintage |  |
 | Expedition Map | `j22-765` | automated | Vintage |  |
-| Expressive Iteration | `stx-186` | manual | Vintage |  |
+| Expressive Iteration | `stx-186` | automated | Vintage |  |
 | Fable of the Mirror-Breaker | `neo-141` | manual | Vintage |  |
 | Facet Reader | `iko-50` | automated | Hobbit |  |
 | Faerie Mastermind | `mom-58` | manual | Vintage |  |
@@ -908,7 +908,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Mouth of Sauron | `ltr-216` | automated | Hobbit |  |
 | The Naked Time | `trk-159` | automated | Vintage |  |
 | The Notary Hobbits | `hob-131` | automated | Hobbit |  |
-| The One Ring | `ltr-246` | manual | Vintage |  |
+| The One Ring | `ltr-246` | partial | Vintage | Protection from everything after casting it is by hand. |
 | The Revelations of Ezio | `acr-31` | automated | Hobbit |  |
 | The Sackville-Bagginses | `hob-83` | automated | Hobbit |  |
 | The Theorist, Jace Beleren | `fra-443` | automated | Vintage |  |
@@ -991,7 +991,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Urborg, Tomb of Yawgmoth | `plst-uma-254` | manual | Vintage |  |
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
 | Ursine Monstrosity | `dsc-36` | manual | Vintage |  |
-| Urza, Lord High Artificer | `mh1-75` | manual | Vintage |  |
+| Urza, Lord High Artificer | `mh1-75` | partial | Vintage | "Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand. |
 | Urza's Bauble | `me1-170` | automated | Vintage |  |
 | Urza's Saga | `mh2-259` | automated | Vintage |  |
 | Vampiric Tutor | `vis-72` | automated | Vintage |  |
@@ -1042,7 +1042,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Wooded Foothills | `ons-330` | automated | Vintage |  |
 | Woodfall Primus | `shm-135` | partial | Vintage | Persist isn't automated: when it dies without a -1/-1 counter, return it by hand with one. |
 | Woodland Weavemaster | `hob-143` | automated | Hobbit |  |
-| Worldspine Wurm | `rtr-140` | manual | Vintage |  |
+| Worldspine Wurm | `rtr-140` | automated | Vintage |  |
 | Wose Pathfinder | `ltr-190` | automated | Hobbit |  |
 | Wrath of God | `lea-45` | automated | Vintage |  |
 | Wrenn and Six | `mh1-217` | partial | Vintage | Its ultimate's emblem (instants and sorceries in your graveyard have retrace) isn't automated yet: track it yourselves with the manual fixes. |

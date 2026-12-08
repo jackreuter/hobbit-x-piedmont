@@ -1,6 +1,6 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, makeTokens, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
+import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -25,6 +25,21 @@ function devotion(s: GameState, p: PlayerId, color: string): number {
     for (const m of (getDef(o.def).cost ?? '').matchAll(/\{([^}]+)\}/g)) if (m[1].includes(color)) n++;
   }
   return n;
+}
+
+/** p sacrifices n permanents of their choice. */
+function sacrificeN(c: Ctx, p: PlayerId, n: number): void {
+  const mine = c.s.battlefield.filter((id) => c.s.objects[id].controller === p);
+  const k = Math.min(n, mine.length);
+  if (!k) return;
+  for (const id of c.ask<ObjId[]>(p, { kind: 'objects', prompt: `Sacrifice ${k} permanent${k === 1 ? '' : 's'}`, options: mine, min: k, max: k })) if (exists(c.s, id, 'battlefield')) sacrifice(c.s, id);
+}
+
+/** p shuffles their graveyard into their library. */
+function shuffleGraveyardIn(s: GameState, p: PlayerId): void {
+  for (const id of [...s.players[p].graveyard]) moveObject(s, id, 'library');
+  shuffle(s, s.players[p].library);
+  log(s, `${s.players[p].name} shuffles their graveyard into their library`);
 }
 
 /** p discards n cards of their choice. */
@@ -69,6 +84,7 @@ const manland = (cost: string, power: number, toughness: number, keywords: strin
 
 export const MISC_TOKENS: CardDef[] = [
   // Incubate's Incubator, simplified: it's already the 0/0 Phyrexian artifact creature (transforming isn't modelled).
+  { key: 'token-wurm-trample', name: 'Wurm', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Wurm'], power: 5, toughness: 5, keywords: ['trample'] },
   { key: 'token-incubator-phyrexian', name: 'Phyrexian Token', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Phyrexian'], power: 0, toughness: 0 },
 ];
 
@@ -340,6 +356,72 @@ export const MISC: CardDef[] = [
       const [t] = makeTokens(c.s, 'token-incubator-phyrexian', c.controller);
       if (t !== undefined && n) addCounters(c.s, t, '+1/+1', n);
     } },
+  }),
+
+  vintageCard('one-196', { // Atraxa, Grand Unifier
+    triggers: [etb('When Atraxa enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order.', (c) => {
+      const lib = c.s.players[c.controller].library;
+      const top = lib.slice(0, 10);
+      const taken: ObjId[] = [];
+      for (const type of ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery']) {
+        const options = top.filter((id) => !taken.includes(id) && getDef(c.s.objects[id].def).types.includes(type as never));
+        if (!options.length) continue;
+        const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Atraxa: you may put a ${type.toLowerCase()} card into your hand`, options, min: 0, max: 1, reveal: top });
+        if (pick !== undefined) taken.push(pick);
+      }
+      lib.splice(0, top.length);
+      const rest = top.filter((id) => !taken.includes(id));
+      shuffle(c.s, rest);
+      lib.push(...rest);
+      for (const id of taken) moveObject(c.s, id, 'hand');
+    })],
+  }),
+  vintageCard('roe-4', { // Emrakul, the Aeons Torn
+    partial: 'Protection from spells that have one or more colors is by hand.',
+    keywords: ['flying', "can't be countered"],
+    triggers: [
+      { text: 'When you cast this spell, take an extra turn after this one.', onCast: true, on: () => false, resolve: (c) => { (c.s.extraTurns ??= []).unshift(c.controller); log(c.s, `${c.s.players[c.controller].name} will take an extra turn`); } },
+      { text: 'Annihilator 6 (Whenever this creature attacks, defending player sacrifices six permanents.)', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => sacrificeN(c, opponent(c.controller), 6) },
+      { text: 'When Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => shuffleGraveyardIn(c.s, c.source.owner) },
+    ],
+  }),
+  vintageCard('rtr-140', { // Worldspine Wurm
+    triggers: [
+      { text: 'When this creature dies, create three 5/5 green Wurm creature tokens with trample.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => void makeTokens(c.s, 'token-wurm-trample', c.controller, 3) },
+      { text: 'When Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner’s library.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => {
+        const e = c.event;
+        const id = e?.kind === 'zoneChange' ? e.newId : null;
+        if (id !== null && id !== undefined && exists(c.s, id, 'graveyard')) { moveObject(c.s, id, 'library'); shuffle(c.s, c.s.players[c.source.owner].library); }
+      } },
+    ],
+  }),
+  vintageCard('ltr-246', { // The One Ring
+    partial: 'Protection from everything after casting it is by hand.',
+    triggers: [{ text: 'At the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.', on: (s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller && (s.objects[self.id]?.counters.burden ?? 0) > 0, resolve: (c) => loseLife(c.s, c.controller, c.s.objects[c.sourceId]?.counters.burden ?? 0) }],
+    activated: [{ text: '{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.', cost: { tap: true }, resolve: (c) => {
+      if (!exists(c.s, c.sourceId, 'battlefield')) return;
+      addCounters(c.s, c.sourceId, 'burden', 1);
+      draw(c.s, c.controller, c.s.objects[c.sourceId].counters.burden ?? 0);
+    } }],
+  }),
+  vintageCard('stx-186', { // Expressive Iteration
+    spell: { resolve: (c) => {
+      const lib = c.s.players[c.controller].library;
+      const top = lib.slice(0, 3);
+      if (!top.length) return;
+      const [hand] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put one into your hand', options: top, min: 1, max: 1, reveal: top });
+      const left = top.filter((id) => id !== hand);
+      const [bottom] = left.length ? c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put one on the bottom of your library', options: left, min: 1, max: 1, reveal: left }) : [];
+      const ex = left.find((id) => id !== bottom);
+      lib.splice(0, top.length);
+      if (bottom !== undefined) lib.push(bottom);
+      if (hand !== undefined) moveObject(c.s, hand, 'hand');
+      if (ex !== undefined) { const n = moveObject(c.s, ex, 'exile'); if (n !== null) mayPlayFromExile(c.s, n, c.controller, c.s.turn); }
+    } },
+  }),
+  vintageCard('mh1-75', { // Urza, Lord High Artificer
+    partial: '"Tap an untapped artifact you control: Add {U}" and the {5} ability are by hand.',
+    triggers: [etb('When Urza enters, create a 0/0 colorless Construct artifact creature token with "This token gets +1/+1 for each artifact you control."', (c) => void makeTokens(c.s, 'token-construct-urza', c.controller))],
   }),
 
 ];

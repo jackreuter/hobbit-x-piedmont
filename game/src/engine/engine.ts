@@ -1536,7 +1536,12 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
     return null;
   };
 
+  // k sources make at most the k biggest amounts: skip the k that can't reach the total (a {15} cost
+  // would otherwise spend the search budget on every smaller set of lands first).
+  const biggest = sources.map((x) => x.amount).sort((x, y) => y - x);
+  const reach = (k: number) => biggest.slice(0, k).reduce((x, y) => x + y, 0) + Object.values(pl.manaPool).reduce((x, y) => x + y, 0);
   for (let k = 1; k <= Math.min(need, sources.length); k++) {
+    if (reach(k) < need) continue;
     const left = search(0, k);
     if (left) {
       for (const c of chosen) tap(s, c.id);

@@ -92,5 +92,28 @@ describe('vintage misc cards', () => {
     expect(count(s, 1, BEAR)).toBe(0);
     expect(pt(s, on(s, 0, 'token-incubator-phyrexian'))).toEqual([2, 2]);
   });
+  it('Emrakul gives an extra turn when cast (and a {15} cost can be auto-paid from 20 lands)', () => {
+    let s = scenario({ p0: { battlefield: Array(20).fill(PLAINS), hand: ['roe-4'] } });
+    s = settle(cast(s, 0, 'roe-4'));
+    expect(s.extraTurns).toEqual([0]);
+    expect(count(s, 0, 'roe-4')).toBe(1);
+  });
+  it('Atraxa takes one card of each type', () => {
+    let s = scenario({ p0: { battlefield: [PLAINS, PLAINS, PLAINS, PLAINS, ISLAND, SWAMP, 'basic-forest'], hand: ['one-196'], library: [BEAR, PLAINS, BEAR, 'lea-98'] } });
+    const first = (q: { kind: string; options: unknown[] }) => (q.kind === 'objects' ? q.options.slice(0, 1) : []);
+    s = settle(cast(s, 0, 'one-196'), [first, first, first]);
+    expect(s.players[0].hand.map((id) => s.objects[id].def).sort()).toEqual([BEAR, PLAINS, 'lea-98'].sort());
+  });
+  it('The One Ring draws more each time', () => {
+    let s = scenario({ p0: { battlefield: ['ltr-246'] } });
+    s = settle(activate(s, 0, 'ltr-246', 0));
+    expect(s.players[0].hand).toHaveLength(1);
+  });
+  it('Worldspine Wurm leaves three Wurms and shuffles itself away', () => {
+    let s = scenario({ p0: { battlefield: ['rtr-140'] } });
+    s = settle(act(s, 0, { type: 'override', override: { op: 'move', obj: on(s, 0, 'rtr-140'), to: 'graveyard' } }));
+    expect(count(s, 0, 'token-wurm-trample')).toBe(3);
+    expect(s.players[0].library.some((id) => s.objects[id].def === 'rtr-140')).toBe(true);
+  });
 });
 void (null as unknown as GameState);
