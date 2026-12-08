@@ -86,7 +86,19 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
   planeswalker removes loyalty and one with none goes to the graveyard. Attackers can be sent at a planeswalker
   (`attack.at`; in the UI, pick the attacker, then click the planeswalker). `src/cards/vintage/planeswalkers.ts` has the
   automated ones; manual planeswalkers get loyalty abilities that only pay loyalty. Emblems aren't modelled yet.
-- Not yet: phyrexian mana is paid with its color only ({S} counts as generic), and bots only play the preset Hobbit decks.
+- **Alternative costs** (`altCosts` in `src/engine/def.ts`): pitch spells (`exileFromHand`: Force of Will), life
+  (`life`), evoke (`evoke`: sacrificed on entering), dash (`dash`), and sacrifice or discard costs (`sacrifice`, with
+  `zone: 'hand'` for a discard). Phyrexian mana ({U/P}) can be paid with 2 life each: the cast action's `phyrexian`
+  count says how many.
+- **Keywords**: `escape` (cast from the graveyard, exiling other cards; the permanent remembers `memory.escaped`),
+  `storm`, `cascade`, and ninjutsu (`ninjutsu(cost)` in `src/cards/vintage/keywords.ts`, a hand ability).
+- **The monarch** (`s.monarch`, `becomeMonarch`): draws at their end step; combat damage to them takes it. 👑 in the UI.
+- **The initiative** (`s.initiative`, `takeInitiative`) and the Undercity (`src/cards/vintage/initiative.ts`): taking it
+  and each upkeep with it venture into the next room; combat damage to its holder takes it. Room choices are made as
+  the venture resolves. 🗝️ and 🏰 in the UI.
+- **Extra turns** (`s.extraTurns`, Time Walk).
+- `npm run test:fuzz` includes random games with decks of the automated vintage cards.
+- Not yet: transforming double-faced cards, companions and conspiracies, emblems; bots only play the preset Hobbit decks.
 
 ## Playing against a bot
 
