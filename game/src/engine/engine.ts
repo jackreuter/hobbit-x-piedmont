@@ -8,7 +8,7 @@ import { addCounters, asCost, counterItem, dealDamage, discard, draw, dropStandI
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf, manaColorsOf } from './abilities';
-import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
+import { getDef, getSpecial, hasDef, registerSpecial, sagaFinal } from './registry';
 import { randInt, shuffle } from './rng';
 import {
   chars, withCharsCache, withCharsCacheUntilChanged, createObject, emit, leavingTogether, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, newPlayer, obj, opponent,
@@ -270,6 +270,7 @@ function putTriggersTask(s: GameState, ask: Ask): void {
         i = ask<number>(p, {
           kind: 'option', prompt: 'Put which trigger on the stack next? (The last one put on resolves first.)',
           options: mine.map(triggerText),
+          cards: mine.map((t) => [s.objects[t.sourceId]?.def, t.source?.def, t.def].find((k) => k && hasDef(k)) ?? ''),
         });
       }
       const t = mine.splice(i, 1)[0];

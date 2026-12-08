@@ -12,7 +12,7 @@ import { isBasic } from '../preparation';
 import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
-import { getDef } from '../engine/registry';
+import { getDef, hasDef } from '../engine/registry';
 import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
@@ -1567,26 +1567,31 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
       addEventListener('pointercancel', done);
     },
   } : {};
-  // A new card in hand (a draw): after it flies in from the library, it bobs up a little and glows
-  // briefly, so draws don't go unnoticed in the half-hidden fan.
+  const mid = (n - 1) / 2;
+  const spread = Math.min(5, 34 / Math.max(1, n));
+  const [raised, setRaised] = useState(mulligan);
+  // A card arriving in hand (a draw): the fan opens a gap for it smoothly, then the card flies in
+  // from the library (flyCard) and settles there. No bounce afterwards.
   const seen = useRef<Set<ObjId> | null>(null);
   useLayoutEffect(() => {
     const prev = seen.current;
     seen.current = new Set(ids);
     if (!prev || mulligan || raised || !fan.current) return;
-    let k = 0;
     for (const id of ids) {
       if (prev.has(id)) continue;
-      const el = fan.current.querySelector<HTMLElement>(`.fan-card[data-key="${id}"] .card`);
-      if (!el) continue;
-      const delay = 550 + 100 * k++; // once the flight from the library has landed
-      el.animate([{ transform: 'none' }, { transform: 'translateY(-16%)' }, { transform: 'none' }], { duration: 450, delay, easing: 'ease-out' });
-      setTimeout(() => { el.classList.add('just-drawn'); setTimeout(() => el.classList.remove('just-drawn'), 900); }, delay);
+      const slot = fan.current.querySelector<HTMLElement>(`.fan-card[data-key="${id}"]`);
+      if (!slot) continue;
+      const to = getComputedStyle(slot).marginLeft;
+      const w = slot.getBoundingClientRect().width;
+      slot.animate([{ marginLeft: `${-w}px` }, { marginLeft: to }], { duration: 380, easing: 'ease-out' });
+      // With reduced motion there's no flight from the library (flyCard skips it), so the card itself
+      // slides up into its place instead of just appearing.
+      const card = slot.querySelector<HTMLElement>('.card');
+      if (card && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        card.animate([{ transform: 'translateY(45%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 150, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
+      }
     }
-  }, [ids.join(',')]);
-  const mid = (n - 1) / 2;
-  const spread = Math.min(5, 34 / Math.max(1, n));
-  const [raised, setRaised] = useState(mulligan); // deciding whether to keep: the hand starts raised
+  }, [ids.join(',')]); // deciding whether to keep: the hand starts raised
   const fan = useRef<HTMLDivElement>(null);
   const before = useRef<Map<string, { cx: number; cy: number; w: number }> | null>(null);
   const toggle = (to = !raised) => {
@@ -1982,8 +1987,8 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       return (
         <div class="prompt">
           <div class="ptitle">{name}: choose attackers</div>
-          <div class="muted small">Click your highlighted creatures to toggle them.
-            {s.battlefield.some((id) => isAttackablePlaneswalker(s, id)) && ' To attack a planeswalker, click it after picking the creature (click it again to attack the player).'}</div>
+          <div class="muted small">Click your highlighted creatures to toggle them.</div>
+          <AttackTargets s={s} ui={ui} setUi={setUi} defender={s.players[decider === 0 ? 1 : 0].name} />
           <div class="row">
             <button class="primary" onClick={() => act(decider, attackAction(ui))}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
             {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options] })}>Select all</button>}
@@ -2003,6 +2008,32 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
   }
 }
 
+/**
+ * With planeswalkers to attack: each chosen attacker gets a row of buttons, the defending player
+ * or one of their planeswalkers. (Clicking the planeswalker on the table still works too.)
+ */
+function AttackTargets({ s, ui, setUi, defender }: { s: GameState; ui: UIState; setUi: (u: UIState) => void; defender: string }) {
+  const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
+  if (!walkers.length) return null;
+  if (!ui.attackers.length) return <div class="muted small">They have a planeswalker: once you pick an attacker, choose here what it attacks.</div>;
+  const set = (a: ObjId, pw: ObjId | null) => {
+    const attackAt = { ...ui.attackAt };
+    if (pw === null) delete attackAt[a]; else attackAt[a] = pw;
+    setUi({ ...ui, attackAt, lastAttacker: a });
+  };
+  return (
+    <div class="attack-targets">
+      {ui.attackers.map((a) => (
+        <div class="attack-target-row" key={a}>
+          <span class="attacker-name">{getDef(s.objects[a].def).name} →</span>
+          <button class={`tiny ${ui.attackAt[a] === undefined ? 'chosen' : ''}`} onClick={() => set(a, null)}>{defender}</button>
+          {walkers.map((w) => <button key={w} class={`tiny ${ui.attackAt[a] === w ? 'chosen' : ''}`} onClick={() => set(a, w)}>{getDef(s.objects[w].def).name} ({s.objects[w].counters.loyalty ?? 0})</button>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   s: GameState; q: Question; player: PlayerId; ui: UIState; setUi: (u: UIState) => void; act: (p: PlayerId, a: Action) => boolean;
 }) {
@@ -2016,7 +2047,13 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
     case 'yesno':
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option':
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
+      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => {
+        const card = q.cards?.[i] && hasDef(q.cards[i]) ? getDef(q.cards[i]) : null;
+        return <button key={i} class={card ? 'option-with-card' : ''} onClick={() => answer(i)}>
+          {card && (card.image ? <img class="option-card" src={card.image} alt={card.name} title={card.name} /> : <b class="option-card-name">{card.name}</b>)}
+          <span><SymText text={o} /></span>
+        </button>;
+      })}</div></div>;
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;

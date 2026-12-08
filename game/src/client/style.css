@@ -676,9 +676,6 @@ button.mana { min-width: 34px; }
 .hand-fan .fan-card.dragging { opacity: .35; }
 .hand-drag-ghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -60%) rotate(-3deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); }
 .hand-drag-ghost img { width: 100%; display: block; border-radius: 6px; }
-/* A card just drawn glows briefly. */
-.card.just-drawn { animation: drawn-glow .9s ease-out; }
-@keyframes drawn-glow { from { box-shadow: 0 0 0 2px var(--gold), 0 0 14px 3px rgba(240, 200, 90, .75); } to { box-shadow: 0 0 0 0 transparent; } }
 /* A graveyard card you can cast or activate from there: a soft gold glow (green when you can do it right now). */
 .card.pile.gy-usable:not(.playable) { box-shadow: 0 0 0 2px rgba(166, 124, 30, .8), 0 0 9px rgba(240, 200, 90, .55); }
 
@@ -700,3 +697,13 @@ button.mana { min-width: 34px; }
 /* Dragging cards around the table shouldn't select page text (inputs stay selectable). */
 .tablewrap, .hand-fan, .hand-drag-ghost, .deck-workshop { -webkit-user-select: none; user-select: none; }
 .tablewrap :is(input, textarea), .deck-workshop :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
+/* Choosing what each attacker attacks (a player or one of their planeswalkers). */
+.attack-targets { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.attack-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.attack-target-row .attacker-name { font-weight: 600; font-size: 13px; margin-right: 2px; }
+.attack-target-row button.chosen { background: var(--gold, #c9a13a); color: #000; font-weight: 700; }
+/* Ordering triggers: each option shows the card it comes from. */
+.prompt button.option-with-card { display: flex; align-items: center; gap: 8px; text-align: left; }
+.prompt .option-card { width: 34px; height: 47px; object-fit: cover; border-radius: 3px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.prompt .option-card-name { flex: none; font-size: 12px; }
