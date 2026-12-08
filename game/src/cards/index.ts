@@ -38,6 +38,7 @@ import './vintage/creatures2';
 import './vintage/modal';
 import './vintage/transform';
 import './vintage/batch2';
+import './vintage/batch3';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

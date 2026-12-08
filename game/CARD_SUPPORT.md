@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 352 | 52 | 136 |
-| All | 1037 | 849 | 52 | 136 |
+| Vintage (Vintage 6 Man Cube) | 540 | 369 | 58 | 113 |
+| All | 1037 | 866 | 58 | 113 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -132,13 +132,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Breeding Pool | `dis-172` | automated | Vintage |  |
 | Brigid, Clachan's Heart | `ecl-7` | automated | Hobbit |  |
 | Bristly Bill, Spine Sower | `otj-157` | automated | Vintage |  |
-| Broadside Bombardiers | `lcc-86` | manual | Vintage |  |
+| Broadside Bombardiers | `lcc-86` | automated | Vintage |  |
 | Burn, Burn, Tree and Fern | `hob-90` | automated | Hobbit |  |
 | Burst Lightning | `zen-119` | automated | Vintage |  |
 | Bushmeat Poacher | `iko-77` | automated | Hobbit |  |
 | Cabal Ritual | `tor-51` | automated | Vintage |  |
 | Call Forth the Tempest | `ltc-509` | automated | Hobbit |  |
-| Candelabra of Tawnos | `atq-43` | manual | Vintage |  |
+| Candelabra of Tawnos | `atq-43` | automated | Vintage |  |
 | Cantankerous Keepers | `hob-122` | automated | Hobbit |  |
 | Capture Sphere | `2x2-42` | automated | Hobbit |  |
 | Carnivorous Cultivator | `fra-100` | manual | Vintage |  |
@@ -221,14 +221,14 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Deceive the Messenger | `ltr-47` | automated | Hobbit |  |
 | Deep-Cavern Bat | `lci-102` | automated | Vintage |  |
 | Delighted Halfling | `ltr-158` | automated | Vintage |  |
-| Demonic Consultation | `ice-121` | manual | Vintage |  |
+| Demonic Consultation | `ice-121` | automated | Vintage |  |
 | Demonic Tutor | `lea-104` | automated | Vintage |  |
 | Desert | `afc-233` | automated | Hobbit |  |
 | Desert Were-Worm | `hob-92` | automated | Hobbit |  |
 | Desolation Prowler | `hob-64` | automated | Hobbit |  |
 | Dimir Aqueduct | `dsc-270` | automated | Hobbit |  |
 | Dismember | `nph-57` | automated | Vintage |  |
-| Displacer Kitten | `clb-63` | manual | Vintage |  |
+| Displacer Kitten | `clb-63` | automated | Vintage |  |
 | Display of Power | `ltr-119` | automated | Hobbit |  |
 | Divine Arrow | `jmp-100` | automated | Hobbit |  |
 | Doc Ock, Sinister Scientist | `msc-783` | automated | Hobbit |  |
@@ -263,7 +263,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Edgar, Ancient Bloodlord | `fra-270` | automated | Hobbit |  |
 | Electro's Bolt | `spm-77` | automated | Hobbit |  |
 | Elegant Parlor | `mkm-260` | automated | Vintage |  |
-| Elite Spellbinder | `stx-17` | manual | Vintage |  |
+| Elite Spellbinder | `stx-17` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
 | Elrond, Moon-Reader | `hob-36` | automated | Hobbit |  |
 | Elspeth, Storm Slayer | `tdm-11` | automated | Vintage |  |
 | Elven Passage | `hob-181` | automated | Hobbit |  |
@@ -290,7 +290,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Erkenbrand, Lord of Westfold | `ltr-123` | automated | Hobbit |  |
 | Erode | `sos-310` | automated | Vintage |  |
 | Errand-Rider of Gondor | `hoc-165` | automated | Hobbit |  |
-| Ertai Resurrected | `dmu-199` | manual | Vintage |  |
+| Ertai Resurrected | `dmu-199` | partial | Vintage | It always picks one mode, and it can counter only spells (not abilities). |
 | Escape from Orthanc | `ltr-12` | automated | Hobbit |  |
 | Esgaroth Garrison | `hob-13` | automated | Hobbit |  |
 | Esika's Chariot | `khm-169` | partial | Vintage | Crew 4 and the attack trigger (copy a token) are by hand. |
@@ -385,7 +385,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Gleemox | `prm-26584` | automated | Vintage |  |
 | Glimmer Lens | `onc-6` | automated | Vintage |  |
 | Glóin the Mighty | `hob-99` | automated | Hobbit |  |
-| Glorybringer | `akh-134` | manual | Vintage |  |
+| Glorybringer | `akh-134` | automated | Vintage |  |
 | Gnashing of Teeth | `hob-69` | automated | Hobbit |  |
 | Goblin Bombardment | `c13-110` | automated | Vintage |  |
 | Goblin Electromancer | `tdc-99` | automated | Hobbit |  |
@@ -463,7 +463,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Iron-Shield Elf | `ecl-108` | automated | Vintage |  |
 | Isengard Unleashed | `ltc-495` | automated | Hobbit |  |
 | Isolation at Orthanc | `ltr-57` | automated | Hobbit |  |
-| Ivora, Insatiable Heir | `j25-50` | manual | Vintage |  |
+| Ivora, Insatiable Heir | `j25-50` | automated | Vintage |  |
 | Izzet Charm | `rvr-190` | automated | Hobbit |  |
 | Izzet Guildgate | `fdn-691` | automated | Hobbit |  |
 | Jace, Vryn's Prodigy | `ori-60` | automated | Vintage |  |
@@ -508,8 +508,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Legolas, Counter of Kills | `ltr-212` | automated | Hobbit |  |
 | Legolas's Quick Reflexes | `ltc-493` | automated | Hobbit |  |
 | Leonardo, Leader in Blue | `tmt-16` | automated | Hobbit |  |
-| Leovold, Emissary of Trest | `cn2-77` | manual | Vintage |  |
-| Leyline Binding | `dmu-24` | manual | Vintage |  |
+| Leovold, Emissary of Trest | `cn2-77` | partial | Vintage | Only targeting a permanent you control draws a card; you being targeted yourself is by hand. |
+| Leyline Binding | `dmu-24` | automated | Vintage |  |
 | Leyline Invocation | `stx-136` | automated | Hobbit |  |
 | Library of Alexandria | `arn-76` | automated | Vintage |  |
 | Life // Death | `apc-130` | manual | Vintage |  |
@@ -537,11 +537,11 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Lush Portico | `mkm-263` | automated | Vintage |  |
 | Lutri, the Spellchaser | `iko-227` | manual | Vintage |  |
 | Maalfeld Twins | `fdn-523` | automated | Hobbit |  |
-| Magda, Brazen Outlaw | `khm-142` | manual | Vintage |  |
+| Magda, Brazen Outlaw | `khm-142` | automated | Vintage |  |
 | Magnificent End | `hob-20` | automated | Hobbit |  |
 | Mai, Scornful Striker | `tla-109` | automated | Vintage |  |
 | Makdee and Itla, Skysnarers | `om1-145` | manual | Vintage |  |
-| Malcolm, Alluring Scoundrel | `lci-63` | manual | Vintage |  |
+| Malcolm, Alluring Scoundrel | `lci-63` | automated | Vintage |  |
 | Malevolent Rumble | `mh3-161` | automated | Vintage |  |
 | Mana Confluence | `jou-163` | automated | Vintage |  |
 | Mana Crypt | `ema-225` | automated | Vintage |  |
@@ -549,7 +549,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mana Leak | `sth-36` | automated | Vintage |  |
 | Mana Vault | `lea-259` | automated | Vintage |  |
 | Manamorphose | `shm-211` | automated | Vintage |  |
-| Manifold Key | `tsr-398` | manual | Vintage |  |
+| Manifold Key | `tsr-398` | automated | Vintage |  |
 | Marauding Blight-Priest | `fdn-178` | automated | Hobbit |  |
 | March from the Black Gate | `ltr-94` | automated | Hobbit |  |
 | Marsh Flats | `zen-219` | automated | Vintage |  |
@@ -557,14 +557,14 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mauhúr, Uruk-hai Captain | `ltr-214` | automated | Hobbit |  |
 | Mawloc | `40k-133` | manual | Vintage |  |
 | Memnarch, the Warden | `frc-15` | automated | Vintage |  |
-| Memory Jar | `ulg-129` | manual | Vintage |  |
+| Memory Jar | `ulg-129` | automated | Vintage |  |
 | Memory Lapse | `hml-32a` | automated | Vintage |  |
 | Metamorphosis Fanatic | `dsc-21` | manual | Vintage |  |
 | Meticulous Archive | `mkm-264` | automated | Vintage |  |
 | Michelangelo, Mutant BFF | `tmt-120` | automated | Hobbit |  |
 | Midnight Snack | `fdn-65` | automated | Hobbit |  |
 | Migratory Route | `moc-336` | automated | Hobbit |  |
-| Mikey & Leo, Chaos & Order | `tmt-158` | manual | Vintage |  |
+| Mikey & Leo, Chaos & Order | `tmt-158` | automated | Vintage |  |
 | Minas Morgul, Dark Fortress | `ltc-514` | automated | Hobbit |  |
 | Mind Twist | `lea-115` | automated | Vintage |  |
 | Mine Collapse | `mh2-135` | automated | Vintage |  |
@@ -643,7 +643,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Omnath, Locus of Creation | `znr-232` | manual | Vintage |  |
 | Once Upon a Time | `eld-169` | partial | Vintage | Casting it for free as your first spell of the game is by hand. |
 | Orcish Bowmasters | `ltr-103` | automated | Vintage |  |
-| Orcish Lumberjack | `ice-210` | manual | Vintage |  |
+| Orcish Lumberjack | `ice-210` | partial | Vintage | All three mana are one color (choose {R} or {G}); make a mix by hand. |
 | Orcish Medicine | `ltr-104` | automated | Hobbit |  |
 | Orcrist, Goblin-cleaver | `hob-177` | automated | Hobbit |  |
 | Ordinary Bear | `hob-133` | automated | Hobbit |  |
@@ -740,7 +740,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Runewing | `rtr-48` | automated | Hobbit |  |
 | Sacred Foundry | `rav-280` | automated | Vintage |  |
 | Sage of Lat-Nam | `dom-64` | automated | Hobbit |  |
-| Sage of the Skies | `tdm-22` | manual | Vintage |  |
+| Sage of the Skies | `tdm-22` | automated | Vintage |  |
 | Saheeli, Sublime Artificer | `war-234` | manual | Vintage |  |
 | Salt Vampire | `trk-127` | automated | Vintage |  |
 | Samut, Hazoret's Champion | `fra-251` | automated | Vintage |  |
@@ -837,7 +837,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Springheart Nantuko | `mh3-171` | manual | Vintage |  |
 | Squandered Resources | `vis-137` | manual | Vintage |  |
 | Squire's Lightblade | `eoe-36` | automated | Hobbit |  |
-| Staff of the Storyteller | `onc-10` | manual | Vintage |  |
+| Staff of the Storyteller | `onc-10` | automated | Vintage |  |
 | Starry-Eyed Skyrider | `tdm-25` | automated | Hobbit |  |
 | Starting Town | `fin-289` | automated | Vintage |  |
 | Steam Vents | `gpt-164` | automated | Vintage |  |
@@ -865,7 +865,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Super Shredder | `tmt-83` | automated | Vintage |  |
 | Suplex | `fin-164` | automated | Vintage |  |
 | Supper for Spiders | `hob-86` | automated | Hobbit |  |
-| Surrak, Elusive Hunter | `tdm-161` | manual | Vintage |  |
+| Surrak, Elusive Hunter | `tdm-161` | automated | Vintage |  |
 | Susurian Voidborn | `eoe-118` | automated | Hobbit |  |
 | Swarming of Moria | `ltr-150` | automated | Hobbit |  |
 | Swiftfoot Boots | `mbc-77` | automated | Hobbit |  |
@@ -913,7 +913,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Sackville-Bagginses | `hob-83` | automated | Hobbit |  |
 | The Theorist, Jace Beleren | `fra-443` | automated | Vintage |  |
 | The Wandering Emperor | `pneo-42p` | automated | Vintage |  |
-| The Wondrous Wasp | `msh-84` | manual | Vintage |  |
+| The Wondrous Wasp | `msh-84` | automated | Vintage |  |
 | Théoden, King of Rohan | `ltr-233` | automated | Hobbit |  |
 | Theorix Charm | `fra-155` | automated | Vintage |  |
 | Thieving Otter | `blb-390` | automated | Hobbit |  |
@@ -1000,7 +1000,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Venus, Torn Between Worlds | `tmt-136` | automated | Hobbit |  |
 | Verdant Catacombs | `zen-229` | automated | Vintage |  |
 | Vibrant Cityscape | `tmc-82` | automated | Hobbit |  |
-| Vicious Rivalry | `sos-359` | manual | Vintage |  |
+| Vicious Rivalry | `sos-359` | automated | Vintage |  |
 | Vindicate | `apc-126` | automated | Vintage |  |
 | Virtue of Loyalty | `woe-38` | partial | Vintage | Its Adventure (Ardenvale Fealty) is by hand. |
 | Vivi Ornitier | `fin-248` | automated | Vintage |  |
@@ -1047,9 +1047,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Wrath of God | `lea-45` | automated | Vintage |  |
 | Wrenn and Six | `mh1-217` | partial | Vintage | Its ultimate's emblem (instants and sorceries in your graveyard have retrace) isn't automated yet: track it yourselves with the manual fixes. |
 | Xander's Lounge | `snc-260` | automated | Vintage |  |
-| Yawgmoth's Will | `usg-171` | manual | Vintage |  |
+| Yawgmoth's Will | `usg-171` | partial | Vintage | Only the cards in your graveyard as it resolves become playable, and only cards cast or played that way are exiled. |
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
-| Zero, Incorporeal Sensate | `trk-258` | manual | Vintage |  |
+| Zero, Incorporeal Sensate | `trk-258` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |
 | Zirda, the Dawnwaker | `iko-233` | manual | Vintage |  |
 | Zuran Orb | `ice-350` | automated | Vintage |  |

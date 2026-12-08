@@ -1117,6 +1117,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   for (const id of sac) {
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
     extra.sacrificedPower = chars(s, obj(s, id)).power;
+    extra.sacrificedManaValue = chars(s, obj(s, id)).manaValue;
     if (getDef(obj(s, id).def).supertypes?.includes('Legendary')) extra.sacrificedLegendary = 1;
     sacrificeQuiet(s, id);
   }
