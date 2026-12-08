@@ -8,7 +8,7 @@ import { payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { shuffle } from '../engine/rng';
 import { getDef, registerSpecial } from '../engine/registry';
-import { chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
+import { animate, chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
 import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
 import data from './data.json';
 import dataVintage from './data-vintage.json';
@@ -402,3 +402,16 @@ registerSpecial('equippedCreatureDamage', {
     if (c.targets[0]?.[0]) dealDamage(c.s, source, c.targets[0][0], source.power);
   },
 });
+
+/**
+ * "Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot
+ * artifact creature." (Does Machines level 3, Tezzeret's emblem.)
+ */
+export const artifactYouControl = (prompt = 'Target artifact you control'): TargetSpec => ({
+  prompt, filter: (s, t, p) => t.kind === 'object' && exists(s, t.id, 'battlefield') && s.objects[t.id].controller === p && chars(s, obj(s, t.id)).types.includes('Artifact'),
+});
+export function robotCounters(s: GameState, id: ObjId | undefined): void {
+  if (id === undefined || !exists(s, id, 'battlefield')) return;
+  counterOn(s, id, 3);
+  if (!isCreatureObj(s, obj(s, id))) animate(s, id, 0, 0, 'Robot');
+}

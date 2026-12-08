@@ -205,6 +205,16 @@ function computeChars(s: GameState, o: GameObject): Chars {
           } });
         }
       }
+      // Emblems' statics ("Ninjas you control get +1/+1").
+      for (const pl of s.players) for (const em of pl.emblems ?? []) {
+        const self = emblemObject(pl.id, em);
+        for (const st of getDef(em.def).statics ?? []) if (String(st.layer) === layer) effects.push({ timestamp: em.timestamp, apply: () => {
+          if (!st.affects(s, self, o)) return;
+          const keywords = new Set(c.keywords);
+          st.apply(c, s, self, o);
+          if (layer === '6' && em.timestamp <= abilityRemovalTime(s, o)) c.keywords = keywords; // it lost all abilities later
+        } });
+      }
       // An ability an object grants itself is not a CDA (604.3a); this setter applies in 7b.
       if (layer === '7b' && o.memory?.bear && Number(o.memory.bearTimestamp ?? o.timestamp) > abilityRemovalTime(s, o)) effects.push({ timestamp: Number(o.memory.bearTimestamp ?? o.timestamp), apply: () => {
         c.power = c.toughness = s.battlefield.filter(id => s.objects[id].controller === o.controller && chars(s, s.objects[id]).types.includes('Land')).length;
@@ -575,6 +585,10 @@ export function emit(s: GameState, e: GameEvent): void {
     const host = hosts.get(id);
     if (host) enqueueGrant(host, effect.def, effect.ability, effect.timestamp);
   }
+  for (const pl of s.players) for (const em of pl.emblems ?? []) {
+    const source = emblemObject(pl.id, em);
+    getDef(em.def).triggers?.forEach((t, i) => { if (t.on(s, e, source)) s.triggerQueue.push({ def: em.def, ability: i, sourceId: em.id, source: snapshot(s, source), controller: pl.id, event: e }); });
+  }
   for (const effect of s.effects) if (effect.kind === 'watch' && getDef(effect.def).triggers![effect.ability].on(s, e, effect.source)) s.triggerQueue.push({ def: effect.def, ability: effect.ability, sourceId: effect.source.id, source: effect.source, controller: effect.source.controller, event: e });
   // Abilities that trigger from a graveyard.
   for (const p of s.players) {
@@ -682,6 +696,22 @@ function prepareEntry(s: GameState, o: GameObject): void {
  * "You may have this enter as a copy of ...": the permanent takes the copied card's definition (its copiable
  * values) until it leaves the battlefield, plus any listed exceptions. Call it from asEnters.
  */
+/**
+ * An emblem as its triggers and statics see it ("self"): it has an id, a controller and a timestamp, but it isn't
+ * in s.objects or any zone, and it has no characteristics of its own.
+ */
+export function emblemObject(p: PlayerId, em: { id: ObjId; def: string; timestamp: number }): GameObject {
+  return { id: em.id, def: em.def, owner: p, controller: p, zone: 'command' as ZoneName, token: true, tapped: false, damage: 0, deathtouchDamage: false,
+    counters: {}, attachedTo: null, controlSince: 0, timestamp: em.timestamp } as GameObject;
+}
+
+/** `p` gets an emblem (rule 114.1): `def` is an emblem definition (CardDef with emblem: true). */
+export function giveEmblem(s: GameState, p: PlayerId, def: string): void {
+  const pl = s.players[p];
+  pl.emblems = [...(pl.emblems ?? []), { id: s.nextId++, def, timestamp: s.timestamp++ }];
+  log(s, `${pl.name} gets an emblem: ${getDef(def).text ?? getDef(def).name}`);
+}
+
 /** A permanent "becomes a P/T [subtype] creature" in addition to its other types, with no duration (until it leaves). */
 export function animate(s: GameState, id: ObjId, power: number, toughness: number, subtype?: string): void {
   const o = s.objects[id];

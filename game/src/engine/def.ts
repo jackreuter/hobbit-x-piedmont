@@ -201,6 +201,8 @@ export interface CardDef {
   text?: string;
   image?: string;
   token?: boolean;
+  /** An emblem's definition (see PlayerState.emblems and giveEmblem()): only its triggers and statics are used. */
+  emblem?: boolean;
   frontFace?: string;
   /** A transforming card's back face (its own definition, '<key>b'); the permanent swaps to it when it transforms. */
   back?: string;

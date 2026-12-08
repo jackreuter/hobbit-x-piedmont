@@ -4,7 +4,7 @@ import { addCounters, dealDamage, draw, firstObj, gainLife, loseLife, makeTokens
 import { manaValue } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { shuffle } from '../../engine/rng';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
 import { card, etb, exileUntilLeaves, hasSubtype, hasType, isCreatureObj, landEnters, loyalty, returnHeld, TT } from '../lib';
 import { vintageCard } from './index';
@@ -230,7 +230,7 @@ export const BATCH8: CardDef[] = [
       })],
   }),
   vintageCard('war-169', { // Nissa, Who Shakes the World
-    partial: 'The extra {G} from tapping Forests, the animated land\'s vigilance, and the −8 emblem (lands have indestructible) are by hand.',
+    partial: 'The extra {G} from tapping Forests and the animated land\'s vigilance are by hand.',
     activated: [
       loyalty(1, 'Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that\'s still a land.', (c) => {
         const id = firstObj(c);
@@ -246,7 +246,7 @@ export const BATCH8: CardDef[] = [
         const picks = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put any number of Forest cards onto the battlefield tapped', options, min: 0, max: options.length, reveal: [...lib] });
         for (const id of picks) moveObject(c.s, id, 'battlefield', { controller: c.controller, tapped: true });
         shuffle(c.s, lib);
-        log(c.s, `${c.s.players[c.controller].name} gets an emblem: lands you control have indestructible (track it by hand)`);
+        giveEmblem(c.s, c.controller, 'emblem-nissa');
       }),
     ],
   }),

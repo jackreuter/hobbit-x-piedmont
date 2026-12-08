@@ -4,9 +4,9 @@ import { addCounters, attach, changeController, copyPermanent, destroy, draw, fi
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
-import { animate, chars, exists, log, moveObject, nameOf, obj, on } from '../../engine/state';
+import { chars, exists, log, moveObject, nameOf, obj, on } from '../../engine/state';
 import type { GameObject, GameState, ObjId } from '../../engine/types';
-import { allTargets, counterOn, drawDiscard, etb, isCreatureObj, landCount, landfall, lookAndTake, loyalty, mill, TT } from '../lib';
+import { allTargets, artifactYouControl, counterOn, drawDiscard, etb, isCreatureObj, landCount, landfall, lookAndTake, loyalty, mill, robotCounters, TT } from '../lib';
 import { bestow, isBestowed, plot } from './keywords';
 import { vintageCard } from './index';
 
@@ -148,13 +148,8 @@ export const BATCH10: CardDef[] = [
       etb('When this Class enters, mill two cards, draw two cards, then discard two cards.', (c) => { mill(c.s, c.controller, 2); drawDiscard(c, 2, 2); }),
       { text: 'Level 3 — At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it isn’t a creature, it becomes a 0/0 Robot creature in addition to its other types.',
         on: (s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller && classLevel(s.objects[self.id]) >= 3,
-        targets: [{ prompt: 'Target artifact you control', filter: (s, t, p) => t.kind === 'object' && exists(s, t.id, 'battlefield') && s.objects[t.id].controller === p && chars(s, obj(s, t.id)).types.includes('Artifact') }],
-        resolve: (c) => {
-          const id = firstObj(c);
-          if (id === undefined || !exists(c.s, id, 'battlefield')) return;
-          counterOn(c.s, id, 3);
-          if (!isCreatureObj(c.s, obj(c.s, id))) animate(c.s, id, 0, 0, 'Robot');
-        } },
+        targets: [artifactYouControl()],
+        resolve: (c) => robotCounters(c.s, firstObj(c)) },
     ],
     activated: [
       classLevelUp(2, '{1}{U}', (c) => queueAbility(c, 'doesMachinesLevel2')),

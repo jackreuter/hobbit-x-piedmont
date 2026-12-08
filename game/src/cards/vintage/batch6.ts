@@ -5,7 +5,7 @@ import { copySpell } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
 import { counterUnlessPays, etb, srcSnap, hasType, isCreatureObj, landEnters, loyalty, mill, TT } from '../lib';
 import { vintageCard } from './index';
@@ -281,7 +281,6 @@ export const BATCH6: CardDef[] = [
       resolve: (c) => gainLife(c.s, c.controller, 2) }],
   }),
   vintageCard('dsk-220', { // Kaito, Bane of Nightmares
-    partial: 'Its +1 emblem ("Ninjas you control get +1/+1") is by hand.',
     statics: [
       { text: "During your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.", layer: 4,
         affects: (s, self, o) => self.id === o.id && s.active === self.controller && (self.counters.loyalty ?? 0) > 0,
@@ -291,7 +290,7 @@ export const BATCH6: CardDef[] = [
     ],
     activated: [
       ninjutsu('{1}{U}{B}'),
-      loyalty(1, 'You get an emblem with "Ninjas you control get +1/+1." (by hand)', (c) => log(c.s, `${c.s.players[c.controller].name} gets an emblem: Ninjas you control get +1/+1 (track it by hand)`)),
+      loyalty(1, 'You get an emblem with "Ninjas you control get +1/+1."', (c) => giveEmblem(c.s, c.controller, 'emblem-kaito')),
       loyalty(0, 'Surveil 2. Then draw a card for each opponent who lost life this turn.', (c) => {
         surveil(c, 2);
         if (c.s.turnLog.some((e) => e.kind === 'lifeLoss' && e.player !== c.controller) || c.s.turnLog.some((e) => e.kind === 'damage' && e.target.kind === 'player' && e.target.id !== c.controller && e.amount > 0)) draw(c.s, c.controller, 1);

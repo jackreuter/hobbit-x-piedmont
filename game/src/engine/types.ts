@@ -86,6 +86,12 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /**
+   * Emblems this player has (rule 114): they last for the rest of the game. `def` is an emblem definition
+   * (CardDef with emblem: true) whose triggers and statics work from here; `id` identifies it as a trigger
+   * source (it isn't a game object).
+   */
+  emblems?: { id: ObjId; def: string; timestamp: number }[];
   drewFromEmpty: boolean;
   mulligans: number;
   /** Mana in the pool that can only be spent on some things (Woodland Weavemaster, Humble Naturalist, Great Hall). */

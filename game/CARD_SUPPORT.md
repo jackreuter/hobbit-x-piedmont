@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 440 | 98 | 2 |
-| All | 1037 | 937 | 98 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 444 | 94 | 2 |
+| All | 1037 | 941 | 94 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -198,7 +198,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cryogen Relic | `eoe-52` | partial | Vintage | Its stun counter ability is by hand. |
 | Currency Converter | `ncc-81` | automated | Vintage |  |
 | Cut Down | `dmu-89` | automated | Vintage |  |
-| Dack Fayden | `cns-42` | partial | Vintage | Its ultimate's emblem (whenever you cast a spell that targets one or more permanents, gain control of those permanents) isn't automated yet: track it yourselves with the manual fixes. |
+| Dack Fayden | `cns-42` | automated | Vintage |  |
 | Daily Bugle Building | `spm-179` | automated | Hobbit |  |
 | Dáin Ironfoot | `hob-91` | automated | Hobbit |  |
 | Dáin, Lord of the Iron Hills | `hob-8` | automated | Hobbit |  |
@@ -475,7 +475,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Jhessian Thief | `ima-61` | automated | Hobbit |  |
 | Jiang Yanggu, Never Alone | `fra-261` | automated | Hobbit |  |
 | Jori En, Ruin Diver | `dds-23` | automated | Hobbit |  |
-| Kaito, Bane of Nightmares | `dsk-220` | partial | Vintage | Its +1 emblem ("Ninjas you control get +1/+1") is by hand. |
+| Kaito, Bane of Nightmares | `dsk-220` | automated | Vintage |  |
 | Kaldra Compleat | `mh2-227` | automated | Vintage |  |
 | Kami of Whispered Hopes | `soc-273` | automated | Hobbit |  |
 | Kappa Cannoneer | `nec-14` | partial | Vintage | Improvise (tapping artifacts to help pay) is by hand. |
@@ -619,7 +619,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Night's Whisper | `5dn-55` | automated | Vintage |  |
 | Nightblade Brigade | `tdm-85` | automated | Hobbit |  |
 | Nighthowl Pursuer | `hob-78` | automated | Hobbit |  |
-| Nissa, Who Shakes the World | `war-169` | partial | Vintage | The extra {G} from tapping Forests, the animated land's vigilance, and the −8 emblem (lands have indestructible) are by hand. |
+| Nissa, Who Shakes the World | `war-169` | partial | Vintage | The extra {G} from tapping Forests and the animated land's vigilance are by hand. |
 | No More Lies | `mkm-221` | automated | Vintage |  |
 | Noble Hierarch | `con-87` | automated | Vintage |  |
 | Nog, Ambitious Cadet | `trk-249` | automated | Vintage |  |
@@ -882,11 +882,11 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tamiyo, Inquisitive Student | `mh3-242` | automated | Vintage |  |
 | Tasha Yar, Out of Time | `trk-176` | automated | Vintage |  |
 | Tear Asunder | `dmu-183` | automated | Vintage |  |
-| Teferi, Hero of Dominaria | `mb2-90` | partial | Vintage | Its ultimate's emblem (whenever you draw a card, exile target permanent an opponent controls) isn't automated yet: track it yourselves with the manual fixes. |
+| Teferi, Hero of Dominaria | `mb2-90` | automated | Vintage |  |
 | Teferi, Time Raveler | `war-221` | automated | Vintage |  |
 | Temple Garden | `rav-284` | automated | Vintage |  |
 | Tersa Lightshatter | `tdm-127` | automated | Vintage |  |
-| Tezzeret, Cruel Captain | `eoe-2` | partial | Vintage | Its ultimate's emblem (three +1/+1 counters on an artifact at the beginning of your combat) isn't automated yet: track it yourselves with the manual fixes. |
+| Tezzeret, Cruel Captain | `eoe-2` | automated | Vintage |  |
 | Thalia, Guardian of Thraben | `dka-24` | automated | Vintage |  |
 | Thassa's Oracle | `thb-73` | automated | Vintage |  |
 | The Battle of Bywater | `ltr-2` | automated | Hobbit |  |

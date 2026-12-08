@@ -1,13 +1,13 @@
 // Vintage cube planeswalkers. Loyalty costs, timing and once-a-turn are the engine's (CostSpec.loyalty); these
-// definitions add what each ability does. Emblems aren't modelled yet: those ultimates pay their loyalty and say
-// so in the log, and the card's `partial` note tells players to track the emblem themselves.
+// definitions add what each ability does. Emblems are in emblems.ts (giveEmblem); Wrenn and Six's (retrace) isn't
+// modelled yet: it pays its loyalty and says so in the log, and its `partial` note tells players to track it.
 import type { CardDef, Ctx } from '../../engine/def';
 import {
   addCounters, atNextEndStep, changeController, chooseAndDiscard, creaturesOf, dealDamage, destroy, discard, draw, exile, firstObj,
   firstPlayer, gainLife, grant, loseLife, makeTokens, pump, queueAbility, sacrifice, T, untap,
 } from '../../engine/effects';
 import { register, registerSpecial } from '../../engine/registry';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import {
   anotherEnters, bounce, card, counterOn, fetchCard, food, hasType, isArtifactObj, isCreatureObj, lookAndTake, loyalty, mill,
@@ -156,7 +156,6 @@ export const PLANESWALKERS: CardDef[] = [
     ],
   }),
   card('mb2-90', { // Teferi, Hero of Dominaria
-    partial: EMBLEM_NOTE('whenever you draw a card, exile target permanent an opponent controls'),
     activated: [
       loyalty(1, 'Draw a card. At the beginning of the next end step, untap up to two lands.', (c) => {
         draw(c.s, c.controller);
@@ -166,7 +165,7 @@ export const PLANESWALKERS: CardDef[] = [
         const id = firstObj(c);
         if (id !== undefined) thirdFromTop(c.s, id);
       }, { targets: [T.where('Target nonland permanent', (s, o) => !isType(s, o, 'Land'))] }),
-      loyalty(-8, 'You get an emblem with "Whenever you draw a card, exile target permanent an opponent controls."', (c) => emblem(c, 'Whenever you draw a card, exile target permanent an opponent controls.')),
+      loyalty(-8, 'You get an emblem with "Whenever you draw a card, exile target permanent an opponent controls."', (c) => giveEmblem(c.s, c.controller, 'emblem-teferi')),
     ],
   }),
   card('war-221', { // Teferi, Time Raveler
@@ -262,7 +261,6 @@ export const PLANESWALKERS: CardDef[] = [
     ],
   }),
   card('cns-42', { // Dack Fayden
-    partial: EMBLEM_NOTE('whenever you cast a spell that targets one or more permanents, gain control of those permanents'),
     activated: [
       loyalty(1, 'Target player draws two cards, then discards two cards.', (c) => {
         const p = firstPlayer(c);
@@ -274,7 +272,7 @@ export const PLANESWALKERS: CardDef[] = [
         const id = firstObj(c);
         if (id !== undefined) changeController(c.s, id, c.controller);
       }, { targets: [T.where('Target artifact', (s, o) => isType(s, o, 'Artifact'))] }),
-      loyalty(-6, 'You get an emblem with "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."', (c) => emblem(c, 'Whenever you cast a spell that targets one or more permanents, gain control of those permanents.')),
+      loyalty(-6, 'You get an emblem with "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."', (c) => giveEmblem(c.s, c.controller, 'emblem-dack')),
     ],
   }),
   card('mh2-202', { // Grist, the Hunger Tide
@@ -332,7 +330,6 @@ export const PLANESWALKERS: CardDef[] = [
     ],
   }),
   card('eoe-2', { // Tezzeret, Cruel Captain
-    partial: EMBLEM_NOTE('three +1/+1 counters on an artifact at the beginning of your combat'),
     triggers: [{
       text: 'Whenever an artifact you control enters, put a loyalty counter on Tezzeret.',
       on: anotherEnters((s, o) => isArtifactObj(s, o)),
@@ -349,7 +346,7 @@ export const PLANESWALKERS: CardDef[] = [
         fetchCard(c, 'Search for an artifact card with mana value 1 or less', (o) => hasType(o, 'Artifact') && mvOf(o.def) <= 1, 'hand');
       }),
       loyalty(-7, 'You get an emblem with "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it\'s not a creature, it becomes a 0/0 Robot artifact creature."',
-        (c) => emblem(c, "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.")),
+        (c) => giveEmblem(c.s, c.controller, 'emblem-tezzeret')),
     ],
   }),
 ];
