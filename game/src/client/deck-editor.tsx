@@ -112,7 +112,9 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
   const companionOptions = [...new Set(pieces.filter(x => x.zone === 'sideboard' && getDef(x.def).companion).map(x => x.def))];
   const chosenCompanion = companion && companionOptions.includes(companion) ? companion : null;
   const companionIssue = chosenCompanion ? companionProblem(chosenCompanion, deck.map(x => x.def)) : null;
-  const confirm = (value: boolean) => { setError(null); setPending(true); ctl.prepareDeck?.([...deck.map(x => x.def), ...(chosenCompanion ? [COMPANION_PREFIX + chosenCompanion] : [])], value); };
+  const confirm = (value: boolean) => {
+    if (value && deck.length < 40 && !window.confirm(`Your deck has ${deck.length} cards, fewer than 40. Confirm it anyway?`)) return;
+    setError(null); setPending(true); ctl.prepareDeck?.([...deck.map(x => x.def), ...(chosenCompanion ? [COMPANION_PREFIX + chosenCompanion] : [])], value); };
   const section = (zone: Zone) => <section class={`deck-zone ${zone}`} aria-label={zone === 'deck' ? 'Deck' : 'Your sideboard'}>
     <div class="deck-zone-title"><h2>{zone === 'deck' ? 'Deck' : 'Sideboard'}</h2></div>
     <div class="deck-columns">{COLUMNS.map(column => {
@@ -148,6 +150,9 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
               if (start?.moved) {
                 const target = dropAt(e.clientX, e.clientY, card.id);
                 if (target) move(card.id, target.zone, target.column, target.before);
+              } else if (start?.id === card.id) {
+                // A click (no drag) moves the card between the deck and the sideboard.
+                move(card.id, zone === 'deck' ? 'sideboard' : 'deck', columnFor(card.def));
               }
               drag.current = null; setGhost(null); setDrop(null);
               if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);

@@ -537,9 +537,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   lastViewer.current = viewer;
   const opp: PlayerId = viewer === 0 ? 1 : 0;
   const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
+  /** Show a refused move's reason, except "not your decision": clicking out of turn just does nothing. */
+  const showError = (m: string) => { if (!/not your decision/.test(m)) setError(friendlyError(m)); };
 
   useEffect(() => {
-    ctl.onError = (m) => setError(friendlyError(m));
+    ctl.onError = (m) => showError(m);
     if (ctl instanceof OnlineController) ctl.onReported = (at) => { setReported((r) => new Set(r).add(at)); setNotice('Thanks: reported. Flagged moves are used to train the bot.'); };
     return () => { ctl.onError = undefined; if (ctl instanceof OnlineController) ctl.onReported = undefined; };
   }, [ctl]);
@@ -589,7 +591,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const act = (p: PlayerId, a: Action): boolean => {
     const err = ctl.act(p, a);
     if (err) {
-      setError(friendlyError(err));
+      showError(err);
       return false;
     }
     setPaused(false);
@@ -772,13 +774,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       // Check everything but the mana now, so a bad play is refused before any paying.
       try {
         const err = apply({ ...s, autoPay: true, players: s.players.map((pl, i) => (i === viewer ? { ...pl, manaPool: { W: 99, U: 99, B: 99, R: 99, G: 99, C: 99 } } : pl)) as GameState['players'] }, viewer, a).error;
-        if (err) { setError(friendlyError(err)); return; }
+        if (err) { showError(err); return; }
       } catch { /* our copy lacks hidden cards online: the server decides */ }
       startPaying(b);
       return;
     }
     const err = ctl.act(viewer, a);
-    if (err) { setError(friendlyError(err)); return; }
+    if (err) { showError(err); return; }
     if (paying && a.type === 'activate') {
       payTaps.current.push(a.source);
       // Mana tapped while paying goes straight toward the cost (as much of it as the cost still needs).
@@ -838,7 +840,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const pay = { ...used };
     startPaying(null);
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
-    if (err) setError(friendlyError(err)); else setPaused(false);
+    if (err) showError(err); else setPaused(false);
   };
 
   const advanceBuild = (b: Build) => {
@@ -957,6 +959,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const chooseMenu = (m: MenuItem) => {
     if (m.override) { setUi({ ...ui, menu: null }); override(m.override); return; }
     if (m.build) advanceBuild(m.build);
+  };
+
+  /** A card dragged out of your hand onto the table: play it (or, with several ways, show them). */
+  const dragPlay = (id: ObjId, x: number, y: number) => {
+    if (!canAct(viewer) || build) return;
+    const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
+    if (casts.length === 1) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
+    if (casts.length > 1) { setUi({ ...ui, build: null, menu: { id, x, y } }); return; }
+    setError(`You can't play ${nameOf(s, id)} right now.`);
   };
 
   // highlight sets
@@ -1094,7 +1105,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             payLeft={payLeft} onShowResult={() => setResultClosed(false)}
             onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
         </div>
-        <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} />
+        <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} onPlay={canAct(viewer) && !build ? dragPlay : undefined} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
           <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
@@ -1487,7 +1498,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful, onChanne
     <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <LifeTotal life={pl.life} />
       <div class="badge-info">
-        <div class="pname">{pl.name}{s.monarch === p ? <span class="monarch" title="The monarch: draws a card at the beginning of their end step">👑</span> : null}{s.initiative === p ? <span class="monarch" title="Has the initiative: ventures into the Undercity at their upkeep">🗝️</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="monarch" title={`Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰</span> : null}{onChannel && s.turnFlags[`channel:${p}`] ? <button type="button" class="companion-chip channel-chip" title="Channel: until end of turn, pay 1 life to add {C}" onClick={(e) => { e.stopPropagation(); onChannel(); }}>1 life → {'{C}'}</button> : null}{(pl.companion ?? []).map((id) => s.objects[id] && <button key={id} type="button" class={`companion-chip ${cardProps.playable?.has(id) ? 'playable' : ''}`} title={`Companion: ${getDef(s.objects[id].def).name}. {3}: put it into your hand (as a sorcery).`} onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as unknown as MouseEvent); }} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}>{getDef(s.objects[id].def).name}</button>)}{(pl.emblems ?? []).map((em) => <span key={em.id} class="monarch emblem" title={`Emblem (${getDef(em.def).name.replace(/ emblem$/, '')}): ${getDef(em.def).text ?? ''}`}>🎖️</span>)}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{s.active === p && s.dayNight ? <span class="monarch" title={s.dayNight === 'day' ? 'Day: if the active player casts no spells this turn, it becomes night' : 'Night: if the active player casts two or more spells this turn, it becomes day'}>{s.dayNight === 'day' ? '☀️' : '🌙'}</span> : null}<span class="hand-count">{pl.hand.length} {pl.hand.length === 1 ? 'card' : 'cards'} in hand</span></div>
+        <div class="pname">{pl.name}{s.monarch === p ? <span class="monarch" title="The monarch: draws a card at the beginning of their end step">👑</span> : null}{s.initiative === p ? <span class="monarch" title="Has the initiative: ventures into the Undercity at their upkeep">🗝️</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="monarch" title={`Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰</span> : null}{onChannel && s.turnFlags[`channel:${p}`] ? <button type="button" class="companion-chip channel-chip" title="Channel: until end of turn, pay 1 life to add {C}" onClick={(e) => { e.stopPropagation(); onChannel(); }}>1 life → {'{C}'}</button> : null}{(pl.companion ?? []).map((id) => s.objects[id] && <button key={id} type="button" class={`companion-chip ${cardProps.playable?.has(id) ? 'playable' : ''}`} title={`Companion: ${getDef(s.objects[id].def).name}. {3}: put it into your hand (as a sorcery).`} onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as unknown as MouseEvent); }} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}>{getDef(s.objects[id].def).name}</button>)}{(pl.emblems ?? []).map((em) => <span key={em.id} class="monarch emblem" title={`Emblem (${getDef(em.def).name.replace(/ emblem$/, '')}): ${getDef(em.def).text ?? ''}`}>🎖️</span>)}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{s.active === p && s.dayNight ? <span class="monarch" title={s.dayNight === 'day' ? 'Day: if the active player casts no spells this turn, it becomes night' : 'Night: if the active player casts two or more spells this turn, it becomes day'}>{s.dayNight === 'day' ? '☀️' : '🌙'}</span> : null}<span class="hand-count" title={`${pl.hand.length} ${pl.hand.length === 1 ? 'card' : 'cards'} in hand`}>✋{pl.hand.length}</span></div>
         <div class="mana-pool" title="Floating mana (empties at the end of each step)">
           {(['W', 'U', 'B', 'R', 'G', 'C'] as const).map((k) => (
             <span key={k} class={`mana-sym ${k.toLowerCase()} ${shown[k] ? '' : 'zero'} ${onMana && shown[k] > 0 && useful?.(k) ? 'spendable' : ''}`}
@@ -1512,9 +1523,61 @@ function Half({ s, p, side, viewer, cardProps, onPlayer, onZone }: {
 }
 
 /** Your hand: fanned along the bottom edge, or raised (straight, bigger, all in view). The cards glide between the two. */
-function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardProps: CardProps; mulligan: boolean }) {
+function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId; cardProps: CardProps; mulligan: boolean; onPlay?: (id: ObjId, x: number, y: number) => void }) {
   const ids = s.players[p].hand; // exiled cards you may play stay in exile, outlined there
   const n = ids.length;
+  // Dragging a card up out of the hand plays it (see dragPlay); a short press is still a click.
+  const drag = useRef<{ id: ObjId; x: number; y: number; moved: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const [ghost, setGhost] = useState<{ id: ObjId; x: number; y: number; w: number } | null>(null);
+  const dragHandlers = (id: ObjId) => onPlay && !mulligan ? {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      drag.current = { id, x: e.clientX, y: e.clientY, moved: false };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.id !== id) return;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      d.moved = true;
+      const w = (e.currentTarget as HTMLElement).querySelector('.card')?.getBoundingClientRect().width ?? 120;
+      setGhost({ id, x: e.clientX, y: e.clientY, w: Math.min(w, 160) });
+    },
+    onPointerUp: (e: PointerEvent) => {
+      const d = drag.current;
+      drag.current = null;
+      setGhost(null);
+      if (!d?.moved) return;
+      swallowClick.current = true; // the click that follows a drag isn't a click
+      setTimeout(() => { swallowClick.current = false; }, 0);
+      const top = fan.current?.getBoundingClientRect().top ?? innerHeight;
+      if (e.clientY < Math.min(top, innerHeight - 160)) onPlay(d.id, e.clientX, e.clientY);
+    },
+    onPointerCancel: () => { drag.current = null; setGhost(null); },
+  } : {};
+  // A new card in hand (a draw): after it flies in from the library, it rises into view and glows
+  // for a moment, so draws don't go unnoticed in the half-hidden fan.
+  const seen = useRef<Set<ObjId> | null>(null);
+  useLayoutEffect(() => {
+    const prev = seen.current;
+    seen.current = new Set(ids);
+    if (!prev || mulligan || raised || !fan.current) return;
+    let k = 0;
+    for (const id of ids) {
+      if (prev.has(id)) continue;
+      const el = fan.current.querySelector<HTMLElement>(`.fan-card[data-key="${id}"] .card`);
+      if (!el) continue;
+      const delay = 600 + 150 * k++;
+      el.animate([
+        { transform: 'none' },
+        { transform: 'translateY(-50%) scale(1.08)', offset: 0.2 },
+        { transform: 'translateY(-50%) scale(1.08)', offset: 0.75 },
+        { transform: 'none' },
+      ], { duration: 1700, delay, easing: 'ease-in-out' });
+      setTimeout(() => { el.classList.add('just-drawn'); setTimeout(() => el.classList.remove('just-drawn'), 1700); }, delay);
+    }
+  }, [ids.join(',')]);
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
   const [raised, setRaised] = useState(mulligan); // deciding whether to keep: the hand starts raised
@@ -1584,9 +1647,13 @@ function Hand({ s, p, cardProps, mulligan }: { s: GameState; p: PlayerId; cardPr
         </button>,
         slot,
       )}
-      <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}>
+      {ghost && s.objects[ghost.id] && <div class="hand-drag-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w }}>
+        <img src={getDef(s.objects[ghost.id].def).image} alt="" draggable={false} />
+      </div>}
+      <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}
+        onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
         {ids.map((id, i) => (
-          <div class="fan-card" key={id} data-key={id}
+          <div class={`fan-card ${ghost?.id === id ? 'dragging' : ''}`} key={id} data-key={id} {...dragHandlers(id)}
             style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
             <Card id={id} p={cardProps} size="hand" />
           </div>

@@ -671,3 +671,22 @@ button.mana { min-width: 34px; }
 
 .cancel-game-request { margin-top: 8px; padding: 8px; border: 1px solid var(--red); border-radius: 6px; }
 .cancel-game-request p { margin: 0 0 6px; }
+
+/* Dragging a card out of your hand to play it. */
+.hand-fan .fan-card.dragging { opacity: .35; }
+.hand-drag-ghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -60%) rotate(-3deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); }
+.hand-drag-ghost img { width: 100%; display: block; border-radius: 6px; }
+/* A card just drawn glows while it rises into view. */
+.card.just-drawn { box-shadow: 0 0 0 3px var(--gold), 0 0 22px 6px rgba(240, 200, 90, .8) !important; z-index: 60; }
+
+/* The player badges: compact, so they don't cover the table. Empty mana types are hidden. */
+.player-badge { width: auto; gap: 6px; padding: 2px 9px 2px 5px; border-radius: 9px; }
+.player-badge .life { font-size: 26px; min-width: 1.2em; }
+.player-badge .pname { font-size: 15px; gap: 4px; }
+.player-badge .badge-info { line-height: 1.1; }
+.player-badge .hand-count { font-size: 12px; margin-left: 2px; }
+.player-badge .mana-pool { margin-top: 0; }
+.player-badge .mana-pool:not(:has(.mana-sym:not(.zero))) { display: none; }
+.player-badge .mana-sym.zero { display: none; }
+.player-badge .mana-sym { font-size: 13px; }
+.player-badge .mana-sym i { width: 15px; height: 15px; }
