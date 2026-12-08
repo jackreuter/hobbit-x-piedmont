@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 529 | 9 | 2 |
-| All | 1037 | 1026 | 9 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 530 | 8 | 2 |
+| All | 1037 | 1027 | 8 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -171,7 +171,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Coalition Warbrute | `dmu-118` | automated | Hobbit |  |
 | Coat of Arms | `dds-58` | automated | Hobbit |  |
 | Cogwork Librarian | `cns-58` | automated | Vintage |  |
-| Collective Brutality | `emn-85` | partial | Vintage | Escalate discards happen as it resolves rather than as you cast it. |
+| Collective Brutality | `emn-85` | automated | Vintage |  |
 | Comet, Stellar Pup | `mb2-79` | automated | Vintage |  |
 | Commercial District | `mkm-259` | automated | Vintage |  |
 | Common Bond | `rtr-151` | automated | Hobbit |  |

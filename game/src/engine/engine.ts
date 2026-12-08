@@ -1007,7 +1007,7 @@ function pitchOptions(s: GameState, p: PlayerId, source: ObjId, spec: { filter: 
 function castTask(s: GameState, ask: Ask, task: Task): void {
   const { player: p, action } = task.cast!;
   const o = obj(s, action.card), d = getDef(o.def);
-  const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask }) ?? {} : {};
+  const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask, mode: action.mode }) ?? {} : {};
   const pitch = action.alt ? d.altCosts?.find((x) => x.name === action.alt)?.exileFromHand : undefined;
   if (pitch) {
     const options = pitchOptions(s, p, o.id, pitch);
@@ -1134,7 +1134,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const rerr = validateSacrifice(s, p, alt?.returnPermanent, returned, o.id);
   if (rerr) return rerr;
 
-  if (!a.adventure && d.canPayCastingCost && !d.canPayCastingCost(s, p, o.id)) return 'cannot pay the additional casting cost';
+  // (Checked before it's paid: once castingCost has run, `paidCastingCost` holds what was paid.)
+  if (!a.adventure && d.canPayCastingCost && paidCastingCost === undefined && !d.canPayCastingCost(s, p, o.id, a.mode)) return 'cannot pay the additional casting cost';
   if (!a.adventure && (d.castingCost || alt?.exileFromHand) && paidCastingCost === undefined) {
     const err = cast(structuredClone(s), p, { ...a, splices: [] }, {});
     if (err) return err;
@@ -1469,7 +1470,7 @@ export function castDuringResolution(c: Ctx, id: ObjId, exileAfter = false): boo
       if (options.length < spec.count) return false;
       action.sacrifice = c.ask<ObjId[]>(p, { kind: 'objects', prompt: spec.prompt, options, min: spec.count, max: spec.count });
     }
-    const paid = d.castingCost?.({ ...c, s, source: o, sourceId: id, targets }) ?? {};
+    const paid = d.castingCost?.({ ...c, s, source: o, sourceId: id, targets, mode: action.mode }) ?? {};
     s.mayPlay.push({ id, player: p, untilTurn: s.turn, anyTime: true, exileAfter });
     const autoPay = s.autoPay; s.autoPay = true;
     action.splices = chooseSplices(s, c.ask, p, id, parts => !cast(structuredClone(s), p, { ...action, splices: parts }, paid));
@@ -1494,7 +1495,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   const specs = (sp?.modes ? sp.modes[mode ?? 0].targets : sp?.targetsFor?.({}) ?? sp?.targets) ?? [];
   const targets = chooseTargets(s, c.ask, specs, p, id, undefined);
   if (!targets) { log(s, `${d.name} has no legal targets, so it can't be cast`); return false; }
-  const additional = d.castingCost?.({ ...c, source: o, sourceId: id, targets }) ?? {};
+  const additional = d.castingCost?.({ ...c, source: o, sourceId: id, targets, mode }) ?? {};
   if (d.additionalCost?.sacrifice) {
     const spec = d.additionalCost.sacrifice;
     const options = s.battlefield.filter(x => obj(s, x).controller === p && (!spec.another || x !== id) && spec.filter(s, obj(s, x), id));

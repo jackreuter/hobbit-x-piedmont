@@ -15,6 +15,8 @@ export interface Ctx {
   /** Legal targets per target spec (illegal ones already removed). */
   targets: Target[][];
   event?: GameEvent;
+  /** castingCost: the mode chosen for the spell being cast (escalate). */
+  mode?: number;
   /** Ask a player something. Throws internally until the answer is known. */
   ask<T = unknown>(player: PlayerId, q: Question): T;
 }
@@ -324,7 +326,7 @@ export interface CardDef {
   /** "As an additional cost to cast this spell, sacrifice ..." */
   additionalCost?: { sacrifice: SacrificeSpec };
   castingCost?: (ctx: Ctx) => Record<string, number>;
-  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId) => boolean;
+  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId, mode?: number) => boolean;
   /** Alternative costs, e.g. freerunning. */
   altCosts?: {
     name: string; cost: string; condition: (s: GameState, p: PlayerId) => boolean;
@@ -380,7 +382,7 @@ export interface CardDef {
     spell: { targets?: TargetSpec[]; resolve?: (ctx: Ctx) => void; modes?: ModeDef[] };
     additionalCost?: { sacrifice: SacrificeSpec };
   castingCost?: (ctx: Ctx) => Record<string, number>;
-  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId) => boolean;
+  canPayCastingCost?: (s: GameState, p: PlayerId, source: ObjId, mode?: number) => boolean;
   };
   /** Runs as this permanent spell enters the battlefield, with what was paid (X, kicker). */
   onResolve?: (s: GameState, id: ObjId, item: StackItem) => void;

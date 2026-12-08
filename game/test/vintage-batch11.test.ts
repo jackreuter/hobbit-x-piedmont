@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { becomeMonarch, discard, draw, makeTokens } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
+import { getDef } from '../src/engine/registry';
 import { apply } from '../src/engine/engine';
 import { activatedOf } from '../src/engine/abilities';
 import type { Question } from '../src/engine/types';
@@ -330,5 +331,22 @@ describe('vintage batch 11', () => {
     expect(on(s, 0, FOREST)).toBeDefined();
     discard(s, s.players[0].hand[0]);
     expect(inZone(s, 0, 'exile', BEAR)).toBe(true);
+  });
+
+  it('Collective Brutality: escalate discards are paid as it is cast', () => {
+    const modes = getDef('emn-85').spell!.modes!;
+    const mode = modes.findIndex((m) => /escalate: discard 1/.test(m.text) && /reveals/.test(m.text) && /loses 2 life/.test(m.text));
+    expect(mode).toBeGreaterThan(-1);
+    let s = scenario({ p0: { battlefield: [SWAMP, SWAMP], hand: ['emn-85', BEAR] }, p1: { hand: [BOLT] } });
+    s = act(s, 0, { type: 'cast', card: find(s, 0, 'hand', 'emn-85'), mode, targets: [[player(1)], [player(1)]] });
+    expect(s.pending?.kind === 'question' && s.pending.question.kind === 'objects' && /Escalate/.test(s.pending.question.prompt)).toBe(true);
+    s = act(s, 0, { type: 'answer', value: [find(s, 0, 'hand', BEAR)] });
+    expect(s.stack).toHaveLength(1); // still on the stack, and the discard is already paid
+    expect(inZone(s, 0, 'graveyard', BEAR)).toBe(true);
+    s = settle(s, Array(4).fill((q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q))));
+    expect(s.players[1].life).toBe(18);
+    expect(inZone(s, 1, 'graveyard', BOLT)).toBe(true);
+    const lonely = scenario({ p0: { battlefield: [SWAMP, SWAMP], hand: ['emn-85'] } });
+    expect(apply(lonely, 0, { type: 'cast', card: lonely.players[0].hand[0], mode, targets: [[player(1)], [player(1)]] }).error).toBeDefined();
   });
 });

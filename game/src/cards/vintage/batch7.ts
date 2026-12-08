@@ -42,19 +42,29 @@ const BRUTALITY: ModeDef[] = [
   } },
 ];
 /** Escalate: each mode beyond the first costs a discard (paid here as the spell resolves). */
+/** Escalate—discard a card: the modes, one per combination; `escalateDiscards[mode]` is how many cards that costs. */
 const escalated = (modes: ModeDef[]): ModeDef[] => [1, 2, 3].flatMap((k) => chooseModes(modes, k).map((m) => ({
   ...m,
   text: k > 1 ? `${m.text} (escalate: discard ${k - 1})` : m.text,
-  resolve: (c: Ctx) => {
-    for (let i = 1; i < k; i++) {
-      const hand = c.s.players[c.controller].hand;
-      if (!hand.length) break;
-      const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Escalate: discard a card', options: [...hand], min: 1, max: 1 });
-      if (d !== undefined) discard(c.s, d);
-    }
-    m.resolve(c);
-  },
 })));
+const escalateDiscards = (modes: ModeDef[]): number[] => [1, 2, 3].flatMap((k) => chooseModes(modes, k).map(() => k - 1));
+/** Escalate's discards are an additional cost, paid as the spell is cast. */
+const escalateCost = (modes: ModeDef[]): Pick<CardDef, 'castingCost' | 'canPayCastingCost'> => {
+  const need = escalateDiscards(modes);
+  return {
+    canPayCastingCost: (s, p, source, mode) => s.players[p].hand.filter((id) => id !== source).length >= (need[mode ?? 0] ?? 0),
+    castingCost: (c) => {
+      const n = need[c.mode ?? 0] ?? 0;
+      for (let i = 0; i < n; i++) {
+        const hand = c.s.players[c.controller].hand.filter((id) => id !== c.sourceId);
+        if (!hand.length) break;
+        const [d] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Escalate: discard a card (${i + 1} of ${n})`, options: hand, min: 1, max: 1 });
+        if (d !== undefined) discard(c.s, d);
+      }
+      return { escalated: n };
+    },
+  };
+};
 
 export const BATCH7: CardDef[] = [
   vintageCard('mh2-25', { // Prismatic Ending
@@ -97,7 +107,7 @@ export const BATCH7: CardDef[] = [
     } },
   }),
   vintageCard('emn-85', { // Collective Brutality
-    partial: 'Escalate discards happen as it resolves rather than as you cast it.',
+    ...escalateCost(BRUTALITY),
     spell: { modes: escalated(BRUTALITY) },
   }),
   vintageCard('lea-188', { // Channel (the {C} comes from the "channel" action: a button by your name this turn)
