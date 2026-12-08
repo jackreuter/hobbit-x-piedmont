@@ -29,7 +29,7 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 
 ## Where things stand (2026-12-08, end of day)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **530 automated, 8 partial, 2 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **531 automated, 7 partial, 2 manual** of 540.
 
 - **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
 - **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
@@ -37,9 +37,7 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
   left alone (Urza, Lord Protector isn't in the cube); Time Vault's skip prompt at the previous cleanup is OK for now;
   Chain of Smog must support copying it on yourself many times (with Witherbloom Apprentice) — it does, and
   magecraft now triggers on copies.
-- **Partial (8):** each has a `partial:` note. What's left:
-  - Tamiyo, Collector of Tales: discard/sacrifice effects are spread over ~44 call sites with no shared helper
-    that knows the source's controller; centralise those first.
+- **Partial (7):** each has a `partial:` note. What's left:
   - Aang (airbend/waterbend), Arena of Glory's haste rider (needs "mana spent from this source" tracking), the
     "prepare" copies (Carnivorous Cultivator, Emeritus of Abundance: cast as a spell copy), Wizard's Rockets X >= 3
     (needs a 3+ mana "any combination" picker), Booster Tutor (a design choice), The Mightstone and Weakstone
@@ -78,6 +76,10 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
     leave them out; the client highlights/clicks them on the stack (Tidebinder, Redirect Lightning, Ertai).
   - Yawgmoth's Will (`turnFlags yawgWill:<p>`: `graveyardCost()` and a moveObject replacement); escalate as a
     cast-time cost (`Ctx.mode` for `castingCost`, `canPayCastingCost(..., mode)`, checked only before paying).
+  - Tamiyo, Collector of Tales (`CardDef.shieldsDiscardSacrifice`): the engine records who controls the resolving
+    spell or ability (`whileResolving`); `discard`/`sacrifice`/`sacrificeQuiet` refuse when that's an opponent of a
+    shielded player (`shieldedFromOpponent`); costs paid during resolution use `asCost` (ward's sacrifice).
+    Card code that moves cards from hand to graveyard without `discard()` would bypass it.
 - **Bugs found and fixed today:** Skyclave Apparition returned the exiled card when it left (it used
   `exileUntilLeaves`; the engine returns `memory.held` cards automatically, so use another key for permanent
   exiles). Necromancy couldn't be cast at instant speed (a nonexistent `flash` field; use `flashIf`).

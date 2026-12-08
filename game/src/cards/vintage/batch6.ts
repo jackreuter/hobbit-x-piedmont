@@ -151,7 +151,7 @@ export const BATCH6: CardDef[] = [
     })],
   }),
   vintageCard('war-220', { // Tamiyo, Collector of Tales
-    partial: 'Its protection from opponents making you discard or sacrifice is by hand.',
+    shieldsDiscardSacrifice: true,
     activated: [
       loyalty(1, 'Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name from among them into your hand and the rest into your graveyard.', (c) => {
         const lib = c.s.players[c.controller].library;

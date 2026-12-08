@@ -4,7 +4,7 @@ import { crewPower, emblemObject } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, colorsOfSource, kindOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, dropStandIn, loseLife, phaseIn, pushAbility, sacrifice, sacrificeQuiet, tap, transform, untap, ventureUndercity } from './effects';
+import { addCounters, asCost, counterItem, dealDamage, discard, draw, dropStandIn, loseLife, phaseIn, pushAbility, sacrifice, sacrificeQuiet, tap, transform, untap, ventureUndercity, whileResolving } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf, manaColorsOf } from './abilities';
@@ -423,7 +423,7 @@ registerSpecial('ward', {
       const need = Number(d.sac);
       const mine = ctx.s.battlefield.filter((id) => ctx.s.objects[id].controller === it.controller);
       const pick = mine.length >= need ? ctx.ask<ObjId[]>(it.controller, { kind: 'objects', prompt: `Ward: sacrifice ${need} permanents, or ${getDef(it.def).name} is countered`, options: mine, min: 0, max: need }) : [];
-      if (pick.length === need) { for (const id of pick) sacrificeQuiet(ctx.s, id); return; }
+      if (pick.length === need) { asCost(() => { for (const id of pick) sacrificeQuiet(ctx.s, id); }); return; } // paying a cost (Tamiyo doesn't stop it)
       counterItem(ctx.s, it.id);
       return;
     }
@@ -501,6 +501,10 @@ export function changeSingleTarget(c: Ctx, stackId: number, chooser: PlayerId = 
 }
 
 function resolveTopTask(s: GameState, ask: Ask): void {
+  // While it resolves, discards and sacrifices it causes are "caused by" its controller (Tamiyo).
+  whileResolving(s.stack[s.stack.length - 1].controller, () => resolveTopTaskNow(s, ask));
+}
+function resolveTopTaskNow(s: GameState, ask: Ask): void {
   const item = s.stack[s.stack.length - 1];
   const d = getDef(item.def);
   let specs: TargetSpec[] = [];

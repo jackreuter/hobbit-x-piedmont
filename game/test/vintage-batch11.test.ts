@@ -349,4 +349,22 @@ describe('vintage batch 11', () => {
     const lonely = scenario({ p0: { battlefield: [SWAMP, SWAMP], hand: ['emn-85'] } });
     expect(apply(lonely, 0, { type: 'cast', card: lonely.players[0].hand[0], mode, targets: [[player(1)], [player(1)]] }).error).toBeDefined();
   });
+
+  it("Tamiyo, Collector of Tales: opponents' spells can't make you discard or sacrifice; your own still can", () => {
+    const TAMIYO = 'war-220';
+    const pickAll = Array(6).fill((q: Question) => (q.kind === 'objects' && q.options.length ? q.options.slice(0, Math.max(q.min, 1)) : q.kind === 'option' ? 0 : defaultAnswer(q)));
+    // Thoughtseize from the opponent: nothing is discarded.
+    const loyal = (st: ReturnType<typeof scenario>, p: 0 | 1) => { st.objects[on(st, p, TAMIYO)].counters.loyalty = 2; return st; }; // scenario() skips entry counters
+    let s = loyal(scenario({ p0: { battlefield: [SWAMP], hand: ['lrw-145'] }, p1: { battlefield: [TAMIYO], hand: [BOLT, BEAR] } }), 1);
+    s = settle(cast(s, 0, 'lrw-145', { targets: [[player(1)]] }), pickAll);
+    expect(s.players[1].hand).toHaveLength(2);
+    // Sheoldred's Edict from the opponent: nothing is sacrificed.
+    s = loyal(scenario({ p0: { battlefield: [SWAMP, SWAMP], hand: ['one-108'] }, p1: { battlefield: [TAMIYO, BEAR] } }), 1);
+    s = settle(cast(s, 0, 'one-108', { mode: 0 }), pickAll); // "Each opponent sacrifices a nontoken creature."
+    expect(on(s, 1, BEAR)).toBeDefined();
+    // Your own Chain of Smog on yourself: you discard.
+    s = loyal(scenario({ p0: { battlefield: [TAMIYO, SWAMP, SWAMP], hand: ['ons-132', BOLT, BEAR] } }), 0);
+    s = settle(cast(s, 0, 'ons-132', { targets: [[player(0)]] }), pickAll);
+    expect(s.players[0].hand).toHaveLength(0);
+  });
 });

@@ -171,8 +171,28 @@ export function destroy(s: GameState, id: ObjId): void {
   moveObject(s, id, 'graveyard');
 }
 
+/**
+ * Who controls the spell or ability resolving right now (set by the engine around resolution), for "spells and
+ * abilities your opponents control can't cause you to ..." (Tamiyo). Costs are paid outside it (asCost).
+ */
+let causedBy: PlayerId | null = null;
+export function whileResolving<T>(p: PlayerId, fn: () => T): T {
+  const before = causedBy; causedBy = p;
+  try { return fn(); } finally { causedBy = before; }
+}
+/** A cost being paid (e.g. ward's "sacrifice permanents"): not something an effect causes. */
+export function asCost<T>(fn: () => T): T {
+  const before = causedBy; causedBy = null;
+  try { return fn(); } finally { causedBy = before; }
+}
+/** Tamiyo, Collector of Tales: can the resolving spell or ability make p discard or sacrifice? */
+export function shieldedFromOpponent(s: GameState, p: PlayerId): boolean {
+  return causedBy !== null && causedBy !== p && s.battlefield.some((id) => { const x = s.objects[id]; return x.controller === p && !!getDef(x.def).shieldsDiscardSacrifice && !lostAbilities(s, x); });
+}
+
 export function sacrifice(s: GameState, id: ObjId): void {
   if (!exists(s, id, 'battlefield')) return;
+  if (shieldedFromOpponent(s, obj(s, id).controller)) { log(s, `${s.players[obj(s, id).controller].name} can't be made to sacrifice ${nameOf(s, id)}`); return; }
   log(s, `${nameOf(s, id)} is sacrificed`);
   sacrificeQuiet(s, id);
 }
@@ -180,6 +200,7 @@ export function sacrifice(s: GameState, id: ObjId): void {
 /** Sacrifice without a log line (costs); tells triggers it was a sacrifice. */
 export function sacrificeQuiet(s: GameState, id: ObjId): ObjId | null {
   const o = obj(s, id);
+  if (shieldedFromOpponent(s, o.controller)) { log(s, `${s.players[o.controller].name} can't be made to sacrifice ${nameOf(s, id)}`); return null; }
   const snap = snapshot(s, o);
   const n = moveObject(s, id, 'graveyard');
   emit(s, { kind: 'sacrifice', obj: snap, controller: o.controller, newId: n });
@@ -193,6 +214,7 @@ export function exile(s: GameState, id: ObjId): void {
 
 export function discard(s: GameState, id: ObjId): void {
   const o = obj(s, id);
+  if (shieldedFromOpponent(s, o.owner)) { log(s, `${s.players[o.owner].name} can't be made to discard ${nameOf(s, id)}`); return; }
   const snap = snapshot(s, o);
   log(s, `${s.players[o.owner].name} discards ${nameOf(s, id)}`);
   const n = moveObject(s, id, 'graveyard');
@@ -296,6 +318,7 @@ export function amass(ctx: Ctx, subtype: string, n: number): ObjId {
 
 /** Choose cards from a player's hand to discard (that player chooses). */
 export function chooseAndDiscard(ctx: Ctx, p: PlayerId, n: number): void {
+  if (shieldedFromOpponent(ctx.s, p)) { log(ctx.s, `${ctx.s.players[p].name} can't be made to discard`); return; }
   const hand = ctx.s.players[p].hand;
   if (!hand.length) return;
   const k = Math.min(n, hand.length);

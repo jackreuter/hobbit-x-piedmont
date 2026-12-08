@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 530 | 8 | 2 |
-| All | 1037 | 1027 | 8 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 531 | 7 | 2 |
+| All | 1037 | 1028 | 7 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -878,7 +878,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Talisman of Creativity | `mh1-231` | automated | Vintage |  |
 | Talisman of Dominance | `mrd-253` | automated | Vintage |  |
 | Talisman of Progress | `mrd-256` | automated | Vintage |  |
-| Tamiyo, Collector of Tales | `war-220` | partial | Vintage | Its protection from opponents making you discard or sacrifice is by hand. |
+| Tamiyo, Collector of Tales | `war-220` | automated | Vintage |  |
 | Tamiyo, Inquisitive Student | `mh3-242` | automated | Vintage |  |
 | Tasha Yar, Out of Time | `trk-176` | automated | Vintage |  |
 | Tear Asunder | `dmu-183` | automated | Vintage |  |

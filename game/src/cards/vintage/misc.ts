@@ -1,6 +1,6 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, T, tap, transform, untap } from '../../engine/effects';
+import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, shieldedFromOpponent, T, tap, transform, untap } from '../../engine/effects';
 import { copyStackItem, payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -29,6 +29,7 @@ function devotion(s: GameState, p: PlayerId, color: string): number {
 
 /** p sacrifices n permanents of their choice. */
 function sacrificeN(c: Ctx, p: PlayerId, n: number): void {
+  if (shieldedFromOpponent(c.s, p)) { log(c.s, `${c.s.players[p].name} can't be made to sacrifice`); return; } // Tamiyo
   const mine = c.s.battlefield.filter((id) => c.s.objects[id].controller === p);
   const k = Math.min(n, mine.length);
   if (!k) return;
@@ -44,6 +45,7 @@ function shuffleGraveyardIn(s: GameState, p: PlayerId): void {
 
 /** p discards n cards of their choice. */
 function discardN(c: Ctx, p: PlayerId, n: number): void {
+  if (shieldedFromOpponent(c.s, p)) { log(c.s, `${c.s.players[p].name} can't be made to discard`); return; } // Tamiyo
   const hand = c.s.players[p].hand;
   const k = Math.min(n, hand.length);
   if (!k) return;
