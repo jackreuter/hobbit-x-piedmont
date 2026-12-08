@@ -87,7 +87,7 @@ describe('fuzz: every ready deck', () => {
 describe('fuzz: random decks from the whole cube', () => {
   it('bots play games with random two-color cube decks without crashing', () => {
     const r0 = mulberry(4242);
-    const pool = allDefs().filter((d) => !d.token && !d.key.startsWith('basic-') && !d.types.includes('Land'));
+    const pool = allDefs().filter((d) => !d.token && !d.frontFace && !d.key.startsWith('basic-') && !d.types.includes('Land'));
     const colorsOf = (d: { cost?: string }) => [...new Set(((d.cost ?? '').match(/[WUBRG]/g) ?? []))];
     let finished = 0;
     const GAMES = 24;
@@ -119,7 +119,7 @@ describe('fuzz: planeswalkers', () => {
   it('bots play games with planeswalker-heavy decks without crashing', () => {
     const r0 = mulberry(777);
     const walkers = allDefs().filter((d) => d.types.includes('Planeswalker') && !d.token).map((d) => d.key);
-    const creatures = allDefs().filter((d) => !d.token && !d.manual && d.types.includes('Creature') && !d.key.startsWith('basic-')).map((d) => d.key);
+    const creatures = allDefs().filter((d) => !d.token && !d.frontFace && !d.manual && d.types.includes('Creature') && !d.key.startsWith('basic-')).map((d) => d.key);
     let finished = 0;
     const GAMES = 12;
     for (let g = 0; g < GAMES; g++) {

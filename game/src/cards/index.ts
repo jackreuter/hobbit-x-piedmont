@@ -36,6 +36,7 @@ import './vintage/equipment';
 import './vintage/misc';
 import './vintage/creatures2';
 import './vintage/modal';
+import './vintage/transform';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

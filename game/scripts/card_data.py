@@ -105,6 +105,23 @@ for k in range(0, len(ids), 75):
         if face.get('loyalty', '').isdigit():
             d['loyalty'] = int(face['loyalty'])
         out[key] = d
+        # Transforming cards: the back face is a card of its own, '<key>b' (the permanent swaps to it).
+        if c.get('layout') == 'transform' and len(c.get('card_faces', [])) > 1 and key != 'ecl-7':
+            back = c['card_faces'][1]
+            bl, _, br = back.get('type_line', '').partition(' — ')
+            b = {
+                'name': back['name'], 'cost': '', 'types': [t for t in TYPES if t in bl.split()],
+                'supertypes': [t for t in SUPER if t in bl.split()], 'subtypes': br.split() if br else [],
+                'text': back.get('oracle_text', ''), 'colors': back.get('colors', []), 'keywords': [],
+                'image': back.get('image_uris', {}).get('normal', ''),
+            }
+            if 'power' in back:
+                b['power'] = int(back['power']) if back['power'].lstrip('-').isdigit() else 0
+                b['toughness'] = int(back['toughness']) if back['toughness'].lstrip('-').isdigit() else 0
+            if back.get('loyalty', '').isdigit():
+                b['loyalty'] = int(back['loyalty'])
+            out[key + 'b'] = b
+            d['back'] = key + 'b'
         if key == 'ecl-7':
             back = c['card_faces'][1]
             bl, _, br = back['type_line'].partition(' — ')

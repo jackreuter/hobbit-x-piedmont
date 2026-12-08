@@ -239,8 +239,13 @@ export const CREATURES: CardDef[] = [
     ],
   }),
   vintageCard('ori-60', { // Jace, Vryn's Prodigy
-    partial: 'Transforming into Jace, Telepath Unbound is by hand.',
-    activated: [{ text: '{T}: Draw a card, then discard a card.', cost: { tap: true }, resolve: (c) => drawDiscard(c, 1, 1) }],
+    activated: [{ text: '{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, then return him to the battlefield transformed under his owner’s control.', cost: { tap: true }, resolve: (c) => {
+      drawDiscard(c, 1, 1);
+      const o = c.s.objects[c.sourceId];
+      if (c.s.players[c.controller].graveyard.length < 5 || !o || o.zone !== 'battlefield') return;
+      const n = moveObject(c.s, c.sourceId, 'exile');
+      if (n !== null) moveObject(c.s, n, 'battlefield', { controller: o.owner, transformed: true });
+    } }],
   }),
   // ---- statics
   vintageCard('dka-24', { spellCostReduction: (_s, _self, _caster, spell) => (spell.types.includes('Creature') ? 0 : -1) }), // Thalia, Guardian of Thraben

@@ -323,6 +323,8 @@ export interface MoveOpts {
   memory?: GameObject['memory'];
   attachedTo?: ObjId;
   extraSubtypes?: string[];
+  /** Enter the battlefield as its back face ("return it transformed"). */
+  transformed?: boolean;
 }
 
 /**
@@ -367,9 +369,12 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   // Tokens leaving the battlefield, and copies of spells leaving the stack (other than a permanent spell's
   // copy resolving into a token), cease to exist.
   if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy && to !== 'battlefield')))) {
-    const d = getDef(o.def);
+    const front = getDef(o.def).frontFace ?? o.def;
+    // "Return it to the battlefield transformed": it enters as its back face.
+    const startDef = to === 'battlefield' && opts.transformed && getDef(front).back ? getDef(front).back! : front;
+    const d = getDef(startDef);
     const n: GameObject = {
-      id: s.nextId++, def: getDef(o.def).frontFace ?? o.def, owner: o.owner,
+      id: s.nextId++, def: startDef, owner: o.owner,
       controller: to === 'battlefield' || to === 'stack' ? opts.controller ?? o.controller : o.owner,
       zone: to, token: o.token, faceDown: to === 'battlefield' && !!opts.faceDown, tapped: false, damage: 0, deathtouchDamage: false, counters: {},
       attachedTo: null, controlSince: s.turn, timestamp: s.timestamp++,

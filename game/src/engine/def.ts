@@ -196,6 +196,8 @@ export interface CardDef {
   image?: string;
   token?: boolean;
   frontFace?: string;
+  /** A transforming card's back face (its own definition, '<key>b'); the permanent swaps to it when it transforms. */
+  back?: string;
   crewBonus?: number;
   enlist?: boolean;
   exertOnAttack?: boolean;

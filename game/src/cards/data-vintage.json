@@ -1145,6 +1145,7 @@
   ]
  },
  "dbl-190": {
+  "back": "dbl-190b",
   "cost": "{1}{G}",
   "faces": [
    {
@@ -1172,6 +1173,25 @@
   "supertypes": [],
   "text": "{1}, Sacrifice this creature: Destroy target artifact or enchantment.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
   "toughness": 2,
+  "types": [
+   "Creature"
+  ]
+ },
+ "dbl-190b": {
+  "colors": [
+   "G"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/a/9/a9f52ae3-5cff-4a32-896d-a66cff51e97f.jpg?1783924370",
+  "keywords": [],
+  "name": "Frenzied Trapbreaker",
+  "power": 3,
+  "subtypes": [
+   "Werewolf"
+  ],
+  "supertypes": [],
+  "text": "{1}, Sacrifice this creature: Destroy target artifact or enchantment.\nWhenever this creature attacks, destroy target artifact or enchantment defending player controls.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+  "toughness": 3,
   "types": [
    "Creature"
   ]
@@ -4600,6 +4620,7 @@
   ]
  },
  "mh3-237": {
+  "back": "mh3-237b",
   "cost": "{1}{W}",
   "faces": [
    {
@@ -4631,6 +4652,27 @@
   "toughness": 2,
   "types": [
    "Creature"
+  ]
+ },
+ "mh3-237b": {
+  "colors": [
+   "R",
+   "W"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/0/d/0d16e8e0-31b2-4389-afd6-783c501f6fa0.jpg?1791803778",
+  "keywords": [],
+  "loyalty": 3,
+  "name": "Ajani, Nacatl Avenger",
+  "subtypes": [
+   "Ajani"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "+2: Put a +1/+1 counter on each Cat you control.\n0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.\n−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.",
+  "types": [
+   "Planeswalker"
   ]
  },
  "mh3-239": {
@@ -4693,6 +4735,7 @@
   ]
  },
  "mh3-242": {
+  "back": "mh3-242b",
   "cost": "{U}",
   "faces": [
    {
@@ -4726,6 +4769,27 @@
   "toughness": 3,
   "types": [
    "Creature"
+  ]
+ },
+ "mh3-242b": {
+  "colors": [
+   "G",
+   "U"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/2/a/2a717b98-cdac-416d-bf6c-f6b6638e65d1.jpg?1791803860",
+  "keywords": [],
+  "loyalty": 2,
+  "name": "Tamiyo, Seasoned Scholar",
+  "subtypes": [
+   "Tamiyo"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.\n−3: Return target instant or sorcery card from your graveyard to your hand. If it's a green card, add one mana of any color.\n−7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with \"You have no maximum hand size.\"",
+  "types": [
+   "Planeswalker"
   ]
  },
  "mh3-29": {
@@ -5134,6 +5198,7 @@
   ]
  },
  "mom-137": {
+  "back": "mom-137b",
   "cost": "{5}{R}{R}",
   "faces": [
    {
@@ -5166,6 +5231,30 @@
   ],
   "text": "Trample\nWhen Etali enters, each player exiles cards from the top of their library until they exile a nonland card. You may cast any number of spells from among the nonland cards exiled this way without paying their mana costs.\n{9}{G/P}: Transform Etali. Activate only as a sorcery.",
   "toughness": 7,
+  "types": [
+   "Creature"
+  ]
+ },
+ "mom-137b": {
+  "colors": [
+   "G",
+   "R"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/9/5/95c14c4d-6c16-4826-8d93-d89ad04aee09.jpg?1783916997",
+  "keywords": [],
+  "name": "Etali, Primal Sickness",
+  "power": 11,
+  "subtypes": [
+   "Phyrexian",
+   "Elder",
+   "Dinosaur"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Trample, indestructible\nWhenever Etali deals combat damage to a player, they get that many poison counters. (A player with ten or more poison counters loses the game.)",
+  "toughness": 11,
   "types": [
    "Creature"
   ]
@@ -5514,6 +5603,7 @@
   ]
  },
  "neo-141": {
+  "back": "neo-141b",
   "cost": "{2}{R}",
   "faces": [
    {
@@ -5539,6 +5629,27 @@
   "supertypes": [],
   "text": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"\nII — You may discard up to two cards. If you do, draw that many cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
   "types": [
+   "Enchantment"
+  ]
+ },
+ "neo-141b": {
+  "colors": [
+   "R"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/2/4/24c0d87b-0049-4beb-b9cb-6f813b7aa7dc.jpg?1783923875",
+  "keywords": [],
+  "name": "Reflection of Kiki-Jiki",
+  "power": 2,
+  "subtypes": [
+   "Goblin",
+   "Shaman"
+  ],
+  "supertypes": [],
+  "text": "{1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+  "toughness": 2,
+  "types": [
+   "Creature",
    "Enchantment"
   ]
  },
@@ -5805,6 +5916,7 @@
   ]
  },
  "ori-60": {
+  "back": "ori-60b",
   "cost": "{1}{U}",
   "faces": [
    {
@@ -5836,6 +5948,26 @@
   "toughness": 2,
   "types": [
    "Creature"
+  ]
+ },
+ "ori-60b": {
+  "colors": [
+   "U"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/0/2/02d6d693-f1f3-4317-bcc0-c21fa8490d38.jpg?1783938353",
+  "keywords": [],
+  "loyalty": 5,
+  "name": "Jace, Telepath Unbound",
+  "subtypes": [
+   "Jace"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "+1: Up to one target creature gets -2/-0 until your next turn.\n−3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.\n−9: You get an emblem with \"Whenever you cast a spell, target opponent mills five cards.\"",
+  "types": [
+   "Planeswalker"
   ]
  },
  "otc-118": {
@@ -7067,6 +7199,7 @@
   ]
  },
  "tla-145": {
+  "back": "tla-145b",
   "cost": "{2}{R}{R}",
   "faces": [
    {
@@ -7095,6 +7228,25 @@
    "Enchantment"
   ]
  },
+ "tla-145b": {
+  "colors": [],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/9/5/95f2f5af-d405-4534-8683-5a9001f997b4.jpg?1783904959",
+  "keywords": [],
+  "name": "Avatar Roku",
+  "power": 4,
+  "subtypes": [
+   "Avatar"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Firebending 4 (Whenever this creature attacks, add {R}{R}{R}{R}. This mana lasts until end of combat.)\n{8}: Create a 4/4 red Dragon creature token with flying and firebending 4.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
  "tla-151": {
   "cost": "{R}",
   "image": "https://cards.scryfall.io/normal/front/2/b/2b5b14a7-1fdd-4efc-b197-cadfa7f7c860.jpg?1783904953",
@@ -7110,6 +7262,7 @@
   ]
  },
  "tla-204": {
+  "back": "tla-204b",
   "cost": "{1}{W}{U}",
   "faces": [
    {
@@ -7145,6 +7298,27 @@
   ],
   "text": "Flash\nFlying\nWhen Aang enters, airbend up to one other target creature or spell. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nWaterbend {8}: Transform Aang.",
   "toughness": 3,
+  "types": [
+   "Creature"
+  ]
+ },
+ "tla-204b": {
+  "colors": [],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/8/2/82866a0e-485a-4f7e-8c49-f7d9ff3f4ad4.jpg?1783904937",
+  "keywords": [],
+  "name": "Aang and La, Ocean's Fury",
+  "power": 5,
+  "subtypes": [
+   "Avatar",
+   "Spirit",
+   "Ally"
+  ],
+  "supertypes": [
+   "Legendary"
+  ],
+  "text": "Reach, trample\nWhenever Aang and La attack, put a +1/+1 counter on each tapped creature you control.",
+  "toughness": 5,
   "types": [
    "Creature"
   ]
@@ -7908,6 +8082,7 @@
   ]
  },
  "vow-101": {
+  "back": "vow-101b",
   "cost": "{B}",
   "faces": [
    {
@@ -7941,7 +8116,28 @@
    "Creature"
   ]
  },
+ "vow-101b": {
+  "colors": [
+   "B"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/6/1/612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1.jpg?1783924877",
+  "keywords": [],
+  "name": "Revealing Eye",
+  "power": 3,
+  "subtypes": [
+   "Eye",
+   "Horror"
+  ],
+  "supertypes": [],
+  "text": "Menace\nWhen this creature transforms into Revealing Eye, target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card, then draws a card.",
+  "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
  "vow-225": {
+  "back": "vow-225b",
   "cost": "{2}{G}{G}",
   "faces": [
    {
@@ -7971,6 +8167,26 @@
   "supertypes": [],
   "text": "Trample, haste\n{5}{G}{G}: Transform this creature.",
   "toughness": 4,
+  "types": [
+   "Creature"
+  ]
+ },
+ "vow-225b": {
+  "colors": [
+   "G"
+  ],
+  "cost": "",
+  "image": "https://cards.scryfall.io/normal/back/5/f/5fdf5fc4-69c8-4a59-9095-c2feefb64371.jpg?1783924806",
+  "keywords": [],
+  "name": "Ulvenwald Behemoth",
+  "power": 8,
+  "subtypes": [
+   "Beast",
+   "Horror"
+  ],
+  "supertypes": [],
+  "text": "Trample, haste\nOther creatures you control get +1/+1 and have trample and haste.",
+  "toughness": 8,
   "types": [
    "Creature"
   ]

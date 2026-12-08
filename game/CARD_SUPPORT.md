@@ -11,13 +11,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 315 | 50 | 175 |
-| All | 1037 | 812 | 50 | 175 |
+| Vintage (Vintage 6 Man Cube) | 540 | 322 | 50 | 168 |
+| All | 1037 | 819 | 50 | 168 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
 | "Name Sticker" Goblin | `unf-107m` | manual | Vintage |  |
-| Aang, Swift Savior | `tla-204` | manual | Vintage |  |
+| Aang, Swift Savior | `tla-204` | partial | Vintage | Airbend lets the owner recast the card for its normal cost (not {2}); spells can’t be airbent; waterbend is paid with mana only. |
 | Abandoned Air Temple | `tla-386` | automated | Vintage |  |
 | Abhorrent Oculus | `pdsk-42p` | manual | Vintage |  |
 | Abrade | `hou-83` | automated | Vintage |  |
@@ -29,7 +29,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Aetherize | `fdn-151` | automated | Hobbit |  |
 | Agent Bishop, Man in Black | `tmt-258` | automated | Vintage |  |
 | Ajani Unrelenting | `fra-242` | automated | Vintage |  |
-| Ajani, Nacatl Pariah | `mh3-237` | manual | Vintage |  |
+| Ajani, Nacatl Pariah | `mh3-237` | automated | Vintage |  |
 | Almighty Brushwagg | `iko-143` | automated | Hobbit |  |
 | Along the Crooked Way | `hob-60` | automated | Hobbit |  |
 | Alpha Deathclaw | `pip-619` | manual | Vintage |  |
@@ -177,7 +177,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Common Bond | `rtr-151` | automated | Hobbit |  |
 | Common Crook | `msc-792` | automated | Hobbit |  |
 | Concealed Courtyard | `kld-245` | automated | Vintage |  |
-| Concealing Curtains | `vow-101` | manual | Vintage |  |
+| Concealing Curtains | `vow-101` | automated | Vintage |  |
 | Confusticate and Bebother | `hob-35` | automated | Hobbit |  |
 | Containment Construct | `soc-344` | automated | Hobbit |  |
 | Containment Priest | `c14-5` | manual | Vintage |  |
@@ -304,7 +304,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Exhume | `usg-134` | automated | Vintage |  |
 | Expedition Map | `j22-765` | automated | Vintage |  |
 | Expressive Iteration | `stx-186` | automated | Vintage |  |
-| Fable of the Mirror-Breaker | `neo-141` | manual | Vintage |  |
+| Fable of the Mirror-Breaker | `neo-141` | automated | Vintage |  |
 | Facet Reader | `iko-50` | automated | Hobbit |  |
 | Faerie Mastermind | `mom-58` | manual | Vintage |  |
 | Faithless Looting | `dka-87` | automated | Vintage |  |
@@ -466,7 +466,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ivora, Insatiable Heir | `j25-50` | manual | Vintage |  |
 | Izzet Charm | `rvr-190` | automated | Hobbit |  |
 | Izzet Guildgate | `fdn-691` | automated | Hobbit |  |
-| Jace, Vryn's Prodigy | `ori-60` | partial | Vintage | Transforming into Jace, Telepath Unbound is by hand. |
+| Jace, Vryn's Prodigy | `ori-60` | automated | Vintage |  |
 | Jace, Wielder of Mysteries | `plst-war-54` | automated | Vintage |  |
 | Jacked Rabbit | `blc-9` | manual | Vintage |  |
 | Jadzia Dax, Living Legacy | `trk-204` | manual | Vintage |  |
@@ -879,7 +879,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Talisman of Dominance | `mrd-253` | automated | Vintage |  |
 | Talisman of Progress | `mrd-256` | automated | Vintage |  |
 | Tamiyo, Collector of Tales | `war-220` | manual | Vintage |  |
-| Tamiyo, Inquisitive Student | `mh3-242` | manual | Vintage |  |
+| Tamiyo, Inquisitive Student | `mh3-242` | automated | Vintage |  |
 | Tasha Yar, Out of Time | `trk-176` | manual | Vintage |  |
 | Tear Asunder | `dmu-183` | automated | Vintage |  |
 | Teferi, Hero of Dominaria | `mb2-90` | partial | Vintage | Its ultimate's emblem (whenever you draw a card, exile target permanent an opponent controls) isn't automated yet: track it yourselves with the manual fixes. |
@@ -898,7 +898,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Echoverse Fulcrum | `fra-169` | automated | Vintage |  |
 | The Fantasticar | `msc-433` | manual | Vintage |  |
 | The Great Goblin | `hob-158` | automated | Hobbit |  |
-| The Legend of Roku | `tla-145` | manual | Vintage |  |
+| The Legend of Roku | `tla-145` | automated | Vintage |  |
 | The Lonely Mountain | `hob-187` | automated | Hobbit |  |
 | The Lord of the Eagles | `hob-46` | automated | Hobbit |  |
 | The Master of Lake-town | `hob-77` | automated | Hobbit |  |
@@ -972,7 +972,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Twist Reality | `dsk-77` | automated | Hobbit |  |
 | Ugin, Eye of the Storms | `tdm-1` | manual | Vintage |  |
 | Uglúk of the White Hand | `ltr-235` | automated | Hobbit |  |
-| Ulvenwald Oddity | `vow-225` | manual | Vintage |  |
+| Ulvenwald Oddity | `vow-225` | automated | Vintage |  |
 | Umezawa's Jitte | `bok-163` | automated | Vintage |  |
 | Uncover the Moon-Letters | `hob-57` | automated | Hobbit |  |
 | Undercity Sewers | `mkm-270` | automated | Vintage |  |

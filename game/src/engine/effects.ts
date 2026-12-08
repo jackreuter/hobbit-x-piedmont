@@ -101,6 +101,20 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
   return amount;
 }
 
+/** Transform a permanent: it becomes its other face (the same object). False if it has no other face. */
+export function transform(s: GameState, id: ObjId): boolean {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'battlefield' || o.token) return false;
+  const d = getDef(o.def);
+  const to = d.back ?? d.frontFace;
+  if (!to) return false;
+  const from = o.def;
+  o.def = to;
+  log(s, `${d.name} transforms into ${getDef(to).name}`);
+  emit(s, { kind: 'transform', obj: id, from, to });
+  return true;
+}
+
 /** The Undercity's stand-in source: dungeon room abilities come from a dungeon card, not a permanent. */
 export function dungeonSource(p: PlayerId): Snapshot {
   return { id: -1, def: 'dungeon-undercity', owner: p, controller: p, zone: 'exile', counters: {}, power: 0, toughness: 0, types: [], subtypes: [], keywords: [] } as unknown as Snapshot;

@@ -19,6 +19,7 @@ export interface CardData {
   text: string; keywords: string[]; image: string; power?: number; toughness?: number; loyalty?: number;
   /** Two-faced cards (transform, modal, split, prepare): both faces' text, for showing and for later work. */
   layout?: string; faces?: { name: string; cost: string; type: string; text: string }[];
+  /** A transforming card's back face key. */ back?: string;
   adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
 }
 
@@ -37,7 +38,7 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
     : undefined;
   return {
     key, colors: d.colors, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
-    power: d.power, toughness: d.toughness, text: d.text, image: d.image,
+    power: d.power, toughness: d.toughness, text: d.text, image: d.image, ...(d.back ? { back: d.back } : {}),
     // Planeswalkers enter with their printed loyalty (CR 306.5b).
     ...(d.loyalty !== undefined ? { entersWithCounters: { loyalty: d.loyalty } } : {}),
     ...behaviour,
