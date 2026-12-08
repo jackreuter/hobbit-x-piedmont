@@ -86,7 +86,8 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
   loyalty and enforces once per turn at sorcery speed (`loyaltyAnyTime` for The Wandering Emperor). Damage to a
   planeswalker removes loyalty and one with none goes to the graveyard. Attackers can be sent at a planeswalker
   (`attack.at`; in the UI, pick the attacker, then click the planeswalker). `src/cards/vintage/planeswalkers.ts` has the
-  automated ones; manual planeswalkers get loyalty abilities that only pay loyalty. Emblems aren't modelled yet.
+  automated ones; manual planeswalkers get loyalty abilities that only pay loyalty. Emblems are `PlayerState.emblems`
+  (`giveEmblem`, definitions in `src/cards/vintage/emblems.ts`; 🎖️ in the UI).
 - **Alternative costs** (`altCosts` in `src/engine/def.ts`): pitch spells (`exileFromHand`: Force of Will), life
   (`life`), evoke (`evoke`: sacrificed on entering), dash (`dash`), and sacrifice or discard costs (`sacrifice`, with
   `zone: 'hand'` for a discard). Phyrexian mana ({U/P}) can be paid with 2 life each: the cast action's `phyrexian`
@@ -98,8 +99,13 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
   and each upkeep with it venture into the next room; combat damage to its holder takes it. Room choices are made as
   the venture resolves. 🗝️ and 🏰 in the UI.
 - **Extra turns** (`s.extraTurns`, Time Walk).
+- **Companions**: picked in the deck editor (a `companion:<key>` deck entry checked against its condition); in the
+  game the card waits in its owner's companion zone, and the "Companion" chip by their name pays {3} to put it in hand.
+- **Modal double-faced cards**: the back face can be played or cast (cast/playLand `back: true`), e.g. Witch-Blessed
+  Meadow. **Day and night** (`s.dayNight`, ☀️/🌙) for daybound cards.
+- **Abilities on the stack can be targeted** (Tishana's Tidebinder): each has a stand-in object (`StackItem.abilityObj`).
 - `npm run test:fuzz` includes random games with decks of the automated vintage cards.
-- Not yet: companions, conspiracies (manual) and emblems; abilities on the stack can't be targeted.
+- Not yet: conspiracies are manual (Advantageous Proclamation), and so is Painter's Servant.
 - Status, conventions and next steps for this work: [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
 
 ## Playing against a bot
