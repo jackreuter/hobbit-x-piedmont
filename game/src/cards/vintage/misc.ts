@@ -1,11 +1,13 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, copyPermanent, dealDamage, destroy, discard, draw, firstObj, pump, T, tap } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
+import { payMana } from '../../engine/engine';
+import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
-import { randInt } from '../../engine/rng';
+import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent, snapshot } from '../../engine/state';
-import type { ObjId, PlayerId } from '../../engine/types';
-import { hasType, isCreatureObj, landEnters, mvOf, srcSnap, TT } from '../lib';
+import type { GameState, ObjId, PlayerId } from '../../engine/types';
+import { etb, hasType, isCreatureObj, landEnters, mvOf, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
 const creatureOrWalker = (prompt = 'Target creature or planeswalker') => T.where(prompt, (s, o) => chars(s, o).types.some((t) => t === 'Creature' || t === 'Planeswalker'));
@@ -13,6 +15,17 @@ const nonland = (prompt = 'Target nonland permanent') => T.where(prompt, (s, o) 
 const destroyFirst = (c: Ctx) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) destroy(c.s, id); };
 const firstPlayer = (c: Ctx): PlayerId | undefined => { const t = c.targets[0]?.[0]; return t?.kind === 'player' ? t.id : undefined; };
 const handDiscard = (prompt: string) => ({ count: 1, prompt, zone: 'hand' as const, filter: () => true });
+
+/** Devotion to a color: its symbols among the mana costs of permanents p controls. */
+function devotion(s: GameState, p: PlayerId, color: string): number {
+  let n = 0;
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    if (o.controller !== p) continue;
+    for (const m of (getDef(o.def).cost ?? '').matchAll(/\{([^}]+)\}/g)) if (m[1].includes(color)) n++;
+  }
+  return n;
+}
 
 /** p discards n cards of their choice. */
 function discardN(c: Ctx, p: PlayerId, n: number): void {
@@ -169,6 +182,125 @@ export const MISC: CardDef[] = [
     partial: 'The token copy when it dies is by hand.',
     triggers: [{ text: 'Whenever this creature attacks, draw a card, then discard a card.', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => { draw(c.s, c.controller, 1); discardN(c, c.controller, 1); } }],
   }),
+  vintageCard('leg-137', { // Chain Lightning
+    partial: 'The targeted player or controller may pay {R}{R} to copy it: do that by hand.',
+    spell: { targets: [TT.any()], resolve: (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 3); } },
+  }),
+  vintageCard('lea-3', { // Balance
+    spell: { resolve: (c) => {
+      const ps = [c.controller, opponent(c.controller)];
+      const mine = (p: PlayerId, pred: (id: ObjId) => boolean) => c.s.battlefield.filter((id) => c.s.objects[id].controller === p && pred(id));
+      const isLand = (id: ObjId) => chars(c.s, c.s.objects[id]).types.includes('Land');
+      const isCreature = (id: ObjId) => isCreatureObj(c.s, c.s.objects[id]);
+      const trim = (kind: string, pick: (p: PlayerId) => ObjId[], act: (id: ObjId) => void) => {
+        const least = Math.min(...ps.map((p) => pick(p).length));
+        for (const p of ps) {
+          const have = pick(p);
+          const n = have.length - least;
+          if (n <= 0) continue;
+          for (const id of c.ask<ObjId[]>(p, { kind: 'objects', prompt: `Balance: choose ${n} ${kind} to ${kind === 'cards' ? 'discard' : 'sacrifice'}`, options: have, min: n, max: n })) act(id);
+        }
+      };
+      trim('lands', (p) => mine(p, isLand), (id) => sacrifice(c.s, id));
+      trim('cards', (p) => [...c.s.players[p].hand], (id) => discard(c.s, id));
+      trim('creatures', (p) => mine(p, isCreature), (id) => sacrifice(c.s, id));
+    } },
+  }),
+  vintageCard('lea-259', { // Mana Vault
+    statics: [{ text: "This artifact doesn't untap during your untap step.", layer: 6, affects: (_s, self, o) => self.id === o.id, apply: (ch) => { ch.noUntap = true; } }],
+    triggers: [
+      { text: 'At the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.',
+        on: (s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller && !!s.objects[self.id]?.tapped,
+        resolve: (c) => {
+          const o = c.s.objects[c.sourceId];
+          if (!o || o.zone !== 'battlefield' || !o.tapped) return;
+          const trial = structuredClone(c.s); trial.autoPay = true;
+          if (!payMana(trial, c.controller, parseCost('{4}'))) return;
+          if (!c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay {4} to untap Mana Vault?' })) return;
+          const auto = c.s.autoPay; c.s.autoPay = true;
+          const paid = payMana(c.s, c.controller, parseCost('{4}'));
+          c.s.autoPay = auto;
+          if (paid) untap(c.s, c.sourceId);
+        } },
+      { text: 'At the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.',
+        on: (s, e, self) => e.kind === 'step' && e.step === 'draw' && e.active === self.controller && !!s.objects[self.id]?.tapped,
+        resolve: (c) => dealDamage(c.s, srcSnap(c), { kind: 'player', id: c.controller }, 1) },
+    ],
+  }),
+  vintageCard('bok-67', { // Goryo's Vengeance
+    partial: 'Splice onto Arcane is not offered.',
+    spell: { targets: [TT.cardInGraveyard('Target legendary creature card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.includes('Creature') && !!getDef(o.def).supertypes?.includes('Legendary'))],
+      resolve: (c) => {
+        const id = firstObj(c);
+        if (id === undefined || !exists(c.s, id, 'graveyard')) return;
+        const n = moveObject(c.s, id, 'battlefield', { controller: c.controller });
+        if (n === null) return;
+        grant(c.s, [n], ['haste']);
+        atNextEndStep(c, { name: 'exileTokens', data: { ids: [n] } });
+      } },
+  }),
+  vintageCard('chk-193', { // Through the Breach
+    partial: 'Splice onto Arcane is not offered.',
+    spell: { resolve: (c) => {
+      const options = c.s.players[c.controller].hand.filter((id) => hasType(c.s.objects[id], 'Creature'));
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put a creature card from your hand onto the battlefield', options, min: 0, max: Math.min(1, options.length) });
+      if (pick === undefined) return;
+      const n = moveObject(c.s, pick, 'battlefield', { controller: c.controller });
+      if (n === null) return;
+      grant(c.s, [n], ['haste']);
+      atNextEndStep(c, { name: 'sneakAttackSacrifice', data: { id: n } });
+    } },
+  }),
+  vintageCard('thb-73', { // Thassa's Oracle
+    triggers: [etb("When Thassa's Oracle enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom in a random order. If X is greater than or equal to the number of cards in your library, you win the game.", (c) => {
+      const lib = c.s.players[c.controller].library;
+      const x = devotion(c.s, c.controller, 'U');
+      log(c.s, `Devotion to blue: ${x}`);
+      if (x >= lib.length) { c.s.turnFlags[`wins:${c.controller}`] = true; return; }
+      const top = lib.slice(0, x);
+      if (!top.length) return;
+      const [keep] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Put up to one card back on top (the rest go to the bottom)', options: top, min: 0, max: 1, reveal: top });
+      lib.splice(0, top.length);
+      const rest = top.filter((id) => id !== keep);
+      shuffle(c.s, rest);
+      if (keep !== undefined) lib.unshift(keep);
+      lib.push(...rest);
+    })],
+  }),
+  vintageCard('isd-78', { // Snapcaster Mage
+    triggers: [etb('When this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.', (c) => {
+      const id = firstObj(c);
+      if (id === undefined || !exists(c.s, id, 'graveyard')) return;
+      c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: true });
+      log(c.s, `${getDef(c.s.objects[id].def).name} gains flashback until end of turn`);
+    }, { targets: [TT.cardInGraveyard('Target instant or sorcery card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.some((t) => t === 'Instant' || t === 'Sorcery'))] })],
+  }),
+  vintageCard('eld-169', { // Once Upon a Time
+    partial: 'Casting it for free as your first spell of the game is by hand.',
+    spell: { resolve: (c) => {
+      const lib = c.s.players[c.controller].library;
+      const top = lib.slice(0, 5);
+      const options = top.filter((id) => hasType(c.s.objects[id], 'Creature') || hasType(c.s.objects[id], 'Land'));
+      const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may reveal a creature or land card and put it into your hand', options, min: 0, max: Math.min(1, options.length), reveal: top });
+      lib.splice(0, top.length);
+      const rest = top.filter((id) => id !== pick);
+      shuffle(c.s, rest);
+      lib.push(...rest);
+      if (pick !== undefined) moveObject(c.s, pick, 'hand');
+    } },
+  }),
+  vintageCard('mh1-37', { // Winds of Abandon
+    partial: 'Overload is not offered.',
+    spell: { targets: [T.where("Target creature you don't control", (s, o, p) => isCreatureObj(s, o) && o.controller !== p)], resolve: (c) => {
+      const id = firstObj(c);
+      if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+      const p = obj(c.s, id).controller;
+      moveObject(c.s, id, 'exile');
+      const land = searchLibrary({ ...c, controller: p }, p, 'Search for a basic land card', (o) => !!getDef(o.def).supertypes?.includes('Basic') && hasType(o, 'Land'));
+      if (land !== undefined) moveObject(c.s, land, 'battlefield', { controller: p, tapped: true });
+    } },
+  }),
+
 ];
 
 register(...MISC);

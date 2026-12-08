@@ -50,5 +50,33 @@ describe('vintage misc cards', () => {
     expect(count(s, 1, BEAR)).toBe(0);
     expect(count(s, 0, BEAR)).toBe(1);
   });
+  it('Balance evens out lands, hands and creatures', () => {
+    let s = scenario({ p0: { battlefield: [PLAINS, PLAINS], hand: ['lea-3'] }, p1: { battlefield: [PLAINS, PLAINS, PLAINS, PLAINS, BEAR, BEAR], hand: [PLAINS, PLAINS] } });
+    s = settle(cast(s, 0, 'lea-3'));
+    expect(s.battlefield.filter((id) => s.objects[id].controller === 1)).toHaveLength(2);
+    expect(s.players[1].hand).toHaveLength(0);
+  });
+  it("Thassa's Oracle wins with enough devotion", () => {
+    let s = scenario({ p0: { battlefield: [ISLAND, ISLAND], hand: ['thb-73'], library: [PLAINS] } });
+    s = settle(cast(s, 0, 'thb-73'));
+    expect(s.over).toBe(true);
+    expect(s.winner).toBe(0);
+  });
+  it('Snapcaster Mage gives a spell flashback for its mana cost', () => {
+    let s = scenario({ p0: { battlefield: [ISLAND, ISLAND, SWAMP], hand: ['isd-78'], graveyard: ['lea-98'] } });
+    const ritual = s.players[0].graveyard[0];
+    s = settle(cast(s, 0, 'isd-78'), [(q: { kind: string; options: unknown[] }) => (q.kind === 'targets' ? [0] : [])]);
+    s = settle(act(s, 0, { type: 'cast', card: s.players[0].graveyard.find((id) => s.objects[id].def === 'lea-98') ?? ritual }));
+    expect(s.players[0].manaPool.B).toBe(3);
+    expect(s.players[0].exile.some((id) => s.objects[id].def === 'lea-98')).toBe(true);
+  });
+  it("Mana Vault doesn't untap and hurts while tapped", () => {
+    let s = scenario({ p0: { battlefield: ['lea-259'] } });
+    s = activate(s, 0, 'lea-259', 0);
+    expect(s.players[0].manaPool.C).toBe(3);
+    for (let i = 0; i < 40 && !(s.active === 0 && s.turn > 3 && s.step === 'main1'); i++) s = settle(passUntil(s, (x) => x.active === 0 && x.turn > 3 && x.step === 'main1', 200, true));
+    expect(s.objects[on(s, 0, 'lea-259')].tapped).toBe(true);
+    expect(s.players[0].life).toBe(19);
+  });
 });
 void (null as unknown as GameState);

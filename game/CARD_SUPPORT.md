@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 300 | 35 | 205 |
-| All | 1037 | 797 | 35 | 205 |
+| Vintage (Vintage 6 Man Cube) | 540 | 304 | 40 | 196 |
+| All | 1037 | 801 | 40 | 196 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Badgermole Cub | `tla-326` | manual | Vintage |  |
 | Badlands | `lea-277` | automated | Vintage |  |
 | Bagel and Schmear | `spm-161` | automated | Hobbit |  |
-| Balance | `lea-3` | manual | Vintage |  |
+| Balance | `lea-3` | automated | Vintage |  |
 | Baleful Mastery | `otc-126` | automated | Vintage |  |
 | Baleful Strix | `otc-215` | automated | Hobbit, Vintage |  |
 | Balin, Loremaster | `hob-87` | automated | Hobbit |  |
@@ -151,7 +151,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
-| Chain Lightning | `leg-137` | manual | Vintage |  |
+| Chain Lightning | `leg-137` | partial | Vintage | The targeted player or controller may pay {R}{R} to copy it: do that by hand. |
 | Chain of Smog | `ons-132` | partial | Vintage | The discarding player may copy it: do that by hand. |
 | Channel | `lea-188` | manual | Vintage |  |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
@@ -401,7 +401,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Gollum, Riddle Master | `hob-70` | automated | Hobbit |  |
 | Gollum, Silent Slinker | `hob-71` | automated | Hobbit |  |
 | Gorbag of Minas Morgul | `ltr-86` | automated | Hobbit |  |
-| Goryo's Vengeance | `bok-67` | manual | Vintage |  |
+| Goryo's Vengeance | `bok-67` | partial | Vintage | Splice onto Arcane is not offered. |
 | Gothmog, Morgul Lieutenant | `ltr-87` | automated | Hobbit |  |
 | Graveshifter | `ecl-104` | automated | Hobbit |  |
 | Great Fierce Bee | `hob-73` | automated | Hobbit |  |
@@ -547,7 +547,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mana Crypt | `ema-225` | automated | Vintage |  |
 | Mana Drain | `leg-65` | partial | Vintage | The colorless mana for your next main phase isn't added: add it by hand (the log says how much). |
 | Mana Leak | `sth-36` | automated | Vintage |  |
-| Mana Vault | `lea-259` | manual | Vintage |  |
+| Mana Vault | `lea-259` | automated | Vintage |  |
 | Manamorphose | `shm-211` | automated | Vintage |  |
 | Manifold Key | `tsr-398` | manual | Vintage |  |
 | Marauding Blight-Priest | `fdn-178` | automated | Hobbit |  |
@@ -641,7 +641,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Omen of the Hunt | `cmm-906` | automated | Hobbit |  |
 | Omen of the Sun | `cmm-831` | automated | Hobbit |  |
 | Omnath, Locus of Creation | `znr-232` | manual | Vintage |  |
-| Once Upon a Time | `eld-169` | manual | Vintage |  |
+| Once Upon a Time | `eld-169` | partial | Vintage | Casting it for free as your first spell of the game is by hand. |
 | Orcish Bowmasters | `ltr-103` | manual | Vintage |  |
 | Orcish Lumberjack | `ice-210` | manual | Vintage |  |
 | Orcish Medicine | `ltr-104` | automated | Hobbit |  |
@@ -808,7 +808,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Smaug's Fury | `hob-111` | automated | Hobbit |  |
 | Smite the Deathless | `hoc-202` | automated | Hobbit |  |
 | Smuggler's Copter | `kld-235` | manual | Vintage |  |
-| Snapcaster Mage | `isd-78` | manual | Vintage |  |
+| Snapcaster Mage | `isd-78` | automated | Vintage |  |
 | Sneak Attack | `usg-218` | automated | Vintage |  |
 | Snowslope Hunter | `hob-112` | automated | Hobbit |  |
 | Snuff Out | `mmq-162` | automated | Vintage |  |
@@ -888,7 +888,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Tersa Lightshatter | `tdm-127` | manual | Vintage |  |
 | Tezzeret, Cruel Captain | `eoe-2` | partial | Vintage | Its ultimate's emblem (three +1/+1 counters on an artifact at the beginning of your combat) isn't automated yet: track it yourselves with the manual fixes. |
 | Thalia, Guardian of Thraben | `dka-24` | automated | Vintage |  |
-| Thassa's Oracle | `thb-73` | manual | Vintage |  |
+| Thassa's Oracle | `thb-73` | automated | Vintage |  |
 | The Battle of Bywater | `ltr-2` | automated | Hobbit |  |
 | The Black Arrow | `hob-171` | automated | Hobbit |  |
 | The Cave of Two Lovers | `tla-126` | automated | Hobbit |  |
@@ -931,7 +931,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Thranduil's Company | `hob-168` | automated | Hobbit |  |
 | Thranduil's Decree | `hob-56` | automated | Hobbit |  |
 | Thrór's Map | `hob-179` | automated | Hobbit |  |
-| Through the Breach | `chk-193` | manual | Vintage |  |
+| Through the Breach | `chk-193` | partial | Vintage | Splice onto Arcane is not offered. |
 | Through the Forest Gate | `hob-137` | automated | Hobbit |  |
 | Thundering Falls | `mkm-269` | automated | Vintage |  |
 | Thwart the Enemy | `iko-173` | automated | Hobbit |  |
@@ -1030,7 +1030,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | White Plume Adventurer | `clb-49` | automated | Vintage |  |
 | Wilderland Scrounger | `hob-141` | automated | Hobbit |  |
 | Wilt | `iko-176` | automated | Hobbit |  |
-| Winds of Abandon | `mh1-37` | manual | Vintage |  |
+| Winds of Abandon | `mh1-37` | partial | Vintage | Overload is not offered. |
 | Windswept Heath | `ons-328` | automated | Vintage |  |
 | Wishclaw Talisman | `peld-110p` | manual | Vintage |  |
 | Witch Enchanter | `mh3-239` | automated | Vintage |  |

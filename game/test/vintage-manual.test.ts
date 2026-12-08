@@ -7,12 +7,12 @@ import { menuFor } from '../src/client/logic';
 import { activate, cast, inZone, on, settle } from './cardkit';
 import { act, find, scenario } from './helpers';
 
-const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'ulg-80', LOTUS = 'lea-232', VAULT = 'lea-259', SOL_RING = 'lea-269', BALANCE = 'lea-3';
+const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'ulg-80', LOTUS = 'lea-232', VAULT = 'bro-238', SOL_RING = 'lea-269', RUMBLE = 'mh3-161';
 
 describe('manual vintage cards', () => {
   it('are flagged manual and keep their printed stats', () => {
     expect(getDef(WELDER)).toMatchObject({ manual: true, name: 'Goblin Welder', power: 1, toughness: 1 });
-    expect(getDef(BALANCE).manual).toBe(true);
+    expect(getDef(RUMBLE).manual).toBe(true);
   });
   it('dual lands, Moxen-like rocks and Black Lotus make mana', () => {
     let s = scenario({ p0: { battlefield: [BADLANDS, LOTUS, SOL_RING], hand: [WELDER] } });
@@ -30,9 +30,9 @@ describe('manual vintage cards', () => {
     expect(on(s, 0, WELDER)).toBeDefined();
   });
   it('a manual sorcery resolves doing nothing, leaving its text to the players', () => {
-    let s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains'], hand: [BALANCE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
-    s = settle(cast(s, 0, BALANCE)); // no targets: choosing them is part of doing its text by hand
-    expect(inZone(s, 0, 'graveyard', BALANCE)).toBe(true);
+    let s = scenario({ p0: { battlefield: ['basic-forest', 'basic-forest'], hand: [RUMBLE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
+    s = settle(cast(s, 0, RUMBLE)); // no targets: choosing them is part of doing its text by hand
+    expect(inZone(s, 0, 'graveyard', RUMBLE)).toBe(true);
     expect(s.players[1].hand).toHaveLength(2);
   });
   it('Dark Ritual adds {B}{B}{B}', () => {
@@ -48,7 +48,7 @@ describe('manual vintage cards', () => {
     const loyalty = menuFor(s, 0, oko).find((m) => m.label === 'Add loyalty counter')!;
     s = act(s, 0, { type: 'override', override: loyalty.override! });
     expect(s.objects[oko].counters.loyalty).toBe(5);
-    // Mana Vault (still manual) is in hand: its menu offers the mana its text makes, for playing it by hand.
+    // The Mightstone and Weakstone (still manual) is in hand: its menu offers the mana its text makes, for playing it by hand.
     s = scenario({ p0: { hand: [VAULT] } });
     const add = menuFor(s, 0, find(s, 0, 'hand', VAULT)).find((m) => m.group === 'manual' && m.label === 'Add {C} to your mana pool')!;
     s = act(s, 0, { type: 'override', override: add.override! });
