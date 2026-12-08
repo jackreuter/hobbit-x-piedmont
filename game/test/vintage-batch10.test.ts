@@ -1,14 +1,16 @@
 // Vintage cube cards, batch 10: the last manual cards.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
-import { apply } from '../src/engine/engine';
+import { apply, manaCostOf } from '../src/engine/engine';
 import { tap } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
-import { scenario } from './helpers';
+import { passUntil, scenario } from './helpers';
 
 const [BEAR, ORB, SKYDIVER, SOL_RING, JITTE, NOG] = ['hob-133', '30a-528', 'otc-118', 'lea-269', 'bok-163', 'trk-249'];
+const PILLAGE = 'otj-224';
+const [SWAMP, FOREST] = ['basic-swamp', 'basic-forest'];
 const ISLAND = 'basic-island';
 /** Answer a targets question with the option that is object `id`. */
 const pick = (id: number) => (q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === id)] : defaultAnswer(q));
@@ -85,5 +87,38 @@ describe('vintage batch 10', () => {
     r = apply(s, 0, { type: 'playLand', card: s.players[0].hand[0] });
     expect(r.error).toBeUndefined();
     expect(r.state!.battlefield.filter((id) => r.state!.objects[id].def === ISLAND)).toHaveLength(6);
+  });
+
+  it('Pillage the Bog looks at twice your lands, takes one and bottoms the rest', () => {
+    const lib = [BEAR, ORB, SOL_RING, JITTE, NOG, SKYDIVER];
+    let s = scenario({ p0: { battlefield: [SWAMP, FOREST], hand: [PILLAGE], library: lib } });
+    let offered = 0;
+    s = settle(cast(s, 0, PILLAGE), [(q: Question) => {
+      if (q.kind === 'objects') { offered = q.options.length; return [q.options.find((id) => s.objects[id]?.def === SOL_RING) ?? q.options[1]]; }
+      return defaultAnswer(q);
+    }]);
+    expect(offered).toBe(4);
+    expect(s.players[0].hand).toHaveLength(1);
+    expect(s.players[0].library).toHaveLength(5);
+    expect(s.objects[s.players[0].library[0]].def).toBe(NOG); // the two unseen cards stay on top
+  });
+
+  it('Pillage the Bog can be plotted, then cast free on a later turn (not the same turn)', () => {
+    let s = scenario({ p0: { battlefield: [SWAMP, FOREST, FOREST], hand: [PILLAGE], library: [BEAR, BEAR, BEAR, BEAR, BEAR, BEAR, BEAR, BEAR] } });
+    s = activate(s, 0, PILLAGE, 0, {}, 'hand');
+    expect(s.stack).toHaveLength(0); // a special action: no stack
+    expect(inZone(s, 0, 'exile', PILLAGE)).toBe(true);
+    expect(s.battlefield.every((id) => s.objects[id].tapped || !s.objects[id].def.startsWith('basic'))).toBe(true);
+    expect(() => cast(s, 0, PILLAGE, {}, 'exile')).toThrow();
+    const plotted = s.turn;
+    s = passUntil(s, (x) => x.active === 0 && x.turn > plotted && x.step === 'main1' && !x.stack.length);
+    const hand = s.players[0].hand.length;
+    const exiled = s.players[0].exile.find((id) => s.objects[id].def === PILLAGE)!;
+    const cost = manaCostOf(s, 0, { type: 'cast', card: exiled })!;
+    expect(cost.generic ?? 0).toBe(0);
+    expect(Object.values(cost.colored ?? {}).reduce((a, b) => a + (b ?? 0), 0)).toBe(0);
+    s = settle(cast(s, 0, PILLAGE, {}, 'exile'), [(q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q))]);
+    expect(inZone(s, 0, 'graveyard', PILLAGE)).toBe(true);
+    expect(s.players[0].hand.length).toBe(hand + 1);
   });
 });

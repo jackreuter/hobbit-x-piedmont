@@ -4,7 +4,8 @@ import { attach, changeController, destroy, firstObj, surveil, T } from '../../e
 import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, nameOf, obj, on } from '../../engine/state';
 import type { GameObject, GameState, ObjId } from '../../engine/types';
-import { etb } from '../lib';
+import { etb, landCount, lookAndTake } from '../lib';
+import { plot } from './keywords';
 import { vintageCard } from './index';
 
 /** X paid for a "Kicker {X}" permanent (times its {1} kicker was paid). */
@@ -75,6 +76,12 @@ export const BATCH10: CardDef[] = [
           log(c.s, `${nameOf(c.s, o.id)} becomes a Ferengi Officer`);
         } },
     ],
+  }),
+  vintageCard('otj-224', { // Pillage the Bog
+    activated: [plot('{1}{B}{G}')],
+    spell: { resolve: (c) => {
+      lookAndTake(c, 2 * landCount(c.s, c.controller), () => true, 'Pillage the Bog: put one of these into your hand (the rest go on the bottom in a random order)', 1, 'bottom', true);
+    } },
   }),
 ];
 

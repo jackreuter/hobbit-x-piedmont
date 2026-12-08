@@ -91,6 +91,11 @@ export interface ActivatedDef {
   costReduction?: (s: GameState, self: GameObject) => number;
   /** Extra restriction (e.g. "activate only during your turn"). */
   condition?: (s: GameState, self: GameObject) => boolean;
+  /**
+   * A special action (rule 116), not an ability: once its costs are paid this runs at once, without using the
+   * stack. `extra` holds what the costs did (e.g. exiledAs: the card's id in exile). Plot uses it.
+   */
+  special?: (s: GameState, p: PlayerId, extra: Record<string, number>) => void;
 }
 
 export interface TriggerDef {

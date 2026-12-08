@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 436 | 98 | 6 |
-| All | 1037 | 933 | 98 | 6 |
+| Vintage (Vintage 6 Man Cube) | 540 | 437 | 98 | 5 |
+| All | 1037 | 934 | 98 | 5 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -671,7 +671,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Phlage, Titan of Fire's Fury | `mh3-197` | automated | Vintage |  |
 | Phyrexian Metamorph | `2xm-61` | automated | Vintage |  |
 | Pilfer | `fdn-181` | automated | Hobbit |  |
-| Pillage the Bog | `otj-224` | manual | Vintage |  |
+| Pillage the Bog | `otj-224` | automated | Vintage |  |
 | Planetarium of Wan Shi Tong | `tla-259` | automated | Hobbit |  |
 | Plateau | `lea-279` | automated | Vintage |  |
 | Plunder the Trollshaws | `hob-51` | automated | Hobbit |  |

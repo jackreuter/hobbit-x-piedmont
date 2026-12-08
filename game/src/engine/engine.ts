@@ -1214,6 +1214,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (c.exileSelf) { const n = moveObject(s, o.id, 'exile'); if (n !== null) extra.exiledAs = n; }
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
+  if (ab.special) { ab.special(s, p, extra); return; }
   if (ab.mana?.fixed) {
     for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
     ab.mana.after?.(s, o, p);

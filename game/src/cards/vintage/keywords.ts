@@ -14,6 +14,23 @@ const unblockedAttackers = (s: GameState, p: PlayerId): ObjId[] =>
     : s.combat.attackers.filter((id) => !s.combat!.blocked.includes(id) && s.objects[id]?.controller === p && exists(s, id, 'battlefield'));
 
 /**
+ * Plot {cost}: a special action from your hand, any time you could cast a sorcery: pay the cost and exile the
+ * card. On a later turn its owner may cast it without paying its mana cost, as a sorcery.
+ */
+export const plot = (cost: string): ActivatedDef => ({
+  text: `Plot ${cost} (You may pay ${cost} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)`,
+  zone: 'hand',
+  sorcery: true,
+  cost: { mana: cost, exileSelf: true },
+  special: (s, p, extra) => {
+    const id = extra.exiledAs;
+    if (id === undefined || !s.objects[id]) return;
+    s.mayPlay.push({ id, player: p, untilTurn: 1e9, fromTurn: s.turn + 1, free: true });
+    log(s, `${s.players[p].name} plots ${nameOf(s, id)}`);
+  },
+});
+
+/**
  * Ninjutsu {cost}: return an unblocked attacker you control to hand, put this card onto the battlefield
  * tapped and attacking. (The attacker is chosen and returned as the ability resolves.)
  */
