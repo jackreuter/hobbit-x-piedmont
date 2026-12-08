@@ -7,15 +7,15 @@ import { menuFor } from '../src/client/logic';
 import { activate, cast, inZone, on, settle } from './cardkit';
 import { act, find, scenario } from './helpers';
 
-const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', RAGAVAN = 'mh2-138', LOTUS = 'lea-232', VAULT = 'lea-259', SOL_RING = 'lea-269', BALANCE = 'lea-3';
+const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'ulg-80', LOTUS = 'lea-232', VAULT = 'lea-259', SOL_RING = 'lea-269', BALANCE = 'lea-3';
 
 describe('manual vintage cards', () => {
   it('are flagged manual and keep their printed stats', () => {
-    expect(getDef(RAGAVAN)).toMatchObject({ manual: true, name: 'Ragavan, Nimble Pilferer', power: 2, toughness: 1 });
+    expect(getDef(WELDER)).toMatchObject({ manual: true, name: 'Goblin Welder', power: 1, toughness: 1 });
     expect(getDef(BALANCE).manual).toBe(true);
   });
   it('dual lands, Moxen-like rocks and Black Lotus make mana', () => {
-    let s = scenario({ p0: { battlefield: [BADLANDS, LOTUS, SOL_RING], hand: [RAGAVAN] } });
+    let s = scenario({ p0: { battlefield: [BADLANDS, LOTUS, SOL_RING], hand: [WELDER] } });
     s = activate(s, 0, BADLANDS, 0, { color: 'R' });
     expect(s.players[0].manaPool.R).toBe(1);
     s = activate(s, 0, SOL_RING, 0);
@@ -25,9 +25,9 @@ describe('manual vintage cards', () => {
     expect(inZone(s, 0, 'graveyard', LOTUS)).toBe(true);
   });
   it('a manual creature can be cast and resolves with its stats', () => {
-    let s = scenario({ p0: { battlefield: [BADLANDS], hand: [RAGAVAN] } });
-    s = settle(cast(s, 0, RAGAVAN));
-    expect(on(s, 0, RAGAVAN)).toBeDefined();
+    let s = scenario({ p0: { battlefield: [BADLANDS], hand: [WELDER] } });
+    s = settle(cast(s, 0, WELDER));
+    expect(on(s, 0, WELDER)).toBeDefined();
   });
   it('a manual sorcery resolves doing nothing, leaving its text to the players', () => {
     let s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains'], hand: [BALANCE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });

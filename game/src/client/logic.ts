@@ -58,7 +58,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if (d.types.includes('Land')) {
       if (o.zone !== 'graveyard') items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
-      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : 'mayhem'} ${fromGraveyard})` : '';
+      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : d.escape ? `escape, exiling ${d.escape.exile} other cards` : 'mayhem'} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
       const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];

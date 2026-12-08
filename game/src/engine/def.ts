@@ -258,6 +258,8 @@ export interface CardDef {
     life?: number;
     /** Evoke: sacrificed when it enters. */
     evoke?: boolean;
+    /** Dash: it gains haste and returns to its owner's hand at the beginning of the next end step. */
+    dash?: boolean;
   }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;
@@ -268,6 +270,12 @@ export interface CardDef {
   asEnters?: (ctx: Ctx) => void;
   /** Flashback cost: may be cast from the graveyard for this cost, then exiled. */
   flashback?: string;
+  /** Escape: may be cast from the graveyard for this cost, exiling this many other cards from it. */
+  escape?: { cost: string; exile: number };
+  /** Storm: when cast, copy it for each spell cast before it this turn. */
+  storm?: boolean;
+  /** Cascade: when cast, exile cards from the top until a cheaper nonland card, which may be cast free. */
+  cascade?: boolean;
   /** Mayhem cost: may be cast from the graveyard for this cost if discarded this turn. */
   mayhem?: string;
   /** Kicker (multi: multikicker, any number of times). */

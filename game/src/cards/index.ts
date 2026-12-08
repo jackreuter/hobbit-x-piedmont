@@ -31,6 +31,7 @@ import './vintage/creatures';
 import './vintage/artifacts';
 import './vintage/monarch';
 import './vintage/initiative';
+import './vintage/keywords';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

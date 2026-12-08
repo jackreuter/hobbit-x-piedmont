@@ -5,7 +5,7 @@ import { spellParts, spellTargets } from './spells';
 import { canAttach, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, ventureUndercity } from './effects';
-import { addCosts, emptyPool, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
+import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
 import { getDef, getSpecial, registerSpecial, sagaFinal } from './registry';
@@ -299,6 +299,50 @@ function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targe
   if (ids.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids });
 }
 
+registerSpecial('dashReturn', {
+  text: () => 'Dash — return it to its owner’s hand',
+  resolve: (c, d) => { const id = Number(d.id); if (exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'hand'); },
+});
+registerSpecial('stormCopies', {
+  text: (d) => `Storm — copy this spell ${d.n} time${d.n === 1 ? '' : 's'}`,
+  resolve: (c, d) => { for (let i = 0; i < Number(d.n); i++) copySpell(c, Number(d.stackId), c.controller); },
+});
+registerSpecial('cascade', {
+  text: () => 'Cascade',
+  resolve: (c, d) => {
+    const p = c.controller;
+    const lib = c.s.players[p].library;
+    const exiled: ObjId[] = [];
+    let hit: ObjId | undefined;
+    while (lib.length) {
+      const n = moveObject(c.s, lib[0], 'exile');
+      if (n === null) break;
+      const cd = getDef(c.s.objects[n].def);
+      if (!cd.types.includes('Land') && manaValue(cd.cost) < Number(d.mv)) { hit = n; break; }
+      exiled.push(n);
+    }
+    if (hit !== undefined) {
+      log(c.s, `Cascade reveals ${nameOf(c.s, hit)}`);
+      if (!c.ask<boolean>(p, { kind: 'yesno', prompt: `Cascade: cast ${nameOf(c.s, hit)} without paying its mana cost?` }) || !castWithoutPaying(c, hit)) exiled.push(hit);
+    }
+    const rest = exiled.filter((id) => c.s.objects[id]?.zone === 'exile');
+    shuffle(c.s, rest);
+    for (const id of rest) moveObject(c.s, id, 'library', { position: 'bottom' });
+  },
+});
+
+/** Storm and cascade: "when you cast this spell" keywords. */
+function castKeywordTriggers(s: GameState, p: PlayerId, item: StackItem, d: CardDef): void {
+  if (!d.storm && !d.cascade) return;
+  const src = snapshot(s, obj(s, item.obj));
+  const event = { kind: 'cast' as const, stackId: item.id, card: item.obj, def: item.def, controller: p, colors: chars(s, obj(s, item.obj)).colors, types: d.types };
+  if (d.storm) {
+    const n = s.turnLog.filter((e) => e.kind === 'cast' && e.stackId !== item.id).length;
+    if (n) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: item.obj, source: src, controller: p, event, special: { name: 'stormCopies', data: { stackId: item.id, n } } });
+  }
+  if (d.cascade) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: item.obj, source: src, controller: p, event, special: { name: 'cascade', data: { mv: manaValue(d.cost) } } });
+}
+
 registerSpecial('evokeSacrifice', {
   text: () => 'Sacrifice it (evoked)',
   resolve: (c, d) => { const id = Number(d.id); if (exists(c.s, id, 'battlefield')) sacrifice(c.s, id); },
@@ -440,7 +484,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
       log(s, `${d.name} resolves`);
       const host = legal[0]?.[0];
       if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.entersAttacking) s.turnFlags[`sneak:${item.obj}`] = true; // "if its sneak cost was paid"
-      const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller, memory: { x: item.extra?.x ?? 0, kicked: item.extra?.kicked ?? 0, ...(item.extra?.nonlegendary ? { nonlegendary: 1 } : {}) }, ...(d.subtypes?.includes('Aura') && host?.kind === 'object' ? { attachedTo: host.id } : {}) });
+      const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller, memory: { x: item.extra?.x ?? 0, kicked: item.extra?.kicked ?? 0, ...(item.extra?.nonlegendary ? { nonlegendary: 1 } : {}), ...(item.extra?.escaped ? { escaped: 1 } : {}) }, ...(d.subtypes?.includes('Aura') && host?.kind === 'object' ? { attachedTo: host.id } : {}) });
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object' && canAttach(s, s.objects[n], obj(s, host.id))) s.objects[n].attachedTo = host.id;
       if (n !== null) {
         const o = s.objects[n];
@@ -453,6 +497,11 @@ function resolveTopTask(s: GameState, ask: Ask): void {
         }
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         d.onResolve?.(s, n, item);
+        // Dash: haste, and back to its owner's hand at the beginning of the next end step.
+        if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.dash) {
+          s.effects.push({ id: s.nextId++, kind: 'keywords', objs: [n], keywords: ['haste'], until: 'eot', timestamp: s.timestamp++ });
+          s.delayed.push({ at: 'end', controller: item.controller, sourceId: n, source: snapshot(s, s.objects[n]), special: { name: 'dashReturn', data: { id: n } } });
+        }
         // Evoke: "When it enters, if its evoke cost was paid, its controller sacrifices it."
         if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.evoke) {
           s.triggerQueue.push({ def: item.def, ability: -1, controller: item.controller, sourceId: n, source: snapshot(s, s.objects[n]), event: { kind: 'lifeGain', player: item.controller, amount: 0 }, special: { name: 'evokeSacrifice', data: { id: n } } });
@@ -939,7 +988,16 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
+  const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!d.escape;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
+  if (escaping) {
+    // Escape's additional cost: exile other cards from your graveyard (the oldest ones).
+    const others = s.players[p].graveyard.slice(0, d.escape!.exile);
+    if (others.length < d.escape!.exile) return 'not enough other cards in your graveyard to escape';
+    for (const id of others) moveObject(s, id, 'exile');
+    extra.escaped = 1;
+    if (face.types.some((t) => t === 'Instant' || t === 'Sorcery')) extra.flashback = 1;
+  }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
@@ -963,10 +1021,11 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const life = (alt?.life ?? 0) + 2 * phyrexian;
   if (life) { loseLife(s, p, life); log(s, `${s.players[p].name} pays ${life} life`); }
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
-  const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
+  const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: face.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
+  castKeywordTriggers(s, p, item, d);
   emitTargeted(s, item.id, p, item.targets);
   return;
 }
@@ -1249,6 +1308,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(spliceCost(parts)), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
+  castKeywordTriggers(s, p, item, d);
   emitTargeted(s, item.id, p, item.targets);
   return true;
 }
@@ -1323,6 +1383,7 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   const d = getDef(o.def);
   if (d.flashback) return d.flashback;
   if (d.mayhem && s.turnFlags[`discarded:${o.id}`]) return d.mayhem;
+  if (d.escape && s.players[o.owner].graveyard.filter((id) => id !== o.id).length >= d.escape.exile) return d.escape.cost;
   return undefined;
 }
 

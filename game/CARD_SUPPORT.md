@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 268 | 29 | 243 |
-| All | 1037 | 765 | 29 | 243 |
+| Vintage (Vintage 6 Man Cube) | 540 | 275 | 29 | 236 |
+| All | 1037 | 772 | 29 | 236 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -102,7 +102,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Blightsteel Colossus | `mbs-99` | manual | Vintage |  |
 | Blisterspit Gremlin | `iko-108` | automated | Hobbit |  |
 | Blood Crypt | `dis-171` | automated | Vintage |  |
-| Bloodbraid Challenger | `m3c-122` | manual | Vintage |  |
+| Bloodbraid Challenger | `m3c-122` | automated | Vintage |  |
 | Bloodstained Mire | `ons-313` | automated | Vintage |  |
 | Bloodtithe Harvester | `vow-232` | manual | Vintage |  |
 | Blooming Marsh | `kld-243` | automated | Vintage |  |
@@ -124,7 +124,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bothersome Noisemaker | `hob-89` | automated | Hobbit |  |
 | Boughside Wanderers | `hob-121` | automated | Hobbit |  |
 | Boulderborn Dragon | `tdm-239` | automated | Hobbit |  |
-| Brain Freeze | `scg-29` | manual | Vintage |  |
+| Brain Freeze | `scg-29` | automated | Vintage |  |
 | Brainstorm | `ice-61` | automated | Vintage |  |
 | Brainsurge | `mh3-399` | automated | Vintage |  |
 | Brazen Borrower | `eld-39` | manual | Vintage |  |
@@ -216,7 +216,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Daysquad Marshal | `iko-8` | automated | Hobbit |  |
 | Daze | `nem-30` | automated | Vintage |  |
 | Deal Broker | `cns-61` | manual | Vintage |  |
-| Death-Greeter's Champion | `moc-30` | manual | Vintage |  |
+| Death-Greeter's Champion | `moc-30` | automated | Vintage |  |
 | Deathrite Shaman | `rtr-213` | manual | Vintage |  |
 | Deceive the Messenger | `ltr-47` | automated | Hobbit |  |
 | Deep-Cavern Bat | `lci-102` | manual | Vintage |  |
@@ -308,7 +308,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Facet Reader | `iko-50` | automated | Hobbit |  |
 | Faerie Mastermind | `mom-58` | manual | Vintage |  |
 | Faithless Looting | `dka-87` | automated | Vintage |  |
-| Fallen Shinobi | `mh1-199` | manual | Vintage |  |
+| Fallen Shinobi | `mh1-199` | automated | Vintage |  |
 | Fanatic of Rhonas | `mh3-152` | partial | Vintage | Eternalize from the graveyard is by hand. |
 | Fastbond | `lea-192` | partial | Vintage | The 1 damage for each land after the first each turn is by hand. |
 | Fatal Push | `aer-57` | automated | Vintage |  |
@@ -668,7 +668,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Pest Infestation | `c21-65` | manual | Vintage |  |
 | Phantom General | `ddk-14` | automated | Hobbit |  |
 | Phelia, Exuberant Shepherd | `pmh3-40s` | manual | Vintage |  |
-| Phlage, Titan of Fire's Fury | `mh3-197` | manual | Vintage |  |
+| Phlage, Titan of Fire's Fury | `mh3-197` | automated | Vintage |  |
 | Phyrexian Metamorph | `2xm-61` | manual | Vintage |  |
 | Pilfer | `fdn-181` | automated | Hobbit |  |
 | Pillage the Bog | `otj-224` | manual | Vintage |  |
@@ -697,7 +697,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Quickbeam, Upstart Ent | `ltr-183` | automated | Hobbit |  |
 | Radha, Heir to Keld | `dmr-196` | automated | Hobbit |  |
 | Raffine's Tower | `snc-254` | automated | Vintage |  |
-| Ragavan, Nimble Pilferer | `mh2-138` | manual | Vintage |  |
+| Ragavan, Nimble Pilferer | `mh2-138` | automated | Vintage |  |
 | Rage into the Valley | `hob-79` | automated | Hobbit |  |
 | Ragged Short Spear | `hob-108` | automated | Hobbit |  |
 | Rally the Galadhrim | `ltc-499` | automated | Hobbit |  |
@@ -989,7 +989,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Unsummon | `fra-46` | automated | Hobbit |  |
 | Upheaval | `ody-113` | automated | Vintage |  |
 | Urborg, Tomb of Yawgmoth | `plst-uma-254` | manual | Vintage |  |
-| Uro, Titan of Nature's Wrath | `plst-thb-229` | manual | Vintage |  |
+| Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
 | Ursine Monstrosity | `dsc-36` | manual | Vintage |  |
 | Urza, Lord High Artificer | `mh1-75` | manual | Vintage |  |
 | Urza's Bauble | `me1-170` | manual | Vintage |  |
