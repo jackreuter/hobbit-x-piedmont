@@ -1,11 +1,13 @@
 // Vintage cube cards, batch 10: the last manual cards (Chaos Orb with our house errata, Thieving Skydiver, ...).
 import type { CardDef } from '../../engine/def';
-import { attach, changeController, destroy, firstObj, surveil, T } from '../../engine/effects';
+import { attach, changeController, copyPermanent, destroy, firstObj, makeTokens, surveil, T } from '../../engine/effects';
+import { payMana } from '../../engine/engine';
+import { parseCost } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, nameOf, obj, on } from '../../engine/state';
 import type { GameObject, GameState, ObjId } from '../../engine/types';
-import { etb, landCount, lookAndTake } from '../lib';
-import { plot } from './keywords';
+import { etb, isCreatureObj, landCount, landfall, lookAndTake } from '../lib';
+import { bestow, isBestowed, plot } from './keywords';
 import { vintageCard } from './index';
 
 /** X paid for a "Kicker {X}" permanent (times its {1} kicker was paid). */
@@ -13,6 +15,10 @@ const kickedX = (s: GameState, id: ObjId) => Number(s.objects[id]?.memory?.kicke
 
 /** Nog's stage: 0 Rogue, 1 Scout, 2 Officer. */
 const nogStage = (o: GameObject | undefined) => Number(o?.memory?.nog ?? 0);
+
+export const BATCH10_TOKENS: CardDef[] = [
+  { key: 'token-insect-g', name: 'Insect', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Insect'], power: 1, toughness: 1 },
+];
 
 export const BATCH10: CardDef[] = [
   vintageCard('30a-528', { // Chaos Orb — house errata: no flipping, it destroys a target permanent instead.
@@ -83,6 +89,25 @@ export const BATCH10: CardDef[] = [
       lookAndTake(c, 2 * landCount(c.s, c.controller), () => true, 'Pillage the Bog: put one of these into your hand (the rest go on the bottom in a random order)', 1, 'bottom', true);
     } },
   }),
+  vintageCard('mh3-171', { // Springheart Nantuko
+    partial: 'Cast for its bestow cost, it still counts as a creature spell while on the stack (it should be an Aura spell): for "noncreature spell" or "creature spell" effects, treat it as an Aura by hand.',
+    ...bestow('{1}{G}', [{ text: 'Enchanted creature gets +1/+1.', layer: '7c', affects: () => true, apply: (c) => { c.power += 1; c.toughness += 1; } }]),
+    triggers: [landfall('Landfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that’s a copy of that creature. If you didn’t create a token this way, create a 1/1 green Insect creature token.', (c) => {
+      const self = c.s.objects[c.sourceId];
+      const host = self?.zone === 'battlefield' && isBestowed(self) ? c.s.objects[self.attachedTo!] : undefined;
+      if (host && host.zone === 'battlefield' && host.controller === c.controller && isCreatureObj(c.s, host)) {
+        const trial = structuredClone(c.s); trial.autoPay = true;
+        if (payMana(trial, c.controller, parseCost('{1}{G}'))
+          && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Pay {1}{G} to create a token copy of ${nameOf(c.s, host.id)}?` })) {
+          const auto = c.s.autoPay; c.s.autoPay = true;
+          const paid = payMana(c.s, c.controller, parseCost('{1}{G}'));
+          c.s.autoPay = auto;
+          if (paid) { copyPermanent(c.s, host, c.controller); return; }
+        }
+      }
+      makeTokens(c.s, 'token-insect-g', c.controller, 1);
+    })],
+  }),
 ];
 
-register(...BATCH10);
+register(...BATCH10_TOKENS, ...BATCH10);

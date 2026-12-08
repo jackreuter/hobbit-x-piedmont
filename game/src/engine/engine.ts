@@ -495,7 +495,8 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   }
   const legal = specs.map((sp, i) => (item.targets[i] ?? []).filter((t) => targetLegal(s, sp, t, item.controller, item.obj, item.targets)));
   const hadTargets = item.targets.some((l) => l.length > 0);
-  const fizzle = hadTargets && legal.every((l) => l.length === 0);
+  const bestowed = item.kind === 'spell' && !!item.alt && !!d.altCosts?.find((x) => x.name === item.alt)?.bestow;
+  const fizzle = hadTargets && legal.every((l) => l.length === 0) && !bestowed; // a bestowed spell resolves as a creature
   s.stack.pop();
 
   const sourceObj = s.objects[item.obj];
@@ -535,6 +536,13 @@ function resolveTopTask(s: GameState, ask: Ask): void {
       if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.entersAttacking) s.turnFlags[`sneak:${item.obj}`] = true; // "if its sneak cost was paid"
       const n = moveObject(s, item.obj, 'battlefield', { controller: item.controller, memory: { x: item.extra?.x ?? 0, kicked: item.extra?.kicked ?? 0, ...(item.extra?.nonlegendary ? { nonlegendary: 1 } : {}), ...(item.extra?.escaped ? { escaped: 1 } : {}) }, ...(d.subtypes?.includes('Aura') && host?.kind === 'object' ? { attachedTo: host.id } : {}) });
       if (n !== null && d.subtypes?.includes('Aura') && host?.kind === 'object' && canAttach(s, s.objects[n], obj(s, host.id))) s.objects[n].attachedTo = host.id;
+      if (n !== null && bestowed && host?.kind === 'object' && exists(s, host.id, 'battlefield')) {
+        const o = s.objects[n];
+        o.memory = { ...(o.memory ?? {}), bestowed: 1 };
+        o.attachedTo = host.id;
+        if (!canAttach(s, o, obj(s, host.id))) { o.attachedTo = null; delete o.memory.bestowed; }
+        else log(s, `${nameOf(s, n)} is attached to ${nameOf(s, host.id)}`);
+      }
       if (n !== null) {
         const o = s.objects[n];
         if (item.extra?.nonlegendary) o.memory = { ...(o.memory ?? {}), nonlegendary: 1 };
@@ -1983,7 +1991,10 @@ function checkSBA(s: GameState, ask: Ask): boolean {
       changed();
       acted = true;
     }
-    if (c.subtypes.includes('Aura') && (o.attachedTo === null || !exists(s, o.attachedTo, 'battlefield') || !canAttach(s, o, obj(s, o.attachedTo)))) toGy.add(id);
+    if (c.subtypes.includes('Aura') && (o.attachedTo === null || !exists(s, o.attachedTo, 'battlefield') || !canAttach(s, o, obj(s, o.attachedTo)))) {
+      if (o.memory?.bestowed) { o.attachedTo = null; delete o.memory.bestowed; changed(); acted = true; } // bestow: it becomes a creature again
+      else toGy.add(id);
+    }
     if (c.subtypes.includes('Equipment') && o.attachedTo !== null) {
       const host = s.objects[o.attachedTo];
       if (!host || host.zone !== 'battlefield' || !isCreature(s, host) || !canAttach(s, o, host)) {

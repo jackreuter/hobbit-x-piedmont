@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 437 | 98 | 5 |
-| All | 1037 | 934 | 98 | 5 |
+| Vintage (Vintage 6 Man Cube) | 540 | 437 | 99 | 4 |
+| All | 1037 | 934 | 99 | 4 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -834,7 +834,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Spider-Man, Web-Slinger | `msc-776` | automated | Hobbit |  |
 | Spider-UK | `msc-777` | automated | Hobbit |  |
 | Spirebluff Canal | `kld-249` | automated | Vintage |  |
-| Springheart Nantuko | `mh3-171` | manual | Vintage |  |
+| Springheart Nantuko | `mh3-171` | partial | Vintage | Cast for its bestow cost, it still counts as a creature spell while on the stack (it should be an Aura spell): for "noncreature spell" or "creature spell" effects, treat it as an Aura by hand. |
 | Squandered Resources | `vis-137` | partial | Vintage | It adds any color (choose one the sacrificed land could make). |
 | Squire's Lightblade | `eoe-36` | automated | Hobbit |  |
 | Staff of the Storyteller | `onc-10` | automated | Vintage |  |

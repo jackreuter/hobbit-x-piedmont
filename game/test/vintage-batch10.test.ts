@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { apply, manaCostOf } from '../src/engine/engine';
-import { tap } from '../src/engine/effects';
+import { destroy, tap } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
 import { passUntil, scenario } from './helpers';
 
 const [BEAR, ORB, SKYDIVER, SOL_RING, JITTE, NOG] = ['hob-133', '30a-528', 'otc-118', 'lea-269', 'bok-163', 'trk-249'];
-const PILLAGE = 'otj-224';
+const PILLAGE = 'otj-224', NANTUKO = 'mh3-171';
 const [SWAMP, FOREST] = ['basic-swamp', 'basic-forest'];
 const ISLAND = 'basic-island';
 /** Answer a targets question with the option that is object `id`. */
@@ -120,5 +120,54 @@ describe('vintage batch 10', () => {
     s = settle(cast(s, 0, PILLAGE, {}, 'exile'), [(q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q))]);
     expect(inZone(s, 0, 'graveyard', PILLAGE)).toBe(true);
     expect(s.players[0].hand.length).toBe(hand + 1);
+  });
+
+  it('Springheart Nantuko bestowed is an Aura giving +1/+1, and becomes a creature when the creature leaves', () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST, FOREST, BEAR, ORB], hand: [NANTUKO] } });
+    const bear = on(s, 0, BEAR);
+    const base = chars(s, s.objects[bear]);
+    s = settle(cast(s, 0, NANTUKO, { alt: 'bestow', targets: [[tgt(bear)]] }));
+    const nan = on(s, 0, NANTUKO);
+    expect(s.objects[nan].attachedTo).toBe(bear);
+    expect(chars(s, s.objects[nan]).types).toEqual(['Enchantment']);
+    expect(chars(s, s.objects[nan]).subtypes).toEqual(['Aura']);
+    expect(chars(s, s.objects[bear]).power).toBe(base.power + 1);
+    expect(chars(s, s.objects[bear]).toughness).toBe(base.toughness + 1);
+    s = settle(activate(s, 0, ORB, 0, { targets: [[tgt(bear)]] })); // a real action, so state-based actions run
+    expect(inZone(s, 0, 'graveyard', BEAR)).toBe(true);
+    expect(on(s, 0, NANTUKO)).toBe(nan);
+    expect(s.objects[nan].attachedTo).toBeNull();
+    expect(chars(s, s.objects[nan]).types).toContain('Creature');
+    expect([chars(s, s.objects[nan]).power, chars(s, s.objects[nan]).toughness]).toEqual([1, 1]);
+  });
+
+  it('Springheart Nantuko enters as a creature if its bestow target is gone', () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST, BEAR], hand: [NANTUKO] } });
+    const bear = on(s, 0, BEAR);
+    s = cast(s, 0, NANTUKO, { alt: 'bestow', targets: [[tgt(bear)]] });
+    destroy(s, bear);
+    s = settle(s);
+    const nan = on(s, 0, NANTUKO);
+    expect(nan).toBeDefined();
+    expect(s.objects[nan].attachedTo).toBeNull();
+    expect(chars(s, s.objects[nan]).types).toContain('Creature');
+  });
+
+  it('Springheart Nantuko: landfall pays {1}{G} to copy the enchanted creature, else makes an Insect', () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST, FOREST, FOREST, BEAR], hand: [NANTUKO, FOREST] } });
+    const bear = on(s, 0, BEAR);
+    s = settle(cast(s, 0, NANTUKO, { alt: 'bestow', targets: [[tgt(bear)]] }));
+    const land = s.players[0].hand.find((id) => s.objects[id].def === FOREST)!;
+    s = settle(apply(s, 0, { type: 'playLand', card: land }).state!, [(q: Question) => (q.kind === 'yesno' ? true : defaultAnswer(q))]);
+    expect(s.battlefield.filter((id) => s.objects[id].def === BEAR)).toHaveLength(2);
+    expect(s.battlefield.some((id) => s.objects[id].def === 'token-insect-g')).toBe(false);
+  });
+
+  it('Springheart Nantuko unbestowed makes a 1/1 green Insect on landfall', () => {
+    let s = scenario({ p0: { battlefield: [NANTUKO], hand: [FOREST] } });
+    s = settle(apply(s, 0, { type: 'playLand', card: s.players[0].hand[0] }).state!);
+    const insect = s.battlefield.find((id) => s.objects[id].def === 'token-insect-g');
+    expect(insect).toBeDefined();
+    expect(chars(s, s.objects[insect!]).colors).toEqual(['G']);
   });
 });

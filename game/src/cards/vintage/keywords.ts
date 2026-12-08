@@ -1,10 +1,10 @@
 // Vintage cube cards built on storm, cascade, escape, dash and ninjutsu (engine: castKeywordTriggers,
 // graveyardCost and the dash resolution step in engine.ts; ninjutsu is a hand ability defined here).
-import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
+import type { ActivatedDef, CardDef, Ctx, StaticDef, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, draw, firstObj, gainLife, makeTokens, mayPlayFromExile, sacrifice } from '../../engine/effects';
 import { register } from '../../engine/registry';
 import { exists, log, moveObject, nameOf, on as onEv } from '../../engine/state';
-import type { GameEvent, GameState, ObjId, PlayerId } from '../../engine/types';
+import type { GameEvent, GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import { etb, hasType, mill, srcSnap, TT } from '../lib';
 import { T } from '../../engine/effects';
 import { vintageCard } from './index';
@@ -12,6 +12,28 @@ import { vintageCard } from './index';
 const unblockedAttackers = (s: GameState, p: PlayerId): ObjId[] =>
   !s.combat || !['declareBlockers', 'firstStrikeDamage', 'combatDamage'].includes(s.step) ? []
     : s.combat.attackers.filter((id) => !s.combat!.blocked.includes(id) && s.objects[id]?.controller === p && exists(s, id, 'battlefield'));
+
+/** Is this permanent bestowed (an Aura attached to a creature) right now? */
+export const isBestowed = (o: GameObject | undefined): boolean => !!o?.memory?.bestowed && o.attachedTo !== null && o.attachedTo !== undefined;
+
+/**
+ * Bestow {cost}: it may be cast for its bestow cost as an Aura with enchant creature. While attached it's an
+ * Aura enchantment, not a creature; when it becomes unattached it's a creature again (the engine handles the
+ * resolution and unattaching: altCosts `bestow`). `enchanted` are its "Enchanted creature ..." statics, which
+ * apply only while it's bestowed.
+ */
+export function bestow(cost: string, enchanted: StaticDef[]): Pick<CardDef, 'altCosts' | 'spell' | 'statics'> {
+  return {
+    altCosts: [{ name: 'bestow', cost, condition: () => true, bestow: true }],
+    spell: { targetsFor: (extra) => (extra.alt === 'bestow' ? [T.creature('Enchant creature')] : []) },
+    statics: [
+      { text: "While it's bestowed, it's an Aura enchantment with enchant creature, not a creature.", layer: 4,
+        affects: (_s, self, o) => self.id === o.id && isBestowed(o),
+        apply: (c) => { c.types = c.types.filter((t) => t !== 'Creature'); c.subtypes = ['Aura']; } },
+      ...enchanted.map((st): StaticDef => ({ ...st, affects: (s, self, o) => isBestowed(self) && self.attachedTo === o.id && st.affects(s, self, o) })),
+    ],
+  };
+}
 
 /**
  * Plot {cost}: a special action from your hand, any time you could cast a sorcery: pay the cost and exile the

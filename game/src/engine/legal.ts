@@ -119,7 +119,10 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;
         const phyrexianSymbols = parseCost(adventure ? def.adventure!.cost : altDef ? altDef.cost : def.cost).phyrexian?.length ?? 0;
         const phyrexian = phyrexianSymbols && r() < 0.5 ? 1 + Math.floor(r() * phyrexianSymbols) : undefined;
-        actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
+        // Bestow targets a creature only when cast for its bestow cost (extra random draws only then, so other cards' games don't change).
+        const targets = altDef?.bestow ? randomTargets(s, def.spell?.targetsFor?.({ alt: altDef.name }) ?? [], p, id, r) : t;
+        if (!targets) continue;
+        actions.push({ type: 'cast', card: id, targets, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
       }
       const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
       for (const id of sources) {

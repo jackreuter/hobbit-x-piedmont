@@ -291,6 +291,12 @@ export interface CardDef {
     evoke?: boolean;
     /** Dash: it gains haste and returns to its owner's hand at the beginning of the next end step. */
     dash?: boolean;
+    /**
+     * Bestow: cast as an Aura targeting a creature (the card's own statics make it an Aura while bestowed, see
+     * bestow() in cards/vintage/keywords.ts). If the target is illegal it resolves as a creature instead of
+     * fizzling, and when it becomes unattached it stays on the battlefield as a creature.
+     */
+    bestow?: boolean;
   }[];
   /** Storied: grants an enduring story once you control three or more artifacts, legendaries and/or Sagas. */
   storied?: boolean;
