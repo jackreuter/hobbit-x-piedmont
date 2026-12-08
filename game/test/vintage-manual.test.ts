@@ -7,7 +7,7 @@ import { menuFor } from '../src/client/logic';
 import { activate, cast, inZone, on, settle } from './cardkit';
 import { act, find, scenario } from './helpers';
 
-const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'ulg-80', LOTUS = 'lea-232', VAULT = 'bro-238', SOL_RING = 'lea-269', RUMBLE = 'mh3-161';
+const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'ulg-80', LOTUS = 'lea-232', VAULT = 'bro-238', SOL_RING = 'lea-269', RUMBLE = 'otj-224';
 
 describe('manual vintage cards', () => {
   it('are flagged manual and keep their printed stats', () => {
@@ -30,7 +30,7 @@ describe('manual vintage cards', () => {
     expect(on(s, 0, WELDER)).toBeDefined();
   });
   it('a manual sorcery resolves doing nothing, leaving its text to the players', () => {
-    let s = scenario({ p0: { battlefield: ['basic-forest', 'basic-forest'], hand: [RUMBLE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
+    let s = scenario({ p0: { battlefield: ['basic-swamp', 'basic-forest'], hand: [RUMBLE] }, p1: { hand: ['basic-plains', 'basic-plains'] } });
     s = settle(cast(s, 0, RUMBLE)); // no targets: choosing them is part of doing its text by hand
     expect(inZone(s, 0, 'graveyard', RUMBLE)).toBe(true);
     expect(s.players[1].hand).toHaveLength(2);

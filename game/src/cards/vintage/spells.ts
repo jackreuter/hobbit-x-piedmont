@@ -37,13 +37,13 @@ function counterTo(c: Ctx, where: 'top' | 'hand' | 'exile'): void {
 /** "Counter target spell unless its controller pays {n}. If countered this way, exile it." */
 function counterUnlessPaysExile(c: Ctx, n: number): void {
   const id = firstObj(c);
-  if (id === undefined) return;
+  if (id === undefined || !c.s.objects[id]) return;
+  const { owner, def } = obj(c.s, id);
   counterUnlessPays(c, n);
-  const owner = obj(c.s, id).owner;
   if (stackItemFor(c.s, id)) return; // paid
   const gy = c.s.players[owner].graveyard;
   const last = gy[gy.length - 1];
-  if (last !== undefined && c.s.objects[last].def === obj(c.s, id).def) moveObject(c.s, last, 'exile');
+  if (last !== undefined && c.s.objects[last].def === def) moveObject(c.s, last, 'exile');
 }
 
 /** Reveal a player's hand; the caster picks a card matching `pred` to discard. */
