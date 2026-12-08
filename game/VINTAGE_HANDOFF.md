@@ -29,7 +29,7 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 
 ## Where things stand (2026-12-08, end of day)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **525 automated, 13 partial, 2 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **530 automated, 8 partial, 2 manual** of 540.
 
 - **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
 - **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
@@ -37,14 +37,13 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
   left alone (Urza, Lord Protector isn't in the cube); Time Vault's skip prompt at the previous cleanup is OK for now;
   Chain of Smog must support copying it on yourself many times (with Witherbloom Apprentice) — it does, and
   magecraft now triggers on copies.
-- **Partial (13):** each has a `partial:` note. What's left:
-  - Targeting abilities on the stack (Tishana's Tidebinder, Redirect Lightning, Ertai's ability mode): they choose
-    the ability as they resolve. Real ability targets need a new `Target` kind (client, bots, targetLegal).
+- **Partial (8):** each has a `partial:` note. What's left:
   - Tamiyo, Collector of Tales: discard/sacrifice effects are spread over ~44 call sites with no shared helper
     that knows the source's controller; centralise those first.
-  - Yawgmoth's Will, Aang, Arena of Glory's haste rider, Collective Brutality's escalate timing, "prepare" copies
-    (Carnivorous Cultivator, Emeritus of Abundance), Wizard's Rockets X >= 3, Booster Tutor (a design choice),
-    The Mightstone and Weakstone (accepted).
+  - Aang (airbend/waterbend), Arena of Glory's haste rider (needs "mana spent from this source" tracking), the
+    "prepare" copies (Carnivorous Cultivator, Emeritus of Abundance: cast as a spell copy), Wizard's Rockets X >= 3
+    (needs a 3+ mana "any combination" picker), Booster Tutor (a design choice), The Mightstone and Weakstone
+    (accepted: no meld partner in the cube).
 - General pieces added today (look here before writing something new):
   - Batch 10: Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via `ActivatedDef.special`: a special
     action that skips the stack); bestow (`bestow()`, altCosts `bestow`; a bestowed spell is an Aura spell on the
@@ -73,6 +72,12 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
     (`companion:<key>` deck entries, the 'companion' zone, COMPANION_ABILITY, companion() conditions, deck-editor
     picker, a "Companion" chip by your name); **day/night** (`dayNight`, `setDayNight`, daybound/nightbound);
     `chooseNewTargets()`; Channel's `channel` action (a "1 life → {C}" button); Etali casts its spells as it resolves.
+  - **Abilities on the stack can be targeted:** each activated/triggered ability on the stack has a stand-in object
+    (`StackItem.abilityObj`, zone 'stack', `memory.abilityOf`; `pushAbility`/`dropStandIn`/`abilityItemFor`);
+    `TargetSpec.abilities`, `TT.ability`, `TT.spellOrAbility`; `TT.spell` refuses stand-ins; `targeted` events
+    leave them out; the client highlights/clicks them on the stack (Tidebinder, Redirect Lightning, Ertai).
+  - Yawgmoth's Will (`turnFlags yawgWill:<p>`: `graveyardCost()` and a moveObject replacement); escalate as a
+    cast-time cost (`Ctx.mode` for `castingCost`, `canPayCastingCost(..., mode)`, checked only before paying).
 - **Bugs found and fixed today:** Skyclave Apparition returned the exiled card when it left (it used
   `exileUntilLeaves`; the engine returns `memory.held` cards automatically, so use another key for permanent
   exiles). Necromancy couldn't be cast at instant speed (a nonexistent `flash` field; use `flashIf`).
