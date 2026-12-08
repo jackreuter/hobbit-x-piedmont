@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { chars } from '../src/engine/state';
+import { getDef } from '../src/engine/registry';
 import { draw } from '../src/engine/effects';
 import type { GameState } from '../src/engine/types';
 import { activate, cast, count, inZone, on, player, pt, settle, tgt } from './cardkit';
@@ -117,3 +118,16 @@ describe('vintage misc cards', () => {
   });
 });
 void (null as unknown as GameState);
+
+describe('vintage modal spells', () => {
+  it("Kolaghan's Command offers each pair of modes", () => {
+    expect(getDef('dtk-224').spell?.modes).toHaveLength(6);
+    expect(getDef('c15-26').spell?.modes).toHaveLength(10);
+  });
+  it('Fiery Confluence can deal 6 to the opponent', () => {
+    let s = scenario({ p0: { battlefield: ['basic-mountain', 'basic-mountain', 'basic-mountain', 'basic-mountain'], hand: ['c15-26'] } });
+    const mode = getDef('c15-26').spell!.modes!.findIndex((m) => m.text === '2 damage to each opponent + 2 damage to each opponent + 2 damage to each opponent');
+    s = settle(cast(s, 0, 'c15-26', { mode }));
+    expect(s.players[1].life).toBe(14);
+  });
+});

@@ -34,6 +34,8 @@ import './vintage/initiative';
 import './vintage/keywords';
 import './vintage/equipment';
 import './vintage/misc';
+import './vintage/creatures2';
+import './vintage/modal';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

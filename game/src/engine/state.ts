@@ -261,6 +261,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
   // Detained (Inaction Injunction): can't attack or block until its controller's next turn.
   if (o.memory?.detainedBy !== undefined || Number(o.memory?.detainedUntil ?? -1) >= s.turn) { c.cantAttack = true; c.cantBlock = true; }
   if (o.memory?.cantBlockTurn === s.turn) c.cantBlock = true; // Aragorn, King of Gondor
+  if (o.memory?.cantBeBlockedTurn === s.turn) c.cantBeBlocked = true; // Creeping Tar Pit
   return c;
 }
 

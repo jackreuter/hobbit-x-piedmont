@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 309 | 44 | 187 |
-| All | 1037 | 806 | 44 | 187 |
+| Vintage (Vintage 6 Man Cube) | 540 | 315 | 50 | 175 |
+| All | 1037 | 812 | 50 | 175 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Abhorrent Oculus | `pdsk-42p` | manual | Vintage |  |
 | Abrade | `hou-83` | automated | Vintage |  |
 | Abrupt Decay | `rtr-141` | automated | Vintage |  |
-| Adeline, Resplendent Cathar | `mid-1` | manual | Vintage |  |
+| Adeline, Resplendent Cathar | `mid-1` | automated | Vintage |  |
 | Advantageous Proclamation | `cns-1` | manual | Vintage |  |
 | Adventurous Impulse | `iko-142` | automated | Hobbit |  |
 | Aether Spellbomb | `mrd-141` | automated | Vintage |  |
@@ -104,7 +104,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Blood Crypt | `dis-171` | automated | Vintage |  |
 | Bloodbraid Challenger | `m3c-122` | automated | Vintage |  |
 | Bloodstained Mire | `ons-313` | automated | Vintage |  |
-| Bloodtithe Harvester | `vow-232` | manual | Vintage |  |
+| Bloodtithe Harvester | `vow-232` | automated | Vintage |  |
 | Blooming Marsh | `kld-243` | automated | Vintage |  |
 | Blossom Prancer | `neo-175` | automated | Hobbit |  |
 | Bofur, Reliable Guardian | `hob-6` | automated | Hobbit |  |
@@ -191,7 +191,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Court of Garenbrig | `woc-25` | automated | Vintage |  |
 | Coveted Jewel | `c18-54` | partial | Vintage | When an opponent's unblocked attackers hit you, they draw three and gain control of it: do that by hand. |
 | Crabomination | `mh3-85` | manual | Vintage |  |
-| Creeping Tar Pit | `wwk-134` | partial | Vintage | "Can't be blocked this turn" is by hand. |
+| Creeping Tar Pit | `wwk-134` | automated | Vintage |  |
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
 | Crumbling Necropolis | `msc-237` | automated | Hobbit |  |
 | Crushing Vines | `cmr-221` | automated | Hobbit |  |
@@ -240,7 +240,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Dori, Bearer of Friends | `hob-94` | automated | Hobbit |  |
 | Down in the Valley | `hob-124` | automated | Hobbit |  |
 | Down, Down to Goblin-town | `hob-65` | automated | Hobbit |  |
-| Dragon's Rage Channeler | `mh2-121` | manual | Vintage |  |
+| Dragon's Rage Channeler | `mh2-121` | partial | Vintage | With delirium it must attack each combat: do that by hand. |
 | Dragonback Lancer | `tdm-9` | automated | Hobbit |  |
 | Drana's Emissary | `bfz-210` | automated | Hobbit |  |
 | Dreaded Bat-Cloud | `hob-66` | automated | Hobbit |  |
@@ -314,16 +314,16 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Fatal Push | `aer-57` | automated | Vintage |  |
 | Fateful Discovery | `hob-40` | automated | Hobbit |  |
 | Fateful End | `thb-133` | automated | Hobbit |  |
-| Fear of Missing Out | `dsk-136` | manual | Vintage |  |
+| Fear of Missing Out | `dsk-136` | partial | Vintage | The delirium extra combat is by hand. |
 | Fearsome Goblin Pair | `hob-156` | automated | Hobbit |  |
 | Fell Beast of Mordor | `ltc-513` | automated | Hobbit |  |
 | Fell Beast's Shriek | `ltc-508` | automated | Hobbit |  |
 | Fertilid | `moc-296` | automated | Hobbit |  |
 | Feywild Caretaker | `clb-69` | automated | Vintage |  |
-| Fiery Confluence | `c15-26` | manual | Vintage |  |
+| Fiery Confluence | `c15-26` | automated | Vintage |  |
 | Fiery Islet | `mh1-238` | automated | Vintage |  |
-| Figure of Destiny | `eve-139` | manual | Vintage |  |
-| Figure of Fable | `ecl-372` | manual | Vintage |  |
+| Figure of Destiny | `eve-139` | partial | Vintage | Its creature types (Kithkin Spirit Warrior Avatar) are not added. |
+| Figure of Fable | `ecl-372` | partial | Vintage | Its creature types are not added, and protection from opponents at the last stage is by hand. |
 | Fíli the Pathfinder | `hob-14` | automated | Hobbit |  |
 | Final Vengeance | `dsk-99` | automated | Hobbit |  |
 | Fire Covenant | `ice-289` | manual | Vintage |  |
@@ -430,7 +430,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Headliner Scarlett | `clu-4` | manual | Vintage |  |
 | Hedge Maze | `mkm-262` | automated | Vintage |  |
 | Heroes' Reunion | `rtr-168` | automated | Hobbit |  |
-| Hexdrinker | `mh1-168` | manual | Vintage |  |
+| Hexdrinker | `mh1-168` | partial | Vintage | Protection from instants (level 3) and from everything (level 8) is by hand. |
 | Highspire Bell-Ringer | `tdm-47` | automated | Hobbit |  |
 | Hobbit Hole | `hob-184` | automated | Hobbit |  |
 | Horizon Canopy | `fut-177` | automated | Vintage |  |
@@ -489,7 +489,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Kíli the Resourceful | `hob-17` | automated | Hobbit |  |
 | Knights of Dol Amroth | `hoc-178` | automated | Hobbit |  |
 | Knockout Maneuver | `tdm-147` | automated | Hobbit |  |
-| Kolaghan's Command | `dtk-224` | manual | Vintage |  |
+| Kolaghan's Command | `dtk-224` | automated | Vintage |  |
 | Koth of the Homestead | `fra-199` | automated | Hobbit |  |
 | Kotose, the Silent Spider | `neo-228` | automated | Hobbit |  |
 | Kraven, Proud Predator | `spm-132` | automated | Hobbit |  |
@@ -604,7 +604,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Murky Sewer | `dsk-263` | automated | Hobbit |  |
 | My Precious | `hob-176` | automated | Hobbit |  |
 | Myr Retriever | `2xm-277` | automated | Hobbit |  |
-| Mystic Confluence | `c15-14` | manual | Vintage |  |
+| Mystic Confluence | `c15-14` | automated | Vintage |  |
 | Mystic Monastery | `trc-543` | automated | Hobbit |  |
 | Mystical Tutor | `mir-80` | automated | Vintage |  |
 | Nadu, Winged Wisdom | `mh3-193` | manual | Vintage |  |
@@ -693,7 +693,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Quantum Riddler | `eoe-72` | partial | Vintage | Drawing one extra while you have one or fewer cards in hand is by hand. Warp isn't offered. |
 | Quarrel | `hob-135` | automated | Hobbit |  |
 | Quest for the Goblin Lord | `wwk-86` | automated | Hobbit |  |
-| Questing Beast | `eld-171` | manual | Vintage |  |
+| Questing Beast | `eld-171` | partial | Vintage | Combat damage from your creatures can't be prevented: nothing in the cube prevents it yet. |
 | Quickbeam, Upstart Ent | `ltr-183` | automated | Hobbit |  |
 | Radha, Heir to Keld | `dmr-196` | automated | Hobbit |  |
 | Raffine's Tower | `snc-254` | automated | Vintage |  |
@@ -763,7 +763,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Seasoned Pyromancer | `mh1-145` | partial | Vintage | Its graveyard ability ({3}{R}{R}, exile it: two 1/1 Elementals) is by hand. |
 | Seat of the Synod | `mrd-283` | automated | Vintage |  |
 | Securitron Squadron | `pip-23` | manual | Vintage |  |
-| Sedgemoor Witch | `stx-306` | manual | Vintage |  |
+| Sedgemoor Witch | `stx-306` | partial | Vintage | Ward—Pay 3 life is by hand. |
 | Seeker of Insight | `akh-69` | automated | Hobbit |  |
 | Selesnya Guildgate | `fdn-694` | automated | Hobbit |  |
 | Selfless Police Captain | `msc-774` | automated | Hobbit |  |

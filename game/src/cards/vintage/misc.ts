@@ -71,7 +71,7 @@ const bauble = (text: string, look: (c: Ctx, p: PlayerId) => void): ActivatedDef
 });
 
 /** A manland: "{cost}: Until end of turn, this land becomes a P/T creature ... It's still a land." */
-const manland = (cost: string, power: number, toughness: number, keywords: string[], text: string): ActivatedDef => ({
+const manland = (cost: string, power: number, toughness: number, keywords: string[], text: string, unblockable = false): ActivatedDef => ({
   text, cost: { mana: cost },
   resolve: (c) => {
     if (!exists(c.s, c.sourceId, 'battlefield')) return;
@@ -79,6 +79,7 @@ const manland = (cost: string, power: number, toughness: number, keywords: strin
     c.s.effects.push({ id: c.s.nextId++, kind: 'types', objs, addTypes: ['Creature'], until: 'eot', timestamp: c.s.timestamp++ });
     c.s.effects.push({ id: c.s.nextId++, kind: 'basept', objs, power, toughness, until: 'eot', timestamp: c.s.timestamp++ });
     if (keywords.length) c.s.effects.push({ id: c.s.nextId++, kind: 'keywords', objs, keywords: keywords as never, until: 'eot', timestamp: c.s.timestamp++ });
+    if (unblockable) { const o = c.s.objects[c.sourceId]; o.memory = { ...(o.memory ?? {}), cantBeBlockedTurn: c.s.turn }; }
   },
 });
 
@@ -181,8 +182,7 @@ export const MISC: CardDef[] = [
   }),
   vintageCard('wwk-134', { // Creeping Tar Pit
     entersTapped: true,
-    partial: '"Can\'t be blocked this turn" is by hand.',
-    activated: [manland('{1}{U}{B}', 3, 2, [], '{1}{U}{B}: Until end of turn, this land becomes a 3/2 blue and black Elemental creature. It’s still a land. It can’t be blocked this turn.')],
+    activated: [manland('{1}{U}{B}', 3, 2, [], '{1}{U}{B}: Until end of turn, this land becomes a 3/2 blue and black Elemental creature. It’s still a land. It can’t be blocked this turn.', true)],
   }),
   vintageCard('c17-37', { // Fractured Identity
     spell: { targets: [nonland()], resolve: (c) => {
