@@ -3,7 +3,8 @@ import '../src/cards';
 import { DECKS, unbuilt, withBasics } from '../src/decks';
 import { newGame } from '../src/engine/engine';
 import { randomStep } from '../src/engine/legal';
-import { allDefs } from '../src/engine/registry';
+import { allDefs, getDef } from '../src/engine/registry';
+import { VINTAGE_KEYS } from '../src/cards/vintage';
 import type { GameState } from '../src/engine/types';
 
 function mulberry(seed: number) {
@@ -136,6 +137,37 @@ describe('fuzz: planeswalkers', () => {
           checkInvariants(s);
         } catch (e) {
           throw new Error(`walker game ${g} step ${i}: ${(e as Error).message}\n${s.log.slice(-15).join('\n')}`);
+        }
+      }
+      if (s.over) finished++;
+    }
+    expect(finished).toBeGreaterThan(GAMES * 0.5);
+  });
+});
+
+describe('fuzz: vintage cube', () => {
+  it('bots play games with random vintage cube decks without crashing', () => {
+    const r0 = mulberry(1993);
+    const ready = [...new Set(VINTAGE_KEYS)].filter((k) => !getDef(k).manual);
+    const spells = ready.filter((k) => !getDef(k).types.includes('Land'));
+    const lands = ready.filter((k) => getDef(k).types.includes('Land'));
+    let finished = 0;
+    const GAMES = 10;
+    for (let g = 0; g < GAMES; g++) {
+      const deck = (): string[] => {
+        const ss = [...spells].sort(() => r0() - 0.5).slice(0, 26);
+        const ls = [...lands].sort(() => r0() - 0.5).slice(0, 6);
+        return withBasics([...ss, ...ls]);
+      };
+      const decks: [string[], string[]] = [deck(), deck()];
+      const r = mulberry(5000 + g);
+      let s = newGame({ decks, seed: 5000 + g });
+      for (let i = 0; i < 6000 && !s.over; i++) {
+        try {
+          s = randomStep(s, r, 0.3);
+          checkInvariants(s);
+        } catch (e) {
+          throw new Error(`vintage game ${g} step ${i}: ${(e as Error).message}\n${s.log.slice(-15).join('\n')}`);
         }
       }
       if (s.over) finished++;
