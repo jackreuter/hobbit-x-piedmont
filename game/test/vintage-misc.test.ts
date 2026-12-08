@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { chars } from '../src/engine/state';
+import { draw } from '../src/engine/effects';
 import type { GameState } from '../src/engine/types';
 import { activate, cast, count, inZone, on, player, pt, settle, tgt } from './cardkit';
 import { act, passUntil, scenario } from './helpers';
@@ -77,6 +78,19 @@ describe('vintage misc cards', () => {
     for (let i = 0; i < 40 && !(s.active === 0 && s.turn > 3 && s.step === 'main1'); i++) s = settle(passUntil(s, (x) => x.active === 0 && x.turn > 3 && x.step === 'main1', 200, true));
     expect(s.objects[on(s, 0, 'lea-259')].tapped).toBe(true);
     expect(s.players[0].life).toBe(19);
+  });
+  it('Orcish Bowmasters punishes extra draws', () => {
+    let s = scenario({ p0: { battlefield: [SWAMP, SWAMP], hand: ['ltr-103'] }, p1: { library: Array(10).fill(PLAINS) } });
+    s = settle(cast(s, 0, 'ltr-103'));
+    draw(s, 1, 2);
+    s = settle(s);
+    expect(s.objects[on(s, 0, 'token-army')].counters['+1/+1']).toBe(3);
+  });
+  it('Sunfall exiles every creature and leaves a big Phyrexian', () => {
+    let s = scenario({ p0: { battlefield: [PLAINS, PLAINS, PLAINS, PLAINS, PLAINS], hand: ['mom-40'] }, p1: { battlefield: [BEAR, BEAR] } });
+    s = settle(cast(s, 0, 'mom-40'));
+    expect(count(s, 1, BEAR)).toBe(0);
+    expect(pt(s, on(s, 0, 'token-incubator-phyrexian'))).toEqual([2, 2]);
   });
 });
 void (null as unknown as GameState);

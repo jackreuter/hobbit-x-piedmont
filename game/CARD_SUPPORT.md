@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 304 | 40 | 196 |
-| All | 1037 | 801 | 40 | 196 |
+| Vintage (Vintage 6 Man Cube) | 540 | 306 | 41 | 193 |
+| All | 1037 | 803 | 41 | 193 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -642,7 +642,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Omen of the Sun | `cmm-831` | automated | Hobbit |  |
 | Omnath, Locus of Creation | `znr-232` | manual | Vintage |  |
 | Once Upon a Time | `eld-169` | partial | Vintage | Casting it for free as your first spell of the game is by hand. |
-| Orcish Bowmasters | `ltr-103` | manual | Vintage |  |
+| Orcish Bowmasters | `ltr-103` | automated | Vintage |  |
 | Orcish Lumberjack | `ice-210` | manual | Vintage |  |
 | Orcish Medicine | `ltr-104` | automated | Hobbit |  |
 | Orcrist, Goblin-cleaver | `hob-177` | automated | Hobbit |  |
@@ -807,7 +807,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Smaug, Wicked Worm | `hob-164` | automated | Hobbit |  |
 | Smaug's Fury | `hob-111` | automated | Hobbit |  |
 | Smite the Deathless | `hoc-202` | automated | Hobbit |  |
-| Smuggler's Copter | `kld-235` | manual | Vintage |  |
+| Smuggler's Copter | `kld-235` | automated | Vintage |  |
 | Snapcaster Mage | `isd-78` | automated | Vintage |  |
 | Sneak Attack | `usg-218` | automated | Vintage |  |
 | Snowslope Hunter | `hob-112` | automated | Hobbit |  |
@@ -860,7 +860,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Subtlety | `mh2-67` | automated | Vintage |  |
 | Sunbaked Canyon | `mh1-247` | automated | Vintage |  |
 | Sundering Growth | `c19-203` | automated | Hobbit |  |
-| Sunfall | `mom-40` | manual | Vintage |  |
+| Sunfall | `mom-40` | partial | Vintage | Incubate makes the Phyrexian creature at once (the Incubator and its {2} transform are skipped). |
 | Sunken Ruins | `fic-430` | automated | Vintage |  |
 | Super Shredder | `tmt-83` | automated | Vintage |  |
 | Suplex | `fin-164` | automated | Vintage |  |

@@ -1,6 +1,6 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
+import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, makeTokens, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -66,6 +66,11 @@ const manland = (cost: string, power: number, toughness: number, keywords: strin
     if (keywords.length) c.s.effects.push({ id: c.s.nextId++, kind: 'keywords', objs, keywords: keywords as never, until: 'eot', timestamp: c.s.timestamp++ });
   },
 });
+
+export const MISC_TOKENS: CardDef[] = [
+  // Incubate's Incubator, simplified: it's already the 0/0 Phyrexian artifact creature (transforming isn't modelled).
+  { key: 'token-incubator-phyrexian', name: 'Phyrexian Token', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Phyrexian'], power: 0, toughness: 0 },
+];
 
 export const MISC: CardDef[] = [
   vintageCard('lea-98', { spell: { resolve: (c) => addMana(c.s, c.controller, 'B', 3) } }), // Dark Ritual
@@ -301,6 +306,42 @@ export const MISC: CardDef[] = [
     } },
   }),
 
+  vintageCard('ltr-103', { // Orcish Bowmasters
+    triggers: [
+      etb('When this creature enters, it deals 1 damage to any target. Then amass Orcs 1.', (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 1); amass(c, 'Orc', 1); }, { targets: [TT.any()] }),
+      {
+        text: 'Whenever an opponent draws a card except the first one they draw in each of their draw steps, this creature deals 1 damage to any target. Then amass Orcs 1.',
+        on: (s, e, self) => {
+          if (e.kind !== 'draw' || e.player === self.controller) return false;
+          if (s.step !== 'draw' || s.active !== e.player) return true;
+          return s.turnLog.filter((x) => x.kind === 'draw' && x.player === e.player).length > 1;
+        },
+        targets: [TT.any()],
+        resolve: (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 1); amass(c, 'Orc', 1); },
+      },
+    ],
+  }),
+  vintageCard('kld-235', { // Smuggler's Copter
+    activated: [{ text: 'Crew 1', cost: { tapPower: 1 }, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'types', objs: [c.sourceId], addTypes: ['Creature'], until: 'eot', timestamp: c.s.timestamp++ }); } }],
+    triggers: [{
+      text: 'Whenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.',
+      optional: 'Draw a card, then discard a card?',
+      on: (_s, e, self) => (e.kind === 'attacks' && e.attacker === self.id) || (e.kind === 'blocked' && e.blockers.includes(self.id)),
+      resolve: (c) => { draw(c.s, c.controller, 1); discardN(c, c.controller, 1); },
+    }],
+  }),
+  vintageCard('mom-40', { // Sunfall
+    partial: 'Incubate makes the Phyrexian creature at once (the Incubator and its {2} transform are skipped).',
+    spell: { resolve: (c) => {
+      const ids = c.s.battlefield.filter((id) => isCreatureObj(c.s, c.s.objects[id]));
+      for (const id of ids) moveObject(c.s, id, 'exile');
+      const n = ids.length;
+      log(c.s, `Sunfall exiles ${n} creature${n === 1 ? '' : 's'} and incubates ${n}`);
+      const [t] = makeTokens(c.s, 'token-incubator-phyrexian', c.controller);
+      if (t !== undefined && n) addCounters(c.s, t, '+1/+1', n);
+    } },
+  }),
+
 ];
 
-register(...MISC);
+register(...MISC_TOKENS, ...MISC);
