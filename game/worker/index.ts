@@ -13,13 +13,22 @@ import { redact } from '../src/engine/view';
 import { runAutoPass, type AutoPass } from '../src/client/autopass';
 import { botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
 import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
+import type { DraftLobbyEntry } from '../src/draft';
+import { DeckStore } from './deck-store';
+import { DraftRoom } from './draft-room';
+
+export { DeckStore, DraftRoom };
 
 /** How long the bot waits before each move it makes (passes happen at once). */
 const BOT_DELAY_MS = 800;
 
-interface Env {
+export interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  /** One draft table each (vintage cube). */
+  DRAFTS: DurableObjectNamespace<DraftRoom>;
+  /** Saved decks (one store, named "main"). */
+  DECKS: DurableObjectNamespace<DeckStore>;
   ASSETS: Fetcher;
   /** Game records for training bots (one gzipped JSON file per game). Optional: without it nothing is logged. */
   GAME_LOGS?: R2Bucket;
@@ -147,10 +156,18 @@ const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyE
 
 /** A bot's seat: a preset deck (with its sideboard as pool), already confirmed. */
 function botSeat(body: unknown): { error: string } | { seat: Seated; policy: string } {
-  const b = body as { deckKey?: unknown; policy?: unknown } | null;
+  const b = body as { deckKey?: unknown; policy?: unknown; deck?: unknown; deckName?: unknown } | null;
+  const policy = typeof b?.policy === 'string' && Object.hasOwn(POLICIES, b.policy) ? b.policy : getPolicy(undefined).id;
+  // A saved deck (vintage cube): the client sends its cards.
+  if (Array.isArray(b?.deck)) {
+    const deck = b.deck as unknown[];
+    if (deck.length < 30 || deck.length > 80) return { error: 'the bot\'s deck must have 30-80 cards' };
+    if (deck.some(k => typeof k !== 'string' || !hasDef(k) || getDef(k).token)) return { error: 'the bot\'s deck has unknown cards' };
+    const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Saved deck';
+    return { policy, seat: { name: `${POLICIES[policy].label} bot`, deckName, deck: deck as string[], pool: [...deck as string[]], ready: true } };
+  }
   const key = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? b.deckKey : null;
   if (!key) return { error: 'choose a deck for the bot' };
-  const policy = typeof b?.policy === 'string' && Object.hasOwn(POLICIES, b.policy) ? b.policy : getPolicy(undefined).id;
   const preset = DECKS[key];
   const deck = withBasics(preset.cards);
   if (deck.some(k => !hasDef(k) || getDef(k).token)) return { error: 'that deck has cards the game cannot play yet' };
@@ -686,6 +703,24 @@ export class Lobby extends DurableObject<Env> {
       await this.ctx.storage.put('backfilled', new Date().toISOString());
       return json({ games: ids.length, logged });
     }
+    if (url.pathname === '/put-draft' && req.method === 'POST') {
+      const e = (await req.json()) as DraftLobbyEntry;
+      await this.ctx.storage.put(`d:${e.id}`, e);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/remove-draft' && req.method === 'POST') {
+      const { id } = await req.json() as { id: string };
+      await this.ctx.storage.delete(`d:${id}`);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/drafts') {
+      // Open and running tables, and finished ones from the last month (newest first).
+      const all = [...(await this.ctx.storage.list<DraftLobbyEntry>({ prefix: 'd:' })).values()];
+      const old = Date.now() - 30 * 24 * 3600 * 1000;
+      const stale = all.filter((e) => Date.parse(e.created) < old || (e.status === 'open' && Date.parse(e.created) < Date.now() - 2 * 24 * 3600 * 1000));
+      if (stale.length) await this.ctx.storage.delete(stale.map((e) => `d:${e.id}`).slice(0, 128));
+      return json({ drafts: all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created)) });
+    }
     if (url.pathname === '/put' && req.method === 'POST') {
       const e = (await req.json()) as LobbyEntry;
       await this.ctx.storage.put(`g:${e.id}`, e);
@@ -731,6 +766,51 @@ async function logsApi(req: Request, env: Env, url: URL): Promise<Response> {
   return json({ error: 'not found' }, 404);
 }
 
+/**
+ * Saved decks: GET /api/decks (all, without notes), GET /api/decks/<id>, POST /api/decks (new),
+ * POST /api/decks/<id> (replace), POST /api/decks/<id>/delete, POST /api/decks/<id>/restore.
+ */
+async function decksApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const store = env.DECKS.get(env.DECKS.idFromName('main'));
+  const parts = url.pathname.split('/').slice(3); // after /api/decks
+  if (!parts.length && req.method === 'GET') return store.fetch('https://decks/list');
+  if (!parts.length && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    return store.fetch('https://decks/put', { method: 'POST', body: JSON.stringify({ ...body, id: undefined }) });
+  }
+  const id = parts[0];
+  if (parts.length === 1 && req.method === 'GET') return store.fetch(`https://decks/get?id=${encodeURIComponent(id)}`);
+  if (parts.length === 1 && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    return store.fetch('https://decks/put', { method: 'POST', body: JSON.stringify({ ...body, id }) });
+  }
+  if (parts.length === 2 && req.method === 'POST' && (parts[1] === 'delete' || parts[1] === 'restore')) {
+    return store.fetch(`https://decks/${parts[1]}`, { method: 'POST', body: JSON.stringify({ id }) });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+/** Draft tables: POST /api/drafts (new), GET /api/drafts (list), POST /api/drafts/<id>/(join|seat|cancel), /ws. */
+async function draftsApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/drafts' && req.method === 'POST') {
+    const id = env.DRAFTS.newUniqueId();
+    const res = await env.DRAFTS.get(id).fetch('https://draft/init', { method: 'POST', body: await req.text() });
+    if (!res.ok) return res;
+    const { seat } = (await res.json()) as { seat: string };
+    return json({ id: id.toString(), seat });
+  }
+  if (url.pathname === '/api/drafts' && req.method === 'GET') {
+    return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/drafts');
+  }
+  const m = url.pathname.match(/^\/api\/drafts\/([0-9a-f]{64})\/(join|seat|cancel|ws)$/);
+  if (!m) return json({ error: 'not found' }, 404);
+  let room: DurableObjectStub<DraftRoom>;
+  try { room = env.DRAFTS.get(env.DRAFTS.idFromString(m[1])); } catch { return json({ error: 'no such draft' }, 404); }
+  if (m[2] === 'ws') return room.fetch(req);
+  if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+  return room.fetch(`https://draft/${m[2]}`, { method: 'POST', body: await req.text() });
+}
+
 const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
   try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
 };
@@ -746,6 +826,8 @@ export default {
       return json({ id: id.toString(), seat });
     }
     if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
+    if (url.pathname.startsWith('/api/decks')) return decksApi(req, env, url);
+    if (url.pathname.startsWith('/api/drafts')) return draftsApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
     }

@@ -9,6 +9,8 @@ Writes:
   A card the engine already knows by name (from the Hobbit cube) keeps its existing key, so its
   behaviour is shared; other cards are keyed by the printing CubeCobra lists ("{set}-{number}").
 - scripts/vintage-ids.txt: the keys that need Scryfall data in src/cards/data-vintage.json.
+- src/cubes/vintage-ratings.json: CubeCobra's Elo rating and color identity per card (draft bots and
+  suggested builds use them, see src/draft.ts).
 
 The cube changes on CubeCobra over time; rerun this to pick up the current list.
 """
@@ -25,12 +27,13 @@ cube = json.load(urllib.request.urlopen(req))
 known = {v['name']: k for k, v in json.loads((GAME / 'src/cards/data.json').read_text()).items()
          if not k.startswith(('basic-', 'token-', 'emblem-'))}
 
-cards, new_ids = [], []
+cards, new_ids, ratings = [], [], {}
 for c in cube['cards']['mainboard']:
     d = c['details']
     name = d['name']
     key = known.get(name) or f"{d['set']}-{d['collector_number']}".lower()
     cards.append({'name': name, 'key': key})
+    ratings[key] = {'elo': round(d.get('elo') or 1200), 'ci': ''.join(d.get('color_identity') or [])}
     if name not in known and key not in new_ids:
         new_ids.append(key)
 
@@ -41,6 +44,7 @@ out.write_text(json.dumps({
     'cubecobra': f'https://cubecobra.com/cube/list/{CUBE_ID}',
     'cards': cards,
 }, indent=1, ensure_ascii=False) + '\n')
+(GAME / 'src/cubes/vintage-ratings.json').write_text(json.dumps(ratings, separators=(',', ':')))
 (HERE / 'vintage-ids.txt').write_text(
     '# Vintage cube cards that need Scryfall data (written by scripts/vintage_cube.py).\n' + '\n'.join(new_ids) + '\n')
 print(f"{len(cards)} cards; {len(cards) - len(new_ids)} already known; {len(new_ids)} need data")

@@ -108,6 +108,26 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
 - Not yet: conspiracies are manual (Advantageous Proclamation), and so is Painter's Servant.
 - Status, conventions and next steps for this work: [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
 
+### Drafts, saved decks and the deck builder (vintage cube)
+
+The game client has pages beside the lobby (links at the top of each): **Draft** (`#drafts`), **Decks**
+(`#decks`) and **Build a deck** (`#build`).
+
+- **Draft tables** (`worker/draft-room.ts`, one `DraftRoom` Durable Object each; logic in `src/draft.ts`).
+  The host picks 2–8 seats and an optional pick timer; friends sit down from the Draft page; at the start,
+  bots fill the open seats. Three packs of 15 dealt from the cube, passed left/right/left. Picks are
+  asynchronous (each seat has a queue of packs). Bots pick by CubeCobra's Elo rating
+  (`src/cubes/vintage-ratings.json`, written by `scripts/vintage_cube.py`) plus a pull toward their colors.
+  A timed-out pick takes the bot's choice. At the end every seat's picks are saved as a deck: people's with an
+  empty main deck to build, bots' built by `suggestDeck` (23 spells, 17 lands).
+- **Saved decks** (`worker/deck-store.ts`, one `DeckStore` named "main"; types and checks in
+  `src/saved-decks.ts`). API: `GET/POST /api/decks`, `GET/POST /api/decks/<id>`, `POST /api/decks/<id>/delete`
+  (to a 30-day trash) and `/restore`. No accounts: like games, anyone can edit any deck.
+- **Pages** (`src/client/`): `draft-pages.tsx`, `deck-pages.tsx` (list and one deck: curve, colors, record,
+  copy as text, duplicate), `deck-builder.tsx` (pool or whole cube, filters, basics, suggest a build, paste
+  a list), sharing `card-views.tsx`, `site-api.ts` and `site.css`.
+- In the game lobby, saved decks appear in the deck pickers (`saved:<id>`), for you and for the computer.
+
 ## Playing against a bot
 
 In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes seat 2, already confirmed.

@@ -1,0 +1,72 @@
+// Saved decks (vintage cube), one store for the whole site: a Durable Object named "main".
+// Friends trust each other, like the game lobby: anyone can add, edit or delete a deck.
+// Deleted decks go to a trash (kept 30 days), so a slip can be undone by hand.
+import { DurableObject } from 'cloudflare:workers';
+import '../src/cards';
+import { cleanDeck, type DeckSummary, type SavedDeck } from '../src/saved-decks';
+import type { Env } from './index';
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+const ID = /^[a-z0-9-]{1,40}$/;
+
+export class DeckStore extends DurableObject<Env> {
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/list' && req.method === 'GET') {
+      const all = [...(await this.ctx.storage.list<SavedDeck>({ prefix: 'deck:' })).values()];
+      const list: DeckSummary[] = all.map(({ notes: _notes, ...rest }) => rest).sort((a, b) => b.updated.localeCompare(a.updated));
+      return json({ decks: list });
+    }
+    if (url.pathname === '/get' && req.method === 'GET') {
+      const id = url.searchParams.get('id') ?? '';
+      const d = ID.test(id) ? await this.ctx.storage.get<SavedDeck>(`deck:${id}`) : undefined;
+      return d ? json({ deck: d }) : json({ error: 'no such deck' }, 404);
+    }
+    if (url.pathname === '/put' && req.method === 'POST') {
+      const body = (await req.json().catch(() => null)) as (Partial<SavedDeck> & { id?: string }) | null;
+      const id = typeof body?.id === 'string' ? body.id : null;
+      const prev = id ? await this.ctx.storage.get<SavedDeck>(`deck:${id}`) : undefined;
+      if (id && !prev) return json({ error: 'no such deck' }, 404);
+      const d = cleanDeck(body, prev);
+      if ('error' in d) return json(d, 400);
+      await this.ctx.storage.put(`deck:${d.id}`, d);
+      return json({ deck: d });
+    }
+    if (url.pathname === '/delete' && req.method === 'POST') {
+      const { id } = ((await req.json().catch(() => ({}))) ?? {}) as { id?: string };
+      const d = typeof id === 'string' && ID.test(id) ? await this.ctx.storage.get<SavedDeck>(`deck:${id}`) : undefined;
+      if (!d) return json({ error: 'no such deck' }, 404);
+      await this.ctx.storage.put(`trash:${d.id}`, { ...d, deleted: new Date().toISOString() });
+      await this.ctx.storage.delete(`deck:${d.id}`);
+      await this.purgeTrash();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/restore' && req.method === 'POST') {
+      const { id } = ((await req.json().catch(() => ({}))) ?? {}) as { id?: string };
+      const d = typeof id === 'string' && ID.test(id) ? await this.ctx.storage.get<SavedDeck & { deleted?: string }>(`trash:${id}`) : undefined;
+      if (!d) return json({ error: 'not in the trash' }, 404);
+      const { deleted: _deleted, ...deck } = d;
+      await this.ctx.storage.put(`deck:${id}`, deck);
+      await this.ctx.storage.delete(`trash:${id}`);
+      return json({ deck });
+    }
+    if (url.pathname === '/save-many' && req.method === 'POST') {
+      // From a draft room when its draft ends: decks it built itself (already checked).
+      const { decks } = (await req.json()) as { decks: SavedDeck[] };
+      for (let i = 0; i < decks.length; i += 100) {
+        await this.ctx.storage.put(Object.fromEntries(decks.slice(i, i + 100).map((d) => [`deck:${d.id}`, d])));
+      }
+      return json({ ok: true });
+    }
+    return json({ error: 'not found' }, 404);
+  }
+
+  private async purgeTrash(): Promise<void> {
+    const old = Date.now() - 30 * 24 * 3600 * 1000;
+    const trash = await this.ctx.storage.list<{ deleted?: string }>({ prefix: 'trash:' });
+    const stale = [...trash].filter(([, d]) => Date.parse(d.deleted ?? '') < old).map(([k]) => k);
+    if (stale.length) await this.ctx.storage.delete(stale.slice(0, 128));
+  }
+}

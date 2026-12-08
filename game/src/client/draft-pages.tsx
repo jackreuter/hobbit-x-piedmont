@@ -1,0 +1,257 @@
+// Drafting the vintage cube: #drafts lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { DraftLobbyEntry } from '../draft';
+import { MAX_SEATS, MIN_SEATS } from '../draft';
+import { getDef } from '../engine/registry';
+import { CardColumns, CardImg, CardPreview, ColorPips, columnsOf, poolColors, SiteNav, type GroupBy } from './card-views';
+import {
+  cancelDraftTable, createDraftTable, DraftConnection, draftSeatLink, joinDraftTable, listDrafts, rememberDraftSeat, savedDraftSeats,
+} from './site-api';
+import './site.css';
+
+const TIMERS = [0, 30, 45, 60, 90, 120];
+const ME_KEY = 'hobbit-me';
+const me = () => { try { return localStorage.getItem(ME_KEY) ?? ''; } catch { return ''; } };
+const setMe = (n: string) => { try { localStorage.setItem(ME_KEY, n); } catch { /* private */ } };
+const go = (id: string, token: string) => { rememberDraftSeat(id, token); location.hash = `draft=${id}&s=${token}`; };
+const STATUS = { open: 'Waiting to start', drafting: 'Drafting', done: 'Finished' } as const;
+
+export function DraftsPage() {
+  const [drafts, setDrafts] = useState<DraftLobbyEntry[] | null>(null);
+  const [name, setName] = useState(me);
+  const [title, setTitle] = useState('');
+  const [seats, setSeats] = useState(8);
+  const [timer, setTimer] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const mine = savedDraftSeats();
+
+  useEffect(() => {
+    let live = true;
+    const load = () => listDrafts().then((d) => live && setDrafts(d)).catch(() => live && setDrafts((x) => x ?? []));
+    load();
+    const t = setInterval(load, 4000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true); setErr(null);
+    try { await f(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const create = () => run(async () => {
+    if (!name.trim()) throw new Error('Enter your name first.');
+    setMe(name.trim());
+    const { id, seat } = await createDraftTable({ name: title.trim(), host: name.trim(), seats, timer });
+    go(id, seat);
+  });
+  const join = (d: DraftLobbyEntry) => run(async () => {
+    if (!name.trim()) throw new Error('Enter your name first.');
+    setMe(name.trim());
+    const { seat } = await joinDraftTable(d.id, name.trim());
+    go(d.id, seat);
+  });
+  const rejoinAs = (d: DraftLobbyEntry, seat: number) => run(async () => {
+    const { seat: token } = await draftSeatLink(d.id, seat);
+    go(d.id, token);
+  });
+
+  const live = (drafts ?? []).filter((d) => d.status !== 'done');
+  const done = (drafts ?? []).filter((d) => d.status === 'done');
+
+  return (
+    <div class="site-page">
+      <SiteNav here="drafts" />
+      <h1>Draft the vintage cube</h1>
+      <p class="muted">Three packs of fifteen. Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
+
+      <section class="panel">
+        <h2>New table</h2>
+        <div class="form-grid">
+          <label>Your name<input type="text" maxLength={24} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Who are you?" /></label>
+          <label>Table name<input type="text" maxLength={60} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} placeholder={`Draft ${new Date().toISOString().slice(0, 10)}`} /></label>
+          <label>Seats<select value={seats} onChange={(e) => setSeats(Number((e.target as HTMLSelectElement).value))}>
+            {Array.from({ length: MAX_SEATS - MIN_SEATS + 1 }, (_, i) => i + MIN_SEATS).map((n) => <option key={n} value={n}>{n} seats</option>)}
+          </select></label>
+          <label>Pick timer<select value={timer} onChange={(e) => setTimer(Number((e.target as HTMLSelectElement).value))}>
+            {TIMERS.map((t) => <option key={t} value={t}>{t ? `${t} seconds` : 'No timer'}</option>)}
+          </select></label>
+          <button class="primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create table'}</button>
+        </div>
+        {timer > 0 && <p class="small muted">When time runs out, you get the card a bot would take.</p>}
+      </section>
+      {err && <p class="warn">{err}</p>}
+
+      <section class="panel">
+        <h2>Tables</h2>
+        {drafts === null && <p class="muted">Loading…</p>}
+        {drafts && live.length === 0 && <p class="muted">No tables right now. Create one above.</p>}
+        {live.map((d) => (
+          <div class="table-row" key={d.id}>
+            <div>
+              <b>{d.name}</b> <span class="muted small">· {STATUS[d.status]}{d.status === 'drafting' && d.round !== undefined ? `, pack ${d.round + 1}` : ''} · {d.humans.length} of {d.seats} seats taken{d.timer ? ` · ${d.timer}s picks` : ''}</span>
+              <div class="small">{d.humans.join(', ')}</div>
+            </div>
+            <span class="row-acts">
+              {mine[d.id] && <button class="tiny primary" onClick={() => go(d.id, mine[d.id])}>Back to your seat</button>}
+              {!mine[d.id] && d.status === 'open' && d.humans.length < d.seats && <button class="tiny primary" disabled={busy} onClick={() => join(d)}>Sit down</button>}
+              {!mine[d.id] && d.humans.map((h, i) => <button key={i} class="tiny" disabled={busy} onClick={() => rejoinAs(d, i)}>Rejoin as {h}</button>)}
+              {d.status === 'open' && <button class="tiny" disabled={busy} onClick={() => confirm(`Cancel “${d.name}”?`) && run(async () => { await cancelDraftTable(d.id); setDrafts((x) => x?.filter((y) => y.id !== d.id) ?? null); })}>Cancel</button>}
+            </span>
+          </div>
+        ))}
+      </section>
+
+      {done.length > 0 && (
+        <section class="panel">
+          <h2>Finished drafts</h2>
+          {done.map((d) => (
+            <div class="table-row" key={d.id}>
+              <div><b>{d.name}</b> <span class="muted small">· {new Date(d.created).toLocaleDateString()} · {d.humans.join(', ')}</span></div>
+              <span class="row-acts">
+                {mine[d.id] && <button class="tiny" onClick={() => go(d.id, mine[d.id])}>Your picks</button>}
+                <a class="button-link tiny" href="#decks">Decks</a>
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function useConnection(id: string, token: string): DraftConnection {
+  const conn = useMemo(() => new DraftConnection(id, token), [id, token]);
+  const [, tick] = useState(0);
+  useEffect(() => { const off = conn.subscribe(() => tick((t) => t + 1)); return () => { off(); conn.close(); }; }, [conn]);
+  return conn;
+}
+
+function Countdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  return <span class={`countdown ${left <= 10 ? 'low' : ''}`}>{left}s</span>;
+}
+
+export function DraftTable({ id, token }: { id: string; token: string }) {
+  const conn = useConnection(id, token);
+  const [hover, setHover] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [group, setGroup] = useState<GroupBy>('color');
+  const t = conn.table;
+  const v = t?.view ?? null;
+  const packKey = v?.pack ? `${v.pack.id}:${v.pack.cards.length}` : '';
+  useEffect(() => { setChosen(null); setSent(null); }, [packKey]);
+  useEffect(() => { if (conn.error) setSent(null); }, [conn.error]);
+
+  if (!t) {
+    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#drafts">All tables</a></div>;
+  }
+
+  const pick = (k: string) => { if (sent) return; setSent(k); conn.send({ t: 'pick', card: k }); };
+  const copyInvite = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#drafts`); } catch { /* ignore */ } };
+
+  // Before the start: who's here, and the host's Start button.
+  if (!v) {
+    const bots = t.joined.filter((x) => !x).length;
+    return (
+      <div class="site-page">
+        <SiteNav here="drafts" />
+        <h1>{t.name}</h1>
+        <p class="muted">{t.seats} seats{t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href="#drafts">Draft</a> page.</p>
+        <ol class="seat-list">
+          {t.joined.map((n, i) => (
+            <li key={i}>{n ? <><span class={`dot ${t.online[i] ? 'on' : ''}`} /> <b>{n}</b>{i === 0 && ' (host)'}{i === t.you && ' — you'}</> : <span class="muted">open (a bot, if nobody sits down)</span>}</li>
+          ))}
+        </ol>
+        {t.you === 0
+          ? <button class="primary big" disabled={conn.status !== 'open'} onClick={() => conn.send({ t: 'start' })}>Start the draft{bots ? ` with ${bots} bot${bots > 1 ? 's' : ''}` : ''}</button>
+          : <p class="muted">Waiting for {t.joined[0]} to start the draft.</p>}
+        <p><button class="tiny" onClick={copyInvite}>Copy the Draft page link</button></p>
+        {conn.error && <p class="warn">{conn.error}</p>}
+      </div>
+    );
+  }
+
+  const n = t.seats;
+  const from = (t.you - v.direction + n) % n;
+  const to = (t.you + v.direction + n) % n;
+  const pickNo = v.pack ? v.packSize - v.pack.cards.length + 1 : null;
+  const myDeck = t.decks?.[t.you] ?? null;
+
+  return (
+    <div class="draft-table">
+      <header class="draft-head">
+        <SiteNav here="drafts" />
+        <div class="draft-status">
+          <h1>{t.name}</h1>
+          {v.done ? <b>Draft complete</b> : <span>Pack <b>{v.round + 1}</b> of {v.rounds}{pickNo ? <> · pick <b>{pickNo}</b> of {v.packSize}</> : ''} · passing {v.direction === 1 ? 'left →' : '← right'} to {t.joined[to]}</span>}
+          {t.deadline && v.pack && !v.done && <Countdown deadline={t.deadline} />}
+          {conn.status !== 'open' && <span class="warn">Reconnecting…</span>}
+          {conn.error && <span class="warn">{conn.error}</span>}
+        </div>
+        <ol class="seat-ring">
+          {t.joined.map((name, i) => {
+            const s = v.seats[i];
+            return (
+              <li key={i} class={`${i === t.you ? 'you' : ''} ${s.bot ? 'bot' : ''}`} title={`${s.picks} picks${s.waiting ? `, ${s.waiting} pack${s.waiting > 1 ? 's' : ''} waiting` : ''}`}>
+                <span class={`dot ${t.online[i] ? 'on' : ''}`} />{name}
+                {!v.done && <span class="packs">{'▮'.repeat(Math.min(s.waiting, 4))}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </header>
+
+      <div class="draft-body">
+        <section class="draft-pack felt">
+          {v.done ? (
+            <div class="draft-done">
+              <h2>All {v.picks.length} picks are in.</h2>
+              {myDeck ? <p><a class="button-link primary big" href={`#build=${myDeck}`}>Build your deck</a> <a class="button-link" href={`#deck=${myDeck}`}>See your pool</a></p> : <p class="muted">Saving decks…</p>}
+              {t.decks && <p class="small">Everyone's decks: {t.decks.map((d, i) => d && <a key={i} class="comma" href={`#deck=${d}`}>{t.joined[i]}</a>)}</p>}
+            </div>
+          ) : v.pack ? (
+            <>
+              <div class="pack-head">
+                <h2>Your pack <span class="muted">({v.pack.cards.length} cards)</span></h2>
+                <span class="small muted">Click a card to choose it, then Pick (or double-click).</span>
+                <button class="primary" disabled={!chosen || !!sent} onClick={() => chosen && pick(chosen)}>{sent ? 'Picking…' : chosen ? `Pick ${getDef(chosen).name}` : 'Pick'}</button>
+              </div>
+              <div class="pack-grid">
+                {v.pack.cards.map((k) => (
+                  <CardImg key={k} k={k} onHover={setHover} class={`${chosen === k ? 'chosen' : ''} ${sent === k ? 'sent' : ''}`}
+                    onClick={(e) => { if (e.detail >= 2) pick(k); else setChosen(k); }} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <div class="draft-wait">
+              <h2>Waiting for a pack</h2>
+              <p class="muted">{t.joined[from]} passes to you next{v.seats[from].waiting ? ` (they have ${v.seats[from].waiting} to pick from)` : ''}.</p>
+            </div>
+          )}
+        </section>
+
+        <aside class="draft-side paper">
+          <CardPreview k={hover} />
+          <div class="side-block">
+            <h3>Your colors so far</h3>
+            <ColorPips colors={poolColors(v.picks).slice(0, 3)} />
+          </div>
+        </aside>
+      </div>
+
+      <section class="draft-picks felt">
+        <div class="pack-head">
+          <h2>Your picks <span class="muted">({v.picks.length})</span></h2>
+          <label class="small">Group <select value={group} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupBy)}>
+            <option value="color">by color</option><option value="mv">by mana value</option><option value="type">by type</option><option value="none">in pick order</option>
+          </select></label>
+        </div>
+        {v.picks.length ? <CardColumns columns={group === 'none' ? [{ label: 'In pick order', keys: v.picks }] : columnsOf(v.picks, group)} onHover={setHover} /> : <p class="empty-note">Nothing yet.</p>}
+      </section>
+    </div>
+  );
+}

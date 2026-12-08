@@ -44,6 +44,15 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 `npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **536 automated, 2 partial, 2 manual** of 540.
 The partial ones are Booster Tutor and The Mightstone and Weakstone (both accepted, see above). 945 fast tests pass.
 
+## Drafts, saved decks, deck builder (added 2026-12-08)
+
+Joe asked for a draft table on the site (CubeCobra's draft is slow and can't add basics), a deck builder and
+deck pages. Decisions: humans plus bots fill empty seats; decks stored on the server and shared; vintage cube
+only (Jack's Hobbit cube pages untouched); optional pick timer set by the host. README § "Drafts, saved decks
+and the deck builder" has the map. Tests: `test/draft.test.ts`. Not yet: no draft review/replay of picks (the
+`log` is stored in each DraftRoom's state but not shown), no deck stats beyond curve/colors/types, no accounts.
+Wrangler migration `v3` adds the `DraftRoom` and `DeckStore` classes; deploying it is a one-way step.
+
 ## Next steps
 
 1. **Play-test in a browser.** Everything below is covered by tests but has never been clicked through:

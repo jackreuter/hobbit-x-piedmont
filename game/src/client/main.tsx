@@ -27,6 +27,12 @@ import './portrait.css'; // phones held upright
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
 import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
+import { DeckBuilder } from './deck-builder';
+import { DeckPage, DecksPage } from './deck-pages';
+import { DraftsPage, DraftTable } from './draft-pages';
+import { SiteNav } from './card-views';
+import { cachedDecks, listDecks } from './site-api';
+import { seatDeck, type DeckSummary } from '../saved-decks';
 
 /** The game's own art (public/art), served under the game's path (/play/). */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -52,11 +58,29 @@ function parseHash(): { id: string; token: string } | null {
   return id && token && /^[0-9a-f]{64}$/.test(id) && /^[0-9a-f]{32}$/.test(token) ? { id, token } : null;
 }
 
+/** The vintage cube pages: drafts, saved decks and the deck builder. */
+type SitePage = { page: 'drafts' } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
+function parseSite(): SitePage | null {
+  const raw = location.hash.slice(1);
+  const h = new URLSearchParams(raw);
+  if (raw === 'drafts') return { page: 'drafts' };
+  if (raw === 'decks') return { page: 'decks' };
+  if (raw === 'build') return { page: 'build', id: null };
+  const draft = h.get('draft'), seat = h.get('s');
+  if (draft && seat && /^[0-9a-f]{64}$/.test(draft) && /^[0-9a-f]{32}$/.test(seat)) return { page: 'draft', id: draft, token: seat };
+  const deck = h.get('deck');
+  if (deck && /^[a-z0-9-]{1,40}$/.test(deck)) return { page: 'deck', id: deck };
+  const build = h.get('build');
+  if (build && /^[a-z0-9-]{1,40}$/.test(build)) return { page: 'build', id: build };
+  return null;
+}
+
 function App() {
   const [route, setRoute] = useState(parseHash);
+  const [site, setSite] = useState(parseSite);
   const [devCtl, setDevCtl] = useState<Controller | null>(null);
   useEffect(() => {
-    const f = () => setRoute(parseHash());
+    const f = () => { setRoute(parseHash()); setSite(parseSite()); scrollTo(0, 0); };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -64,6 +88,11 @@ function App() {
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mountGame: unknown }).__mountGame = setDevCtl; }, []);
   if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
   if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
+  if (site?.page === 'drafts') return <DraftsPage />;
+  if (site?.page === 'draft') return <DraftTable key={site.id + site.token} id={site.id} token={site.token} />;
+  if (site?.page === 'decks') return <DecksPage />;
+  if (site?.page === 'deck') return <DeckPage key={site.id} id={site.id} />;
+  if (site?.page === 'build') return <DeckBuilder key={site.id ?? 'new'} id={site.id} />;
   return <Setup />;
 }
 
@@ -129,7 +158,22 @@ function savedImport(): SavedImport {
 const readImport = (text: string): ImportedDeck => importDeck(text, VINTAGE_KEYS);
 
 /** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
+/** A deck saved on the site, chosen in the lobby as `saved:<id>`. */
+const SAVED = 'saved:';
+const savedDeckFor = (k: DeckKey): DeckSummary | null => (k.startsWith(SAVED) ? cachedDecks()?.find((d) => d.id === k.slice(SAVED.length)) ?? null : null);
+/** The lobby's saved decks: fetched once per visit, refreshed in the background. */
+function useSavedDecks(): DeckSummary[] {
+  const [decks, setDecks] = useState<DeckSummary[]>(() => cachedDecks() ?? []);
+  useEffect(() => { listDecks().then(setDecks).catch(() => {}); }, []);
+  return decks.filter((d) => d.main.length > 0);
+}
+
 function seatFor(deck: DeckKey, name: string) {
+  if (deck.startsWith(SAVED)) {
+    const d = savedDeckFor(deck);
+    if (!d) throw new Error('That saved deck is still loading, or was deleted. Pick it again.');
+    return { name, ...seatDeck(d) };
+  }
   if (deck !== IMPORT) return { name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) };
   const saved = savedImport();
   const r = readImport(saved.text);
@@ -164,8 +208,13 @@ function ImportBox() {
 }
 
 function DeckSelect({ value, onChange, allowImport = true }: { value: DeckKey; onChange: (k: DeckKey) => void; allowImport?: boolean }) {
+  const saved = useSavedDecks();
+  const people = saved.filter((d) => !d.bot), bots = saved.filter((d) => d.bot);
   return (
     <select class="deck-pick" value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
+      {value.startsWith(SAVED) && !saved.some((d) => SAVED + d.id === value) && <option value={value}>Saved deck (loading…)</option>}
+      {people.length > 0 && <optgroup label="Vintage cube: saved decks">{people.map((d) => <option key={d.id} value={SAVED + d.id}>{d.owner}: {d.name}</option>)}</optgroup>}
+      {bots.length > 0 && <optgroup label="Vintage cube: bots' draft decks">{bots.map((d) => <option key={d.id} value={SAVED + d.id}>{d.name}</option>)}</optgroup>}
       {allowImport && <optgroup label="Drafted elsewhere"><option value={IMPORT}>Paste a deck list (CubeCobra)…</option></optgroup>}
       {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
         <optgroup key={date} label={`Draft of ${date}`}>
@@ -201,7 +250,7 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
 function Setup() {
   const parchment = useRef<HTMLDivElement>(null);
   useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
-  const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && (DECKS[store.get(DECK_KEY)!] || store.get(DECK_KEY) === IMPORT) ? store.get(DECK_KEY)! : 'd1-tim'));
+  const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && (DECKS[store.get(DECK_KEY)!] || store.get(DECK_KEY) === IMPORT || store.get(DECK_KEY)!.startsWith(SAVED)) ? store.get(DECK_KEY)! : 'd1-tim'));
   const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -211,7 +260,7 @@ function Setup() {
   const [joinDeck, setJoinDeck] = useState<DeckKey>(deck);
   const [joinMe, setJoinMe] = useState(me);
   /** Who you'll play: null = another person (an open seat), else a bot with this deck. */
-  const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && DECKS[store.get(BOT_DECK_KEY)!] ? store.get(BOT_DECK_KEY)! : null));
+  const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && (DECKS[store.get(BOT_DECK_KEY)!] || store.get(BOT_DECK_KEY)!.startsWith(SAVED)) ? store.get(BOT_DECK_KEY)! : null));
   const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && BOT_CHOICES.some((b) => b.id === store.get(BOT_POLICY_KEY)) ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
 
   useEffect(() => {
@@ -234,7 +283,9 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(botDeck ? { bot: { deckKey: botDeck, policy: botPolicy } } : {}) });
+      const botSaved = botDeck?.startsWith(SAVED) ? seatFor(botDeck, 'bot') : null;
+      const bot = botDeck ? (botSaved ? { deck: botSaved.deck, deckName: botSaved.deckName, policy: botPolicy } : { deckKey: botDeck, policy: botPolicy }) : null;
+      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(bot ? { bot } : {}) });
       store.set(BOT_DECK_KEY, botDeck ?? 'none');
       store.set(BOT_POLICY_KEY, botPolicy);
       enter(id, seat, me.trim(), deck);
@@ -272,6 +323,7 @@ function Setup() {
   return (
     <div class="setup lobby-setup" ref={parchment}>
       {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
+      <SiteNav here="play" />
       <figure class="lobby-plate">
         <div class="setup-art lobby-gully-art"><div class="lobby-gully-crop"><img src={`${ART}rackham-gully.jpg`} alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div></div>
         <figcaption>“They clambered up a narrow gully”</figcaption>
