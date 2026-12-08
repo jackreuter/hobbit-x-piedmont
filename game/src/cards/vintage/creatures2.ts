@@ -3,7 +3,8 @@ import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, discard, draw, firstObj, gainLife, makeTokens, pump, surveil, T } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
 import { chars, exists } from '../../engine/state';
-import type { GameState, ObjId, PlayerId } from '../../engine/types';
+import { CREATURE_TYPES } from '../../engine/creature-types';
+import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
 import { etb, isCreatureObj, srcSnap } from '../lib';
 import { vintageCard } from './index';
 
@@ -13,22 +14,36 @@ const delirium = (s: GameState, p: PlayerId) => new Set(s.players[p].graveyard.f
 const pestDies: TriggerDef = { text: 'When this token dies, you gain 1 life.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => gainLife(c.s, c.controller, 1) };
 
 /** Figure of Destiny / Figure of Fable: each ability moves it to a stage (if it's at the stage before). */
-function figure(stages: { cost: string; pt: [number, number]; text: string; keywords?: string[] }[]): Partial<CardDef> {
+/**
+ * Figure of Destiny / Figure of Fable: each stage sets its creature types and base power and toughness (keywords and
+ * protection it gains stay); a later stage works only if it currently has the previous stage's type ("If this creature is a Spirit").
+ */
+type FigureStage = { cost: string; pt: [number, number]; types: string[]; requires?: string; text: string; keywords?: string[]; protectedFromOpponents?: boolean };
+function figure(stages: FigureStage[]): Partial<CardDef> {
+  const stageOf = (o: GameObject) => stages[Number(o.memory?.stage) - 1] as FigureStage | undefined;
   return {
     activated: stages.map((st, i) => ({
       text: st.text, cost: { mana: st.cost },
       resolve: (c: Ctx) => {
         const o = c.s.objects[c.sourceId];
         if (!o || o.zone !== 'battlefield') return;
-        if (i > 0 && Number(o.memory?.stage ?? 0) < i) return; // "If this creature is a Spirit/Scout..."
-        o.memory = { ...(o.memory ?? {}), stage: Math.max(i + 1, Number(o.memory?.stage ?? 0)) };
+        if (st.requires && !chars(c.s, o).subtypes.includes(st.requires)) return;
+        // A later activation of an earlier stage wins (it's a 2/2 Kithkin Spirit again), but abilities it gained stay.
+        const kws = [...new Set([...String(o.memory?.figureKeywords ?? '').split(',').filter(Boolean), ...(st.keywords ?? [])])].join(',');
+        o.memory = { ...(o.memory ?? {}), stage: i + 1, ...(kws ? { figureKeywords: kws } : {}), ...(st.protectedFromOpponents ? { protectedFromOpponents: 1 } : {}) };
       },
     })),
-    statics: [{
-      text: 'Its base power and toughness (and keywords) come from the last stage it reached.', layer: '7b',
-      affects: (_s, self, o) => self.id === o.id && Number(self.memory?.stage ?? 0) > 0,
-      apply: (c, _s, self) => { const st = stages[Number(self.memory?.stage) - 1]; c.power = st.pt[0]; c.toughness = st.pt[1]; for (const k of st.keywords ?? []) c.keywords.add(k as never); },
-    }],
+    statics: [
+      { text: 'Its creature types come from the last stage it became.', layer: 4,
+        affects: (_s, self, o) => self.id === o.id && !!stageOf(o),
+        apply: (c, _s, _self, o) => { c.subtypes = [...c.subtypes.filter((t) => !CREATURE_TYPES.includes(t)), ...stageOf(o)!.types]; } },
+      { text: 'Keywords it gained from a stage (flying and first strike).', layer: 6,
+        affects: (_s, self, o) => self.id === o.id && !!o.memory?.figureKeywords,
+        apply: (c, _s, _self, o) => { for (const k of String(o.memory!.figureKeywords).split(',')) if (k) c.keywords.add(k as never); } },
+      { text: 'Its base power and toughness come from the last stage it became.', layer: '7b',
+        affects: (_s, self, o) => self.id === o.id && !!stageOf(o),
+        apply: (c, _s, _self, o) => { const st = stageOf(o)!; c.power = st.pt[0]; c.toughness = st.pt[1]; } },
+    ],
   };
 }
 
@@ -46,7 +61,7 @@ export const CREATURES2: CardDef[] = [
     statics: [{ text: 'Delirium — +2/+2 and flying.', layer: '7c', affects: (s, self, o) => self.id === o.id && delirium(s, self.controller), apply: (c) => { c.power += 2; c.toughness += 2; c.keywords.add('flying'); } }],
   }),
   vintageCard('eld-171', { // Questing Beast
-    partial: "Combat damage from your creatures can't be prevented: nothing in the cube prevents it yet.",
+    damageCantBePrevented: (_s, self, source, combat) => combat && source.controller === self.controller && source.types.includes('Creature'),
     blockRestriction: (s, _attacker, blocker) => chars(s, blocker).power > 2,
     triggers: [{
       text: 'Whenever Questing Beast deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls.',
@@ -91,19 +106,17 @@ export const CREATURES2: CardDef[] = [
     })],
   }),
   vintageCard('eve-139', { // Figure of Destiny
-    partial: 'Its creature types (Kithkin Spirit Warrior Avatar) are not added.',
     ...figure([
-      { cost: '{R/W}', pt: [2, 2], text: '{R/W}: This creature becomes a Kithkin Spirit with base power and toughness 2/2.' },
-      { cost: '{R/W}{R/W}{R/W}', pt: [4, 4], text: '{R/W}{R/W}{R/W}: If this creature is a Spirit, it becomes a Kithkin Spirit Warrior with base power and toughness 4/4.' },
-      { cost: '{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}', pt: [8, 8], keywords: ['flying', 'first strike'], text: '{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}: If this creature is a Warrior, it becomes a Kithkin Spirit Warrior Avatar with base power and toughness 8/8, flying, and first strike.' },
+      { cost: '{R/W}', pt: [2, 2], types: ['Kithkin', 'Spirit'], text: '{R/W}: This creature becomes a Kithkin Spirit with base power and toughness 2/2.' },
+      { cost: '{R/W}{R/W}{R/W}', pt: [4, 4], types: ['Kithkin', 'Spirit', 'Warrior'], requires: 'Spirit', text: '{R/W}{R/W}{R/W}: If this creature is a Spirit, it becomes a Kithkin Spirit Warrior with base power and toughness 4/4.' },
+      { cost: '{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}', pt: [8, 8], types: ['Kithkin', 'Spirit', 'Warrior', 'Avatar'], requires: 'Warrior', keywords: ['flying', 'first strike'], text: '{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}: If this creature is a Warrior, it becomes a Kithkin Spirit Warrior Avatar with base power and toughness 8/8, flying, and first strike.' },
     ]),
   }),
   vintageCard('ecl-372', { // Figure of Fable
-    partial: 'Its creature types are not added, and protection from opponents at the last stage is by hand.',
     ...figure([
-      { cost: '{G/W}', pt: [2, 3], text: '{G/W}: This creature becomes a Kithkin Scout with base power and toughness 2/3.' },
-      { cost: '{1}{G/W}{G/W}', pt: [4, 5], text: '{1}{G/W}{G/W}: If this creature is a Scout, it becomes a Kithkin Soldier with base power and toughness 4/5.' },
-      { cost: '{3}{G/W}{G/W}{G/W}', pt: [7, 8], text: '{3}{G/W}{G/W}{G/W}: If this creature is a Soldier, it becomes a Kithkin Avatar with base power and toughness 7/8 and protection from each of your opponents.' },
+      { cost: '{G/W}', pt: [2, 3], types: ['Kithkin', 'Scout'], text: '{G/W}: This creature becomes a Kithkin Scout with base power and toughness 2/3.' },
+      { cost: '{1}{G/W}{G/W}', pt: [4, 5], types: ['Kithkin', 'Soldier'], requires: 'Scout', text: '{1}{G/W}{G/W}: If this creature is a Scout, it becomes a Kithkin Soldier with base power and toughness 4/5.' },
+      { cost: '{3}{G/W}{G/W}{G/W}', pt: [7, 8], types: ['Kithkin', 'Avatar'], requires: 'Soldier', protectedFromOpponents: true, text: '{3}{G/W}{G/W}{G/W}: If this creature is a Soldier, it becomes a Kithkin Avatar with base power and toughness 7/8 and protection from each of your opponents.' },
     ]),
   }),
   vintageCard('mh1-168', { // Hexdrinker

@@ -269,6 +269,8 @@ function computeChars(s: GameState, o: GameObject): Chars {
   }
   // True-Name Nemesis: protection from a player chosen as it entered.
   if (o.memory?.protectedFromPlayer !== undefined && !c.noAbilities) c.protectionFrom.push(Number(o.memory.protectedFromPlayer) as PlayerId);
+  // "Protection from each of your opponents" gained with no duration (Figure of Fable): follows its controller.
+  if (o.memory?.protectedFromOpponents && !c.noAbilities) for (const pl of s.players) if (pl.id !== o.controller) c.protectionFrom.push(pl.id);
   if (o.memory?.noIndestructible === s.turn) c.keywords.delete('indestructible'); // Smite the Deathless
   // Keyword counters (e.g. a lifelink counter).
   for (const [k, n] of Object.entries(o.counters)) if (n > 0 && KEYWORD_COUNTERS.has(k) && Number(o.memory?.[`counterAt:${k}`] ?? o.timestamp) > abilityRemovalTime(s, o)) c.keywords.add(k as Keyword);

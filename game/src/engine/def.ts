@@ -239,6 +239,8 @@ export interface CardDef {
    * there by discarding a land card in addition to their other costs. Works from a permanent or an emblem.
    */
   grantsRetrace?: (s: GameState, self: GameObject, card: GameObject) => boolean;
+  /** As a permanent: damage that can't be prevented, protection included (Questing Beast: "Combat damage that would be dealt by creatures you control can't be prevented"). */
+  damageCantBePrevented?: (s: GameState, self: GameObject, source: Snapshot, combat: boolean) => boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

@@ -62,15 +62,19 @@ export function loseLife(s: GameState, p: PlayerId, n: number): void {
 export function dealDamage(s: GameState, source: Snapshot, target: Target, amount: number, combat = false): number {
   if (amount <= 0) return 0;
   const live = s.objects[source.id];
-  if (!s.turnFlags.noPrevention && live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return 0; // prevented
-  if (!s.turnFlags.noPrevention && s.turnFlags[`preventFrom:${source.controller}`] && (live ? chars(s, live).types : source.types).includes('Creature')) return 0; // Thwart the Enemy
+  const noPrevention = !!s.turnFlags.noPrevention || s.battlefield.some((id) => {
+    const x = s.objects[id], f = getDef(x.def).damageCantBePrevented;
+    return !!f && !lostAbilities(s, x) && f(s, x, source, combat);
+  });
+  if (!noPrevention && live && live.zone === 'battlefield' && chars(s, live).preventDamageDealt) return 0; // prevented
+  if (!noPrevention && s.turnFlags[`preventFrom:${source.controller}`] && (live ? chars(s, live).types : source.types).includes('Creature')) return 0; // Thwart the Enemy
   // Isengard Unleashed: triple damage to an opponent or their permanents.
   if (s.turnFlags[`triple:${source.controller}`]) {
     const victim = target.kind === 'player' ? target.id : s.objects[target.id]?.controller;
     if (victim !== undefined && victim !== source.controller) amount *= 3;
   }
   // Protection prevents the damage event and any consequences of dealing damage.
-  if (!s.turnFlags.noPrevention && target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller, colorsOfSource(s, source))) return 0;
+  if (!noPrevention && target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller, colorsOfSource(s, source))) return 0;
   // Shelob: remember creatures a Spider damaged this turn (and whose Spider it was).
   if (target.kind === 'object' && s.objects[target.id] && (live ? chars(s, live).subtypes : source.subtypes ?? []).includes('Spider')) {
     const t = s.objects[target.id];

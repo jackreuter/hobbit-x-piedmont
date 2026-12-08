@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 446 | 92 | 2 |
-| All | 1037 | 943 | 92 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 450 | 88 | 2 |
+| All | 1037 | 947 | 88 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -322,8 +322,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Feywild Caretaker | `clb-69` | automated | Vintage |  |
 | Fiery Confluence | `c15-26` | automated | Vintage |  |
 | Fiery Islet | `mh1-238` | automated | Vintage |  |
-| Figure of Destiny | `eve-139` | partial | Vintage | Its creature types (Kithkin Spirit Warrior Avatar) are not added. |
-| Figure of Fable | `ecl-372` | partial | Vintage | Its creature types are not added, and protection from opponents at the last stage is by hand. |
+| Figure of Destiny | `eve-139` | automated | Vintage |  |
+| Figure of Fable | `ecl-372` | automated | Vintage |  |
 | Fíli the Pathfinder | `hob-14` | automated | Hobbit |  |
 | Final Vengeance | `dsk-99` | automated | Hobbit |  |
 | Fire Covenant | `ice-289` | automated | Vintage |  |
@@ -415,7 +415,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Griselbrand | `phel-106` | automated | Vintage |  |
 | Grist, the Hunger Tide | `mh2-202` | automated | Vintage |  |
 | Guardian of the Halls | `hob-127` | automated | Hobbit |  |
-| Guide of Souls | `mh3-29` | partial | Vintage | The Angel creature type is not added. |
+| Guide of Souls | `mh3-29` | automated | Vintage |  |
 | Gundabad Opportunist | `hob-101` | automated | Hobbit |  |
 | Gut, True Soul Zealot | `clb-180` | automated | Vintage |  |
 | Guy in the Chair | `spm-102` | automated | Hobbit |  |
@@ -693,7 +693,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Quantum Riddler | `eoe-72` | partial | Vintage | Drawing one extra while you have one or fewer cards in hand is by hand. Warp isn't offered. |
 | Quarrel | `hob-135` | automated | Hobbit |  |
 | Quest for the Goblin Lord | `wwk-86` | automated | Hobbit |  |
-| Questing Beast | `eld-171` | partial | Vintage | Combat damage from your creatures can't be prevented: nothing in the cube prevents it yet. |
+| Questing Beast | `eld-171` | automated | Vintage |  |
 | Quickbeam, Upstart Ent | `ltr-183` | automated | Hobbit |  |
 | Radha, Heir to Keld | `dmr-196` | automated | Hobbit |  |
 | Raffine's Tower | `snc-254` | automated | Vintage |  |

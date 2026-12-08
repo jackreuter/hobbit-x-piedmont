@@ -16,7 +16,7 @@ export function colorsOfSource(s: GameState, source: GameObject | Snapshot | und
 
 /** Is `object` protected from something controlled by `player` with these colors? */
 export function protectedFrom(s: GameState, object: GameObject, player: PlayerId, colors?: Color[]): boolean {
-  if (object.memory?.protectedFromPlayer === undefined && !s.effects.some((e) => e.kind === 'protection' && e.objs.includes(object.id))) return false;
+  if (object.memory?.protectedFromPlayer === undefined && !object.memory?.protectedFromOpponents && !s.effects.some((e) => e.kind === 'protection' && e.objs.includes(object.id))) return false;
   const c = chars(s, object);
   if (c.protectionFrom.includes(player)) return true;
   if (!colors || !c.protectionFromColors.length) return false;

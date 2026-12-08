@@ -200,11 +200,10 @@ export const BATCH8: CardDef[] = [
       resolve: (c) => void makeTokens(c.s, 'token-clue', c.controller) }],
   }),
   vintageCard('mh3-29', { // Guide of Souls
-    partial: 'The Angel creature type is not added.',
     triggers: [
       yourEntersTrigger('Whenever another creature you control enters, you gain 1 life and get {E}.', (s, id, self) => id !== self.id && isCreatureObj(s, s.objects[id]),
         (c) => { gainLife(c.s, c.controller, 1); addEnergy(c.s, c.controller, 1); }),
-      { text: 'Whenever you attack, you may pay {E}{E}{E}. When you do, put two +1/+1 counters and a flying counter on target attacking creature.',
+      { text: 'Whenever you attack, you may pay {E}{E}{E}. When you do, put two +1/+1 counters and a flying counter on target attacking creature. It becomes an Angel in addition to its other types.',
         on: (s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller && energy(s, self.controller) >= 3,
         resolve: (c) => {
           const attackers = (c.s.combat?.attackers ?? []).filter((id) => exists(c.s, id, 'battlefield'));
@@ -214,6 +213,8 @@ export const BATCH8: CardDef[] = [
           c.s.players[c.controller].energy = (c.s.players[c.controller].energy ?? 0) - 3;
           addCounters(c.s, a, '+1/+1', 2);
           addCounters(c.s, a, 'flying', 1);
+          const o = c.s.objects[a];
+          if (!(o.extraSubtypes ?? []).includes('Angel')) o.extraSubtypes = [...(o.extraSubtypes ?? []), 'Angel']; // "It becomes an Angel in addition to its other types."
         } },
     ],
   }),
