@@ -9,7 +9,7 @@ import { act, fails, passUntil, player, scenario, tgt } from './helpers';
 
 const EMPEROR = 'pneo-42p', WRENN = 'mh1-217', OKO = 'eld-197', KARN = 'dom-1', TEFERI5 = 'mb2-90', TEFERI3 = 'war-221', NARSET = 'war-61';
 const JACE = 'plst-war-54', ELSPETH = 'tdm-11', AJANI = 'fra-242', THEORIST = 'fra-443', DACK = 'cns-42', GRIST = 'mh2-202', MINSC = 'clb-285', TEZZERET = 'eoe-2';
-const KAITO = 'dsk-220';
+const KAITO = 'war-169'; // Nissa, Who Shakes the World (still manual)
 const BRAINSTORM = 'ice-61', DEMONIC_TUTOR = 'lea-104';
 const BEAR = 'hob-133', BEORN = 'hob-118', SOL_RING = 'lea-269';
 

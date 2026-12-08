@@ -1,7 +1,7 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf } from '../engine/abilities';
-import { apply, freeManaSources, graveyardCost, targetCandidates, type Action } from '../engine/engine';
+import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, targetCandidates, type Action } from '../engine/engine';
 import { parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
@@ -52,13 +52,15 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   const items: MenuItem[] = [];
   if (o.faceDown && o.controller === p && o.zone === 'battlefield' && d.types.includes('Creature')) items.push({ group: 'ability', label: `Turn face up ${d.cost ?? '{0}'}`, build: newBuild('Turn face up', { type: 'turnFaceUp', card: id }, id, []) });
   const permitted = (o.zone === 'exile' || o.zone === 'graveyard') && s.mayPlay.some((m) => m.id === id && m.player === p && m.untilTurn >= s.turn);
-  const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) : undefined;
+  const gyPermit = o.zone === 'graveyard' && !permitted ? graveyardPermit(s, p, o) : undefined;
+  const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) ?? (gyPermit !== undefined ? d.cost ?? '' : undefined) : undefined;
   const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined;
   if (playable) {
     if (d.types.includes('Land')) {
-      if (o.zone !== 'graveyard') items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
+      if (o.zone !== 'graveyard' || gyPermit !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
-      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : d.escape ? `escape, exiling ${d.escape.exile} other cards` : 'mayhem'} ${fromGraveyard})` : '';
+      const esc = o.zone === 'graveyard' ? escapeOf(s, o) : undefined;
+      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
       const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];
@@ -333,7 +335,7 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
   const ids = [
     ...s.players[p].hand,
     ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
-    ...s.players[p].graveyard.filter((id) => s.objects[id] && graveyardCost(s, s.objects[id]) !== undefined),
+    ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
   ];
   for (const id of ids) {
     if (!s.objects[id]) continue;

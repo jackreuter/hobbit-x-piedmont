@@ -218,6 +218,11 @@ export interface CardDef {
   locksActivations?: (s: GameState, self: GameObject, o: GameObject) => boolean;
   /** As a permanent: a nontoken creature that would enter without being cast is exiled instead (Containment Priest). */
   exilesUncastCreatures?: boolean;
+  /**
+   * As a permanent: its controller may play matching cards from their graveyard (paying their normal costs),
+   * e.g. lands (Icetill Explorer) or a cheap permanent spell once each turn (Lurrus).
+   */
+  graveyardPermission?: { allows: (s: GameState, self: GameObject, card: GameObject) => boolean; oncePerTurn?: boolean; yourTurnOnly?: boolean };
   /** As a permanent: each nonland card in its controller's graveyard has escape for its mana cost plus exiling three other cards (Underworld Breach). */
   grantsEscape?: boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */

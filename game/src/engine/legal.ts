@@ -1,6 +1,6 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
+import { apply, graveyardCost, graveyardPermit, possibleBlockers, targetCandidates, type Action } from './engine';
 import { parseCost, xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
@@ -94,14 +94,14 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
       const playable = [
         ...s.players[p].hand,
         ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
-        ...s.players[p].graveyard.filter((id) => s.objects[id] && graveyardCost(s, s.objects[id]) !== undefined),
+        ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
       ];
       for (const id of playable) {
         if (!s.objects[id]) continue;
         const o = obj(s, id);
         const def = getDef(o.def);
         if (def.types.includes('Land')) {
-          if (o.zone !== 'graveyard') actions.push({ type: 'playLand', card: id });
+          if (o.zone !== 'graveyard' || graveyardPermit(s, p, o) !== undefined) actions.push({ type: 'playLand', card: id });
           continue;
         }
         // Try the card's different ways of being cast: its Adventure, kicked, an X, an alternative cost.

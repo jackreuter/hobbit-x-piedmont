@@ -4,7 +4,7 @@ import { crewPower } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, colorsOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, ventureUndercity } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, untap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf } from './abilities';
@@ -599,7 +599,7 @@ function beginStep(s: GameState): void {
       for (const id of s.battlefield) if (s.objects[id].memory?.detainedBy === a) delete s.objects[id].memory!.detainedBy;
       for (const id of s.battlefield) {
         const o = s.objects[id];
-        if (o.controller === a && !chars(s, o).noUntap && o.memory?.skipUntapPlayer !== a) o.tapped = false;
+        if (o.controller === a && !chars(s, o).noUntap && o.memory?.skipUntapPlayer !== a) untap(s, id);
         if (o.memory?.skipUntapPlayer === a) delete o.memory.skipUntapPlayer;
       }
       nextStep(s);
@@ -807,7 +807,7 @@ function landLimit(s: GameState, p: PlayerId): number {
 function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
-  if (o.zone === 'graveyard') return o.owner === p && graveyardCost(s, o) !== undefined;
+  if (o.zone === 'graveyard') return o.owner === p && (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined);
   return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn
     && (m.whileControls === undefined || (s.objects[m.whileControls]?.zone === 'battlefield' && s.objects[m.whileControls].controller === p)));
 }
@@ -819,6 +819,7 @@ function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
   if (!sorcerySpeed(s, p)) return 'can only play lands in your main phase with an empty stack';
   if (s.players[p].landsPlayed >= landLimit(s, p)) return 'already played a land this turn';
   s.players[p].landsPlayed++;
+  if (o.zone === 'graveyard') useGraveyardPermit(s, p, o);
   log(s, `${s.players[p].name} plays ${nameOf(s, id)}`);
   moveObject(s, id, 'battlefield', { controller: p });
   return;
@@ -998,6 +999,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
+  if (fromGraveyard && !permit && graveyardCost(s, o) === undefined) useGraveyardPermit(s, p, o);
   const esc = escapeOf(s, o);
   const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!esc;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; }
@@ -1403,6 +1405,20 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   return undefined;
 }
 
+/** The permanent letting p play this card from their graveyard (Lurrus, Icetill Explorer), if any. */
+export function graveyardPermit(s: GameState, p: PlayerId, o: GameObject): ObjId | undefined {
+  if (o.owner !== p) return undefined;
+  return s.battlefield.find((id) => {
+    const x = s.objects[id];
+    const perm = x.controller === p ? getDef(x.def).graveyardPermission : undefined;
+    return !!perm && (!perm.oncePerTurn || !s.turnFlags[`gyPermit:${id}`]) && (!perm.yourTurnOnly || s.active === p) && perm.allows(s, x, o) && !lostAbilities(s, x);
+  });
+}
+function useGraveyardPermit(s: GameState, p: PlayerId, o: GameObject): void {
+  const id = graveyardPermit(s, p, o);
+  if (id !== undefined && getDef(s.objects[id].def).graveyardPermission?.oncePerTurn) s.turnFlags[`gyPermit:${id}`] = true;
+}
+
 /** A card's escape ability: its own, or one granted to nonland cards in your graveyard (Underworld Breach). */
 export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: number } | undefined {
   const d = getDef(o.def);
@@ -1416,7 +1432,7 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
   const o = s.objects[a.card];
   const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
   const base = a.adventure ? d.adventure?.cost
-    : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o)
+    : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o) ?? (graveyardPermit(s, p, o) !== undefined ? d.cost : undefined)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
     : d.cost;
   const free = o?.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.free);

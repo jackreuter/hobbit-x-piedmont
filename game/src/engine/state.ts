@@ -225,6 +225,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
     c.colors = ['G'];
   }
   if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
+  if (o.memory?.notCreature) c.types = c.types.filter((t) => t !== 'Creature'); // Enduring Innocence: "It's an enchantment. (It's not a creature.)"
   if (typeof o.memory?.copyAddKeywords === 'string') for (const k of o.memory.copyAddKeywords.split(',')) if (k) c.keywords.add(k as never);
   if (typeof o.memory?.copyAddTypes === 'string') for (const t of o.memory.copyAddTypes.split(',')) if (t && !c.types.includes(t as never)) c.types.push(t as never);
   if (typeof o.memory?.copyAddSubtypes === 'string') for (const t of o.memory.copyAddSubtypes.split(',')) if (t && !c.subtypes.includes(t)) c.subtypes.push(t);

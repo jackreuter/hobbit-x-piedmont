@@ -28,6 +28,9 @@ const lhurgoyf = { text: "Its power is the number of card types among cards in a
 /** Play an exiled card until your next end step. */
 const untilYourNextEndStep = (c: Ctx) => (c.s.active === c.controller ? c.s.turn : c.s.turn + 1);
 const askYesNo = (c: Ctx, p: PlayerId, prompt: string) => c.ask<boolean>(p, { kind: 'yesno', prompt });
+/** The answer if it orders exactly these cards, else them as they are. */
+const permutationOf = (answer: ObjId[], ids: ObjId[]) =>
+  answer.length === ids.length && new Set(answer).size === ids.length && answer.every((id) => ids.includes(id)) ? answer : ids;
 /** Pay a mana cost now if the player can and wants to (used by spells that offer an optional payment). */
 function offerPayment(c: Ctx, cost: string, prompt: string): boolean {
   const parsed = parseCost(cost);
@@ -374,12 +377,15 @@ export const BATCH5: CardDef[] = [
         const again = c.s.players[c.controller].life > 0 && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay 1 life to put these on the bottom and look at the next five?', reveal: top } as never);
         if (!again) break;
         loseLife(c.s, c.controller, 1);
+        const order = permutationOf(orderCards(c, top, 'Order them for the bottom (first is deepest)'), top);
         lib.splice(0, top.length);
-        lib.push(...orderCards(c, top, 'Order them for the bottom (first is deepest)'));
+        lib.push(...order);
       }
-      const keep = lib.splice(0, Math.min(5, lib.length));
+      const keep = lib.slice(0, Math.min(5, lib.length));
+      const order = permutationOf(orderCards(c, keep, 'Put them on top in any order (first is on top)'), keep);
+      lib.splice(0, keep.length);
       shuffle(c.s, lib);
-      lib.unshift(...orderCards(c, keep, 'Put them on top in any order (first is on top)'));
+      lib.unshift(...order);
     } },
   }),
   vintageCard('atq-14', { // Transmute Artifact

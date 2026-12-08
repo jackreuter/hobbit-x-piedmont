@@ -327,7 +327,11 @@ export const firstPlayer = (ctx: Ctx, i = 0): PlayerId | undefined => {
 // ---------- session 2 helpers ----------
 
 export function untap(s: GameState, id: ObjId): void {
-  if (exists(s, id, 'battlefield')) obj(s, id).tapped = false;
+  if (!exists(s, id, 'battlefield')) return;
+  const o = obj(s, id);
+  // Stun counters: "If a permanent with a stun counter would become untapped, remove one from it instead."
+  if (o.tapped && (o.counters.stun ?? 0) > 0) { o.counters.stun -= 1; log(s, `${nameOf(s, id)} stays tapped (a stun counter is removed)`); return; }
+  o.tapped = false;
 }
 
 export function tap(s: GameState, id: ObjId): void {
