@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 275 | 29 | 236 |
-| All | 1037 | 772 | 29 | 236 |
+| Vintage (Vintage 6 Man Cube) | 540 | 283 | 30 | 227 |
+| All | 1037 | 780 | 30 | 227 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Anchovy & Banana Pizza | `tmt-57` | automated | Hobbit |  |
 | Ancient Tomb | `tmp-315` | automated | Vintage |  |
 | Andúril, Narsil Reforged | `ltc-491` | automated | Hobbit |  |
-| Animate Dead | `lea-92` | manual | Vintage |  |
+| Animate Dead | `lea-92` | automated | Vintage |  |
 | Anointed Peacekeeper | `dmu-383` | manual | Vintage |  |
 | Aragorn, Hornburg Hero | `ltc-492` | automated | Hobbit |  |
 | Aragorn, King of Gondor | `ltc-5` | automated | Vintage |  |
@@ -183,7 +183,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Containment Priest | `c14-5` | manual | Vintage |  |
 | Convolute | `iko-45` | automated | Hobbit |  |
 | Copperline Gorge | `som-225` | automated | Vintage |  |
-| Cori-Steel Cutter | `tdm-103` | manual | Vintage |  |
+| Cori-Steel Cutter | `tdm-103` | automated | Vintage |  |
 | Council's Judgment | `cns-16` | manual | Vintage |  |
 | Counterspell | `lea-54` | automated | Vintage |  |
 | Courageous Resolve | `ltc-506` | automated | Hobbit |  |
@@ -383,7 +383,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Gleaming Barrier | `fdn-252` | automated | Hobbit |  |
 | Gleaming Splendor | `hob-15` | automated | Hobbit |  |
 | Gleemox | `prm-26584` | automated | Vintage |  |
-| Glimmer Lens | `onc-6` | manual | Vintage |  |
+| Glimmer Lens | `onc-6` | automated | Vintage |  |
 | Glóin the Mighty | `hob-99` | automated | Hobbit |  |
 | Glorybringer | `akh-134` | manual | Vintage |  |
 | Gnashing of Teeth | `hob-69` | automated | Hobbit |  |
@@ -476,7 +476,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Jiang Yanggu, Never Alone | `fra-261` | automated | Hobbit |  |
 | Jori En, Ruin Diver | `dds-23` | automated | Hobbit |  |
 | Kaito, Bane of Nightmares | `dsk-220` | manual | Vintage |  |
-| Kaldra Compleat | `mh2-227` | manual | Vintage |  |
+| Kaldra Compleat | `mh2-227` | automated | Vintage |  |
 | Kami of Whispered Hopes | `soc-273` | automated | Hobbit |  |
 | Kappa Cannoneer | `nec-14` | manual | Vintage |  |
 | Karai, Future of the Foot | `tmt-151` | automated | Hobbit |  |
@@ -614,7 +614,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Nasty Little Rabbit | `hob-130` | automated | Hobbit |  |
 | Natural Order | `vis-114` | automated | Vintage |  |
 | Nazgûl Battle-Mace | `ltc-510` | automated | Hobbit |  |
-| Necromancy | `vis-64` | manual | Vintage |  |
+| Necromancy | `vis-64` | partial | Vintage | Cast at instant speed, it should be sacrificed at the next cleanup step: do that by hand. |
 | Neglected Manor | `dsk-264` | automated | Hobbit |  |
 | Night's Whisper | `5dn-55` | automated | Vintage |  |
 | Nightblade Brigade | `tdm-85` | automated | Hobbit |  |
@@ -869,7 +869,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Susurian Voidborn | `eoe-118` | automated | Hobbit |  |
 | Swarming of Moria | `ltr-150` | automated | Hobbit |  |
 | Swiftfoot Boots | `mbc-77` | automated | Hobbit |  |
-| Sword of the Meek | `fut-165` | manual | Vintage |  |
+| Sword of the Meek | `fut-165` | automated | Vintage |  |
 | Swords to Plowshares | `lea-40` | automated | Vintage |  |
 | Sylvan Caryatid | `ths-180` | automated | Vintage |  |
 | Sylvan Safekeeper | `jud-133` | manual | Vintage |  |
@@ -906,7 +906,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Misty Mountains Cold | `hob-104` | automated | Hobbit |  |
 | The Mountain-king's Return | `hob-22` | automated | Hobbit |  |
 | The Mouth of Sauron | `ltr-216` | automated | Hobbit |  |
-| The Naked Time | `trk-159` | manual | Vintage |  |
+| The Naked Time | `trk-159` | automated | Vintage |  |
 | The Notary Hobbits | `hob-131` | automated | Hobbit |  |
 | The One Ring | `ltr-246` | manual | Vintage |  |
 | The Revelations of Ezio | `acr-31` | automated | Hobbit |  |
@@ -973,7 +973,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ugin, Eye of the Storms | `tdm-1` | manual | Vintage |  |
 | Uglúk of the White Hand | `ltr-235` | automated | Hobbit |  |
 | Ulvenwald Oddity | `vow-225` | manual | Vintage |  |
-| Umezawa's Jitte | `bok-163` | manual | Vintage |  |
+| Umezawa's Jitte | `bok-163` | automated | Vintage |  |
 | Uncover the Moon-Letters | `hob-57` | automated | Hobbit |  |
 | Undercity Sewers | `mkm-270` | automated | Vintage |  |
 | Underground Mortuary | `mkm-271` | automated | Vintage |  |
@@ -993,7 +993,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ursine Monstrosity | `dsc-36` | manual | Vintage |  |
 | Urza, Lord High Artificer | `mh1-75` | manual | Vintage |  |
 | Urza's Bauble | `me1-170` | manual | Vintage |  |
-| Urza's Saga | `mh2-259` | manual | Vintage |  |
+| Urza's Saga | `mh2-259` | automated | Vintage |  |
 | Vampiric Tutor | `vis-72` | automated | Vintage |  |
 | Vaultborn Tyrant | `big-20` | manual | Vintage |  |
 | Velvetwing Butterflies | `hob-30` | automated | Hobbit |  |
