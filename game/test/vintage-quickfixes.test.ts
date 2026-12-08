@@ -5,7 +5,7 @@ import { dealDamage, gainLife, makeTokens } from '../src/engine/effects';
 import { protectFrom } from '../src/engine/protection';
 import { apply, canBlock } from '../src/engine/engine';
 import { chars, snapshot } from '../src/engine/state';
-import type { Question } from '../src/engine/types';
+import type { GameState, PlayerId, Question, Target } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
 import { act, passUntil, scenario } from './helpers';
 
@@ -17,6 +17,9 @@ const [PYROMANCER, VACUUM, SKYCLAVE, SPHINX, PARAGON, FASTBOND] = ['mh1-145', 'd
 const PLAINS = 'basic-plains';
 const [NECROMANCY, CITY, OKOYE, DRAIN, RELIC, ONCE] = ['vis-64', 'tmc-62', 'msc-410', 'leg-65', 'eoe-52', 'eld-169'];
 const [SWAMP, ISLAND] = ['basic-swamp', 'basic-island'];
+const [HEXDRINKER, RING, EMRAKUL, DUNGEONEER] = ['mh1-168', 'ltr-246', 'roe-4', 'clb-660'];
+/** Can player p's spell in hand target this object? (p needs priority) */
+const canTargetWith = (s: GameState, p: PlayerId, id: number, target: Target) => !apply(s, p, { type: 'cast', card: id, targets: [[target]] }).error;
 const [MOUNTAIN, FOREST] = ['basic-mountain', 'basic-forest'];
 
 /** Answer a targets question with object `id`. */
@@ -283,5 +286,45 @@ describe('vintage quick fixes', () => {
     let s = scenario({ p0: { hand: [ONCE, ONCE], library: [BEAR, BEAR, BEAR, BEAR, BEAR, BEAR] } });
     s = settle(cast(s, 0, ONCE, { alt: 'free (your first spell this game)' }));
     expect(apply(s, 0, { type: 'cast', card: s.players[0].hand.find((id) => s.objects[id].def === ONCE)!, alt: 'free (your first spell this game)' }).error).toBeDefined();
+  });
+
+  it('Hexdrinker: protection from instants at level 3, from everything at level 8', () => {
+    let s = scenario({ p0: { battlefield: [HEXDRINKER, MOUNTAIN, MOUNTAIN, ORB], hand: [BOLT] }, p1: { battlefield: [BEAR] } });
+    const hex = on(s, 0, HEXDRINKER), bolt = s.players[0].hand[0];
+    expect(canTargetWith(s, 0, bolt, tgt(hex))).toBe(true);
+    s.objects[hex].counters.level = 3;
+    expect(canTargetWith(s, 0, bolt, tgt(hex))).toBe(false);
+    expect(apply(s, 0, { type: 'activate', source: on(s, 0, ORB), ability: 0, targets: [[tgt(hex)]] }).error).toBeUndefined(); // an artifact's ability: fine
+    s.objects[hex].counters.level = 8;
+    expect(apply(s, 0, { type: 'activate', source: on(s, 0, ORB), ability: 0, targets: [[tgt(hex)]] }).error).toBeDefined();
+    expect(canBlock(s, s.objects[on(s, 1, BEAR)], s.objects[hex])).toBe(false);
+    expect(dealDamage(s, snapshot(s, s.objects[on(s, 1, BEAR)]), tgt(hex), 3, true)).toBe(0);
+  });
+
+  it('The One Ring: cast, you have protection from everything until your next turn', () => {
+    let s = scenario({ p0: { battlefield: [MOUNTAIN, MOUNTAIN, MOUNTAIN, MOUNTAIN], hand: [RING] }, p1: { battlefield: [MOUNTAIN], hand: [BOLT] } });
+    s = settle(cast(s, 0, RING));
+    expect(s.players[0].protectedFromEverything).toBe(true);
+    s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 60, true);
+    expect(canTargetWith(s, 1, s.players[1].hand.find((id) => s.objects[id].def === BOLT)!, { kind: 'player', id: 0 })).toBe(false);
+    s = passUntil(s, (x) => x.active === 0 && x.step === 'main1', 60, true);
+    expect(s.players[0].protectedFromEverything).toBe(false);
+  });
+
+  it("Emrakul has protection from colored spells, but not from colorless ones or abilities", () => {
+    const s = scenario({ p0: { battlefield: [EMRAKUL] }, p1: { battlefield: [MOUNTAIN, ORB], hand: [BOLT] } });
+    const emrakul = on(s, 0, EMRAKUL);
+    const t = act(s, 0, { type: 'pass' });
+    expect(canTargetWith(t, 1, t.players[1].hand[0], tgt(emrakul))).toBe(false);
+    expect(apply(t, 1, { type: 'activate', source: on(t, 1, ORB), ability: 0, targets: [[tgt(emrakul)]] }).error).toBeUndefined();
+  });
+
+  it('Seasoned Dungeoneer gives protection from creatures: it can\'t be blocked by creatures', () => {
+    let s = scenario({ p0: { battlefield: [DUNGEONEER], library: [BEAR, BEAR] }, p1: { battlefield: [BEAR] } });
+    const dungeoneer = on(s, 0, DUNGEONEER);
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 30);
+    s = settle(act(s, 0, { type: 'attack', attackers: [dungeoneer] }), [pickTarget(dungeoneer)]);
+    expect(chars(s, s.objects[dungeoneer]).protectionFromTypes).toContain('Creature');
+    expect(canBlock(s, s.objects[on(s, 1, BEAR)], s.objects[dungeoneer])).toBe(false);
   });
 });

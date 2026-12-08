@@ -86,6 +86,8 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** The player has protection from everything until their next turn (The One Ring): can't be targeted or dealt damage. */
+  protectedFromEverything?: boolean;
   /** Spells this player has cast this game (copies aren't cast): Once Upon a Time. */
   spellsCast?: number;
   /** Can't gain life for the rest of the game (Screaming Nemesis). */
@@ -177,7 +179,7 @@ export type Duration = 'eot' | `next:${PlayerId}`;
 export type ContinuousEffect =
   | { id: number; kind: 'watch'; source: Snapshot; def: string; ability: number; until: Duration; timestamp: number }
   | { id: number; kind: 'trigger'; objs: ObjId[]; def: string; ability: number; until: Duration; timestamp: number }
-  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; /** Protection from these colors ('C': colorless). */ colors?: ProtectionColor[]; until: Duration; timestamp: number }
+  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; /** Protection from these colors ('C': colorless). */ colors?: ProtectionColor[]; /** From these card types, 'everything' or 'colored spells'. */ types?: string[]; until: Duration; timestamp: number }
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
   | { id: number; kind: 'types'; objs: ObjId[]; addTypes: CardType[]; until: Duration; timestamp: number }

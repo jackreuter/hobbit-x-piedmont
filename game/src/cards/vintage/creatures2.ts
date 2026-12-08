@@ -120,7 +120,7 @@ export const CREATURES2: CardDef[] = [
     ]),
   }),
   vintageCard('mh1-168', { // Hexdrinker
-    partial: 'Protection from instants (level 3) and from everything (level 8) is by hand.',
+    protection: (_s, self) => { const lv = self.counters.level ?? 0; return lv >= 8 ? ['everything'] : lv >= 3 ? ['Instant'] : []; },
     activated: [{ text: 'Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)', cost: { mana: '{1}' }, sorcery: true, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, 'level', 1); } }],
     statics: [{ text: 'LEVEL 3-7: 4/4. LEVEL 8+: 6/6.', layer: '7b', affects: (_s, self, o) => self.id === o.id && (self.counters.level ?? 0) >= 3, apply: (c, _s, self) => { const big = (self.counters.level ?? 0) >= 8; c.power = big ? 6 : 4; c.toughness = big ? 6 : 4; } }],
   }),

@@ -2,7 +2,7 @@ import { crewPower, emblemObject } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import { spellParts, spellTargets } from './spells';
-import { canAttach, colorsOfSource, protectedFrom } from './protection';
+import { canAttach, colorsOfSource, kindOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, untap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
@@ -674,6 +674,7 @@ function beginStep(s: GameState): void {
     case 'untap':
       // "Until your next turn" effects end as that turn begins.
       s.effects = s.effects.filter((e) => e.until !== `next:${a}`);
+      s.players[a].protectedFromEverything = false; // "until your next turn"
       phaseIn(s, a);
       for (const id of s.battlefield) if (s.objects[id].memory?.detainedBy === a) delete s.objects[id].memory!.detainedBy;
       for (const id of s.battlefield) {
@@ -1020,7 +1021,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     specs = face.spell.modes[a.mode].targets ?? [];
   } else specs = ('targetsFor' in (face.spell ?? {}) ? (face.spell as NonNullable<CardDef['spell']>).targetsFor?.(a) : undefined) ?? face.spell?.targets ?? [];
   const targets = a.targets ?? specs.map(() => []);
-  const terr = validateTargets(s, specs, targets, p, o.id);
+  const terr = validateTargets(s, specs, targets, p, o.id, true); // casting it
   if (terr) return terr;
 
   const alt = a.alt ? d.altCosts?.find((x) => x.name === a.alt) : undefined;
@@ -1073,7 +1074,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     seen.add(part.card);
     if (sd.spell?.modes && (part.mode === undefined || !sd.spell.modes[part.mode])) return 'choose a splice mode';
     const text = sd.spell?.modes ? sd.spell.modes[part.mode!] : sd.spell;
-    const err = validateTargets(s, text?.targets ?? [], part.targets, p, o.id);
+    const err = validateTargets(s, text?.targets ?? [], part.targets, p, o.id, true);
     if (err) return err;
     addedTargets.push(...part.targets);
   }
@@ -1278,16 +1279,17 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
 // ---------------------------------------------------------------------------
 // Targeting
 
-export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controller: PlayerId, sourceId: ObjId, groups: Target[][] = []): boolean {
+/** `casting`: the source is a spell being cast (still in a hand or graveyard), for protection from spells. */
+export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controller: PlayerId, sourceId: ObjId, groups: Target[][] = [], casting = false): boolean {
   if (groups.length && spec.selectionFilter && !spec.selectionFilter(s, t, groups)) return false;
   if (t.kind === 'object') {
     const o = s.objects[t.id];
     if (!o) return false;
     if (o.zone !== (spec.zone ?? 'battlefield')) return false;
-    if (o.zone === 'battlefield' && protectedFrom(s, o, controller, colorsOfSource(s, s.objects[sourceId]))) return false;
+    if (o.zone === 'battlefield' && protectedFrom(s, o, controller, colorsOfSource(s, s.objects[sourceId]), kindOfSource(s, s.objects[sourceId], casting))) return false;
     if (o.zone === 'battlefield' && o.controller !== controller && hasKw(s, o, 'hexproof')) return false;
     if (o.zone === 'battlefield' && hasKw(s, o, 'shroud')) return false;
-  }
+  } else if (s.players[t.id]?.protectedFromEverything) return false; // The One Ring: protection from everything
   return spec.filter(s, t, controller, sourceId);
 }
 
@@ -1429,27 +1431,28 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   return true;
 }
 
-export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][] = []): Target[] {
-  return withCharsCache(s, () => targetCandidatesNow(s, spec, controller, sourceId, groups));
+/** `casting`: the source is a spell being cast (for protection from spells). */
+export function targetCandidates(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][] = [], casting = false): Target[] {
+  return withCharsCache(s, () => targetCandidatesNow(s, spec, controller, sourceId, groups, casting));
 }
 
-function targetCandidatesNow(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][]): Target[] {
+function targetCandidatesNow(s: GameState, spec: TargetSpec, controller: PlayerId, sourceId: ObjId, groups: Target[][], casting: boolean): Target[] {
   const out: Target[] = [];
   for (const p of [0, 1] as PlayerId[]) {
     const t: Target = { kind: 'player', id: p };
-    if (targetLegal(s, spec, t, controller, sourceId, groups)) out.push(t);
+    if (targetLegal(s, spec, t, controller, sourceId, groups, casting)) out.push(t);
   }
   const pool = spec.zone === 'graveyard'
     ? [...s.players[0].graveyard, ...s.players[1].graveyard]
     : spec.zone === 'stack' ? s.stack.filter((i) => i.kind === 'spell').map((i) => i.obj) : s.battlefield;
   for (const id of pool) {
     const t: Target = { kind: 'object', id };
-    if (targetLegal(s, spec, t, controller, sourceId, groups)) out.push(t);
+    if (targetLegal(s, spec, t, controller, sourceId, groups, casting)) out.push(t);
   }
   return out;
 }
 
-function validateTargets(s: GameState, specs: TargetSpec[], given: Target[][], p: PlayerId, sourceId: ObjId): string | undefined {
+function validateTargets(s: GameState, specs: TargetSpec[], given: Target[][], p: PlayerId, sourceId: ObjId, casting = false): string | undefined {
   if (given.length !== specs.length) return `expected ${specs.length} target group(s)`;
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i];
@@ -1459,7 +1462,7 @@ function validateTargets(s: GameState, specs: TargetSpec[], given: Target[][], p
     if (list.length < min || list.length > max) return `${spec.prompt}: choose ${min === max ? min : `${min}-${max}`}`;
     const keys = list.map((t) => `${t.kind}:${t.id}`);
     if (new Set(keys).size !== keys.length) return 'same target chosen twice';
-    for (const t of list) if (!targetLegal(s, spec, t, p, sourceId, given)) return `illegal target for "${spec.prompt}"`;
+    for (const t of list) if (!targetLegal(s, spec, t, p, sourceId, given, casting)) return `illegal target for "${spec.prompt}"`;
   }
   return;
 }
@@ -1876,7 +1879,7 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   const a = chars(s, attacker);
   const b = chars(s, blocker);
   if (a.protectionFrom.includes(blocker.controller)) return false;
-  if (a.protectionFromColors.length && protectedFrom(s, attacker, blocker.controller, b.colors)) return false;
+  if ((a.protectionFromColors.length || a.protectionFromTypes.length) && protectedFrom(s, attacker, blocker.controller, b.colors, { types: b.types, spell: false })) return false;
   if (a.cantBeBlocked || a.keywords.has('unblockable' as never)) return false;
   if (a.keywords.has('shadow') !== b.keywords.has('shadow')) return false; // shadow blocks and is blocked only by shadow
   if (s.turnFlags.groundCantBlock && !b.keywords.has('flying')) return false; // Fire of Orthanc

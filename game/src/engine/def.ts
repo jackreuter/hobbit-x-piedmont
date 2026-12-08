@@ -149,6 +149,8 @@ export interface Chars {
   protectionFrom: PlayerId[];
   /** Protection from colors ('C': colorless). */
   protectionFromColors: ProtectionColor[];
+  /** Protection from these card types (e.g. 'Instant', 'Creature'), or 'everything', or 'colored spells'. */
+  protectionFromTypes: string[];
 }
 
 export interface StaticDef {
@@ -247,6 +249,8 @@ export interface CardDef {
   damageCantBePrevented?: (s: GameState, self: GameObject, source: Snapshot, combat: boolean) => boolean;
   /** As a creature: it attacks each combat if able while this holds (Dragon's Rage Channeler with delirium). */
   mustAttack?: (s: GameState, self: GameObject) => boolean;
+  /** As a permanent: protection it has right now beyond colors and players (Hexdrinker: ['Instant'], then ['everything']). */
+  protection?: (s: GameState, self: GameObject) => string[];
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

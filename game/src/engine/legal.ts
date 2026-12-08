@@ -38,10 +38,10 @@ export function randomAnswer(q: Question, r: Rnd): unknown {
   }
 }
 
-function randomTargets(s: GameState, specs: TargetSpec[], p: PlayerId, source: ObjId, r: Rnd): Target[][] | null {
+function randomTargets(s: GameState, specs: TargetSpec[], p: PlayerId, source: ObjId, r: Rnd, casting = false): Target[][] | null {
   const out: Target[][] = [];
   for (const spec of specs) {
-    const c = targetCandidates(s, spec, p, source, out);
+    const c = targetCandidates(s, spec, p, source, out, casting);
     const min = spec.min ?? 1;
     if (c.length < min) return null;
     out.push(sample(c, min, spec.max ?? 1, r));
@@ -111,7 +111,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const mode = sp?.modes ? Math.floor(r() * sp.modes.length) : undefined;
         const kicked = !adventure && def.kicker && o.zone !== 'graveyard' && r() < 0.5 ? 1 + Math.floor(r() * (def.kicker.multi ? 3 : 1)) : undefined;
         const specs = (!adventure ? def.spell?.targetsFor?.({ kicked }) : undefined) ?? (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
-        const t = randomTargets(s, specs, p, id, r);
+        const t = randomTargets(s, specs, p, id, r, true);
         const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
         const sacrifice = sacFor(retracing(s, p, o) ? RETRACE_DISCARD : altDef?.sacrifice ?? (altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice), id);
         const returned = sacFor(altDef?.returnPermanent, id);
@@ -120,7 +120,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const phyrexianSymbols = parseCost(adventure ? def.adventure!.cost : altDef ? altDef.cost : def.cost).phyrexian?.length ?? 0;
         const phyrexian = phyrexianSymbols && r() < 0.5 ? 1 + Math.floor(r() * phyrexianSymbols) : undefined;
         // Bestow targets a creature only when cast for its bestow cost (extra random draws only then, so other cards' games don't change).
-        const targets = altDef?.bestow ? randomTargets(s, def.spell?.targetsFor?.({ alt: altDef.name }) ?? [], p, id, r) : t;
+        const targets = altDef?.bestow ? randomTargets(s, def.spell?.targetsFor?.({ alt: altDef.name }) ?? [], p, id, r, true) : t;
         if (!targets) continue;
         actions.push({ type: 'cast', card: id, targets, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
       }

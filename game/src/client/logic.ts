@@ -174,7 +174,7 @@ export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
       .map((id) => ({ kind: 'object', id }));
   }
   if (need === 'targets') {
-    return targetCandidates(s, b.specs[b.step], p, b.sourceId, b.targets);
+    return targetCandidates(s, b.specs[b.step], p, b.sourceId, b.targets, b.action.type === 'cast');
   }
   return [];
 }
@@ -281,7 +281,7 @@ export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
     if (!(d.types.includes('Instant') || (d.keywords ?? []).includes('flash'))) continue;
     const mode = d.spell?.modes ? 0 : undefined;
     const specs = (mode !== undefined ? d.spell!.modes![0] : d.spell)?.targets ?? [];
-    const targets = specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
+    const targets = specs.map((sp) => targetCandidates(s, sp, p, id, [], true).slice(0, sp.min ?? 1));
     if (targets.some((t, i) => t.length < (specs[i].min ?? 1))) continue;
     try {
       if (!apply(s, p, { type: 'cast', card: id, mode, targets }).error) return true;
@@ -349,7 +349,7 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
       if (m.group !== 'cast' || !m.build) continue;
       const b = m.build;
       try {
-        const targets = b.specs.map((sp) => targetCandidates(s, sp, p, id).slice(0, sp.min ?? 1));
+        const targets = b.specs.map((sp) => targetCandidates(s, sp, p, id, [], b.action.type === 'cast').slice(0, sp.min ?? 1));
         if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) continue;
         const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && x !== id && b.sac!.filter(s, s.objects[x], id)).slice(0, b.sac.count) : [];
         const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
@@ -379,7 +379,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem, strict = 
   const s = withAutoPay(state);
   const b = m.build;
   try {
-    const targets = b.specs.map((sp) => targetCandidates(s, sp, p, b.sourceId).slice(0, sp.min ?? 1));
+    const targets = b.specs.map((sp) => targetCandidates(s, sp, p, b.sourceId, [], b.action.type === 'cast').slice(0, sp.min ?? 1));
     if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
     const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && (!b.sac!.another || x !== b.sourceId) && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });

@@ -12,6 +12,7 @@ import { shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, nameOf, opponent } from '../../engine/state';
 import type { ObjId } from '../../engine/types';
 import { etb, hasType, isCreatureObj } from '../lib';
+import { protectFrom } from '../../engine/protection';
 import { vintageCard } from './index';
 import { explore } from './spells';
 
@@ -126,7 +127,6 @@ export const INITIATIVE: CardDef[] = [
     }],
   }),
   vintageCard('clb-660', { // Seasoned Dungeoneer
-    partial: 'Protection from creatures is noted in the log; enforce it by hand.',
     triggers: [initiativeEtb, {
       text: 'Whenever you attack, target attacking Cleric, Rogue, Warrior, or Wizard gains protection from creatures until end of turn. It explores.',
       on: (_s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller,
@@ -134,6 +134,7 @@ export const INITIATIVE: CardDef[] = [
       resolve: (c) => {
         const id = firstObj(c);
         if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+        protectFrom(c.s, id, [], [], ['Creature']);
         log(c.s, `${nameOf(c.s, id)} gains protection from creatures until end of turn`);
         explore(c, id);
       },

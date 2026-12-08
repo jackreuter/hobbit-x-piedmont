@@ -167,6 +167,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
     preventDamageDealt: false,
     protectionFrom: [],
     protectionFromColors: [],
+    protectionFromTypes: [],
   };
   if (d.variableTokenPT) c.power = c.toughness = Number(o.memory?.x ?? 0);
   if (/^Changeling\b/.test(d.text ?? '')) c.subtypes = [...CREATURE_TYPES];
@@ -265,8 +266,11 @@ function computeChars(s: GameState, o: GameObject): Chars {
       const source = s.objects[id];
       if (getDef(source.def).removesAbilities?.(s, source, o)) removeAt = Math.max(removeAt, source.timestamp);
     }
-    for (const e of protection) if (e.kind === 'protection' && e.timestamp > removeAt) { c.protectionFrom.push(...e.players); c.protectionFromColors.push(...(e.colors ?? [])); }
+    for (const e of protection) if (e.kind === 'protection' && e.timestamp > removeAt) { c.protectionFrom.push(...e.players); c.protectionFromColors.push(...(e.colors ?? [])); c.protectionFromTypes.push(...(e.types ?? [])); }
   }
+  // Protection its own card gives it right now (Hexdrinker's levels, Emrakul).
+  const dp = getDef(o.def).protection;
+  if (dp && !c.noAbilities) c.protectionFromTypes.push(...dp(s, o));
   // True-Name Nemesis: protection from a player chosen as it entered.
   if (o.memory?.protectedFromPlayer !== undefined && !c.noAbilities) c.protectionFrom.push(Number(o.memory.protectedFromPlayer) as PlayerId);
   // "Protection from each of your opponents" gained with no duration (Figure of Fable): follows its controller.

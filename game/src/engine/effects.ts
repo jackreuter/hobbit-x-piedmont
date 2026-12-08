@@ -1,6 +1,6 @@
 import { simultaneousZoneChanges } from './state';
 // Building blocks that card effects are written with.
-import { canAttach, colorsOfSource, protectedFrom } from './protection';
+import { canAttach, colorsOfSource, kindOfSource, protectedFrom } from './protection';
 import type { Ctx, TargetSpec } from './def';
 import { getDef, registerSpecial } from './registry';
 import { shuffle } from './rng';
@@ -74,12 +74,13 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
     if (victim !== undefined && victim !== source.controller) amount *= 3;
   }
   // Protection prevents the damage event and any consequences of dealing damage.
-  if (!noPrevention && target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller, colorsOfSource(s, source))) return 0;
+  if (!noPrevention && target.kind === 'object' && s.objects[target.id] && protectedFrom(s, s.objects[target.id], live?.zone === 'battlefield' ? live.controller : source.controller, colorsOfSource(s, source), kindOfSource(s, source))) return 0;
   // Shelob: remember creatures a Spider damaged this turn (and whose Spider it was).
   if (target.kind === 'object' && s.objects[target.id] && (live ? chars(s, live).subtypes : source.subtypes ?? []).includes('Spider')) {
     const t = s.objects[target.id];
     t.memory = { ...(t.memory ?? {}), spiderTurn: s.turn, spiderBy: source.controller };
   }
+  if (!noPrevention && target.kind === 'player' && s.players[target.id].protectedFromEverything) return 0; // The One Ring
   const infect = source.keywords.includes('infect');
   if (target.kind === 'player' && infect) {
     // Infect: damage to a player gives poison counters instead of causing life loss.

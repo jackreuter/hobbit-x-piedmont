@@ -393,7 +393,7 @@ export const MISC: CardDef[] = [
     })],
   }),
   vintageCard('roe-4', { // Emrakul, the Aeons Torn
-    partial: 'Protection from spells that have one or more colors is by hand.',
+    protection: () => ['colored spells'],
     keywords: ['flying', "can't be countered"],
     triggers: [
       { text: 'When you cast this spell, take an extra turn after this one.', onCast: true, on: () => false, resolve: (c) => { (c.s.extraTurns ??= []).unshift(c.controller); log(c.s, `${c.s.players[c.controller].name} will take an extra turn`); } },
@@ -412,8 +412,10 @@ export const MISC: CardDef[] = [
     ],
   }),
   vintageCard('ltr-246', { // The One Ring
-    partial: 'Protection from everything after casting it is by hand.',
-    triggers: [{ text: 'At the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.', on: (s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller && (s.objects[self.id]?.counters.burden ?? 0) > 0, resolve: (c) => loseLife(c.s, c.controller, c.s.objects[c.sourceId]?.counters.burden ?? 0) }],
+    triggers: [
+      { text: 'When The One Ring enters, if you cast it, you gain protection from everything until your next turn.',
+        on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.from === 'stack' && e.newId === self.id,
+        resolve: (c) => { c.s.players[c.controller].protectedFromEverything = true; log(c.s, `${c.s.players[c.controller].name} has protection from everything until their next turn`); } },{ text: 'At the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.', on: (s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller && (s.objects[self.id]?.counters.burden ?? 0) > 0, resolve: (c) => loseLife(c.s, c.controller, c.s.objects[c.sourceId]?.counters.burden ?? 0) }],
     activated: [{ text: '{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.', cost: { tap: true }, resolve: (c) => {
       if (!exists(c.s, c.sourceId, 'battlefield')) return;
       addCounters(c.s, c.sourceId, 'burden', 1);

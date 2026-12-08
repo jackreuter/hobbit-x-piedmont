@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 473 | 65 | 2 |
-| All | 1037 | 970 | 65 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 477 | 61 | 2 |
+| All | 1037 | 974 | 61 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -276,7 +276,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Emeritus of Abundance | `sos-339` | partial | Vintage | The prepared copy of Regrowth is an ability here (it can't be countered as a spell). |
 | Emperor of Bones | `mh3-90` | automated | Vintage |  |
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
-| Emrakul, the Aeons Torn | `roe-4` | partial | Vintage | Protection from spells that have one or more colors is by hand. |
+| Emrakul, the Aeons Torn | `roe-4` | automated | Vintage |  |
 | Emrakul, the Exigent Doom | `fra-1` | automated | Hobbit |  |
 | Emry, Lurker of the Loch | `brc-81` | automated | Vintage |  |
 | Enchanted River's Grasp | `hob-39` | automated | Hobbit |  |
@@ -430,7 +430,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Headliner Scarlett | `clu-4` | automated | Vintage |  |
 | Hedge Maze | `mkm-262` | automated | Vintage |  |
 | Heroes' Reunion | `rtr-168` | automated | Hobbit |  |
-| Hexdrinker | `mh1-168` | partial | Vintage | Protection from instants (level 3) and from everything (level 8) is by hand. |
+| Hexdrinker | `mh1-168` | automated | Vintage |  |
 | Highspire Bell-Ringer | `tdm-47` | automated | Hobbit |  |
 | Hobbit Hole | `hob-184` | automated | Hobbit |  |
 | Horizon Canopy | `fut-177` | automated | Vintage |  |
@@ -759,7 +759,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Scythecat Cub | `j25-24` | automated | Vintage |  |
 | Seachrome Coast | `som-229` | automated | Vintage |  |
 | Sear | `ecl-154` | automated | Vintage |  |
-| Seasoned Dungeoneer | `clb-660` | partial | Vintage | Protection from creatures is noted in the log; enforce it by hand. |
+| Seasoned Dungeoneer | `clb-660` | automated | Vintage |  |
 | Seasoned Pyromancer | `mh1-145` | automated | Vintage |  |
 | Seat of the Synod | `mrd-283` | automated | Vintage |  |
 | Securitron Squadron | `pip-23` | automated | Vintage |  |
@@ -908,7 +908,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Mouth of Sauron | `ltr-216` | automated | Hobbit |  |
 | The Naked Time | `trk-159` | automated | Vintage |  |
 | The Notary Hobbits | `hob-131` | automated | Hobbit |  |
-| The One Ring | `ltr-246` | partial | Vintage | Protection from everything after casting it is by hand. |
+| The One Ring | `ltr-246` | automated | Vintage |  |
 | The Revelations of Ezio | `acr-31` | automated | Hobbit |  |
 | The Sackville-Bagginses | `hob-83` | automated | Hobbit |  |
 | The Theorist, Jace Beleren | `fra-443` | automated | Vintage |  |
