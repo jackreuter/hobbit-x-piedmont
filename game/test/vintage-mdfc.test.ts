@@ -131,3 +131,21 @@ describe('incubate and saddle', () => {
     expect(s.players[1].life).toBe(19);
   });
 });
+
+describe('day and night', () => {
+  it('Outland Liberator makes it day; a turn with no spells makes it night (it transforms); two spells make it day again', () => {
+    let s = scenario({ p0: { battlefield: [FOREST, FOREST], hand: ['dbl-190'], library: Array(10).fill(BEAR) }, p1: { battlefield: [MOUNTAIN, MOUNTAIN], hand: [BOLT, BOLT], library: Array(10).fill(BEAR) } });
+    s = settle(cast(s, 0, 'dbl-190'));
+    expect(s.dayNight).toBe('day');
+    const lib = on(s, 0, 'dbl-190');
+    s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 60, true); // player 0 cast a spell: still day
+    expect(s.dayNight).toBe('day');
+    s = settle(cast(s, 1, BOLT, { targets: [[player(0)]] }));
+    s = settle(cast(s, 1, BOLT, { targets: [[player(0)]] }));
+    s = passUntil(s, (x) => x.active === 0 && x.step === 'main1', 60, true); // two spells: still day
+    expect(s.dayNight).toBe('day');
+    s = passUntil(s, (x) => x.active === 1 && x.step === 'main1', 60, true); // player 0 cast nothing
+    expect(s.dayNight).toBe('night');
+    expect(s.objects[lib].def).toBe('dbl-190b');
+  });
+});

@@ -1,5 +1,5 @@
 // Vintage cube creatures (first batch): mana creatures, value creatures and the ones built from existing helpers.
-import type { CardDef, Ctx } from '../../engine/def';
+import type { ActivatedDef, CardDef, Ctx } from '../../engine/def';
 import {
   addCounters, addMana, creaturesOf, dealDamage, destroy, discard, draw, exile, firstObj, gainLife, grant, loseLife, makeTokens, pump,
   sacrifice, T, untap,
@@ -9,7 +9,7 @@ import { parseCost } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { animate, chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
-import { attacks, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf, payLifeOrTapped, srcSnap, TT, typecycling, youCast } from '../lib';
+import { attacks, card, counterOn, dies, drawDiscard, etb, exileUntilLeaves, fetchCard, food, hasType, investigate, isCreatureObj, landfall, leaves, mvOf, payLifeOrTapped, srcSnap, TT, typecycling, youCast } from '../lib';
 import { vintageCard } from './index';
 
 const isType = (s: GameState, o: GameObject, ...types: string[]) => chars(s, o).types.some((t) => types.includes(t));
@@ -31,6 +31,9 @@ export const CREATURE_TOKENS: CardDef[] = [
   { key: 'token-soldier-artifact', name: 'Soldier', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Soldier'], power: 1, toughness: 1 },
   { key: 'token-myr', name: 'Myr', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Myr'], power: 1, toughness: 1 },
 ];
+
+/** Outland Liberator / Frenzied Trapbreaker: "{1}, Sacrifice this creature: Destroy target artifact or enchantment." */
+const liberatorSac: ActivatedDef = { text: '{1}, Sacrifice this creature: Destroy target artifact or enchantment.', cost: { mana: '{1}', sacrificeSelf: true }, targets: [artOrEnch('Target artifact or enchantment')], resolve: killFirst };
 
 export const CREATURES: CardDef[] = [
   // ---- mana
@@ -245,8 +248,16 @@ export const CREATURES: CardDef[] = [
   vintageCard('phel-106', { activated: [{ text: 'Pay 7 life: Draw seven cards.', cost: { payLife: 7 }, resolve: (c) => draw(c.s, c.controller, 7) }] }), // Griselbrand
   vintageCard('mid-10', { activated: [{ text: '{1}, Sacrifice this creature: Destroy target artifact or enchantment.', cost: { mana: '{1}', sacrificeSelf: true }, targets: [artOrEnch('Target artifact or enchantment')], resolve: killFirst }] }), // Cathar Commando
   vintageCard('dbl-190', { // Outland Liberator
-    partial: "Daybound isn't tracked: transform it by hand.",
-    activated: [{ text: '{1}, Sacrifice this creature: Destroy target artifact or enchantment.', cost: { mana: '{1}', sacrificeSelf: true }, targets: [artOrEnch('Target artifact or enchantment')], resolve: killFirst }],
+    daybound: true,
+    activated: [liberatorSac],
+  }),
+  card('dbl-190b', { // Frenzied Trapbreaker (nightbound)
+    frontFace: 'dbl-190', nightbound: true,
+    activated: [liberatorSac],
+    triggers: [{ text: 'Whenever this creature attacks, destroy target artifact or enchantment defending player controls.',
+      on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id,
+      targets: [artOrEnch('Target artifact or enchantment defending player controls', (_s, o, p) => o.controller !== p)],
+      resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) destroy(c.s, id); } }],
   }),
   vintageCard('bro-199', { // Haywire Mite
     triggers: [dies('When this creature dies, you gain 2 life.', (c) => gainLife(c.s, c.controller, 2))],

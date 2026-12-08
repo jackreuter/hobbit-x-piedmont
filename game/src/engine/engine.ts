@@ -4,7 +4,7 @@ import { crewPower, emblemObject } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, colorsOfSource, kindOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, untap, ventureUndercity } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, transform, untap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf, manaColorsOf } from './abilities';
@@ -807,6 +807,7 @@ function nextStep(s: GameState): void {
   } else if (s.step === 'cleanup') {
     s.turn++;
     // Extra turns ("take an extra turn after this one") come first, the most recently created first (CR 500.7).
+    const prevActive = s.active;
     let extra = s.extraTurns?.shift();
     let next = extra ?? opponent(s.active);
     // A skipped turn (Time Vault): play goes on as if it had happened.
@@ -820,6 +821,13 @@ function nextStep(s: GameState): void {
     s.active = next;
     if (extra !== undefined) log(s, `${s.players[extra].name} takes an extra turn`);
     s.step = 'untap';
+    // Day and night: "if it's day and the previous turn's active player cast no spells, it becomes night; if it's night
+    // and they cast two or more, it becomes day" (rule 726.3a), as the new turn begins.
+    if (s.dayNight) {
+      const spells = s.turnLog.filter((e) => e.kind === 'cast' && e.controller === prevActive).length;
+      if (s.dayNight === 'day' && spells === 0) setDayNight(s, 'night');
+      else if (s.dayNight === 'night' && spells >= 2) setDayNight(s, 'day');
+    }
     s.turnLog = [];
     s.turnFlags = {};
     s.extraCombats = 0;
@@ -1645,6 +1653,17 @@ function extraManaOnTap(s: GameState, tapped: GameObject, p: PlayerId): void {
 /** Did p attack with a Rogue this turn? (Robber of the Rich) */
 function attackedWithRogue(s: GameState, p: PlayerId): boolean {
   return s.turnLog.some((e) => e.kind === 'attacks' && e.controller === p && !!s.objects[e.attacker] && chars(s, s.objects[e.attacker]).subtypes.includes('Rogue'));
+}
+
+/** It becomes day or night: daybound permanents turn to their nightbound faces at night, and back by day. */
+export function setDayNight(s: GameState, to: 'day' | 'night'): void {
+  if (s.dayNight === to) return;
+  s.dayNight = to;
+  log(s, `It becomes ${to}`);
+  for (const id of [...s.battlefield]) {
+    const d = getDef(s.objects[id].def);
+    if ((to === 'night' && d.daybound) || (to === 'day' && d.nightbound)) transform(s, id);
+  }
 }
 
 /** Retrace's additional cost: discard a land card. */

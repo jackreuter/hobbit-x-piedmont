@@ -330,6 +330,8 @@ export interface GameState {
   delayed: DelayedTrigger[];
   mayPlay: MayPlay[];
   extraCombats: number;
+  /** Day and night (rule 726): unset until a daybound or nightbound permanent appears. */
+  dayNight?: 'day' | 'night';
   log: string[];
   over: boolean;
   winner: PlayerId | null;

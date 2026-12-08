@@ -628,6 +628,15 @@ export function emit(s: GameState, e: GameEvent): void {
     const card = s.objects[e.card];
     s.triggerQueue.push({ def: card.def, ability: -1, controller: e.player, sourceId: card.id, source: snapshot(s, card), event: e, special: { name: 'miracle', data: { card: card.id, def: card.def } } });
   }
+  // Day and night: the first daybound/nightbound permanent makes it day (if neither); one entering at night is its night face.
+  if (e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null && s.objects[e.newId]) {
+    const o = s.objects[e.newId], d = getDef(o.def);
+    if (d.daybound || d.nightbound) {
+      if (!s.dayNight) { s.dayNight = d.nightbound ? 'night' : 'day'; log(s, `It becomes ${s.dayNight}`); }
+      if (s.dayNight === 'night' && d.daybound && d.back) o.def = d.back;
+      else if (s.dayNight === 'day' && d.nightbound && d.frontFace) o.def = d.frontFace;
+    }
+  }
   // Serra Paragon's rider: "When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life."
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.newId !== null && e.obj.memory?.paragon) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.controller, sourceId: e.newId, source: e.obj, event: e, special: { name: 'paragonRider', data: { id: e.newId } } });

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 521 | 17 | 2 |
-| All | 1037 | 1018 | 17 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 522 | 16 | 2 |
+| All | 1037 | 1019 | 16 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -653,7 +653,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Otawara, Soaring City | `neo-271` | automated | Vintage |  |
 | Ouroboroid | `eoe-201` | automated | Vintage |  |
 | Oust | `roe-40` | automated | Vintage |  |
-| Outland Liberator | `dbl-190` | partial | Vintage | Daybound isn't tracked: transform it by hand. |
+| Outland Liberator | `dbl-190` | automated | Vintage |  |
 | Overgrown Tomb | `rav-279` | automated | Vintage |  |
 | Pacifism | `msc-575` | automated | Hobbit |  |
 | Painter's Servant | `shm-257` | manual | Vintage |  |

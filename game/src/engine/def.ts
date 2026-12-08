@@ -282,6 +282,9 @@ export interface CardDef {
   drawsPlusOne?: boolean;
   /** Companion: the deckbuilding condition (a deck's starting cards, without the companion) and its text. */
   companion?: { text: string; ok: (deck: string[]) => boolean };
+  /** Daybound (the front face) / nightbound (the back face): it's that face while it's day / night (rule 702.145). */
+  daybound?: boolean;
+  nightbound?: boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */
