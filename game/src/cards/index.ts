@@ -44,6 +44,7 @@ import './vintage/batch5';
 import './vintage/batch6';
 import './vintage/batch7';
 import './vintage/batch8';
+import './vintage/batch9';
 import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------

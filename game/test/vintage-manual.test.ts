@@ -1,13 +1,13 @@
 // Vintage cube cards the engine doesn't automate yet: they can still be played, and players do the rest by hand.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
-import { getDef } from '../src/engine/registry';
-import { simpleManaAbilities } from '../src/cards/vintage';
+import { getDef, register } from '../src/engine/registry';
+import { manualCard, simpleManaAbilities } from '../src/cards/vintage';
 import { menuFor } from '../src/client/logic';
 import { activate, cast, inZone, on, settle } from './cardkit';
 import { act, find, scenario } from './helpers';
 
-const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'shm-257', LOTUS = 'lea-232', VAULT = 'mh3-228', SOL_RING = 'lea-269', RUMBLE = 'otj-224';
+const BADLANDS = 'lea-277', DARK_RITUAL = 'lea-98', OKO = 'eld-197', WELDER = 'shm-257', LOTUS = 'lea-232', VAULT = 'mh3-228', SOL_RING = 'lea-269', RUMBLE = 'otj-224', MANUAL_LAND = 'test-manual-woodland';
 
 describe('manual vintage cards', () => {
   it('are flagged manual and keep their printed stats', () => {
@@ -48,9 +48,10 @@ describe('manual vintage cards', () => {
     const loyalty = menuFor(s, 0, oko).find((m) => m.label === 'Add loyalty counter')!;
     s = act(s, 0, { type: 'override', override: loyalty.override! });
     expect(s.objects[oko].counters.loyalty).toBe(5);
-    // Shifting Woodland (still manual) is in hand: its menu offers the mana its text makes, for playing it by hand.
-    s = scenario({ p0: { hand: [VAULT] } });
-    const add = menuFor(s, 0, find(s, 0, 'hand', VAULT)).find((m) => m.group === 'manual' && m.label === 'Add {G} to your mana pool')!;
+    // A manual land (Shifting Woodland as the engine would define it unautomated) in hand: its menu offers the mana its text makes, for playing it by hand.
+    register({ ...manualCard(VAULT), key: MANUAL_LAND });
+    s = scenario({ p0: { hand: [MANUAL_LAND] } });
+    const add = menuFor(s, 0, find(s, 0, 'hand', MANUAL_LAND)).find((m) => m.group === 'manual' && m.label === 'Add {G} to your mana pool')!;
     s = act(s, 0, { type: 'override', override: add.override! });
     expect(s.players[0].manaPool.G).toBe(1);
   });

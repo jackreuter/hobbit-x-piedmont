@@ -222,6 +222,8 @@ export interface CardDef {
    * As a permanent: its controller may play matching cards from their graveyard (paying their normal costs),
    * e.g. lands (Icetill Explorer) or a cheap permanent spell once each turn (Lurrus).
    */
+  /** Bolas's Citadel: its controller may look at and play the top card of their library, paying life equal to a spell's mana value instead of its mana cost. */
+  playsFromLibraryTop?: boolean;
   graveyardPermission?: { allows: (s: GameState, self: GameObject, card: GameObject) => boolean; oncePerTurn?: boolean; yourTurnOnly?: boolean };
   /** As a permanent: each nonland card in its controller's graveyard has escape for its mana cost plus exiling three other cards (Underworld Breach). */
   grantsEscape?: boolean;

@@ -3,7 +3,7 @@ import { BASICS } from '../cards';
 import { deckDisplayName } from '../decks';
 import { getDef, hasDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
-import { isBasic, preparationStatus, remainingPool, type WaitingRoom } from '../preparation';
+import { deckSizeWarning, isBasic, MAX_DECK_SIZE, preparationStatus, remainingPool, type WaitingRoom } from '../preparation';
 import type { Controller } from './controller';
 import './deck-editor.css';
 import './scroll.css';
@@ -164,6 +164,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
     <header class="deck-workshop-header"><div><h1>Prepare your deck</h1><span>{me?.name} · {deckDisplayName(me?.deckName ?? '')}</span></div><div class="deck-readiness">{preparationStatus(opponent)}{ctl.status !== 'open' && <strong> Reconnecting…</strong>}</div></header>
         <div class="deck-card-preview">{preview ? (preview.image ? <img src={preview.image} alt={preview.name} /> : <div><h2>{preview.name}</h2><p>{preview.text}</p></div>) : <div class="preview-placeholder">Hover a card to see it here</div>}</div>
         <strong class={deck.length === 40 ? 'deck-count valid' : 'deck-count'}>{deck.length} / 40 cards</strong>
+        {deckSizeWarning(deck.length) && <span class="warn deck-size-warning" title="Allowed, for example with Advantageous Proclamation">{deckSizeWarning(deck.length)} You can still confirm it.</span>}
         <div class="deck-composition">{stats.nonlands} spells · {stats.lands} lands</div>
         <div class="deck-mana-summary"><table aria-label="Mana pips and sources"><thead><tr><th scope="col">Color</th><th scope="col" title="Printed mana costs; hybrid symbols count for both colors.">Pips</th><th scope="col" title="Source cards, once per mana type, including conditional sources such as Treasure makers and land searches.">Sources</th></tr></thead><tbody>
           {DECK_COLORS.map(c => { const def = BASICS[c], name = getDef(def).name; return <tr key={c}><th scope="row"><div class="deck-land-adjust">{def && <button aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={disabled || !deck.some(x => x.def === def)} onClick={() => removeBasic(def)}>−</button>}<span class={`mana-sym ${c.toLowerCase()}`} title={COLOR_NAMES[c]}><i role="img" aria-label={COLOR_NAMES[c]} /></span>{def && <button aria-label={`Add ${name}`} title={`Add ${name}`} disabled={disabled} onClick={() => addBasic(def)}>+</button>}</div></th><td>{stats.pips[c]}</td><td title={stats.details[c].join(', ') || `No ${COLOR_NAMES[c].toLowerCase()} sources`}>{stats.sources[c] + stats.conditional[c]}</td></tr>; })}
@@ -176,7 +177,7 @@ export function DeckEditor({ ctl, room, onQuit }: { ctl: Controller; room: Waiti
         <div class="deck-sidebar-art" aria-hidden="true" />
         <div class="deck-footer">
           {ready && <div class="deck-ready-message">Deck confirmed, waiting for opponent</div>}
-          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && deck.length !== 40)} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
+          <div class="deck-actions"><button onClick={onQuit}>Back to lobby</button><button class="primary" disabled={pending || ctl.status !== 'open' || (!ready && (deck.length < 1 || deck.length > MAX_DECK_SIZE))} onClick={() => confirm(!ready)}>{pending ? 'Saving…' : ready ? 'Edit deck' : 'Confirm deck'}</button></div>
         </div>
       </aside></div>
     </div>

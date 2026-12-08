@@ -1,5 +1,6 @@
 // What one player is allowed to see. The server sends this, never the full state.
 // It keeps the GameState shape so the same UI and helper code run on it unchanged.
+import { getDef } from './registry';
 import type { GameState, ObjId, PlayerId } from './types';
 
 /**
@@ -20,6 +21,10 @@ export function redact(s: GameState, you: PlayerId): GameState {
       q.reveal?.forEach((id) => keep.add(id));
     }
   }
+
+  // Bolas's Citadel: "You may look at the top card of your library any time."
+  const top = s.players[you].library[0];
+  if (top !== undefined && s.battlefield.some((id) => s.objects[id].controller === you && getDef(s.objects[id].def).playsFromLibraryTop)) keep.add(top);
 
   let fake = -1;
   const hide = (ids: ObjId[]): ObjId[] => ids.map((id) => {

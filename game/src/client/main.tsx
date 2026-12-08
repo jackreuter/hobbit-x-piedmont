@@ -137,7 +137,8 @@ function seatFor(deck: DeckKey, name: string) {
   if (r.unknown.length) throw new Error(`Some cards in the list weren't found: ${r.unknown.map((u) => u.name).join(', ')}`);
   // The sideboard comes along as the draft pool, so cards can be swapped in at the preparation table.
   const pool = [...r.main.filter((k) => !isBasic(k)), ...r.side.filter((k) => !isBasic(k))];
-  return { name, deckName: saved.name.trim() || 'Imported deck', deck: r.main.length >= 40 ? r.main : withBasics(r.main), pool };
+  return { name, deckName: saved.name.trim() || 'Imported deck', // A short list gets basics added, unless it has a conspiracy (Advantageous Proclamation: a smaller deck on purpose).
+  deck: r.main.length >= 40 || r.main.some((k) => !getDef(k).types.length) ? r.main : withBasics(r.main), pool };
 }
 
 /** Paste a deck exported from CubeCobra (any of its formats); shows what it found. */
@@ -1395,12 +1396,18 @@ function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: Playe
   );
 }
 
-function Piles({ s, p, cardProps }: { s: GameState; p: PlayerId; cardProps: CardProps; onZone?: unknown }) {
+function Piles({ s, p, viewer, cardProps }: { s: GameState; p: PlayerId; viewer?: PlayerId; cardProps: CardProps; onZone?: unknown }) {
   const pl = s.players[p];
+  // Bolas's Citadel: its controller sees (and can play) the top card of their library.
+  const top = pl.library[0];
+  const showTop = p === viewer && top !== undefined && !!s.objects[top] && s.battlefield.some((id) => s.objects[id].controller === p && getDef(s.objects[id].def).playsFromLibraryTop);
   return (
     <div class="piles">
       <div class="pile library" data-pile={`${p}-library`} title={`Library: ${pl.library.length} cards`}>
-        {pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
+        {showTop ? <div class="fan-item library-top" title="Top of your library (Bolas's Citadel)" onMouseEnter={() => cardProps.onHover?.(s.objects[top].def)} onClick={(e) => { e.stopPropagation(); cardProps.onClick(top, e as MouseEvent); }}>
+          <MiniPileCard s={s} id={top} cls={`${cardProps.playable?.has(top) ? 'playable' : ''} ${cardProps.highlight.has(top) ? 'hl' : ''}`} />
+        </div>
+          : pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
         <div class="pile-label">Library {pl.library.length}</div>
       </div>
       <FanPile s={s} p={p} zone="graveyard" cardProps={cardProps} />
@@ -1438,14 +1445,14 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful }: {
   );
 }
 
-function Half({ s, p, side, cardProps, onPlayer, onZone }: {
+function Half({ s, p, side, viewer, cardProps, onPlayer, onZone }: {
   s: GameState; p: PlayerId; side: 'top' | 'bottom'; viewer: PlayerId; cardProps: CardProps;
   onPlayer: (p: PlayerId) => void; onZone: (z: 'graveyard' | 'exile') => void;
 }) {
   return (
     <div class={`half ${side}`}>
       <Field s={s} p={p} side={side} cardProps={cardProps} />
-      <Piles s={s} p={p} cardProps={cardProps} onZone={onZone} />
+      <Piles s={s} p={p} viewer={viewer} cardProps={cardProps} onZone={onZone} />
     </div>
   );
 }

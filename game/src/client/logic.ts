@@ -1,8 +1,8 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf } from '../engine/abilities';
-import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, targetCandidates, type Action } from '../engine/engine';
-import { parseCost, xCount } from '../engine/mana';
+import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, targetCandidates, type Action } from '../engine/engine';
+import { manaValue, parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
 import { chars } from '../engine/state';
@@ -54,13 +54,14 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
   const permitted = (o.zone === 'exile' || o.zone === 'graveyard') && s.mayPlay.some((m) => m.id === id && m.player === p && m.untilTurn >= s.turn);
   const gyPermit = o.zone === 'graveyard' && !permitted ? graveyardPermit(s, p, o) : undefined;
   const fromGraveyard = o.zone === 'graveyard' && o.owner === p && !permitted ? graveyardCost(s, o) ?? (gyPermit !== undefined ? d.cost ?? '' : undefined) : undefined;
-  const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined;
+  const fromTop = o.zone === 'library' && libraryTopPermit(s, p, o) !== undefined; // Bolas's Citadel
+  const playable = (o.zone === 'hand' && o.owner === p) || permitted || fromGraveyard !== undefined || fromTop;
   if (playable) {
     if (d.types.includes('Land')) {
       if (o.zone !== 'graveyard' || gyPermit !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
       const esc = o.zone === 'graveyard' ? escapeOf(s, o) : undefined;
-      const how = fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
+      const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
       const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];
@@ -336,6 +337,7 @@ export function playableCards(state: GameState, p: PlayerId): Set<ObjId> {
     ...s.players[p].hand,
     ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
     ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
+    ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
   ];
   for (const id of ids) {
     if (!s.objects[id]) continue;

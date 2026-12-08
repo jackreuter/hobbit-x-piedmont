@@ -3,7 +3,7 @@ import { BASICS } from '../src/cards';
 import { DECKS, withBasics } from '../src/decks';
 import sideboards from '../src/sideboards.json';
 import { hasDef } from '../src/engine/registry';
-import { bothReady, preparationStatus, remainingPool, validateDeck } from '../src/preparation';
+import { bothReady, deckSizeWarning, preparationStatus, remainingPool, validateDeck } from '../src/preparation';
 
 describe('deck preparation', () => {
   const main = DECKS['kmvuixtqu'].cards;
@@ -18,8 +18,14 @@ describe('deck preparation', () => {
     expect(validateDeck([side[0], ...deck.slice(1)], pool)).toBeNull();
     expect(validateDeck(Array(40).fill(BASICS.G), pool)).toBeNull();
   });
-  it('rejects incorrect sizes, unknown cards, tokens, and extra drafted copies', () => {
-    for (const cards of [deck.slice(1), [...deck, BASICS.W], ['not-a-card', ...deck.slice(1)], ['token-treasure', ...deck.slice(1)], Array(40).fill(main[0])]) expect(validateDeck(cards, pool)).not.toBeNull();
+  it('allows other deck sizes with a warning (Advantageous Proclamation)', () => {
+    expect(validateDeck(deck.slice(5), pool)).toBeNull();
+    expect(validateDeck([...deck, BASICS.W], pool)).toBeNull();
+    expect(deckSizeWarning(35)).toMatch(/35 cards/);
+    expect(deckSizeWarning(40)).toBeNull();
+  });
+  it('rejects empty decks, unknown cards, tokens, and extra drafted copies', () => {
+    for (const cards of [[], ['not-a-card', ...deck.slice(1)], ['token-treasure', ...deck.slice(1)], Array(40).fill(main[0])]) expect(validateDeck(cards, pool)).not.toBeNull();
   });
   it('preserves copies when finding cards left in the sideboard', () => {
     expect(remainingPool(['a', 'a', 'b'], ['a'])).toEqual(['a', 'b']);
@@ -29,7 +35,8 @@ describe('deck preparation', () => {
     const player = { name: 'Player', deckName: 'Deck', deck, pool, ready: true };
     expect(bothReady([player, null])).toBe(false);
     expect(bothReady([player, { ...player, ready: false }])).toBe(false);
-    expect(bothReady([player, { ...player, deck: deck.slice(1) }])).toBe(false);
+    expect(bothReady([player, { ...player, deck: [] }])).toBe(false);
+    expect(bothReady([player, { ...player, deck: deck.slice(5) }])).toBe(true); // a short deck is only a warning
     expect(bothReady([player, player])).toBe(true);
   });
 });

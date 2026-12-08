@@ -16,8 +16,14 @@ export function remainingPool(pool: readonly string[], deck: readonly string[]):
   for (const k of deck) { const i = rest.indexOf(k); if (i >= 0) rest.splice(i, 1); }
   return rest;
 }
+/** Decks are 40 cards, but other sizes are allowed (Advantageous Proclamation lowers the minimum): only a warning. */
+export const DECK_SIZE = 40;
+export const MAX_DECK_SIZE = 250;
+export function deckSizeWarning(n: number): string | null {
+  return n === DECK_SIZE ? null : `This deck has ${n} cards, not ${DECK_SIZE}.`;
+}
 export function validateDeck(deck: unknown, pool: readonly string[]): string | null {
-  if (!Array.isArray(deck) || deck.length !== 40) return 'Confirm a deck of exactly 40 cards.';
+  if (!Array.isArray(deck) || deck.length < 1 || deck.length > MAX_DECK_SIZE) return `Confirm a deck of 1 to ${MAX_DECK_SIZE} cards.`;
   const rest = [...pool];
   for (const k of deck) {
     if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return 'That deck contains an unavailable card.';

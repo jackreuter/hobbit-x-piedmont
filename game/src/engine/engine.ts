@@ -417,6 +417,55 @@ function chooseTargets(s: GameState, ask: Ask, specs: TargetSpec[], controller: 
   return out;
 }
 
+/** The target specs of a spell or ability on the stack. */
+export function stackItemSpecs(item: StackItem): TargetSpec[] {
+  const d = getDef(item.def);
+  if (item.special) return getSpecial(item.special.name).targets?.(item.special.data) ?? [];
+  if (item.kind === 'spell') return spellTargets(item);
+  if (item.abilityKind === 'triggered') {
+    const t = (item.granted ? d.grantedTriggers : d.triggers)?.[item.ability!];
+    if (!t) return [];
+    const mode = t.modes?.[item.mode ?? 0];
+    return mode?.targets ?? t.targetsFor?.(item.event) ?? t.targets ?? [];
+  }
+  const a = (item.abilityRef && abilityByRef(item.abilityRef)) || d.activated?.[item.ability!];
+  return a?.targets ?? [];
+}
+
+/** How a stack item reads in a choice: "Lightning Bolt" or "Mother of Runes's ability". */
+export function stackItemLabel(s: GameState, item: StackItem): string {
+  const name = getDef(item.def).name;
+  const what = item.kind === 'spell' ? name : `${name}'s ${item.abilityKind ?? ''} ability`.replace('  ', ' ');
+  const targets = item.targets.flat().map((t) => (t.kind === 'player' ? s.players[t.id].name : s.objects[t.id] ? getDef(s.objects[t.id].def).name : '?'));
+  return `${what} (${s.players[item.controller].name}${targets.length ? `, targeting ${targets.join(', ')}` : ''})`;
+}
+
+/**
+ * "Change the target of target spell or ability with a single target" (Redirect Lightning, rule 115.7a):
+ * its controller (`chooser`) picks a new legal target; if there isn't one, the target stays. True if changed.
+ */
+export function changeSingleTarget(c: Ctx, stackId: number, chooser: PlayerId = c.controller): boolean {
+  const s = c.s;
+  const it = s.stack.find((x) => x.id === stackId);
+  if (!it) return false;
+  const specs = stackItemSpecs(it);
+  const groups = it.targets.map((l, i) => ({ l, i })).filter((g) => g.l.length > 0);
+  if (groups.length !== 1 || groups[0].l.length !== 1) return false;
+  const i = groups[0].i, old = groups[0].l[0];
+  const spec = specs[i];
+  if (!spec) return false;
+  const others = it.targets.map((l, k) => (k === i ? [] : l));
+  const cands = targetCandidates(s, spec, it.controller, it.obj, others).filter((t) => !(t.kind === old.kind && t.id === old.id)
+    && !(t.kind === 'object' && t.id === it.obj));
+  if (!cands.length) { log(s, `There is no other legal target for ${getDef(it.def).name}`); return false; }
+  const [k] = c.ask<number[]>(chooser, { kind: 'targets', prompt: `New target for ${stackItemLabel(s, it)}`, options: cands, min: 1, max: 1 });
+  it.targets[i] = [cands[k]];
+  const nt = cands[k];
+  log(s, `${getDef(it.def).name} now targets ${nt.kind === 'player' ? s.players[nt.id].name : nameOf(s, nt.id)}`);
+  emitTargeted(s, it.id, it.controller, it.targets);
+  return true;
+}
+
 function resolveTopTask(s: GameState, ask: Ask): void {
   const item = s.stack[s.stack.length - 1];
   const d = getDef(item.def);
@@ -436,7 +485,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   } else if (item.abilityKind === 'triggered') {
     const t = (item.granted ? d.grantedTriggers : d.triggers)![item.ability!];
     const mode = t.modes?.[item.mode ?? 0];
-    specs = mode?.targets ?? t.targetsFor?.(item.event) ?? t.targets ?? [];
+    specs = stackItemSpecs(item);
     fn = (mode ?? t).resolve;
     optional = t.optional;
   } else {
@@ -532,6 +581,15 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   s.passes = 0;
 }
 
+/** "Becomes a copy of ... until end of turn" (Shifting Woodland) ends in the cleanup step. */
+function revertTemporaryCopy(s: GameState, o: GameObject): void {
+  const m = o.memory;
+  if (!m || m.copyUntilEot === undefined || typeof m.cardDef !== 'string') return;
+  o.def = m.cardDef;
+  for (const k of ['cardDef', 'copyUntilEot', 'copyAddTypes', 'copyAddSubtypes', 'copyAddKeywords']) delete m[k];
+  log(s, `${getDef(o.def).name} is no longer a copy`);
+}
+
 function cleanupTask(s: GameState, ask: Ask): void {
   const p = s.active;
   const hand = s.players[p].hand;
@@ -543,6 +601,7 @@ function cleanupTask(s: GameState, ask: Ask): void {
   for (const id of s.battlefield) {
     s.objects[id].damage = 0;
     s.objects[id].deathtouchDamage = false;
+    revertTemporaryCopy(s, s.objects[id]);
   }
   s.effects = s.effects.filter((e) => e.until !== 'eot');
   nextStep(s);
@@ -806,6 +865,7 @@ function landLimit(s: GameState, p: PlayerId): number {
 /** Can p play/cast this card from where it is (hand, or exile with permission)? */
 function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'hand') return o.owner === p;
+  if (o.zone === 'library') return libraryTopPermit(s, p, o) !== undefined;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
   if (o.zone === 'graveyard') return o.owner === p && (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined);
   return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn
@@ -994,6 +1054,10 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     addedTargets.push(...part.targets);
   }
   const fromGraveyard = o.zone === 'graveyard';
+  // Bolas's Citadel: "pay life equal to its mana value rather than pay its mana cost".
+  const fromTop = o.zone === 'library';
+  const citadelLife = fromTop ? manaValue(a.adventure ? d.adventure?.cost : d.cost) : 0;
+  if (citadelLife > s.players[p].life) return `you need ${citadelLife} life to pay for it`;
   const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p); // (read before it's used up)
   s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id && !(permit?.group && m.group === permit.group));
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
@@ -1036,10 +1100,10 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     sacrificeQuiet(s, id);
   }
   for (const id of returned) moveObject(s, id, 'hand');
-  const life = (alt?.life ?? 0) + 2 * phyrexian;
+  const life = (alt?.life ?? 0) + 2 * phyrexian + citadelLife;
   if (life) { loseLife(s, p, life); log(s, `${s.players[p].name} pays ${life} life`); }
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
-  const how = a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
+  const how = fromTop ? ` from the top of their library, paying ${citadelLife} life` : a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: face.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
@@ -1408,6 +1472,12 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   return undefined;
 }
 
+/** The permanent letting p play this card from the top of their library (Bolas's Citadel), if any. */
+export function libraryTopPermit(s: GameState, p: PlayerId, o: GameObject): ObjId | undefined {
+  if (o.zone !== 'library' || o.owner !== p || s.players[p].library[0] !== o.id) return undefined;
+  return s.battlefield.find((id) => { const x = s.objects[id]; return x.controller === p && !!getDef(x.def).playsFromLibraryTop && !lostAbilities(s, x); });
+}
+
 /** The permanent letting p play this card from their graveyard (Lurrus, Icetill Explorer), if any. */
 export function graveyardPermit(s: GameState, p: PlayerId, o: GameObject): ObjId | undefined {
   if (o.owner !== p) return undefined;
@@ -1434,7 +1504,8 @@ export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: nu
 function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][], noDelve = false): ManaCost {
   const o = s.objects[a.card];
   const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
-  const base = a.adventure ? d.adventure?.cost
+  const base = o?.zone === 'library' ? '' // Bolas's Citadel: life instead of the mana cost
+    : a.adventure ? d.adventure?.cost
     : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o) ?? (graveyardPermit(s, p, o) !== undefined ? d.cost : undefined)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
     : d.cost;

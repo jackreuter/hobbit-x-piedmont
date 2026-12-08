@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 431 | 95 | 14 |
-| All | 1037 | 928 | 95 | 14 |
+| Vintage (Vintage 6 Man Cube) | 540 | 433 | 98 | 9 |
+| All | 1037 | 930 | 98 | 9 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -108,7 +108,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Blooming Marsh | `kld-243` | automated | Vintage |  |
 | Blossom Prancer | `neo-175` | automated | Hobbit |  |
 | Bofur, Reliable Guardian | `hob-6` | automated | Hobbit |  |
-| Bolas's Citadel | `war-79` | manual | Vintage |  |
+| Bolas's Citadel | `war-79` | automated | Vintage |  |
 | Bolg of the North | `hob-148` | automated | Hobbit |  |
 | Bolg's Company | `hob-149` | automated | Hobbit |  |
 | Bombard | `eoe-129` | automated | Hobbit |  |
@@ -117,7 +117,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bone Shards | `mh2-395` | automated | Vintage |  |
 | Bonehoard | `nec-147` | automated | Hobbit |  |
 | Boomerang Basics | `tla-46` | automated | Vintage |  |
-| Booster Tutor | `unh-51` | manual | Vintage |  |
+| Booster Tutor | `unh-51` | partial | Vintage | The booster is 15 different random cards from the vintage cube list. |
 | Borne Upon a Wind | `ltr-44` | automated | Hobbit |  |
 | Boseiju, Who Endures | `neo-266` | automated | Vintage |  |
 | Botanical Sanctum | `kld-244` | automated | Vintage |  |
@@ -714,7 +714,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Reanimate | `tmp-151` | automated | Vintage |  |
 | Recursive Recruitment | `fra-147` | automated | Hobbit |  |
 | Red Elemental Blast | `lea-169` | automated | Vintage |  |
-| Redirect Lightning | `tla-151` | manual | Vintage |  |
+| Redirect Lightning | `tla-151` | partial | Vintage | It targets spells; to redirect an ability, cast it with no target and choose the ability as it resolves. |
 | Relentless Pursuit | `thb-195` | automated | Hobbit |  |
 | Relic of Sauron | `ltc-79` | automated | Vintage |  |
 | Remand | `rav-63` | automated | Vintage |  |
@@ -781,7 +781,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Shelob, Child of Ungoliant | `ltr-230` | automated | Hobbit |  |
 | Sheoldred, the Apocalypse | `dmu-107` | automated | Vintage |  |
 | Sheoldred's Edict | `one-108` | automated | Vintage |  |
-| Shifting Woodland | `mh3-228` | manual | Vintage |  |
+| Shifting Woodland | `mh3-228` | automated | Vintage |  |
 | Shire Scarecrow | `ltr-249` | automated | Hobbit |  |
 | Shire Shirriff | `ltr-30` | automated | Hobbit |  |
 | Shocker, Unshakable | `spm-89` | automated | Hobbit |  |
@@ -943,7 +943,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Timetwister | `lea-84` | automated | Vintage |  |
 | Tinker | `ulg-45` | automated | Vintage |  |
 | Tireless Tracker | `soi-233` | partial | Vintage | The +1/+1 counter when you sacrifice a Clue is by hand. |
-| Tishana's Tidebinder | `plci-81p` | manual | Vintage |  |
+| Tishana's Tidebinder | `plci-81p` | partial | Vintage | The ability to counter is chosen as the trigger resolves rather than targeted. |
 | Titania, Protector of Argoth | `c14-50` | automated | Vintage |  |
 | Together as One | `sos-307` | automated | Vintage |  |
 | Tolarian Academy | `usg-330` | automated | Vintage |  |

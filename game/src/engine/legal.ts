@@ -1,6 +1,6 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, graveyardCost, graveyardPermit, possibleBlockers, targetCandidates, type Action } from './engine';
+import { apply, graveyardCost, graveyardPermit, libraryTopPermit, possibleBlockers, targetCandidates, type Action } from './engine';
 import { parseCost, xCount } from './mana';
 import { activatedOf } from './abilities';
 import { getDef } from './registry';
@@ -95,6 +95,7 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         ...s.players[p].hand,
         ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
         ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined)),
+        ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
       ];
       for (const id of playable) {
         if (!s.objects[id]) continue;
