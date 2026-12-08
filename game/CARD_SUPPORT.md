@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 437 | 99 | 4 |
-| All | 1037 | 934 | 99 | 4 |
+| Vintage (Vintage 6 Man Cube) | 540 | 438 | 99 | 3 |
+| All | 1037 | 935 | 99 | 3 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -232,7 +232,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Display of Power | `ltr-119` | automated | Hobbit |  |
 | Divine Arrow | `jmp-100` | automated | Hobbit |  |
 | Doc Ock, Sinister Scientist | `msc-783` | automated | Hobbit |  |
-| Does Machines | `tmt-34` | manual | Vintage |  |
+| Does Machines | `tmt-34` | automated | Vintage |  |
 | Don & Raph, Hard Science | `tmt-144` | automated | Hobbit |  |
 | Donatello, Gadget Master | `tmt-35` | automated | Hobbit |  |
 | Donatello, Way with Machines | `tmt-38` | automated | Hobbit |  |

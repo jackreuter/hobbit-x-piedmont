@@ -9,7 +9,7 @@ import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardki
 import { passUntil, scenario } from './helpers';
 
 const [BEAR, ORB, SKYDIVER, SOL_RING, JITTE, NOG] = ['hob-133', '30a-528', 'otc-118', 'lea-269', 'bok-163', 'trk-249'];
-const PILLAGE = 'otj-224', NANTUKO = 'mh3-171';
+const PILLAGE = 'otj-224', NANTUKO = 'mh3-171', MACHINES = 'tmt-34';
 const [SWAMP, FOREST] = ['basic-swamp', 'basic-forest'];
 const ISLAND = 'basic-island';
 /** Answer a targets question with the option that is object `id`. */
@@ -169,5 +169,38 @@ describe('vintage batch 10', () => {
     const insect = s.battlefield.find((id) => s.objects[id].def === 'token-insect-g');
     expect(insect).toBeDefined();
     expect(chars(s, s.objects[insect!]).colors).toEqual(['G']);
+  });
+
+  it('Does Machines enters: mill two, draw two, discard two', () => {
+    let s = scenario({ p0: { battlefield: [ISLAND, ISLAND], hand: [MACHINES], library: [BEAR, ORB, SOL_RING, JITTE, NOG, BEAR] } });
+    s = settle(cast(s, 0, MACHINES));
+    expect(s.players[0].graveyard).toHaveLength(4); // two milled, two discarded
+    expect(s.players[0].hand).toHaveLength(0);
+    expect(s.players[0].library).toHaveLength(2);
+  });
+
+  it('Does Machines level 2 returns up to two artifact cards; level 3 can only follow level 2', () => {
+    let s = scenario({ p0: { battlefield: [MACHINES, ISLAND, ISLAND, ISLAND, ISLAND, ISLAND, ISLAND, ISLAND], graveyard: [SOL_RING, JITTE, BEAR] } });
+    expect(() => activate(s, 0, MACHINES, 1)).toThrow(); // level 3 from level 1
+    s = settle(activate(s, 0, MACHINES, 0), [(q: Question) => (q.kind === 'targets' ? q.options.map((_, i) => i).slice(0, 2) : defaultAnswer(q))]);
+    expect(inZone(s, 0, 'hand', SOL_RING)).toBe(true);
+    expect(inZone(s, 0, 'hand', JITTE)).toBe(true);
+    expect(inZone(s, 0, 'graveyard', BEAR)).toBe(true);
+    expect(() => activate(s, 0, MACHINES, 0)).toThrow(); // already level 2
+    s = settle(activate(s, 0, MACHINES, 1));
+    expect(s.objects[on(s, 0, MACHINES)].memory?.classLevel).toBe(3);
+  });
+
+  it('Does Machines level 3 makes a noncreature artifact a 3/3 Robot at the beginning of combat', () => {
+    let s = scenario({ p0: { battlefield: [MACHINES, SOL_RING] } });
+    const m = on(s, 0, MACHINES), ring = on(s, 0, SOL_RING);
+    s.objects[m].memory = { classLevel: 3 };
+    s = passUntil(s, (x) => x.step === 'beginCombat', 20);
+    s = settle(s, [pick(ring)]);
+    expect(s.objects[ring].counters['+1/+1']).toBe(3);
+    const ch = chars(s, s.objects[ring]);
+    expect(ch.types).toEqual(expect.arrayContaining(['Artifact', 'Creature']));
+    expect(ch.subtypes).toContain('Robot');
+    expect([ch.power, ch.toughness]).toEqual([3, 3]);
   });
 });

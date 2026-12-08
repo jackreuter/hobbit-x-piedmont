@@ -207,6 +207,8 @@ function computeChars(s: GameState, o: GameObject): Chars {
         c.power = c.toughness = s.battlefield.filter(id => s.objects[id].controller === o.controller && chars(s, s.objects[id]).types.includes('Land')).length;
       } });
       if (layer === '7b' && o.memory?.elk !== undefined) effects.push({ timestamp: Number(o.memory.elk), apply: () => { c.power = c.toughness = 3; } });
+      // "It becomes a P/T [type] creature" with no duration (Does Machines' Robot): see animate().
+      if (layer === '7b' && o.memory?.animatedAt !== undefined) effects.push({ timestamp: Number(o.memory.animatedAt), apply: () => { c.power = Number(o.memory!.animatedPower ?? 0); c.toughness = Number(o.memory!.animatedToughness ?? 0); } });
       if (layer === '7b' && o.memory?.earthbent) effects.push({ timestamp: Number(o.memory.earthbendTimestamp ?? o.timestamp), apply: () => { c.power = c.toughness = 0; } });
       if (layer === '7b') for (const e of s.effects) if (e.kind === 'basept' && e.objs.includes(o.id)) effects.push({ timestamp: e.timestamp, apply: () => { c.power = e.power; c.toughness = e.toughness; } });
       effects.sort((a, b) => a.timestamp - b.timestamp).forEach(e => e.apply());
@@ -217,6 +219,11 @@ function computeChars(s: GameState, o: GameObject): Chars {
   if (o.memory?.artifactOnly) c.types = ['Artifact'];
   if (o.memory?.bear) { if (!c.types.includes('Creature')) c.types.push('Creature'); if (!c.subtypes.includes('Bear')) c.subtypes.push('Bear'); }
   if (o.memory?.earthbent) { if (!c.types.includes('Creature')) c.types.push('Creature'); }
+  if (o.memory?.animatedAt !== undefined) {
+    if (!c.types.includes('Creature')) c.types.push('Creature');
+    const t = o.memory.animatedSubtype;
+    if (typeof t === 'string' && t && !c.subtypes.includes(t)) c.subtypes.push(t);
+  }
   // Oko's +1: "loses all abilities and becomes a green Elk creature with base power and toughness 3/3". It keeps
   // its other card types (an artifact stays one) but its creature types become Elk.
   if (o.memory?.elk !== undefined) {
@@ -672,6 +679,13 @@ function prepareEntry(s: GameState, o: GameObject): void {
  * "You may have this enter as a copy of ...": the permanent takes the copied card's definition (its copiable
  * values) until it leaves the battlefield, plus any listed exceptions. Call it from asEnters.
  */
+/** A permanent "becomes a P/T [subtype] creature" in addition to its other types, with no duration (until it leaves). */
+export function animate(s: GameState, id: ObjId, power: number, toughness: number, subtype?: string): void {
+  const o = s.objects[id];
+  if (!o || o.zone !== 'battlefield') return;
+  o.memory = { ...(o.memory ?? {}), animatedAt: s.timestamp++, animatedPower: power, animatedToughness: toughness, ...(subtype ? { animatedSubtype: subtype } : {}) };
+}
+
 export function becomeCopy(s: GameState, id: ObjId, def: string, except: { addTypes?: string[]; addSubtypes?: string[]; addKeywords?: string[] } = {}): void {
   const o = s.objects[id];
   if (!o) return;

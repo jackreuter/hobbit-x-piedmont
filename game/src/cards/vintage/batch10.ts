@@ -1,12 +1,12 @@
 // Vintage cube cards, batch 10: the last manual cards (Chaos Orb with our house errata, Thieving Skydiver, ...).
-import type { CardDef } from '../../engine/def';
-import { attach, changeController, copyPermanent, destroy, firstObj, makeTokens, surveil, T } from '../../engine/effects';
+import type { ActivatedDef, CardDef, Ctx } from '../../engine/def';
+import { attach, changeController, copyPermanent, destroy, firstObj, makeTokens, queueAbility, surveil, T } from '../../engine/effects';
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
-import { getDef, register } from '../../engine/registry';
-import { chars, exists, log, nameOf, obj, on } from '../../engine/state';
+import { getDef, register, registerSpecial } from '../../engine/registry';
+import { animate, chars, exists, log, moveObject, nameOf, obj, on } from '../../engine/state';
 import type { GameObject, GameState, ObjId } from '../../engine/types';
-import { etb, isCreatureObj, landCount, landfall, lookAndTake } from '../lib';
+import { allTargets, counterOn, drawDiscard, etb, isCreatureObj, landCount, landfall, lookAndTake, mill, TT } from '../lib';
 import { bestow, isBestowed, plot } from './keywords';
 import { vintageCard } from './index';
 
@@ -15,6 +15,29 @@ const kickedX = (s: GameState, id: ObjId) => Number(s.objects[id]?.memory?.kicke
 
 /** Nog's stage: 0 Rogue, 1 Scout, 2 Officer. */
 const nogStage = (o: GameObject | undefined) => Number(o?.memory?.nog ?? 0);
+
+/** A Class's level (rule 716): it starts at 1; level abilities raise it one at a time. */
+const classLevel = (o: GameObject | undefined) => Number(o?.memory?.classLevel ?? 1);
+/** A Class level ability: {cost}: Level n, as a sorcery, only from level n-1. `then` runs as the level is gained. */
+const classLevelUp = (n: number, cost: string, then?: (c: Ctx) => void): ActivatedDef => ({
+  text: `${cost}: Level ${n} (Gain the next level as a sorcery to add its ability.)`,
+  cost: { mana: cost }, sorcery: true,
+  condition: (_s, self) => classLevel(self) === n - 1,
+  resolve: (c) => {
+    const o = c.s.objects[c.sourceId];
+    if (!o || o.zone !== 'battlefield' || classLevel(o) !== n - 1) return;
+    o.memory = { ...(o.memory ?? {}), classLevel: n };
+    log(c.s, `${nameOf(c.s, o.id)} becomes level ${n}`);
+    then?.(c);
+  },
+});
+
+// Does Machines: "When this Class becomes level 2, return up to two target artifact cards from your graveyard to your hand."
+registerSpecial('doesMachinesLevel2', {
+  text: () => 'When this Class becomes level 2, return up to two target artifact cards from your graveyard to your hand.',
+  targets: () => [TT.cardInGraveyard('Up to two target artifact cards in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.includes('Artifact'), { min: 0, max: 2 })],
+  resolve: (c) => { for (const t of allTargets(c)) if (t.kind === 'object' && exists(c.s, t.id, 'graveyard')) moveObject(c.s, t.id, 'hand'); },
+});
 
 export const BATCH10_TOKENS: CardDef[] = [
   { key: 'token-insect-g', name: 'Insect', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Insect'], power: 1, toughness: 1 },
@@ -107,6 +130,24 @@ export const BATCH10: CardDef[] = [
       }
       makeTokens(c.s, 'token-insect-g', c.controller, 1);
     })],
+  }),
+  vintageCard('tmt-34', { // Does Machines
+    triggers: [
+      etb('When this Class enters, mill two cards, draw two cards, then discard two cards.', (c) => { mill(c.s, c.controller, 2); drawDiscard(c, 2, 2); }),
+      { text: 'Level 3 — At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it isn’t a creature, it becomes a 0/0 Robot creature in addition to its other types.',
+        on: (s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller && classLevel(s.objects[self.id]) >= 3,
+        targets: [{ prompt: 'Target artifact you control', filter: (s, t, p) => t.kind === 'object' && exists(s, t.id, 'battlefield') && s.objects[t.id].controller === p && chars(s, obj(s, t.id)).types.includes('Artifact') }],
+        resolve: (c) => {
+          const id = firstObj(c);
+          if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+          counterOn(c.s, id, 3);
+          if (!isCreatureObj(c.s, obj(c.s, id))) animate(c.s, id, 0, 0, 'Robot');
+        } },
+    ],
+    activated: [
+      classLevelUp(2, '{1}{U}', (c) => queueAbility(c, 'doesMachinesLevel2')),
+      classLevelUp(3, '{4}{U}'),
+    ],
   }),
 ];
 
