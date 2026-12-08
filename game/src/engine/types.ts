@@ -122,7 +122,7 @@ export interface StackItem {
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
   /** An activated ability's origin (for abilities a permanent gained). */
-  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' };
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */

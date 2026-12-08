@@ -2,14 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { apply, manaCostOf } from '../src/engine/engine';
-import { destroy, tap } from '../src/engine/effects';
+import { activatedOf } from '../src/engine/abilities';
+import { destroy, makeTokens, tap } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
 import { passUntil, scenario } from './helpers';
 
 const [BEAR, ORB, SKYDIVER, SOL_RING, JITTE, NOG] = ['hob-133', '30a-528', 'otc-118', 'lea-269', 'bok-163', 'trk-249'];
-const PILLAGE = 'otj-224', NANTUKO = 'mh3-171', MACHINES = 'tmt-34';
+const PILLAGE = 'otj-224', NANTUKO = 'mh3-171', MACHINES = 'tmt-34', AVATAR = 'fra-122', JACE = 'token-jace-empower';
 const [SWAMP, FOREST] = ['basic-swamp', 'basic-forest'];
 const ISLAND = 'basic-island';
 /** Answer a targets question with the option that is object `id`. */
@@ -202,5 +203,42 @@ describe('vintage batch 10', () => {
     expect(ch.types).toEqual(expect.arrayContaining(['Artifact', 'Creature']));
     expect(ch.subtypes).toContain('Robot');
     expect([ch.power, ch.toughness]).toEqual([3, 3]);
+  });
+
+  it('Avatar of Burgeoning Echoes: landfall creates a Jace token with two loyalty, then adds two to it', () => {
+    let s = scenario({ p0: { battlefield: [AVATAR], hand: [FOREST] } });
+    s = settle(apply(s, 0, { type: 'playLand', card: s.players[0].hand[0] }).state!);
+    const jace = on(s, 0, JACE);
+    expect(jace).toBeDefined();
+    expect(s.objects[jace].counters.loyalty).toBe(2);
+    expect(chars(s, s.objects[jace]).colors).toEqual(['U']);
+
+    s = scenario({ p0: { battlefield: [AVATAR], hand: [FOREST] } });
+    const [j2] = makeTokens(s, JACE, 0, 1); // scenario() doesn't mark token defs as tokens
+    s.objects[j2].counters.loyalty = 1;
+    s = settle(apply(s, 0, { type: 'playLand', card: s.players[0].hand[0] }).state!);
+    expect(s.battlefield.filter((id) => s.objects[id].def === JACE)).toHaveLength(1);
+    expect(s.objects[j2].counters.loyalty).toBe(3);
+  });
+
+  it("The Jace token's −3 draws a card", () => {
+    let s = scenario({ p0: { battlefield: [JACE], library: [BEAR, BEAR] } });
+    const jace = on(s, 0, JACE);
+    s.objects[jace].counters.loyalty = 4;
+    s = settle(activate(s, 0, JACE, 1));
+    expect(s.players[0].hand).toHaveLength(1);
+    expect(s.objects[jace].counters.loyalty).toBe(1);
+  });
+
+  it('Avatar of Burgeoning Echoes gives your planeswalkers a −10 (but not itself)', () => {
+    let s = scenario({ p0: { battlefield: [AVATAR, JACE, BEAR, FOREST, FOREST, FOREST] } });
+    const jace = on(s, 0, JACE), bear = on(s, 0, BEAR);
+    s.objects[jace].counters.loyalty = 10;
+    expect(activatedOf(s, s.objects[on(s, 0, AVATAR)]).some(({ ab }) => ab.text.startsWith('−10'))).toBe(false);
+    const abilities = activatedOf(s, s.objects[jace]);
+    const i = abilities.findIndex(({ ab }) => ab.text.startsWith('−10'));
+    expect(i).toBe(2);
+    s = settle(activate(s, 0, JACE, i, { targets: [[tgt(bear)]] }));
+    expect(s.objects[bear].counters['+1/+1']).toBe(3);
   });
 });

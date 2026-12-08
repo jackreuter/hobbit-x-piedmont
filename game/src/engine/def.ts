@@ -349,6 +349,8 @@ export interface CardDef {
   grantsFlash?: (s: GameState, self: GameObject, spell: CardDef) => boolean;
   /** An Adventure that's shuffled into the library afterwards instead of exiled (Whirlwing Stormbrood). */
   adventureShuffles?: boolean;
+  /** As a permanent: matching permanents have these activated abilities (Avatar of Burgeoning Echoes: "Planeswalkers you control have ..."). */
+  grantsActivated?: { to: (s: GameState, self: GameObject, o: GameObject) => boolean; abilities: ActivatedDef[] };
   /** Warp: cast from hand for this cost; exiled at the next end step, then castable from exile on a later turn. */
   warp?: string;
 }

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 438 | 99 | 3 |
-| All | 1037 | 935 | 99 | 3 |
+| Vintage (Vintage 6 Man Cube) | 540 | 439 | 99 | 2 |
+| All | 1037 | 936 | 99 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Attercop | `hob-116` | automated | Hobbit |  |
 | Auriok Salvagers | `2xm-6` | automated | Vintage |  |
 | Avacyn's Pilgrim | `isd-170` | automated | Vintage |  |
-| Avatar of Burgeoning Echoes | `fra-122` | manual | Vintage |  |
+| Avatar of Burgeoning Echoes | `fra-122` | automated | Vintage |  |
 | Azog, Moria's Ruin | `hob-61` | automated | Hobbit |  |
 | Badgermole Cub | `tla-326` | partial | Vintage | The extra {G} when you tap a creature for mana is by hand. |
 | Badlands | `lea-277` | automated | Vintage |  |

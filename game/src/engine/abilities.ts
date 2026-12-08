@@ -15,10 +15,11 @@ export const FOOD_ABILITY: ActivatedDef = {
 export const CC_ABILITY: ActivatedDef = { text: '{T}: Add {C}{C}.', cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 } } };
 
 /** Where an ability comes from, so it resolves as it was even if the source changes meanwhile. */
-export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' };
+export type AbilityRef = { def: string; index: number } | { special: 'food' | 'cc' } | { granted: string; index: number };
 
 export function abilityByRef(ref: AbilityRef): ActivatedDef | undefined {
   if ('special' in ref) return ref.special === 'food' ? FOOD_ABILITY : CC_ABILITY;
+  if ('granted' in ref) return getDef(ref.granted).grantsActivated?.abilities[ref.index];
   return getDef(ref.def).activated?.[ref.index];
 }
 
@@ -31,6 +32,12 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     const x = s.objects[id];
     const lock = getDef(x.def).locksActivations;
     if (lock && lock(s, x, o) && !lostAbilities(s, x)) return [];
+  }
+  // Abilities other permanents give it ("Planeswalkers you control have ..."), after its own.
+  for (const id of s.battlefield) {
+    const x = s.objects[id];
+    const g = getDef(x.def).grantsActivated;
+    if (g && g.to(s, x, o) && !lostAbilities(s, x)) g.abilities.forEach((ab, index) => out.push({ ab, ref: { granted: x.def, index } }));
   }
   if (o.memory?.food) out.push({ ab: FOOD_ABILITY, ref: { special: 'food' } });
   const em = o.memory?.grantCC;

@@ -1,12 +1,12 @@
 // Vintage cube cards, batch 10: the last manual cards (Chaos Orb with our house errata, Thieving Skydiver, ...).
 import type { ActivatedDef, CardDef, Ctx } from '../../engine/def';
-import { attach, changeController, copyPermanent, destroy, firstObj, makeTokens, queueAbility, surveil, T } from '../../engine/effects';
+import { addCounters, attach, changeController, copyPermanent, destroy, draw, firstObj, makeTokens, queueAbility, surveil, T } from '../../engine/effects';
 import { payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { animate, chars, exists, log, moveObject, nameOf, obj, on } from '../../engine/state';
 import type { GameObject, GameState, ObjId } from '../../engine/types';
-import { allTargets, counterOn, drawDiscard, etb, isCreatureObj, landCount, landfall, lookAndTake, mill, TT } from '../lib';
+import { allTargets, counterOn, drawDiscard, etb, isCreatureObj, landCount, landfall, lookAndTake, loyalty, mill, TT } from '../lib';
 import { bestow, isBestowed, plot } from './keywords';
 import { vintageCard } from './index';
 
@@ -39,7 +39,20 @@ registerSpecial('doesMachinesLevel2', {
   resolve: (c) => { for (const t of allTargets(c)) if (t.kind === 'object' && exists(c.s, t.id, 'graveyard')) moveObject(c.s, t.id, 'hand'); },
 });
 
+/**
+ * Empower Jace n: put n loyalty counters on a Jace token you control; if you don't control one, first create a
+ * blue Jace planeswalker token with "[−1]: Surveil 1" and "[−3]: Draw a card."
+ */
+function empowerJace(c: Ctx, n: number): void {
+  const isJaceToken = (id: ObjId) => { const o = c.s.objects[id]; return o.controller === c.controller && o.token && chars(c.s, o).types.includes('Planeswalker') && chars(c.s, o).subtypes.includes('Jace'); };
+  let jace = c.s.battlefield.find(isJaceToken);
+  if (jace === undefined) jace = makeTokens(c.s, 'token-jace-empower', c.controller, 1)[0];
+  if (jace !== undefined && exists(c.s, jace, 'battlefield')) addCounters(c.s, jace, 'loyalty', n);
+}
+
 export const BATCH10_TOKENS: CardDef[] = [
+  { key: 'token-jace-empower', name: 'Jace', token: true, colors: ['U'], types: ['Planeswalker'], subtypes: ['Jace'],
+    activated: [loyalty(-1, 'Surveil 1.', (c) => surveil(c, 1)), loyalty(-3, 'Draw a card.', (c) => draw(c.s, c.controller, 1))] },
   { key: 'token-insect-g', name: 'Insect', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Insect'], power: 1, toughness: 1 },
 ];
 
@@ -148,6 +161,13 @@ export const BATCH10: CardDef[] = [
       classLevelUp(2, '{1}{U}', (c) => queueAbility(c, 'doesMachinesLevel2')),
       classLevelUp(3, '{4}{U}'),
     ],
+  }),
+  vintageCard('fra-122', { // Avatar of Burgeoning Echoes
+    triggers: [landfall('Landfall — Whenever a land you control enters, empower Jace 2.', (c) => empowerJace(c, 2))],
+    grantsActivated: {
+      to: (s, self, o) => o.zone === 'battlefield' && o.controller === self.controller && chars(s, o).types.includes('Planeswalker'),
+      abilities: [loyalty(-10, 'Put a +1/+1 counter on target creature for each land you control.', (c) => counterOn(c.s, firstObj(c), landCount(c.s, c.controller)), { targets: [T.creature()] })],
+    },
   }),
 ];
 
