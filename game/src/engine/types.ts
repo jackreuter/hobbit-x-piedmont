@@ -138,6 +138,8 @@ export interface StackItem {
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
   /** An activated ability's origin (for abilities a permanent gained). */
+  /** An ability's stand-in object on the stack (memory.abilityOf = this item's id), so it can be targeted (Tishana's Tidebinder). */
+  abilityObj?: ObjId;
   abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' } | { granted: string; index: number } | { basic: ManaType };
 }
 

@@ -7,11 +7,10 @@ import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { BOOSTER_SIZE } from '../src/cards/vintage/batch9';
 import { activate, cast, defaultAnswer, inZone, on, player, settle, tgt } from './cardkit';
-import { passUntil, scenario } from './helpers';
+import { act, passUntil, scenario } from './helpers';
 
-const [BEAR, BOLT, MOTHER, CITADEL, REDIRECT, WOODLAND, TIDEBINDER, TUTOR] = ['hob-133', 'lea-161', 'ulg-14', 'war-79', 'tla-151', 'mh3-228', 'plci-81p', 'unh-51'];
+const [BEAR, BOLT, MOTHER, CITADEL, REDIRECT, WOODLAND, TIDEBINDER, TUTOR, ORB] = ['hob-133', 'lea-161', 'ulg-14', 'war-79', 'tla-151', 'mh3-228', 'plci-81p', 'unh-51', '30a-528'];
 const [MOUNTAIN, FOREST, ISLAND, SWAMP] = ['basic-mountain', 'basic-forest', 'basic-island', 'basic-swamp'];
-const chooseFirstAbility = (q: Question) => (q.kind === 'option' && q.options[0] === 'None' ? 1 : defaultAnswer(q));
 
 describe('vintage batch 9', () => {
   it("Bolas's Citadel casts the top card of your library for life", () => {
@@ -69,10 +68,29 @@ describe('vintage batch 9', () => {
     let s = scenario({ p0: { battlefield: [MOTHER, BEAR] }, p1: { battlefield: [ISLAND, ISLAND, ISLAND], hand: [TIDEBINDER] } });
     s = activate(s, 0, MOTHER, 0, { targets: [[tgt(on(s, 0, BEAR))]] });
     s = passUntil(s, (x) => x.pending?.kind === 'priority' && x.pending.player === 1, 3);
-    s = settle(cast(s, 1, TIDEBINDER), [chooseFirstAbility]);
+    const standIn = s.stack[0].abilityObj!;
+    expect(s.objects[standIn].zone).toBe('stack');
+    s = settle(cast(s, 1, TIDEBINDER), [(q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === standIn)] : defaultAnswer(q))]);
     expect(s.stack).toHaveLength(0);
     expect(chars(s, s.objects[on(s, 0, MOTHER)]).noAbilities).toBe(true);
     expect(s.effects.some((e) => e.kind === 'protection')).toBe(false);
+    expect(s.objects[standIn]).toBeUndefined(); // the stand-in left with its ability
+  });
+  it('Redirect Lightning changes the target of an ability (Chaos Orb destroys your own permanent instead)', () => {
+    let s = scenario({ p0: { battlefield: [ORB, MOUNTAIN, FOREST] }, p1: { battlefield: [BEAR, MOUNTAIN, MOUNTAIN, MOUNTAIN], hand: [REDIRECT] } });
+    const bear = on(s, 1, BEAR), forest = on(s, 0, FOREST);
+    s = activate(s, 0, ORB, 0, { targets: [[tgt(bear)]] });
+    const standIn = s.stack[0].abilityObj!;
+    s = act(s, 0, { type: 'pass' });
+    s = settle(cast(s, 1, REDIRECT, { targets: [[tgt(standIn)]] }), [(q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === forest)] : defaultAnswer(q))]);
+    expect(on(s, 1, BEAR)).toBe(bear);
+    expect(s.battlefield.includes(forest)).toBe(false);
+  });
+  it("a counterspell can't target an ability", () => {
+    let s = scenario({ p0: { battlefield: [MOTHER, BEAR] }, p1: { battlefield: [ISLAND, ISLAND], hand: ['lea-54'] } }); // Counterspell
+    s = activate(s, 0, MOTHER, 0, { targets: [[tgt(on(s, 0, BEAR))]] });
+    s = act(s, 0, { type: 'pass' });
+    expect(apply(s, 1, { type: 'cast', card: s.players[1].hand[0], targets: [[tgt(s.stack[0].abilityObj!)]] }).error).toMatch(/target/);
   });
   it('Booster Tutor puts one card from a random 15-card pack into your hand', () => {
     let s = scenario({ p0: { battlefield: [SWAMP], hand: [TUTOR] } });

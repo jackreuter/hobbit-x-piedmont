@@ -28,6 +28,8 @@ export interface TargetSpec {
   filter: (s: GameState, t: Target, controller: PlayerId, sourceId: ObjId) => boolean;
   /** Zone the target lives in (default battlefield for objects). */
   zone?: 'battlefield' | 'graveyard' | 'stack';
+  /** With zone 'stack': activated and triggered abilities can be targeted too (their stand-in objects). */
+  abilities?: boolean;
 }
 
 export interface SacrificeSpec {

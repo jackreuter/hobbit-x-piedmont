@@ -398,7 +398,7 @@ const eric: CardDef[] = [
   }),
   card('hob-55', { // Sound the Trumpets
     spell: {
-      targets: [{ prompt: 'Target spell', zone: 'stack', filter: (s, t) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' }],
+      targets: [{ prompt: 'Target spell', zone: 'stack', filter: (s, t) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && s.objects[t.id].memory?.abilityOf === undefined }],
       resolve: (c) => {
         const cardId = firstObj(c)!;
         const it = stackItemFor(c.s, cardId);

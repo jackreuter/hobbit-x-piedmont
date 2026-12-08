@@ -216,7 +216,7 @@ export function targetGuidance(s: GameState, p: PlayerId, b: Build): { title: st
   const players = cands.some((t) => t.kind === 'player');
   const objects = cands.some((t) => t.kind === 'object');
   const place = spec.zone === 'graveyard' ? 'a highlighted card in a graveyard'
-    : spec.zone === 'stack' ? 'a highlighted spell on the stack' : 'a highlighted permanent';
+    : spec.zone === 'stack' ? (spec.abilities ? 'a highlighted spell or ability on the stack' : 'a highlighted spell on the stack') : 'a highlighted permanent';
   const where = !cands.length ? 'Nothing can be chosen right now.'
     : players && objects ? `Click ${place} or a player's name.`
     : players ? "Click a player's name." : `Click ${place}.`;

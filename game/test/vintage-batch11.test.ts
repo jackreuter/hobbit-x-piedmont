@@ -292,11 +292,12 @@ describe('vintage batch 11', () => {
     throw new Error('never won the flip');
   });
 
-  it("Ertai Resurrected can counter an ability (chosen as it resolves), and its controller draws", () => {
+  it("Ertai Resurrected can counter target ability, and its controller draws", () => {
     let s = scenario({ p0: { battlefield: ['ulg-14', BEAR], library: [BEAR, BEAR] }, p1: { battlefield: ['basic-island', 'basic-island', SWAMP, SWAMP], hand: ['dmu-199'] } });
     s = activate(s, 0, 'ulg-14', 0, { targets: [[tgt(on(s, 0, BEAR))]] }); // Mother of Runes
+    const standIn = s.stack[0].abilityObj!;
     s = act(s, 0, { type: 'pass' });
-    const answer = (q: Question) => (q.kind === 'option' && /Ertai: counter/.test(q.prompt) ? 1 : q.kind === 'option' ? 0 : q.kind === 'targets' ? [] : defaultAnswer(q));
+    const answer = (q: Question) => (q.kind === 'option' ? 0 : q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === standIn)] : defaultAnswer(q));
     s = settle(cast(s, 1, 'dmu-199'), Array(6).fill(answer));
     expect(s.players[0].hand).toHaveLength(1); // Mother's controller drew
     expect(chars(s, s.objects[on(s, 0, BEAR)]).protectionFromColors).toHaveLength(0);

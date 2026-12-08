@@ -1,7 +1,7 @@
 // Vintage cube cards, batch 9: Bolas's Citadel, Redirect Lightning, Shifting Woodland, Tishana's Tidebinder, Booster Tutor.
 import type { CardDef, Ctx } from '../../engine/def';
-import { counterItem, firstObj, loseLife, stackItemFor } from '../../engine/effects';
-import { changeSingleTarget, stackItemLabel } from '../../engine/engine';
+import { abilityItemFor, counterItem, firstObj, loseLife, stackItemFor } from '../../engine/effects';
+import { changeSingleTarget } from '../../engine/engine';
 import { getDef, hasDef, register } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
 import { becomeCopy, createObject, exists, log, moveObject, opponent } from '../../engine/state';
@@ -12,14 +12,6 @@ import { VINTAGE_KEYS, vintageCard } from './index';
 const PERMANENT_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
 const delirium = (s: GameState, p: PlayerId) => new Set(s.players[p].graveyard.flatMap((id) => getDef(s.objects[id].def).types)).size >= 4;
 const singleTarget = (it: StackItem) => it.targets.flat().length === 1;
-
-/** Let `p` pick one of the abilities on the stack (abilities can't be targeted here). */
-function chooseAbility(c: Ctx, prompt: string, pred: (it: StackItem) => boolean = () => true): StackItem | undefined {
-  const items = c.s.stack.filter((it) => it.kind === 'ability' && pred(it)).reverse();
-  if (!items.length) return undefined;
-  const k = c.ask<number>(c.controller, { kind: 'option', prompt, options: ['None', ...items.map((it) => stackItemLabel(c.s, it))] });
-  return k > 0 ? items[k - 1] : undefined;
-}
 
 /**
  * Booster Tutor: "open a booster": 15 different random cards from the vintage cube list (cards already in the game
@@ -60,12 +52,11 @@ export const BATCH9: CardDef[] = [
   vintageCard('tla-151', { // Redirect Lightning
     cost: '{2}{R}',
     altCosts: [{ name: 'pay 5 life', cost: '{R}', life: 5, condition: (s, p) => s.players[p].life >= 5 }],
-    partial: 'It targets spells; to redirect an ability, cast it with no target and choose the ability as it resolves.',
     spell: {
-      targets: [{ ...TT.spell('Target spell with a single target', (s, o) => { const it = stackItemFor(s, o.id); return !!it && singleTarget(it); }), min: 0 }],
+      targets: [TT.spellOrAbility('Target spell or ability with a single target', (_s, it) => singleTarget(it))],
       resolve: (c) => {
         const id = firstObj(c);
-        const it = id !== undefined ? stackItemFor(c.s, id) : chooseAbility(c, 'Redirect Lightning: change the target of which ability?', singleTarget);
+        const it = id !== undefined ? abilityItemFor(c.s, id) ?? stackItemFor(c.s, id) : undefined;
         if (it) changeSingleTarget(c, it.id);
       },
     },
@@ -85,10 +76,10 @@ export const BATCH9: CardDef[] = [
       } }],
   }),
   vintageCard('plci-81p', { // Tishana's Tidebinder
-    partial: 'The ability to counter is chosen as the trigger resolves rather than targeted.',
     removesAbilities: (_s, self, o) => self.memory?.tidebound === o.id,
     triggers: [etb('When this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield.', (c) => {
-      const it = chooseAbility(c, "Tishana's Tidebinder: counter which ability?");
+      const t = firstObj(c);
+      const it = t !== undefined ? abilityItemFor(c.s, t) : undefined;
       if (!it || !counterItem(c.s, it.id)) return;
       const src = c.s.objects[it.obj];
       const types = it.source?.types ?? (src ? getDef(src.def).types : []);
@@ -97,7 +88,7 @@ export const BATCH9: CardDef[] = [
         self.memory = { ...(self.memory ?? {}), tidebound: src.id };
         log(c.s, `${getDef(src.def).name} loses all abilities while Tishana's Tidebinder remains`);
       }
-    })],
+    }, { targets: [TT.upTo(TT.ability('Up to one target activated or triggered ability'))] })],
   }),
   vintageCard('unh-51', { // Booster Tutor
     partial: 'The booster is 15 different random cards from the vintage cube list.',

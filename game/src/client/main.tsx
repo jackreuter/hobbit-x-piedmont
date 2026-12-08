@@ -1023,13 +1023,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onClick={(id, e) => {
-          // A spell on the stack can be a target too: click its card.
+          // A spell or ability on the stack can be a target too: click it (an ability by its stand-in object).
           const it = s.stack.find((x) => x.id === id);
-          if (it?.kind === 'spell') {
-            if (build && clickTarget({ kind: 'object', id: it.obj })) return;
-            if (build) { notATarget(it.obj); return; }
+          const tid = it?.kind === 'spell' ? it.obj : it?.abilityObj;
+          if (it && tid !== undefined) {
+            if (build && clickTarget({ kind: 'object', id: tid })) return;
+            if (build && it.kind === 'spell') { notATarget(tid); return; }
             if (pend?.kind === 'question' && pend.question.kind === 'targets') {
-              const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === it.obj);
+              const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === tid);
               if (i >= 0) { togglePick(i); return; }
             }
           }
@@ -2046,7 +2047,7 @@ function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: Gam
       <div class="stack-head">The stack{s.stack.length > 1 ? ` · ${s.stack.length}` : ''}</div>
       <div class="stack-cards" style={{ '--n': s.stack.length + leaving.length } as Record<string, number>}>
         {s.stack.map((it, i) => (
-          <div class={`stack-card ${it === top ? 'top' : ''} ${it.kind === 'spell' && highlight.has(it.obj) ? 'hl' : ''} ${it.kind === 'spell' && selected.has(it.obj) ? 'sel' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
+          <div class={`stack-card ${it === top ? 'top' : ''} ${highlight.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'hl' : ''} ${selected.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'sel' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
             onMouseEnter={() => onHover(it.def)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
             <StackFace s={s} it={it} />
           </div>

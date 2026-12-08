@@ -4,7 +4,7 @@ import { crewPower, emblemObject } from './state';
 import { spellParts, spellTargets } from './spells';
 import { canAttach, colorsOfSource, kindOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
-import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, transform, untap, ventureUndercity } from './effects';
+import { addCounters, counterItem, dealDamage, discard, draw, dropStandIn, loseLife, phaseIn, pushAbility, sacrifice, sacrificeQuiet, tap, transform, untap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
 import { applyOverride, type Override } from './manual';
 import { abilityByRef, activatedOf, manaColorsOf } from './abilities';
@@ -292,7 +292,7 @@ function putTriggersTask(s: GameState, ask: Ask): void {
       const division = trigger?.divide ? ask<number[]>(t.controller, { kind: 'divide', prompt: `Divide ${trigger.divide} damage among the chosen targets`, source: t.sourceId, options: targets.flat(), lethal: targets.flat().map(() => 1), minimum: 1, total: trigger.divide }) : undefined;
       if (modeKey && mode !== undefined) { s.modalChoices ??= {}; (s.modalChoices[modeKey] ??= []).push(mode); }
       const id = s.nextId++;
-      s.stack.push({
+      pushAbility(s, {
         id, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
         controller: t.controller, granted: t.granted, targets, mode, division, lastKnown: t.lastKnown, lastKnownObjects: t.lastKnownObjects, source: t.source, event: t.event, special: t.special,
       });
@@ -303,7 +303,8 @@ function putTriggersTask(s: GameState, ask: Ask): void {
 }
 
 function emitTargeted(s: GameState, stackId: number, controller: PlayerId, targets: Target[][]): void {
-  const ids = [...new Set(targets.flat().filter((t) => t.kind === 'object').map((t) => t.id))];
+  // (An ability's stand-in isn't a permanent or a spell: nothing reacts to it being targeted.)
+  const ids = [...new Set(targets.flat().filter((t) => t.kind === 'object' && s.objects[t.id]?.memory?.abilityOf === undefined).map((t) => t.id))];
   const players = [...new Set(targets.flat().filter((t) => t.kind === 'player').map((t) => t.id as PlayerId))];
   if (ids.length || players.length) emit(s, { kind: 'targeted', stackId, controller, targets: ids, ...(players.length ? { players } : {}) });
 }
@@ -531,6 +532,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
   const bestowed = item.kind === 'spell' && !!item.alt && !!d.altCosts?.find((x) => x.name === item.alt)?.bestow;
   const fizzle = hadTargets && legal.every((l) => l.length === 0) && !bestowed; // a bestowed spell resolves as a creature
   s.stack.pop();
+  dropStandIn(s, item);
 
   const sourceObj = s.objects[item.obj];
   const ctx: Ctx = {
@@ -1355,7 +1357,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     return;
   }
   const id = s.nextId++;
-  s.stack.push({
+  pushAbility(s, {
     id, kind: 'ability', abilityKind: 'activated', ability: a.ability, obj: o.id, def: o.def,
     controller: p, targets, source, extra, abilityRef: entry.ref,
   });
@@ -1547,7 +1549,7 @@ function targetCandidatesNow(s: GameState, spec: TargetSpec, controller: PlayerI
   }
   const pool = spec.zone === 'graveyard'
     ? [...s.players[0].graveyard, ...s.players[1].graveyard]
-    : spec.zone === 'stack' ? s.stack.filter((i) => i.kind === 'spell').map((i) => i.obj) : s.battlefield;
+    : spec.zone === 'stack' ? s.stack.flatMap((i) => (i.kind === 'spell' ? [i.obj] : spec.abilities && i.abilityObj !== undefined ? [i.abilityObj] : [])) : s.battlefield;
   for (const id of pool) {
     const t: Target = { kind: 'object', id };
     if (targetLegal(s, spec, t, controller, sourceId, groups, casting)) out.push(t);

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 525 | 13 | 2 |
-| All | 1037 | 1022 | 13 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 528 | 10 | 2 |
+| All | 1037 | 1025 | 10 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -290,7 +290,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Erkenbrand, Lord of Westfold | `ltr-123` | automated | Hobbit |  |
 | Erode | `sos-310` | automated | Vintage |  |
 | Errand-Rider of Gondor | `hoc-165` | automated | Hobbit |  |
-| Ertai Resurrected | `dmu-199` | partial | Vintage | To counter an ability, choose no target for the first mode and pick the ability as it resolves (abilities can't be targeted here). |
+| Ertai Resurrected | `dmu-199` | automated | Vintage |  |
 | Escape from Orthanc | `ltr-12` | automated | Hobbit |  |
 | Esgaroth Garrison | `hob-13` | automated | Hobbit |  |
 | Esika's Chariot | `khm-169` | automated | Vintage |  |
@@ -714,7 +714,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Reanimate | `tmp-151` | automated | Vintage |  |
 | Recursive Recruitment | `fra-147` | automated | Hobbit |  |
 | Red Elemental Blast | `lea-169` | automated | Vintage |  |
-| Redirect Lightning | `tla-151` | partial | Vintage | It targets spells; to redirect an ability, cast it with no target and choose the ability as it resolves. |
+| Redirect Lightning | `tla-151` | automated | Vintage |  |
 | Relentless Pursuit | `thb-195` | automated | Hobbit |  |
 | Relic of Sauron | `ltc-79` | automated | Vintage |  |
 | Remand | `rav-63` | automated | Vintage |  |
@@ -943,7 +943,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Timetwister | `lea-84` | automated | Vintage |  |
 | Tinker | `ulg-45` | automated | Vintage |  |
 | Tireless Tracker | `soi-233` | automated | Vintage |  |
-| Tishana's Tidebinder | `plci-81p` | partial | Vintage | The ability to counter is chosen as the trigger resolves rather than targeted. |
+| Tishana's Tidebinder | `plci-81p` | automated | Vintage |  |
 | Titania, Protector of Argoth | `c14-50` | automated | Vintage |  |
 | Together as One | `sos-307` | automated | Vintage |  |
 | Tolarian Academy | `usg-330` | automated | Vintage |  |

@@ -105,6 +105,7 @@ export function applyOverride(s: GameState, p: PlayerId, o: Override): string | 
       const it = s.stack.find((i) => i.id === o.stackId);
       if (!it) return 'not on the stack';
       s.stack = s.stack.filter((i) => i.id !== o.stackId);
+      if (it.kind === 'ability' && it.abilityObj !== undefined) delete s.objects[it.abilityObj];
       if (it.kind === 'spell' && s.objects[it.obj]) moveObject(s, it.obj, 'graveyard');
       log(s, `${who} removes ${getDef(it.def).name}${it.kind === 'ability' ? "'s ability" : ''} from the stack`);
       return;

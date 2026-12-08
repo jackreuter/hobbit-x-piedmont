@@ -5,9 +5,9 @@ import type { Ctx, TargetSpec } from './def';
 import { getDef, registerSpecial } from './registry';
 import { shuffle } from './rng';
 import {
-  chars, createToken, emit, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, obj, opponent, snapshot,
+  chars, createObject, createToken, emit, exists, hasKw, isCreature, log, lostAbilities, moveObject, nameOf, obj, opponent, snapshot,
 } from './state';
-import type { Duration, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, Target } from './types';
+import type { Duration, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, StackItem, Target } from './types';
 
 export function draw(s: GameState, p: PlayerId, n = 1): void {
   // Quantum Riddler: "As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead."
@@ -373,6 +373,7 @@ export function counterItem(s: GameState, stackId: number): boolean {
     if (card) moveObject(s, it.obj, it.extra?.flashback ? 'exile' : 'graveyard');
   } else {
     s.stack.splice(i, 1);
+    dropStandIn(s, it);
     log(s, `${getDef(it.def).name}'s ability is countered`);
   }
   return true;
@@ -381,6 +382,21 @@ export function counterItem(s: GameState, stackId: number): boolean {
 /** The stack item for a spell card targeted by a counterspell. */
 export function stackItemFor(s: GameState, cardId: ObjId) {
   return s.stack.find((it) => it.kind === 'spell' && it.obj === cardId);
+}
+/** The ability on the stack whose stand-in object this is (a targeted ability). */
+export function abilityItemFor(s: GameState, standIn: ObjId) {
+  return s.stack.find((it) => it.kind === 'ability' && it.abilityObj === standIn);
+}
+/** An ability leaves the stack: its stand-in object ceases to exist. */
+export function dropStandIn(s: GameState, it: { abilityObj?: ObjId }): void {
+  if (it.abilityObj !== undefined) delete s.objects[it.abilityObj];
+}
+/** Put an ability on the stack with a stand-in object (zone 'stack', not in any list) so it can be targeted. */
+export function pushAbility(s: GameState, it: StackItem): void {
+  const o = createObject(s, it.def, it.controller, 'stack', { token: true });
+  o.memory = { abilityOf: it.id };
+  it.abilityObj = o.id;
+  s.stack.push(it);
 }
 
 /** Draw a card, then discard a card. */

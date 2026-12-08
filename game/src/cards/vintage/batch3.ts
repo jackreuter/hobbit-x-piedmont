@@ -1,12 +1,12 @@
 // Vintage cube cards, batch 3.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, counterItem, dealDamage, destroy, discard, draw, firstObj, loseLife, makeTokens, mayPlayFromExile, searchLibrary, T, tap, untap } from '../../engine/effects';
-import { copySpell, stackItemLabel } from '../../engine/engine';
+import { abilityItemFor, addCounters, addMana, atNextEndStep, counterItem, dealDamage, destroy, discard, draw, firstObj, loseLife, makeTokens, mayPlayFromExile, searchLibrary, stackItemFor, T, tap, untap } from '../../engine/effects';
+import { copySpell } from '../../engine/engine';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ManaType, ObjId, PlayerId } from '../../engine/types';
-import { castThisTurn, counterTargetSpell, etb, exileUntilLeaves, hasSubtype, hasType, isCreatureObj, returnHeld, srcSnap, TT } from '../lib';
+import { castThisTurn, etb, exileUntilLeaves, hasSubtype, hasType, isCreatureObj, returnHeld, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
 const BASIC_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
@@ -234,21 +234,11 @@ export const BATCH3: CardDef[] = [
     } },
   }),
   vintageCard('dmu-199', { // Ertai Resurrected
-    partial: 'To counter an ability, choose no target for the first mode and pick the ability as it resolves (abilities can\'t be targeted here).',
     triggers: [etb('When Ertai Resurrected enters, choose up to one — counter target spell (its controller draws a card); or destroy another target creature or planeswalker (its controller draws a card).', () => {}, {
       modes: [
-        { text: 'Counter target spell, activated ability, or triggered ability. Its controller draws a card.', targets: [{ ...TT.spell(), min: 0 }], resolve: (c) => {
+        { text: 'Counter target spell, activated ability, or triggered ability. Its controller draws a card.', targets: [TT.spellOrAbility('Target spell, activated ability, or triggered ability')], resolve: (c) => {
           const id = firstObj(c);
-          if (id !== undefined) {
-            const p = c.s.objects[id]?.controller;
-            if (counterTargetSpell(c) && p !== undefined) draw(c.s, p, 1);
-            return;
-          }
-          // No spell targeted: an ability on the stack, chosen now.
-          const items = c.s.stack.filter((it) => it.kind === 'ability').reverse();
-          if (!items.length) return;
-          const k = c.ask<number>(c.controller, { kind: 'option', prompt: 'Ertai: counter which ability?', options: ['None', ...items.map((it) => stackItemLabel(c.s, it))] });
-          const it = k > 0 ? items[k - 1] : undefined;
+          const it = id !== undefined ? abilityItemFor(c.s, id) ?? stackItemFor(c.s, id) : undefined;
           if (it && counterItem(c.s, it.id)) draw(c.s, it.controller, 1);
         } },
         { text: 'Destroy another target creature or planeswalker. Its controller draws a card.',

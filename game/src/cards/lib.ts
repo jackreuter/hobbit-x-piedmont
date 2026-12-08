@@ -1,4 +1,4 @@
-import { amass, loseLife, orderCards } from '../engine/effects';
+import { abilityItemFor, amass, loseLife, orderCards } from '../engine/effects';
 import { copyPermanent } from '../engine/effects';
 import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
@@ -9,7 +9,7 @@ import { parseCost } from '../engine/mana';
 import { shuffle } from '../engine/rng';
 import { getDef, registerSpecial } from '../engine/registry';
 import { animate, chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
-import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
+import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, StackItem, Step, Target } from '../engine/types';
 import data from './data.json';
 import dataVintage from './data-vintage.json';
 
@@ -208,7 +208,17 @@ export function bounce(s: GameState, id: ObjId): void {
 /** More target specs. */
 export const TT = {
   spell: (prompt = 'Target spell', pred: (s: GameState, o: GameObject, controller: PlayerId) => boolean = () => true): TargetSpec => ({
-    prompt, zone: 'stack', filter: (s, t, c) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && pred(s, s.objects[t.id], c),
+    prompt, zone: 'stack', filter: (s, t, c) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && s.objects[t.id].memory?.abilityOf === undefined && pred(s, s.objects[t.id], c),
+  }),
+  /** Target activated or triggered ability (its stand-in object on the stack); `pred` sees its stack item. */
+  ability: (prompt = 'Target activated or triggered ability', pred: (s: GameState, it: StackItem, controller: PlayerId) => boolean = () => true): TargetSpec => ({
+    prompt, zone: 'stack', abilities: true,
+    filter: (s, t, c) => { if (t.kind !== 'object') return false; const it = abilityItemFor(s, t.id); return !!it && pred(s, it, c); },
+  }),
+  /** Target spell, activated ability, or triggered ability; `pred` sees its stack item. */
+  spellOrAbility: (prompt = 'Target spell or ability', pred: (s: GameState, it: StackItem, controller: PlayerId) => boolean = () => true): TargetSpec => ({
+    prompt, zone: 'stack', abilities: true,
+    filter: (s, t, c) => { if (t.kind !== 'object') return false; const it = abilityItemFor(s, t.id) ?? stackItemFor(s, t.id); return !!it && pred(s, it, c); },
   }),
   any: (prompt = 'Any target'): TargetSpec => ({
     prompt, filter: (s, t) => t.kind === 'player' || (exists(s, t.id, 'battlefield') && ['Creature', 'Planeswalker', 'Battle'].some((k) => chars(s, obj(s, t.id)).types.includes(k as never))),
