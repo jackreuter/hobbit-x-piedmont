@@ -4,6 +4,8 @@
 
 export type PlayerId = 0 | 1;
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
+/** A color protection can name; 'C' is colorless. */
+export type ProtectionColor = Color | 'C';
 export type ManaType = Color | 'C';
 export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased';
 export type ObjId = number;
@@ -14,7 +16,7 @@ export type CardType =
 export type Keyword =
   | 'flying' | 'reach' | 'haste' | 'vigilance' | 'defender' | 'deathtouch' | 'lifelink'
   | 'first strike' | 'double strike' | 'trample' | 'menace' | 'hexproof' | 'flash'
-  | 'indestructible' | "can't be countered";
+  | 'indestructible' | "can't be countered" | 'shroud';
 
 export type Step =
   | 'untap' | 'upkeep' | 'draw' | 'main1' | 'beginCombat' | 'declareAttackers'
@@ -158,7 +160,7 @@ export type Duration = 'eot' | `next:${PlayerId}`;
 export type ContinuousEffect =
   | { id: number; kind: 'watch'; source: Snapshot; def: string; ability: number; until: Duration; timestamp: number }
   | { id: number; kind: 'trigger'; objs: ObjId[]; def: string; ability: number; until: Duration; timestamp: number }
-  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; until: Duration; timestamp: number }
+  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; /** Protection from these colors ('C': colorless). */ colors?: ProtectionColor[]; until: Duration; timestamp: number }
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
   | { id: number; kind: 'types'; objs: ObjId[]; addTypes: CardType[]; until: Duration; timestamp: number }

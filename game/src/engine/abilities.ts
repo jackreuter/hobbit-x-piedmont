@@ -1,4 +1,4 @@
-import { chars } from './state';
+import { chars, lostAbilities } from './state';
 // The activated abilities a permanent has right now: its own, plus any it gained (a Food copy's Food
 // ability, a land Emrakul enchanted, Thranduil borrowing Elf abilities from its controller's graveyard).
 import type { ActivatedDef } from './def';
@@ -27,6 +27,11 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
   const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const out: { ab: ActivatedDef; ref: AbilityRef }[] = (d.activated ?? []).map((ab, index) => ({ ab, ref: { def: o.def, index } }));
   if (o.zone !== 'battlefield') return out;
+  for (const id of s.battlefield) {
+    const x = s.objects[id];
+    const lock = getDef(x.def).locksActivations;
+    if (lock && lock(s, x, o) && !lostAbilities(s, x)) return [];
+  }
   if (o.memory?.food) out.push({ ab: FOOD_ABILITY, ref: { special: 'food' } });
   const em = o.memory?.grantCC;
   if (em !== undefined && s.objects[Number(em)]?.zone === 'exile') out.push({ ab: CC_ABILITY, ref: { special: 'cc' } });

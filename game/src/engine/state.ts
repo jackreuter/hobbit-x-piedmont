@@ -166,6 +166,7 @@ function computeChars(s: GameState, o: GameObject): Chars {
     cantBeBlocked: false,
     preventDamageDealt: false,
     protectionFrom: [],
+    protectionFromColors: [],
   };
   if (d.variableTokenPT) c.power = c.toughness = Number(o.memory?.x ?? 0);
   if (/^Changeling\b/.test(d.text ?? '')) c.subtypes = [...CREATURE_TYPES];
@@ -224,6 +225,9 @@ function computeChars(s: GameState, o: GameObject): Chars {
     c.colors = ['G'];
   }
   if (o.memory?.foodCopy) { c.types = ['Artifact']; c.subtypes = ['Food']; } // "a Food artifact ... loses all other card types"
+  if (typeof o.memory?.copyAddKeywords === 'string') for (const k of o.memory.copyAddKeywords.split(',')) if (k) c.keywords.add(k as never);
+  if (typeof o.memory?.copyAddTypes === 'string') for (const t of o.memory.copyAddTypes.split(',')) if (t && !c.types.includes(t as never)) c.types.push(t as never);
+  if (typeof o.memory?.copyAddSubtypes === 'string') for (const t of o.memory.copyAddSubtypes.split(',')) if (t && !c.subtypes.includes(t)) c.subtypes.push(t);
   if (o.memory?.nonlegendary) c.supertypes = c.supertypes.filter((x) => x !== 'Legendary'); // a copy "except it isn't legendary"
   // Minas Morgul's shadow counters: a Wraith for as long as it has one (even after Morgul leaves).
   if ((o.counters.shadow ?? 0) > 0 && !c.subtypes.includes('Wraith')) c.subtypes.push('Wraith');
@@ -240,8 +244,10 @@ function computeChars(s: GameState, o: GameObject): Chars {
       const source = s.objects[id];
       if (getDef(source.def).removesAbilities?.(s, source, o)) removeAt = Math.max(removeAt, source.timestamp);
     }
-    for (const e of protection) if (e.kind === 'protection' && e.timestamp > removeAt) c.protectionFrom.push(...e.players);
+    for (const e of protection) if (e.kind === 'protection' && e.timestamp > removeAt) { c.protectionFrom.push(...e.players); c.protectionFromColors.push(...(e.colors ?? [])); }
   }
+  // True-Name Nemesis: protection from a player chosen as it entered.
+  if (o.memory?.protectedFromPlayer !== undefined && !c.noAbilities) c.protectionFrom.push(Number(o.memory.protectedFromPlayer) as PlayerId);
   if (o.memory?.noIndestructible === s.turn) c.keywords.delete('indestructible'); // Smite the Deathless
   // Keyword counters (e.g. a lifelink counter).
   for (const [k, n] of Object.entries(o.counters)) if (n > 0 && KEYWORD_COUNTERS.has(k) && Number(o.memory?.[`counterAt:${k}`] ?? o.timestamp) > abilityRemovalTime(s, o)) c.keywords.add(k as Keyword);
@@ -335,6 +341,12 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   // eslint-disable-next-line no-param-reassign
   const o = obj(s, id);
   const from = o.zone;
+  // Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile it instead."
+  if (to === 'battlefield' && from !== 'stack' && !o.token && !opts.faceDown && getDef(typeof o.memory?.cardDef === 'string' ? o.memory.cardDef : getDef(o.def).frontFace ?? o.def).types.includes('Creature')
+    && s.battlefield.some((pid) => getDef(s.objects[pid].def).exilesUncastCreatures && !lostAbilities(s, s.objects[pid]))) {
+    log(s, `${getDef(o.def).name} is exiled instead of entering the battlefield`);
+    to = 'exile';
+  }
   // "If it would die, exile it instead" (Gnashing of Teeth; Head of the Hunt).
   if (from === 'battlefield' && to === 'graveyard' && chars(s, o).types.includes('Creature')) {
     if (o.memory?.exileIfDies === s.turn) to = 'exile';
@@ -369,7 +381,9 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   // Tokens leaving the battlefield, and copies of spells leaving the stack (other than a permanent spell's
   // copy resolving into a token), cease to exist.
   if (!(o.token && (from === 'battlefield' || (from === 'stack' && o.memory?.copy && to !== 'battlefield')))) {
-    const front = getDef(o.def).frontFace ?? o.def;
+    // A clone ("enter as a copy") is its own card again once it leaves.
+    const printed = typeof o.memory?.cardDef === 'string' ? o.memory.cardDef : o.def;
+    const front = getDef(printed).frontFace ?? printed;
     // "Return it to the battlefield transformed": it enters as its back face.
     const startDef = to === 'battlefield' && opts.transformed && getDef(front).back ? getDef(front).back! : front;
     const d = getDef(startDef);
@@ -381,7 +395,7 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
     };
     if (to === 'battlefield' && !n.faceDown) {
       const et = typeof d.entersTapped === 'function' ? d.entersTapped(s, n.controller) : d.entersTapped;
-      n.tapped = !!(opts.tapped || et);
+      n.tapped = !!(opts.tapped || et || s.battlefield.some((id) => { const x = s.objects[id]; const f = getDef(x.def).makesEnterTapped; return !!f && f(s, x, n) && !lostAbilities(s, x); }));
       if (d.entersWithCounters) n.counters = { ...d.entersWithCounters };
       if (d.saga) n.counters.lore = (n.counters.lore ?? 0) + 1; // "As this Saga enters, add a lore counter"
     }
@@ -647,4 +661,21 @@ function prepareEntry(s: GameState, o: GameObject): void {
       if (!lostAbilities(s, source)) o.counters[counter] += getDef(source.def).counterBonus?.(s, source, o, counter) ?? 0;
     }
   }
+}
+
+/**
+ * "You may have this enter as a copy of ...": the permanent takes the copied card's definition (its copiable
+ * values) until it leaves the battlefield, plus any listed exceptions. Call it from asEnters.
+ */
+export function becomeCopy(s: GameState, id: ObjId, def: string, except: { addTypes?: string[]; addSubtypes?: string[]; addKeywords?: string[] } = {}): void {
+  const o = s.objects[id];
+  if (!o) return;
+  const printed = typeof o.memory?.cardDef === 'string' ? o.memory.cardDef : o.def;
+  o.memory = { ...(o.memory ?? {}), cardDef: printed };
+  if (except.addTypes?.length) o.memory.copyAddTypes = except.addTypes.join(',');
+  if (except.addSubtypes?.length) o.memory.copyAddSubtypes = except.addSubtypes.join(',');
+  if (except.addKeywords?.length) o.memory.copyAddKeywords = except.addKeywords.join(',');
+  const d = getDef(def);
+  o.def = def;
+  log(s, `${getDef(printed).name} enters as a copy of ${d.name}`);
 }

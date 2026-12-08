@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 369 | 58 | 113 |
-| All | 1037 | 866 | 58 | 113 |
+| Vintage (Vintage 6 Man Cube) | 540 | 380 | 58 | 102 |
+| All | 1037 | 877 | 58 | 102 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -46,7 +46,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Arboreal Alliance | `ltc-497` | automated | Hobbit |  |
 | Arcane Sanctum | `trc-513` | automated | Hobbit |  |
 | Archon of Cruelty | `mh2-75` | automated | Vintage |  |
-| Archon of Emeria | `znr-4` | manual | Vintage |  |
+| Archon of Emeria | `znr-4` | automated | Vintage |  |
 | Arcum's Astrolabe | `mh1-220` | automated | Vintage |  |
 | Arena of Glory | `mh3-215` | manual | Vintage |  |
 | Arid Mesa | `zen-211` | automated | Vintage |  |
@@ -164,7 +164,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Chronicler of Heroes | `2x2-193` | automated | Hobbit |  |
 | City of Brass | `tmc-62` | partial | Vintage | It deals 1 damage to you when tapped for mana; if it becomes tapped some other way, deal it by hand. |
 | City of Traitors | `exo-143` | automated | Vintage |  |
-| Clarion Conqueror | `tdm-5` | manual | Vintage |  |
+| Clarion Conqueror | `tdm-5` | automated | Vintage |  |
 | Cliffhaven Vampire | `ogw-153` | automated | Hobbit |  |
 | Cloak and Dagger, Entwined | `msh-419` | manual | Vintage |  |
 | Coalition Relic | `fut-161` | automated | Vintage |  |
@@ -180,7 +180,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Concealing Curtains | `vow-101` | automated | Vintage |  |
 | Confusticate and Bebother | `hob-35` | automated | Hobbit |  |
 | Containment Construct | `soc-344` | automated | Hobbit |  |
-| Containment Priest | `c14-5` | manual | Vintage |  |
+| Containment Priest | `c14-5` | automated | Vintage |  |
 | Convolute | `iko-45` | automated | Hobbit |  |
 | Copperline Gorge | `som-225` | automated | Vintage |  |
 | Cori-Steel Cutter | `tdm-103` | automated | Vintage |  |
@@ -379,7 +379,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Gimli's Fury | `ltr-131` | automated | Hobbit |  |
 | Gimli's Reckless Might | `ltc-494` | automated | Hobbit |  |
 | Gitaxian Probe | `nph-35` | automated | Vintage |  |
-| Giver of Runes | `mh1-13` | manual | Vintage |  |
+| Giver of Runes | `mh1-13` | automated | Vintage |  |
 | Gleaming Barrier | `fdn-252` | automated | Hobbit |  |
 | Gleaming Splendor | `hob-15` | automated | Hobbit |  |
 | Gleemox | `prm-26584` | automated | Vintage |  |
@@ -470,7 +470,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Jace, Wielder of Mysteries | `plst-war-54` | automated | Vintage |  |
 | Jacked Rabbit | `blc-9` | automated | Vintage |  |
 | Jadzia Dax, Living Legacy | `trk-204` | automated | Vintage |  |
-| Jennifer Walters | `msh-18` | manual | Vintage |  |
+| Jennifer Walters | `msh-18` | partial | Vintage | Transforming into She-Hulk is by hand. |
 | Jetmir's Garden | `snc-250` | automated | Vintage |  |
 | Jhessian Thief | `ima-61` | automated | Hobbit |  |
 | Jiang Yanggu, Never Alone | `fra-261` | automated | Hobbit |  |
@@ -540,7 +540,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Magda, Brazen Outlaw | `khm-142` | automated | Vintage |  |
 | Magnificent End | `hob-20` | automated | Hobbit |  |
 | Mai, Scornful Striker | `tla-109` | automated | Vintage |  |
-| Makdee and Itla, Skysnarers | `om1-145` | manual | Vintage |  |
+| Makdee and Itla, Skysnarers | `om1-145` | automated | Vintage |  |
 | Malcolm, Alluring Scoundrel | `lci-63` | automated | Vintage |  |
 | Malevolent Rumble | `mh3-161` | automated | Vintage |  |
 | Mana Confluence | `jou-163` | automated | Vintage |  |
@@ -591,7 +591,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Morgul-Knife Wound | `ltr-98` | automated | Hobbit |  |
 | Mortify | `fdn-662` | automated | Hobbit |  |
 | Most Decrepit Old Bird | `hob-49` | automated | Hobbit |  |
-| Mother of Runes | `ulg-14` | manual | Vintage |  |
+| Mother of Runes | `ulg-14` | automated | Vintage |  |
 | Mox Diamond | `sth-138` | automated | Vintage |  |
 | Mox Emerald | `lea-261` | automated | Vintage |  |
 | Mox Jet | `lea-262` | automated | Vintage |  |
@@ -669,7 +669,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Phantom General | `ddk-14` | automated | Hobbit |  |
 | Phelia, Exuberant Shepherd | `pmh3-40s` | manual | Vintage |  |
 | Phlage, Titan of Fire's Fury | `mh3-197` | automated | Vintage |  |
-| Phyrexian Metamorph | `2xm-61` | manual | Vintage |  |
+| Phyrexian Metamorph | `2xm-61` | automated | Vintage |  |
 | Pilfer | `fdn-181` | automated | Hobbit |  |
 | Pillage the Bog | `otj-224` | manual | Vintage |  |
 | Planetarium of Wan Shi Tong | `tla-259` | automated | Hobbit |  |
@@ -872,7 +872,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Sword of the Meek | `fut-165` | automated | Vintage |  |
 | Swords to Plowshares | `lea-40` | automated | Vintage |  |
 | Sylvan Caryatid | `ths-180` | automated | Vintage |  |
-| Sylvan Safekeeper | `jud-133` | manual | Vintage |  |
+| Sylvan Safekeeper | `jud-133` | automated | Vintage |  |
 | Taiga | `lea-282` | automated | Vintage |  |
 | Tainted Pact | `slc-90` | manual | Vintage |  |
 | Talisman of Creativity | `mh1-231` | automated | Vintage |  |
@@ -967,7 +967,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Troll of Khazad-dûm | `hoc-191` | automated | Hobbit, Vintage |  |
 | Troop of Ponies | `hob-3` | automated | Hobbit |  |
 | Tropical Island | `lea-283` | automated | Vintage |  |
-| True-Name Nemesis | `tsr-321` | manual | Vintage |  |
+| True-Name Nemesis | `tsr-321` | automated | Vintage |  |
 | Tundra | `lea-284` | automated | Vintage |  |
 | Twist Reality | `dsk-77` | automated | Hobbit |  |
 | Ugin, Eye of the Storms | `tdm-1` | manual | Vintage |  |
@@ -1007,9 +1007,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Vivid Creek | `ncc-444` | automated | Hobbit |  |
 | Vivid Grove | `ncc-445` | automated | Hobbit |  |
 | Vizier of Tumbling Sands | `cmm-131` | automated | Hobbit |  |
-| Voice of Victory | `tdm-33` | partial | Vintage | "Your opponents can't cast spells during your turn" is by hand. |
+| Voice of Victory | `tdm-33` | automated | Vintage |  |
 | Volcanic Island | `leb-287` | automated | Vintage |  |
-| Voq, Torchbearer | `trc-63` | manual | Vintage |  |
+| Voq, Torchbearer | `trc-63` | automated | Vintage |  |
 | Vow to Erebor | `hob-31` | automated | Hobbit |  |
 | Walking Ballista | `aer-181` | automated | Vintage |  |
 | Wall of Roots | `tdc-278` | automated | Hobbit |  |

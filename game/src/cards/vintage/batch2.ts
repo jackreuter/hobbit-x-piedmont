@@ -362,7 +362,7 @@ export const BATCH2: CardDef[] = [
       resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, '+1/+1', 1); dealDamage(c.s, srcSnap(c), { kind: 'player', id: opponent(c.controller) }, 1); } }],
   }),
   vintageCard('tdm-33', { // Voice of Victory
-    partial: '"Your opponents can\'t cast spells during your turn" is by hand.',
+    opponentsCantCastOnYourTurn: true,
     triggers: [attacksSelf('Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)', (c) => {
       const ids = makeTokens(c.s, 'token-warrior', c.controller, 2, { tapped: true });
       for (const id of ids) { if (c.s.combat) c.s.combat.attackers.push(id); atNextEndStep(c, { name: 'sneakAttackSacrifice', data: { id } }); }

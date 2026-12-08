@@ -2,8 +2,7 @@
 // written with the effect helpers.
 import type { ManaRestriction,
   CardType, Color, GameEvent, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId,
-  Question, Snapshot, StackItem, Target,
-} from './types';
+  Question, Snapshot, StackItem, Target, ProtectionColor } from './types';
 
 /** Context passed to an effect while it resolves. */
 export interface Ctx {
@@ -143,6 +142,8 @@ export interface Chars {
   /** Damage this would deal is prevented. */
   preventDamageDealt: boolean;
   protectionFrom: PlayerId[];
+  /** Protection from colors ('C': colorless). */
+  protectionFromColors: ProtectionColor[];
 }
 
 export interface StaticDef {
@@ -213,6 +214,16 @@ export interface CardDef {
   manual?: boolean;
   /** Each opponent can cast spells only any time they could cast a sorcery (Teferi, Time Raveler). */
   opponentsSorcerySpeed?: boolean;
+  /** As a permanent: these permanents' activated abilities can't be activated (Clarion Conqueror). */
+  locksActivations?: (s: GameState, self: GameObject, o: GameObject) => boolean;
+  /** As a permanent: a nontoken creature that would enter without being cast is exiled instead (Containment Priest). */
+  exilesUncastCreatures?: boolean;
+  /** As a permanent: these permanents enter tapped (Spider-Woman, Archon of Emeria). */
+  makesEnterTapped?: (s: GameState, self: GameObject, entering: GameObject) => boolean;
+  /** As a permanent: each player can't cast more than one spell each turn (Archon of Emeria). */
+  oneSpellPerTurn?: boolean;
+  /** As a permanent: its controller's opponents can't cast spells during its controller's turn (Jennifer Walters). */
+  opponentsCantCastOnYourTurn?: boolean;
   /** Each opponent can't draw more than one card each turn (Narset, Parter of Veils). */
   limitsOpponentDraws?: boolean;
   /** If you would draw a card while your library has no cards in it, you win the game instead (Jace, Wielder of Mysteries). */

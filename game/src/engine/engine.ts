@@ -2,7 +2,7 @@ import { crewPower } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
 import { spellParts, spellTargets } from './spells';
-import { canAttach, protectedFrom } from './protection';
+import { canAttach, colorsOfSource, protectedFrom } from './protection';
 import type { ActivatedDef, CardDef, Ctx, SacrificeSpec, TargetSpec } from './def';
 import { addCounters, counterItem, dealDamage, discard, draw, loseLife, phaseIn, sacrifice, sacrificeQuiet, tap, ventureUndercity } from './effects';
 import { addCosts, emptyPool, manaValue, parseCost, payFrom, totalCost, xCount, type ManaCost } from './mana';
@@ -917,6 +917,14 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const sorceryFlash = face.types.includes('Sorcery') && s.effects.some((e) => e.kind === 'sorceryFlash' && e.players.includes(p));
   const instantSpeed = altAnyTime || face.types.includes('Instant') || grantedFlash || sorceryFlash || (!a.adventure && ((d.keywords ?? []).includes('flash') || !!d.flashIf?.(s, p)));
   if (!instantSpeed && !sorcerySpeed(s, p)) return 'can only cast this at sorcery speed';
+  for (const id of s.battlefield) {
+    const x = s.objects[id];
+    const xd = getDef(x.def);
+    if (!xd.oneSpellPerTurn && !xd.opponentsCantCastOnYourTurn) continue;
+    if (lostAbilities(s, x)) continue;
+    if (xd.opponentsCantCastOnYourTurn && x.controller !== p && s.active === x.controller) return "you can't cast spells during this opponent's turn";
+    if (xd.oneSpellPerTurn && s.turnLog.some((e) => e.kind === 'cast' && e.controller === p)) return "you can't cast more than one spell each turn";
+  }
   // Teferi, Time Raveler: an opponent's permanent can hold every spell to sorcery timing.
   if (!sorcerySpeed(s, p) && s.battlefield.some((id) => { const x = s.objects[id]; return x.controller !== p && getDef(x.def).opponentsSorcerySpeed && !lostAbilities(s, x); })) {
     return 'an opponent lets you cast spells only at sorcery speed';
@@ -1176,8 +1184,9 @@ export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controlle
     const o = s.objects[t.id];
     if (!o) return false;
     if (o.zone !== (spec.zone ?? 'battlefield')) return false;
-    if (o.zone === 'battlefield' && protectedFrom(s, o, controller)) return false;
+    if (o.zone === 'battlefield' && protectedFrom(s, o, controller, colorsOfSource(s, s.objects[sourceId]))) return false;
     if (o.zone === 'battlefield' && o.controller !== controller && hasKw(s, o, 'hexproof')) return false;
+    if (o.zone === 'battlefield' && hasKw(s, o, 'shroud')) return false;
   }
   return spec.filter(s, t, controller, sourceId);
 }
@@ -1702,6 +1711,7 @@ export function canBlock(s: GameState, blocker: GameObject, attacker: GameObject
   const a = chars(s, attacker);
   const b = chars(s, blocker);
   if (a.protectionFrom.includes(blocker.controller)) return false;
+  if (a.protectionFromColors.length && protectedFrom(s, attacker, blocker.controller, b.colors)) return false;
   if (a.cantBeBlocked || a.keywords.has('unblockable' as never)) return false;
   if (s.turnFlags.groundCantBlock && !b.keywords.has('flying')) return false; // Fire of Orthanc
   const br = getDef(attacker.def).blockRestriction;
