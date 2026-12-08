@@ -70,8 +70,10 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
         const xl = x !== undefined ? ` with X = ${x}` : '';
         variants.push({ label: `Cast${how}${xl}`, extra: x !== undefined ? { x } : {}, sac: d.additionalCost?.sacrifice });
         if (d.kicker && fromGraveyard === undefined) {
-          for (let k = 1; k <= (d.kicker.multi ? 3 : 1); k++) {
-            variants.push({ label: `Cast with ${(d.kicker.name ?? 'kicker').toLowerCase()} ${d.kicker.cost}${d.kicker.multi ? ` ×${k}` : ''}${xl}`, extra: { kicked: k, ...(x !== undefined ? { x } : {}) }, sac: d.additionalCost?.sacrifice });
+          const kicks = d.kicker.x ? Math.min(9, manaSources(s, p)) : d.kicker.multi ? 3 : 1;
+          for (let k = 1; k <= kicks; k++) {
+            const kl = d.kicker.x ? `Cast kicked with X = ${k}` : `Cast with ${(d.kicker.name ?? 'kicker').toLowerCase()} ${d.kicker.cost}${d.kicker.multi ? ` ×${k}` : ''}`;
+            variants.push({ label: `${kl}${xl}`, extra: { kicked: k, ...(x !== undefined ? { x } : {}) }, sac: d.additionalCost?.sacrifice });
           }
         }
       }

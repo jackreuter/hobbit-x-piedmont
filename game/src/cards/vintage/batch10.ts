@@ -1,0 +1,81 @@
+// Vintage cube cards, batch 10: the last manual cards (Chaos Orb with our house errata, Thieving Skydiver, ...).
+import type { CardDef } from '../../engine/def';
+import { attach, changeController, destroy, firstObj, surveil, T } from '../../engine/effects';
+import { getDef, register } from '../../engine/registry';
+import { chars, exists, log, nameOf, obj, on } from '../../engine/state';
+import type { GameObject, GameState, ObjId } from '../../engine/types';
+import { etb } from '../lib';
+import { vintageCard } from './index';
+
+/** X paid for a "Kicker {X}" permanent (times its {1} kicker was paid). */
+const kickedX = (s: GameState, id: ObjId) => Number(s.objects[id]?.memory?.kicked ?? 0);
+
+/** Nog's stage: 0 Rogue, 1 Scout, 2 Officer. */
+const nogStage = (o: GameObject | undefined) => Number(o?.memory?.nog ?? 0);
+
+export const BATCH10: CardDef[] = [
+  vintageCard('30a-528', { // Chaos Orb — house errata: no flipping, it destroys a target permanent instead.
+    text: '{1}, {T}: Destroy target permanent. Then destroy Chaos Orb. (House errata, replacing the flip.)',
+    activated: [{ text: '{1}, {T}: Destroy target permanent. Then destroy Chaos Orb.',
+      cost: { mana: '{1}', tap: true },
+      targets: [T.permanent()],
+      resolve: (c) => {
+        const id = firstObj(c);
+        if (id !== undefined && exists(c.s, id, 'battlefield')) destroy(c.s, id);
+        if (exists(c.s, c.sourceId, 'battlefield')) destroy(c.s, c.sourceId);
+      } }],
+  }),
+  vintageCard('otc-118', { // Thieving Skydiver
+    kicker: { cost: '{1}', multi: true, x: true, name: 'Kicker {X}' },
+    triggers: [etb('When this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature.', (c) => {
+      const id = firstObj(c);
+      if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+      changeController(c.s, id, c.controller);
+      log(c.s, `${c.s.players[c.controller].name} gains control of ${nameOf(c.s, id)}`);
+      if (chars(c.s, obj(c.s, id)).subtypes.includes('Equipment') && exists(c.s, c.sourceId, 'battlefield')) attach(c.s, id, c.sourceId);
+    }, {
+      on: (s, e, self) => on.selfEnters(s, e, self) && kickedX(s, self.id) > 0,
+      targets: [{ prompt: 'Target artifact with mana value X or less', filter: (s, t, _p, src) => {
+        if (t.kind !== 'object' || !exists(s, t.id, 'battlefield')) return false;
+        const ch = chars(s, obj(s, t.id));
+        return ch.types.includes('Artifact') && ch.manaValue <= kickedX(s, src);
+      } }],
+    })],
+  }),
+  vintageCard('trk-249', { // Nog, Ambitious Cadet
+    // memory.nog: 1 once he's a Scout, 2 once he's an Officer (the effects have no duration; a new object starts over).
+    statics: [
+      { text: 'As a Scout or Officer, Nog is a Ferengi of that type.', layer: 4, affects: (_s, self, o) => self.id === o.id && nogStage(o) > 0,
+        apply: (c, _s, _self, o) => { c.subtypes = ['Ferengi', nogStage(o) >= 2 ? 'Officer' : 'Scout']; } },
+      { text: 'As a Scout or Officer, Nog has base power and toughness 3/4.', layer: '7b', affects: (_s, self, o) => self.id === o.id && nogStage(o) > 0,
+        apply: (c) => { c.power = 3; c.toughness = 4; } },
+    ],
+    triggers: [{ text: 'Whenever Nog becomes tapped, surveil 2. (Gained as a Scout.)',
+      on: (s, e, self) => e.kind === 'tapped' && e.id === self.id && nogStage(s.objects[self.id]) > 0,
+      resolve: (c) => surveil(c, 2) }],
+    graveyardPermission: { allows: (_s, self, card) => nogStage(self) >= 2 && getDef(card.def).types.includes('Land') },
+    extraLands: (_s, self) => (nogStage(self) >= 2 ? 1 : 0),
+    activated: [
+      { text: '{1}: If Nog is a Rogue, he becomes a Ferengi Scout with base power and toughness 3/4 and gains "Whenever Nog becomes tapped, surveil 2."',
+        cost: { mana: '{1}' },
+        resolve: (c) => {
+          if (!exists(c.s, c.sourceId, 'battlefield')) return;
+          const o = obj(c.s, c.sourceId);
+          if (!chars(c.s, o).subtypes.includes('Rogue')) return;
+          o.memory = { ...(o.memory ?? {}), nog: 1 };
+          log(c.s, `${nameOf(c.s, o.id)} becomes a Ferengi Scout`);
+        } },
+      { text: '{3}: If Nog is a Scout, he becomes a Ferengi Officer and gains "You may play lands from your graveyard" and "You may play an additional land on each of your turns."',
+        cost: { mana: '{3}' },
+        resolve: (c) => {
+          if (!exists(c.s, c.sourceId, 'battlefield')) return;
+          const o = obj(c.s, c.sourceId);
+          if (!chars(c.s, o).subtypes.includes('Scout')) return;
+          o.memory = { ...(o.memory ?? {}), nog: 2 };
+          log(c.s, `${nameOf(c.s, o.id)} becomes a Ferengi Officer`);
+        } },
+    ],
+  }),
+];
+
+register(...BATCH10);

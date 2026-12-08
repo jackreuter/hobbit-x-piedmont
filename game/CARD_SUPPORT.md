@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 433 | 98 | 9 |
-| All | 1037 | 930 | 98 | 9 |
+| Vintage (Vintage 6 Man Cube) | 540 | 436 | 98 | 6 |
+| All | 1037 | 933 | 98 | 6 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -156,7 +156,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Channel | `lea-188` | partial | Vintage | Choose how much life to pay as it resolves; the {C} goes into your mana pool then. |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
 | Chaos Defiler | `40k-110` | automated | Vintage |  |
-| Chaos Orb | `30a-528` | manual | Vintage |  |
+| Chaos Orb | `30a-528` | automated | Vintage |  |
 | Chatter of the Squirrel | `2xm-157` | automated | Hobbit |  |
 | Chief Warg's Company | `hob-151` | automated | Hobbit |  |
 | Chromatic Star | `tsp-251` | automated | Vintage |  |
@@ -622,7 +622,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Nissa, Who Shakes the World | `war-169` | partial | Vintage | The extra {G} from tapping Forests, the animated land's vigilance, and the −8 emblem (lands have indestructible) are by hand. |
 | No More Lies | `mkm-221` | automated | Vintage |  |
 | Noble Hierarch | `con-87` | automated | Vintage |  |
-| Nog, Ambitious Cadet | `trk-249` | manual | Vintage |  |
+| Nog, Ambitious Cadet | `trk-249` | automated | Vintage |  |
 | Nomad Outpost | `tdm-263` | automated | Hobbit |  |
 | Nori, Teller of Tales | `hob-161` | automated | Hobbit |  |
 | Novice Dissector | `stx-79` | automated | Hobbit |  |
@@ -917,7 +917,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Théoden, King of Rohan | `ltr-233` | automated | Hobbit |  |
 | Theorix Charm | `fra-155` | automated | Vintage |  |
 | Thieving Otter | `blb-390` | automated | Hobbit |  |
-| Thieving Skydiver | `otc-118` | manual | Vintage |  |
+| Thieving Skydiver | `otc-118` | automated | Vintage |  |
 | Third Path Iconoclast | `bro-223` | automated | Vintage |  |
 | Thopter Foundry | `arb-133` | automated | Vintage |  |
 | Thorin Oakenshield | `hob-165` | automated | Hobbit |  |

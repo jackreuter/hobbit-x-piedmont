@@ -304,8 +304,8 @@ export interface CardDef {
   cascade?: boolean;
   /** Mayhem cost: may be cast from the graveyard for this cost if discarded this turn. */
   mayhem?: string;
-  /** Kicker (multi: multikicker, any number of times). */
-  kicker?: { cost: string; multi?: boolean; name?: string };
+  /** Kicker (multi: multikicker, any number of times; x: "Kicker {X}", paid as cost {1} once per point of X). */
+  kicker?: { cost: string; multi?: boolean; name?: string; x?: boolean };
   /** The Adventure half of an adventurer card (name, cost and types come from Scryfall data). */
   adventure?: {
     name: string; cost: string; types: CardType[]; text?: string;
