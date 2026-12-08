@@ -87,11 +87,11 @@ describe('vintage misc cards', () => {
     s = settle(s);
     expect(s.objects[on(s, 0, 'token-army')].counters['+1/+1']).toBe(3);
   });
-  it('Sunfall exiles every creature and leaves a big Phyrexian', () => {
+  it('Sunfall exiles every creature and incubates that many', () => {
     let s = scenario({ p0: { battlefield: [PLAINS, PLAINS, PLAINS, PLAINS, PLAINS], hand: ['mom-40'] }, p1: { battlefield: [BEAR, BEAR] } });
     s = settle(cast(s, 0, 'mom-40'));
     expect(count(s, 1, BEAR)).toBe(0);
-    expect(pt(s, on(s, 0, 'token-incubator-phyrexian'))).toEqual([2, 2]);
+    expect(s.objects[on(s, 0, 'token-incubator')].counters['+1/+1']).toBe(2); // transforms for {2} (vintage-mdfc.test.ts)
   });
   it('Emrakul gives an extra turn when cast (and a {15} cost can be auto-paid from 20 lands)', () => {
     let s = scenario({ p0: { battlefield: Array(20).fill(PLAINS), hand: ['roe-4'] } });

@@ -6,7 +6,7 @@ import { apply } from '../src/engine/engine';
 import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, player, settle, tgt } from './cardkit';
-import { act, scenario } from './helpers';
+import { act, passUntil, scenario } from './helpers';
 
 const [WITCH, STUPOR, JENNIFER, BOLT, ORB, BEAR, CHAIN, SMOG] = ['mh3-239', 'mh3-241', 'msh-18', 'lea-161', '30a-528', 'hob-133', 'leg-137', 'ons-132'];
 const [PLAINS, FOREST, MOUNTAIN, SWAMP] = ['basic-plains', 'basic-forest', 'basic-mountain', 'basic-swamp'];
@@ -89,5 +89,30 @@ describe('copies offered as a spell resolves', () => {
     }));
     expect(s.players[1].hand).toHaveLength(0);
     expect(s.players[0].hand).toHaveLength(0); // the copy made player 0 discard two
+  });
+});
+
+describe('incubate and saddle', () => {
+  it('Sunfall incubates: an Incubator token with counters that transforms for {2} into a Phyrexian artifact creature', () => {
+    let s = scenario({ p0: { battlefield: [...Array(5).fill(PLAINS), MOUNTAIN, MOUNTAIN], hand: ['mom-40'] }, p1: { battlefield: [BEAR, BEAR] } });
+    s = settle(cast(s, 0, 'mom-40'));
+    const inc = s.battlefield.find((id) => s.objects[id].def === 'token-incubator')!;
+    expect(inc).toBeDefined();
+    expect(chars(s, s.objects[inc]).types).toEqual(['Artifact']);
+    expect(s.objects[inc].counters['+1/+1']).toBe(2);
+    s = settle(activate(s, 0, 'token-incubator', 0));
+    const ch = chars(s, s.objects[inc]);
+    expect(s.objects[inc].def).toBe('token-incubator-phyrexian');
+    expect([ch.power, ch.toughness, ch.types.includes('Creature')]).toEqual([2, 2, true]);
+  });
+
+  it('Caustic Bronco saddled: each opponent loses the life instead', () => {
+    let s = scenario({ p0: { battlefield: ['otj-82', BEAR], library: ['lea-269', BEAR] } }); // Sol Ring on top: mana value 1
+    const bronco = on(s, 0, 'otj-82');
+    s = settle(act(s, 0, { type: 'activate', source: bronco, ability: 0, crew: [on(s, 0, BEAR)] }));
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = settle(act(s, 0, { type: 'attack', attackers: [bronco] }));
+    expect(s.players[0].life).toBe(20);
+    expect(s.players[1].life).toBe(19);
   });
 });

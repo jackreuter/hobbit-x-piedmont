@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 516 | 22 | 2 |
-| All | 1037 | 1013 | 22 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 518 | 20 | 2 |
+| All | 1037 | 1015 | 20 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -147,7 +147,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cathar Commando | `mid-10` | automated | Vintage |  |
 | Cathar's Shield | `emn-192` | automated | Hobbit |  |
 | Cathodion | `2xm-237` | automated | Hobbit |  |
-| Caustic Bronco | `otj-82` | partial | Vintage | Saddle is by hand: if it was saddled, the opponent loses the life instead (adjust by hand). |
+| Caustic Bronco | `otj-82` | automated | Vintage |  |
 | Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
 | Celestial Colonnade | `wwk-133` | automated | Vintage |  |
@@ -860,7 +860,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Subtlety | `mh2-67` | automated | Vintage |  |
 | Sunbaked Canyon | `mh1-247` | automated | Vintage |  |
 | Sundering Growth | `c19-203` | automated | Hobbit |  |
-| Sunfall | `mom-40` | partial | Vintage | Incubate makes the Phyrexian creature at once (the Incubator and its {2} transform are skipped). |
+| Sunfall | `mom-40` | automated | Vintage |  |
 | Sunken Ruins | `fic-430` | automated | Vintage |  |
 | Super Shredder | `tmt-83` | automated | Vintage |  |
 | Suplex | `fin-164` | automated | Vintage |  |

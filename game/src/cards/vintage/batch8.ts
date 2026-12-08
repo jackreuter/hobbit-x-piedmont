@@ -173,15 +173,18 @@ export const BATCH8: CardDef[] = [
       } }],
   }),
   vintageCard('otj-82', { // Caustic Bronco
-    partial: 'Saddle is by hand: if it was saddled, the opponent loses the life instead (adjust by hand).',
-    triggers: [{ text: "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled.",
+    activated: [{ text: 'Saddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)',
+      cost: { tapPower: 3 }, sorcery: true,
+      resolve: (c) => { const o = c.s.objects[c.sourceId]; if (o?.zone === 'battlefield') o.memory = { ...(o.memory ?? {}), saddledTurn: c.s.turn }; } }],
+    triggers: [{ text: "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.",
       on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id,
       resolve: (c) => {
         const top = c.s.players[c.controller].library[0];
         if (top === undefined) return;
         const mv = manaValue(getDef(c.s.objects[top].def).cost);
         moveObject(c.s, top, 'hand');
-        if (mv) loseLife(c.s, c.controller, mv);
+        const saddled = Number(c.s.objects[c.sourceId]?.memory?.saddledTurn ?? (c.source as { memory?: Record<string, number> }).memory?.saddledTurn) === c.s.turn;
+        if (mv) loseLife(c.s, saddled ? opponent(c.controller) : c.controller, mv);
       } }],
   }),
   vintageCard('mkm-57', { // Forensic Gadgeteer

@@ -1,6 +1,6 @@
 // Vintage cube cards with self-contained text: rituals, Baubles, manlands, Hierarchs and the like.
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, T, tap, untap } from '../../engine/effects';
+import { addCounters, addMana, amass, atNextEndStep, copyPermanent, dealDamage, destroy, discard, draw, firstObj, grant, loseLife, makeTokens, mayPlayFromExile, pump, sacrifice, searchLibrary, T, tap, transform, untap } from '../../engine/effects';
 import { copyStackItem, payMana } from '../../engine/engine';
 import { parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -86,7 +86,9 @@ const manland = (cost: string, power: number, toughness: number, keywords: strin
 export const MISC_TOKENS: CardDef[] = [
   // Incubate's Incubator, simplified: it's already the 0/0 Phyrexian artifact creature (transforming isn't modelled).
   { key: 'token-wurm-trample', name: 'Wurm', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Wurm'], power: 5, toughness: 5, keywords: ['trample'] },
-  { key: 'token-incubator-phyrexian', name: 'Phyrexian Token', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Phyrexian'], power: 0, toughness: 0 },
+  { key: 'token-incubator', name: 'Incubator', token: true, colors: [], types: ['Artifact'], subtypes: ['Incubator'], back: 'token-incubator-phyrexian',
+    text: '{2}: Transform this token.', activated: [{ text: '{2}: Transform this token.', cost: { mana: '{2}' }, resolve: (c) => void transform(c.s, c.sourceId) }] },
+  { key: 'token-incubator-phyrexian', name: 'Phyrexian Token', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Phyrexian'], power: 0, toughness: 0, frontFace: 'token-incubator' },
 ];
 
 export const MISC: CardDef[] = [
@@ -393,13 +395,13 @@ export const MISC: CardDef[] = [
     }],
   }),
   vintageCard('mom-40', { // Sunfall
-    partial: 'Incubate makes the Phyrexian creature at once (the Incubator and its {2} transform are skipped).',
     spell: { resolve: (c) => {
       const ids = c.s.battlefield.filter((id) => isCreatureObj(c.s, c.s.objects[id]));
       for (const id of ids) moveObject(c.s, id, 'exile');
       const n = ids.length;
       log(c.s, `Sunfall exiles ${n} creature${n === 1 ? '' : 's'} and incubates ${n}`);
-      const [t] = makeTokens(c.s, 'token-incubator-phyrexian', c.controller);
+      // Incubate X: an Incubator token with X +1/+1 counters and "{2}: Transform this token."
+      const [t] = makeTokens(c.s, 'token-incubator', c.controller);
       if (t !== undefined && n) addCounters(c.s, t, '+1/+1', n);
     } },
   }),

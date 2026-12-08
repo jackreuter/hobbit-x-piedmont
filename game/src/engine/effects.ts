@@ -122,7 +122,8 @@ export function dealDamage(s: GameState, source: Snapshot, target: Target, amoun
 /** Transform a permanent: it becomes its other face (the same object). False if it has no other face. */
 export function transform(s: GameState, id: ObjId): boolean {
   const o = s.objects[id];
-  if (!o || o.zone !== 'battlefield' || o.token) return false;
+  // A token copy of a card can't transform; a double-faced token (Incubator) can.
+  if (!o || o.zone !== 'battlefield' || (o.token && !getDef(o.def).token)) return false;
   const d = getDef(o.def);
   const to = d.back ?? d.frontFace;
   if (!to) return false;
