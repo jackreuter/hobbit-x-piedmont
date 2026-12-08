@@ -123,10 +123,9 @@ export const BATCH7: CardDef[] = [
       } } }],
   }),
   vintageCard('mh3-215', { // Arena of Glory
-    partial: 'The haste for a creature spell paid with its exert mana is by hand.',
     entersTapped: (s, p) => !s.battlefield.some((id) => s.objects[id].controller === p && hasSubtype(s.objects[id], 'Mountain')),
-    activated: [{ text: '{R}, {T}, Exert this land: Add {R}{R}.', cost: { mana: '{R}', tap: true },
-      mana: { produce: ['R'], amount: 2, after: (_s, self, p) => { self.memory = { ...(self.memory ?? {}), skipUntapPlayer: p }; } } }],
+    activated: [{ text: '{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn.', cost: { mana: '{R}', tap: true },
+      mana: { produce: ['R'], amount: 2, restrict: 'haste', after: (_s, self, p) => { self.memory = { ...(self.memory ?? {}), skipUntapPlayer: p }; } } }],
   }),
   vintageCard('woe-261', { // Restless Vinestalk
     entersTapped: true,

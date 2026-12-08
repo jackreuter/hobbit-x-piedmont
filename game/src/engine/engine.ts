@@ -33,7 +33,7 @@ export type Action =
     /** How many Phyrexian mana symbols ({U/P}) are paid with 2 life each. */ phyrexian?: number;
   }
   | { type: 'turnFaceUp'; card: ObjId; pay?: ManaPay }
-  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
+  | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; /** The rest of a `combo` mana ability's colors. */ colors?: ManaType[]; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
   /** `at`: attackers that attack a planeswalker instead of the defending player (attacker -> planeswalker). */
   | { type: 'attack'; attackers: ObjId[]; at?: Record<ObjId, ObjId> }
   | { type: 'block'; blocks: { blocker: ObjId; attacker: ObjId }[] }
@@ -594,6 +594,7 @@ function resolveTopTaskNow(s: GameState, ask: Ask): void {
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
         for (const k of Object.keys(item.extra ?? {})) if (k.startsWith('mark:')) o.memory = { ...(o.memory ?? {}), [k.slice(5)]: 1 }; // a graveyard permission's mark
         d.onResolve?.(s, n, item);
+        if (item.extra?.hasteRider) s.effects.push({ id: s.nextId++, kind: 'keywords', objs: [n], keywords: ['haste'], until: 'eot', timestamp: s.timestamp++ }); // Arena of Glory
         // Dash: haste, and back to its owner's hand at the beginning of the next end step.
         if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.dash) {
           s.effects.push({ id: s.nextId++, kind: 'keywords', objs: [n], keywords: ['haste'], until: 'eot', timestamp: s.timestamp++ });
@@ -1201,8 +1202,12 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   s.stack.push(item);
   const treasureBefore = s.players[p].treasureSpent ?? 0;
   s.players[p].colorsSpent = '';
+  const hasteMana = () => (s.players[p].restricted ?? []).filter((r) => r.only === 'haste').reduce((n, r) => n + r.n, 0);
+  const hasteBefore = hasteMana();
   const perr = payWith(s, p, cost, a.pay, (r) => (r === 'improvise' ? !!d.improvise && !a.adventure : r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
   if (perr) return perr;
+  // Arena of Glory: "If any of that mana is spent on a creature spell, it gains haste until end of turn."
+  if (hasteMana() < hasteBefore && face.types.includes('Creature')) extra.hasteRider = 1;
   // Converge / sunburst: the number of colors of mana spent to cast it.
   extra.converge = new Set((s.players[p].colorsSpent ?? '').replace(/C/g, '')).size;
   if (s.turnFlags[`affinity:${p}`] && !d.types.includes('Creature')) delete s.turnFlags[`affinity:${p}`];
@@ -1260,7 +1265,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   }
   if (c.tap) {
     if (o.tapped) return 'already tapped';
-    if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return `${nameOf(s, o.id)} has summoning sickness`;
+    if (!ab.tapIgnoresSickness && isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) return `${nameOf(s, o.id)} has summoning sickness`;
   }
   if (c.removeCounter && (o.counters[c.removeCounter.counter] ?? 0) < c.removeCounter.count) return `needs a ${c.removeCounter.counter} counter`;
   const sac = a.sacrifice ?? [];
@@ -1300,6 +1305,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
     color = a.color ?? (opts.length === 1 ? opts[0] : undefined);
     if (!ab.mana.fixed && (!color || !opts.includes(color))) return 'choose a mana color';
     if (ab.mana.pair && (!a.color2 || !opts.includes(a.color2))) return 'choose a mana color';
+    if (ab.mana.combo && ((a.colors?.length ?? 0) !== ab.mana.combo - 1 || a.colors!.some((k) => !opts.includes(k)))) return `choose ${ab.mana.combo} mana colors`;
   }
 
   const source = snapshot(s, o);
@@ -1308,7 +1314,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (ab.targetPowerX) { const target = targets[0]?.[0]; if (target?.kind === 'object') extra.x = chars(s, obj(s, target.id)).power; }
   if (c.tap) tap(s, o.id);
   if (c.mana || ab.costFor) {
-    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => r === 'elf' && chars(s, o).subtypes.includes('Elf'));
+    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => (r === 'elf' && chars(s, o).subtypes.includes('Elf')) || (r === 'waterbend' && !!ab.waterbend));
     if (perr) return perr;
   }
   if (ab.isEquip) s.turnFlags[`equipped:${p}`] = true; // (after paying: Kíli makes the first one free)
@@ -1340,7 +1346,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (c.exileSelf) { const n = moveObject(s, o.id, 'exile'); if (n !== null) extra.exiledAs = n; }
   if (ab.oncePerTurn) s.turnFlags[onceKey] = true;
 
-  if (ab.special) { ab.special(s, p, extra, o.id); return; }
+  if (ab.special) { ab.special(s, p, extra, o.id, targets); return; }
   if (ab.mana?.fixed) {
     for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
     if (c.tap) extraManaOnTap(s, o, p);
@@ -1355,7 +1361,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
       if (c.sacrificeSelf && source.subtypes.includes('Treasure')) { pl.treasurePool ??= {}; pl.treasurePool[k] = (pl.treasurePool[k] ?? 0) + n; }
       if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k, n }];
     };
-    if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else add(color!, manaAmount(s, ab, o));
+    if (ab.mana.pair) { add(color!, 1); add(a.color2!, 1); } else if (ab.mana.combo) { add(color!, 1); for (const k of a.colors ?? []) add(k, 1); } else add(color!, manaAmount(s, ab, o));
     if (c.tap) extraManaOnTap(s, o, p);
     ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
@@ -1382,7 +1388,7 @@ export function targetLegal(s: GameState, spec: TargetSpec, t: Target, controlle
   if (t.kind === 'object') {
     const o = s.objects[t.id];
     if (!o) return false;
-    if (o.zone !== (spec.zone ?? 'battlefield')) return false;
+    if (o.zone !== (spec.zone ?? 'battlefield') && !(spec.alsoBattlefield && o.zone === 'battlefield')) return false;
     if (o.zone === 'battlefield' && protectedFrom(s, o, controller, colorsOfSource(s, s.objects[sourceId]), kindOfSource(s, s.objects[sourceId], casting))) return false;
     if (o.zone === 'battlefield' && o.controller !== controller && hasKw(s, o, 'hexproof')) return false;
     if (o.zone === 'battlefield' && hasKw(s, o, 'shroud')) return false;
@@ -1415,6 +1421,22 @@ export function chooseNewTargets(c: Ctx, it: StackItem, controller: PlayerId, wh
     const idx = c.ask<number[]>(controller, { kind: 'targets', prompt: `${name}: ${spec.prompt}`, options: cands, min, max });
     return idx.length ? idx.map((k) => cands[k]) : it.targets[i] ?? [];
   });
+}
+
+/**
+ * Cast a copy of a spell that isn't a card (a "prepared" creature's spell): it goes on the stack as a cast spell
+ * (cast events, can be countered) and ceases to exist when it leaves the stack. Costs are paid by the caller.
+ */
+export function castSpellCopy(s: GameState, p: PlayerId, def: string, targets: Target[][]): void {
+  const o = createObject(s, def, p, 'stack', { token: true });
+  o.memory = { copy: 1 };
+  const item: StackItem = { id: s.nextId++, kind: 'spell', obj: o.id, def, controller: p, targets, extra: { copy: 1 } };
+  s.stack.push(item);
+  log(s, `${s.players[p].name} casts a copy of ${getDef(def).name}`);
+  s.players[p].spellsCast = (s.players[p].spellsCast ?? 0) + 1;
+  const c = chars(s, o);
+  emit(s, { kind: 'cast', stackId: item.id, card: o.id, def, controller: p, colors: c.colors, types: c.types, manaValue: c.manaValue });
+  emitTargeted(s, item.id, p, targets);
 }
 
 /** Copy a spell from its stack item, even one that's resolving now (Chain Lightning: "copy this spell"). */
@@ -1554,7 +1576,7 @@ function targetCandidatesNow(s: GameState, spec: TargetSpec, controller: PlayerI
   }
   const pool = spec.zone === 'graveyard'
     ? [...s.players[0].graveyard, ...s.players[1].graveyard]
-    : spec.zone === 'stack' ? s.stack.flatMap((i) => (i.kind === 'spell' ? [i.obj] : spec.abilities && i.abilityObj !== undefined ? [i.abilityObj] : [])) : s.battlefield;
+    : spec.zone === 'stack' ? [...s.stack.flatMap((i) => (i.kind === 'spell' ? [i.obj] : spec.abilities && i.abilityObj !== undefined ? [i.abilityObj] : [])), ...(spec.alsoBattlefield ? s.battlefield : [])] : s.battlefield;
   for (const id of pool) {
     const t: Target = { kind: 'object', id };
     if (targetLegal(s, spec, t, controller, sourceId, groups, casting)) out.push(t);
@@ -1722,7 +1744,8 @@ export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: nu
 function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][], noDelve = false): ManaCost {
   const o = s.objects[a.card];
   const permitted = !!o && o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p);
-  const base = o?.zone === 'library' ? '' // Bolas's Citadel: life instead of the mana cost
+  const instead = o?.zone === 'exile' ? s.mayPlay.find((m) => m.id === o.id && m.player === p)?.costInstead : undefined; // airbend
+  const base = instead !== undefined ? instead : o?.zone === 'library' ? '' // Bolas's Citadel: life instead of the mana cost
     : a.adventure ? d.adventure?.cost
     : o?.zone === 'graveyard' && !permitted ? graveyardCost(s, o) ?? (graveyardPermit(s, p, o) !== undefined || retraceOf(s, p, o) ? d.cost : undefined)
     : a.alt ? d.altCosts?.find((x) => x.name === a.alt)?.cost
@@ -1801,7 +1824,9 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
  * Pay a cost from p's pool. Restricted mana that this payment doesn't qualify for (`ok`) is held back;
  * restricted mana it does qualify for is used first.
  */
-function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, ok: (r: ManaRestriction) => boolean = () => false): string | undefined {
+function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, restrictionOk: (r: ManaRestriction) => boolean = () => false): string | undefined {
+  // 'haste' mana (Arena of Glory) is spendable on anything: it's a rider, not a restriction.
+  const ok = (r: ManaRestriction) => r === 'haste' || restrictionOk(r);
   const pl = s.players[p];
   const held: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
   for (const r of pl.restricted ?? []) if (!ok(r.only)) held[r.k] += r.n;

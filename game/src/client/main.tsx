@@ -735,7 +735,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const only = mab && m ? manaColorsOf(s, mab, s.objects[a.source]) : [];
       const k = a.color ?? (only.length === 1 ? only[0] : undefined);
       // Fixed mana ({U}{B}, {C}{C}...) and a second chosen color (Great Hall) go toward the cost too.
-      const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : [];
+      const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : a.type === 'activate' && a.colors?.length ? a.colors.map((k): [ManaType, number] => [k, 1]) : [];
       if (extraMana.length && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
@@ -1796,13 +1796,15 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     if (need === 'color') {
       // Just the mana symbols to pick from.
       const second = !!build.pair && build.action.type === 'activate' && !!build.action.color;
+      const comboAt = build.combo && build.action.type === 'activate' ? (build.action.color ? 1 + (build.action.colors?.length ?? 0) : 0) : -1; // which mana of a combo
       const pick = (c: ManaType) => {
-        const b = { ...build, action: { ...build.action, ...(second ? { color2: c } : { color: c }) } } as Build;
+        const act = build.action as Extract<Action, { type: 'activate' }>;
+        const b = { ...build, action: comboAt > 0 ? { ...act, colors: [...(act.colors ?? []), c] } : { ...build.action, ...(second ? { color2: c } : { color: c }) } } as Build;
         if (buildNeed(b) === 'ready') submit(b); else setUi({ ...ui, build: b });
       };
       return (
         <div class="prompt building color-pick">
-          <span class="color-label">{build.pair ? (second ? 'Second mana:' : 'First mana:') : 'Choose:'}</span>
+          <span class="color-label">{comboAt >= 0 ? `Mana ${comboAt + 1} of ${build.combo}:` : build.pair ? (second ? 'Second mana:' : 'First mana:') : 'Choose:'}</span>
           {build.colors!.map((c) => <button key={c} class={`mana-btn mana-sym ${c.toLowerCase()}`} onClick={() => pick(c)} title={c}><i /></button>)}
           <button class="tiny color-cancel" onClick={() => setUi({ ...ui, build: null })} title="Cancel">✕</button>
         </div>

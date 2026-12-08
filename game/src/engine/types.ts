@@ -114,7 +114,7 @@ export interface PlayerState {
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
 
 /** What restricted mana may be spent on. */
-export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'improvise';
+export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'improvise' | 'waterbend' | 'haste';
 
 export interface StackItem {
   granted?: boolean;
@@ -140,7 +140,7 @@ export interface StackItem {
   /** An activated ability's origin (for abilities a permanent gained). */
   /** An ability's stand-in object on the stack (memory.abilityOf = this item's id), so it can be targeted (Tishana's Tidebinder). */
   abilityObj?: ObjId;
-  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' } | { granted: string; index: number } | { basic: ManaType };
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' | 'waterbend' } | { granted: string; index: number } | { basic: ManaType };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */
@@ -175,6 +175,8 @@ export interface MayPlay {
   whileControls?: ObjId;
   /** Playing one card of the group ends the others' permissions ("you may play one of them"). */
   group?: string;
+  /** Cast it for this cost rather than its mana cost (airbend: {2}). */
+  costInstead?: string;
   /** A spell cast this way costs this much more (Elite Spellbinder: {2}). */
   extraCost?: number;
   /** Only during a turn this player attacked with a Rogue (Robber of the Rich). */

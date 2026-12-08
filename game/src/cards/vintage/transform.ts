@@ -2,9 +2,9 @@
 // data-vintage.json); transform() in effects.ts swaps a permanent to its other face, and
 // moveObject(..., { transformed: true }) returns a card to the battlefield as its back face.
 import type { CardDef, Ctx } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, T, transform } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, stackItemFor, T, transform } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
-import { chars, exists, log, moveObject, obj, opponent, snapshot } from '../../engine/state';
+import { chars, exists, log, moveObject, nameOf, obj, opponent, snapshot } from '../../engine/state';
 import type { ManaType, ObjId, PlayerId } from '../../engine/types';
 import { card, etb, hasSubtype, hasType, investigate, isCreatureObj, loyalty, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
@@ -188,15 +188,22 @@ export const TRANSFORM: CardDef[] = [
   }),
   // Aang, Swift Savior // Aang and La, Ocean's Fury
   vintageCard('tla-204', {
-    partial: 'Airbend lets the owner recast the card for its normal cost (not {2}); spells can’t be airbent; waterbend is paid with mana only.',
-    triggers: [etb('When Aang enters, airbend up to one other target creature.', (c) => {
+    triggers: [etb("When Aang enters, airbend up to one other target creature or spell. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)", (c) => {
       const id = firstObj(c);
-      if (id === undefined || !exists(c.s, id, 'battlefield')) return;
-      const owner = obj(c.s, id).owner;
+      if (id === undefined || !c.s.objects[id]) return;
+      const o = obj(c.s, id), owner = o.owner;
+      if (o.zone === 'stack') {
+        // A spell: it leaves the stack (a copy just ceases to exist).
+        const it = stackItemFor(c.s, id);
+        if (!it) return;
+        c.s.stack.splice(c.s.stack.indexOf(it), 1);
+      } else if (o.zone !== 'battlefield') return;
       const n = moveObject(c.s, id, 'exile');
-      if (n !== null) c.s.mayPlay.push({ id: n, player: owner, untilTurn: 1e9 });
-    }, { targets: [{ ...T.where('Up to one other target creature', (s, o, _p, src) => o.id !== src && isCreatureObj(s, o)), min: 0, max: 1 }] })],
-    activated: [transformSelf('{8}', 'Waterbend {8}: Transform Aang.')],
+      if (n !== null && c.s.objects[n]) { c.s.mayPlay.push({ id: n, player: owner, untilTurn: 1e9, costInstead: '{2}' }); log(c.s, `${nameOf(c.s, n)} is airbent: its owner may cast it for {2}`); }
+    }, { targets: [{ prompt: 'Up to one other target creature or spell', zone: 'stack', alsoBattlefield: true, min: 0, max: 1,
+      filter: (s, t, _p, src) => t.kind === 'object' && t.id !== src && !!s.objects[t.id] && s.objects[t.id].memory?.abilityOf === undefined
+        && (s.objects[t.id].zone === 'stack' ? !!stackItemFor(s, t.id) : isCreatureObj(s, s.objects[t.id])) }] })],
+    activated: [{ ...transformSelf('{8}', 'Waterbend {8}: Transform Aang. (Your artifacts and creatures can tap to help: each pays for {1}.)'), waterbend: true }],
   }),
   backFace('tla-204b', {
     keywords: ['reach', 'trample'],

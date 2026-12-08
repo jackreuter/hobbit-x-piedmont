@@ -24,6 +24,7 @@ export interface Build {
   sourceId: ObjId;
   colors?: ManaType[];          // needs a color choice
   pair?: boolean;               // two colors (Great Hall: two mana in any combination)
+  combo?: number;               // this many colors, picked one at a time (Wizard's Rockets)
   sac?: SacrificeSpec;
   sacrifice: ObjId[];
   /** The chosen permanents are returned to hand (web-slinging) rather than sacrificed. */
@@ -131,6 +132,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     const crewSpec = ab.cost.tapPower ? { count: 99, another: true, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
     const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.exile ?? ab.cost.tapOther ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
     if (ab.mana?.pair) b.pair = true;
+    if (ab.mana?.combo) b.combo = ab.mana.combo;
     if (discardSpec) b.discardInstead = true;
     if (ab.cost.exile) b.exileInstead = true;
     if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
@@ -169,6 +171,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
 export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
   if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
   if (b.pair && b.action.type === 'activate' && !b.action.color2) return 'color';
+  if (b.combo && b.action.type === 'activate' && (b.action.colors?.length ?? 0) < b.combo - 1) return 'color';
   if (b.crew !== undefined) { if ((b.crewSum ?? 0) < b.crew) return 'sacrifice'; } else if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
   if (b.step < b.specs.length) return 'targets';
   return 'ready';
@@ -216,7 +219,7 @@ export function targetGuidance(s: GameState, p: PlayerId, b: Build): { title: st
   const players = cands.some((t) => t.kind === 'player');
   const objects = cands.some((t) => t.kind === 'object');
   const place = spec.zone === 'graveyard' ? 'a highlighted card in a graveyard'
-    : spec.zone === 'stack' ? (spec.abilities ? 'a highlighted spell or ability on the stack' : 'a highlighted spell on the stack') : 'a highlighted permanent';
+    : spec.zone === 'stack' ? (spec.alsoBattlefield ? 'a highlighted permanent or spell' : spec.abilities ? 'a highlighted spell or ability on the stack' : 'a highlighted spell on the stack') : 'a highlighted permanent';
   const where = !cands.length ? 'Nothing can be chosen right now.'
     : players && objects ? `Click ${place} or a player's name.`
     : players ? "Click a player's name." : `Click ${place}.`;
@@ -392,7 +395,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem, strict = 
     if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
     const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && (!b.sac!.another || x !== b.sourceId) && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
-    const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}) } : a;
+    const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}), ...(b.combo ? { colors: Array(b.combo - 1).fill(b.colors[0]) } : {}) } : a;
     const err = apply(s, p, withColor).error;
     return !err || (!strict && !HARD.some((re) => re.test(err)));
   } catch {

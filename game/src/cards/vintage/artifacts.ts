@@ -112,12 +112,12 @@ export const ARTIFACTS: CardDef[] = [
     triggers: [dies('When this artifact is put into a graveyard from the battlefield, draw a card.', (c) => draw(c.s, c.controller))],
   }),
   vintageCard('ltr-252', { // Wizard's Rockets
-    partial: 'X of 3 or more is by hand (X = 1 and X = 2 are offered): sacrifice it and add the mana with the manual fixes.',
     entersTapped: true,
-    activated: [
-      { text: '{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = 1)', cost: { mana: '{1}', tap: true, sacrificeSelf: true }, mana: { produce: 'any' } },
-      { text: '{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = 2)', cost: { mana: '{2}', tap: true, sacrificeSelf: true }, mana: { produce: 'any', pair: true } },
-    ],
+    // One ability per X (1 to 8): X = 1 is one color, 2 a pair, 3+ a combination picked one mana at a time.
+    activated: Array.from({ length: 8 }, (_, i) => i + 1).map((x): ActivatedDef => ({
+      text: `{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = ${x})`, cost: { mana: `{${x}}`, tap: true, sacrificeSelf: true },
+      mana: { produce: 'any', ...(x === 2 ? { pair: true } : x >= 3 ? { combo: x } : {}) },
+    })),
     triggers: [dies('When this artifact is put into a graveyard from the battlefield, draw a card.', (c) => draw(c.s, c.controller))],
   }),
   // ---- spellbombs, maps and utility

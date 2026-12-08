@@ -11,13 +11,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 531 | 7 | 2 |
-| All | 1037 | 1028 | 7 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 536 | 2 | 2 |
+| All | 1037 | 1033 | 2 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
 | "Name Sticker" Goblin | `unf-107m` | automated | Vintage |  |
-| Aang, Swift Savior | `tla-204` | partial | Vintage | Airbend lets the owner recast the card for its normal cost (not {2}); spells can’t be airbent; waterbend is paid with mana only. |
+| Aang, Swift Savior | `tla-204` | automated | Vintage |  |
 | Abandoned Air Temple | `tla-386` | automated | Vintage |  |
 | Abhorrent Oculus | `pdsk-42p` | automated | Vintage |  |
 | Abrade | `hou-83` | automated | Vintage |  |
@@ -48,7 +48,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Archon of Cruelty | `mh2-75` | automated | Vintage |  |
 | Archon of Emeria | `znr-4` | automated | Vintage |  |
 | Arcum's Astrolabe | `mh1-220` | automated | Vintage |  |
-| Arena of Glory | `mh3-215` | partial | Vintage | The haste for a creature spell paid with its exert mana is by hand. |
+| Arena of Glory | `mh3-215` | automated | Vintage |  |
 | Arid Mesa | `zen-211` | automated | Vintage |  |
 | Armory Automaton | `c16-51` | automated | Hobbit |  |
 | Armory of Iroas | `cmr-299` | automated | Hobbit |  |
@@ -141,7 +141,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Candelabra of Tawnos | `atq-43` | automated | Vintage |  |
 | Cantankerous Keepers | `hob-122` | automated | Hobbit |  |
 | Capture Sphere | `2x2-42` | automated | Hobbit |  |
-| Carnivorous Cultivator | `fra-100` | partial | Vintage | The prepared copy of Enroot is an ability here (it can't be countered as a spell). |
+| Carnivorous Cultivator | `fra-100` | automated | Vintage |  |
 | Cast Down | `clb-119` | automated | Hobbit |  |
 | Cast into the Fire | `ltr-118` | automated | Hobbit |  |
 | Cathar Commando | `mid-10` | automated | Vintage |  |
@@ -273,7 +273,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Elvish Spirit Guide | `me2-159` | automated | Vintage |  |
 | Embereth Shieldbreaker | `eld-122` | automated | Vintage |  |
 | Emberwilde Captain | `cmr-175` | automated | Vintage |  |
-| Emeritus of Abundance | `sos-339` | partial | Vintage | The prepared copy of Regrowth is an ability here (it can't be countered as a spell). |
+| Emeritus of Abundance | `sos-339` | automated | Vintage |  |
 | Emperor of Bones | `mh3-90` | automated | Vintage |  |
 | Empty the Warrens | `plst-dmr-118` | automated | Hobbit |  |
 | Emrakul, the Aeons Torn | `roe-4` | automated | Vintage |  |
@@ -1037,7 +1037,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Witch-king, Sky Scourge | `ltc-511` | automated | Hobbit |  |
 | Witch's Cottage | `eld-249` | automated | Hobbit |  |
 | Witherbloom Apprentice | `plst-stx-247` | automated | Vintage |  |
-| Wizard's Rockets | `ltr-252` | partial | Vintage | X of 3 or more is by hand (X = 1 and X = 2 are offered): sacrifice it and add the mana with the manual fixes. |
+| Wizard's Rockets | `ltr-252` | automated | Vintage |  |
 | Wood Elves | `hob-142` | automated | Hobbit |  |
 | Wooded Foothills | `ons-330` | automated | Vintage |  |
 | Woodfall Primus | `shm-135` | automated | Vintage |  |

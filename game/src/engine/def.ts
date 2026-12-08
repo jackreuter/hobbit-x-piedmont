@@ -1,8 +1,6 @@
 // Card definition types. A card is data (from Scryfall, see cards/data.json) plus small functions
 // written with the effect helpers.
-import type { ManaRestriction,
-  CardType, Color, GameEvent, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId,
-  Question, Snapshot, StackItem, Target, ProtectionColor } from './types';
+import type { CardType, Color, GameEvent, GameObject, GameState, Keyword, ManaRestriction, ManaType, ObjId, PlayerId, ProtectionColor, Question, Snapshot, StackItem, Target } from './types';
 
 /** Context passed to an effect while it resolves. */
 export interface Ctx {
@@ -32,6 +30,8 @@ export interface TargetSpec {
   zone?: 'battlefield' | 'graveyard' | 'stack';
   /** With zone 'stack': activated and triggered abilities can be targeted too (their stand-in objects). */
   abilities?: boolean;
+  /** With zone 'stack': permanents can be targeted too ("target creature or spell": airbend). */
+  alsoBattlefield?: boolean;
 }
 
 export interface SacrificeSpec {
@@ -85,6 +85,7 @@ export interface ActivatedDef {
     /** The colors it can make right now, narrowing `produce` (Chrome Mox: the imprinted card's; Squandered Resources: what the sacrificed land could make). */
     colors?: (s: GameState, self: GameObject, sacrificed: ObjId[]) => ManaType[];
     /** Two mana in any combination of colors (the action names both). */ pair?: boolean;
+    /** This many (3+) mana in any combination of colors: the action's `color` and then `colors` name them (Wizard's Rockets). */ combo?: number;
     /** Also happens when the mana is made (Ancient Tomb: "This land deals 2 damage to you"). */ after?: (s: GameState, self: GameObject, p: PlayerId) => void;
   };
   targets?: TargetSpec[];
@@ -99,11 +100,15 @@ export interface ActivatedDef {
   costReduction?: (s: GameState, self: GameObject) => number;
   /** Extra restriction (e.g. "activate only during your turn"). */
   condition?: (s: GameState, self: GameObject) => boolean;
+  /** Waterbend: artifacts and creatures you control can tap to help pay for it (restricted {C}). */
+  waterbend?: boolean;
+  /** Its {T} isn't a tap ability of a creature (improvise/waterbend helpers tap): summoning sickness doesn't matter. */
+  tapIgnoresSickness?: boolean;
   /**
    * A special action (rule 116), not an ability: once its costs are paid this runs at once, without using the
    * stack. `extra` holds what the costs did (e.g. exiledAs: the card's id in exile). Plot uses it.
    */
-  special?: (s: GameState, p: PlayerId, extra: Record<string, number>, sourceId: ObjId) => void;
+  special?: (s: GameState, p: PlayerId, extra: Record<string, number>, sourceId: ObjId, targets: Target[][]) => void;
 }
 
 export interface TriggerDef {

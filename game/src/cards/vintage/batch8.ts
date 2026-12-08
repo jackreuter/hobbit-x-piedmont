@@ -1,7 +1,7 @@
 // Vintage cube cards, batch 8: prepare and split cards, infect and poison, shadow, energy, and more.
-import { castWithoutPaying } from '../../engine/engine';
+import { castSpellCopy, castWithoutPaying } from '../../engine/engine';
 import { COMPANIONS } from './keywords';
-import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
+import type { ActivatedDef, CardDef, Ctx, TargetSpec, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, draw, firstObj, gainLife, loseLife, makeTokens, sacrifice, searchLibrary, T, transform, untap } from '../../engine/effects';
 import { manaValue } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
@@ -20,17 +20,25 @@ const enteredId = (c: Ctx) => (c.event?.kind === 'zoneChange' ? c.event.newId : 
  * Prepare: "This creature enters prepared." While it's prepared, its controller may cast a copy of the card's
  * spell half; doing so unprepares it. Modelled as an activated ability that pays the spell's cost and does its effect.
  */
-function prepared(spellName: string, cost: string, text: string, resolve: (c: Ctx) => void, more: Partial<ActivatedDef> = {}): { asEnters: CardDef['asEnters']; activated: ActivatedDef[] } {
+/**
+ * Prepare: "This creature enters prepared." While prepared, its controller may cast a copy of its spell (the card's
+ * other half), which makes it unprepared. The copy is a real spell (castSpellCopy: it can be countered); its
+ * definition is registered as `<key>-prepared`. Casting it is a special action from the creature (its cost paid, then
+ * the copy goes on the stack with the chosen targets).
+ */
+const PREPARED_SPELLS: CardDef[] = [];
+function prepared(key: string, spellName: string, cost: string, text: string, resolve: (c: Ctx) => void, more: { targets?: TargetSpec[] } = {}): { asEnters: CardDef['asEnters']; activated: ActivatedDef[] } {
+  const def = `${key}-prepared`;
+  PREPARED_SPELLS.push({ key: def, name: spellName, cost, types: ['Sorcery'], text, token: true, spell: { targets: more.targets, resolve } });
   return {
     asEnters: (c) => { const o = c.s.objects[c.sourceId]; o.memory = { ...(o.memory ?? {}), prepared: 1 }; },
     activated: [{ text: `Prepared — cast a copy of ${spellName} (${cost}): ${text} This creature becomes unprepared.`, cost: { mana: cost }, sorcery: true,
-      condition: (_s, self) => !!self.memory?.prepared,
-      resolve: (c) => {
-        const o = c.s.objects[c.sourceId];
+      condition: (_s, self) => !!self.memory?.prepared, targets: more.targets,
+      special: (s, p, _extra, id, targets) => {
+        const o = s.objects[id];
         if (o?.zone === 'battlefield') o.memory = { ...(o.memory ?? {}), prepared: 0 };
-        log(c.s, `${c.s.players[c.controller].name} casts a copy of ${spellName}`);
-        resolve(c);
-      }, ...more }],
+        castSpellCopy(s, p, def, targets);
+      } }],
   };
 }
 /** "Each player exiles cards from the top of their library until they exile a nonland card." */
@@ -58,9 +66,8 @@ export const BATCH8: CardDef[] = [
     } } },
   }),
   vintageCard('fra-100', { // Carnivorous Cultivator // Enroot
-    partial: 'The prepared copy of Enroot is an ability here (it can\'t be countered as a spell).',
     keywords: ['deathtouch'],
-    ...prepared('Enroot', '{G}', 'Search your library for a land card, put it into your graveyard, then shuffle.', (c) => {
+    ...prepared('fra-100', 'Enroot', '{G}', 'Search your library for a land card, put it into your graveyard, then shuffle.', (c) => {
       const id = searchLibrary(c, c.controller, 'Search for a land card', (o) => hasType(o, 'Land'));
       if (id !== undefined) moveObject(c.s, id, 'graveyard');
     }),
@@ -70,9 +77,8 @@ export const BATCH8: CardDef[] = [
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'graveyard')) moveObject(c.s, id, 'hand'); } }],
   }),
   vintageCard('sos-339', { // Emeritus of Abundance // Regrowth
-    partial: 'The prepared copy of Regrowth is an ability here (it can\'t be countered as a spell).',
     keywords: ['vigilance'],
-    ...prepared('Regrowth', '{1}{G}', 'Return target card from your graveyard to your hand.', (c) => {
+    ...prepared('sos-339', 'Regrowth', '{1}{G}', 'Return target card from your graveyard to your hand.', (c) => {
       const id = firstObj(c);
       if (id !== undefined && exists(c.s, id, 'graveyard')) moveObject(c.s, id, 'hand');
     }, { targets: [TT.cardInGraveyard('Target card in your graveyard', (_s, o, p) => o.owner === p)] }),
@@ -326,5 +332,5 @@ export const BATCH8: CardDef[] = [
   }),
 ];
 
-register(...BATCH8_TOKENS, ...BATCH8);
+register(...BATCH8_TOKENS, ...BATCH8, ...PREPARED_SPELLS);
 void dealDamage; void draw; void landEnters; void enteredId;

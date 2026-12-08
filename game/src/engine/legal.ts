@@ -163,7 +163,8 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
           const colors = ab.mana ? manaColorsOf(s, ab, o, sacrifice ?? []) : [];
           if (ab.mana && !ab.mana.fixed && !colors.length) return;
           const color = colors.length ? pick(colors, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
-          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, exile, crew });
+          const comboColors = ab.mana?.combo ? Array.from({ length: ab.mana.combo - 1 }, () => pick(colors.length ? colors : ['W', 'U', 'B', 'R', 'G'] as const, r)) : undefined;
+          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, ...(comboColors ? { colors: comboColors } : {}), sacrifice, discard, exile, crew });
         });
       }
       return { player: p, actions };
