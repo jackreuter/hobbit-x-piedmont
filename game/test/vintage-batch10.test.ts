@@ -7,7 +7,7 @@ import { destroy, makeTokens, tap } from '../src/engine/effects';
 import { chars } from '../src/engine/state';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, settle, tgt } from './cardkit';
-import { passUntil, scenario } from './helpers';
+import { act, passUntil, scenario } from './helpers';
 
 const [BEAR, ORB, SKYDIVER, SOL_RING, JITTE, NOG] = ['hob-133', '30a-528', 'otc-118', 'lea-269', 'bok-163', 'trk-249'];
 const PILLAGE = 'otj-224', NANTUKO = 'mh3-171', MACHINES = 'tmt-34', AVATAR = 'fra-122', JACE = 'token-jace-empower';
@@ -240,5 +240,22 @@ describe('vintage batch 10', () => {
     expect(i).toBe(2);
     s = settle(activate(s, 0, JACE, i, { targets: [[tgt(bear)]] }));
     expect(s.objects[bear].counters['+1/+1']).toBe(3);
+  });
+
+  it('Springheart Nantuko cast for bestow is an Aura spell on the stack, not a creature spell', () => {
+    const [PIERCE, SCATTER] = ['zen-67', 'sos-47'];
+    const offered = (bestowed: boolean) => {
+      let s = scenario({ p0: { battlefield: [FOREST, FOREST, BEAR], hand: [NANTUKO] }, p1: { battlefield: [ISLAND, ISLAND], hand: [PIERCE, SCATTER] } });
+      s = cast(s, 0, NANTUKO, bestowed ? { alt: 'bestow', targets: [[tgt(on(s, 0, BEAR))]] } : {});
+      const spell = s.stack[0].obj;
+      const ch = chars(s, s.objects[spell]);
+      s = act(s, 0, { type: 'pass' }); // player 1 gets priority with the spell on the stack
+      const canTarget = (key: string) => {
+        try { cast(s, 1, key, { targets: [[tgt(spell)]] }); return true; } catch (e) { if (!/legal|target/i.test(String(e))) throw e; return false; }
+      };
+      return { types: ch.types, subtypes: ch.subtypes, pierce: canTarget(PIERCE), scatter: canTarget(SCATTER) };
+    };
+    expect(offered(true)).toEqual({ types: ['Enchantment'], subtypes: ['Aura'], pierce: true, scatter: false });
+    expect(offered(false)).toMatchObject({ pierce: false, scatter: true });
   });
 });

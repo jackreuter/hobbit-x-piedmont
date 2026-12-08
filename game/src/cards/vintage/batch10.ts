@@ -126,7 +126,6 @@ export const BATCH10: CardDef[] = [
     } },
   }),
   vintageCard('mh3-171', { // Springheart Nantuko
-    partial: 'Cast for its bestow cost, it still counts as a creature spell while on the stack (it should be an Aura spell): for "noncreature spell" or "creature spell" effects, treat it as an Aura by hand.',
     ...bestow('{1}{G}', [{ text: 'Enchanted creature gets +1/+1.', layer: '7c', affects: () => true, apply: (c) => { c.power += 1; c.toughness += 1; } }]),
     triggers: [landfall('Landfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that’s a copy of that creature. If you didn’t create a token this way, create a 1/1 green Insect creature token.', (c) => {
       const self = c.s.objects[c.sourceId];

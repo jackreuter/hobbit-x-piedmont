@@ -43,7 +43,7 @@ export const PITCH: CardDef[] = [
   card('mh1-52', { // Force of Negation
     altCosts: [{ name: "Force of Negation (not your turn)", cost: '', condition: notYourTurn, exileFromHand: pitch('U') }],
     spell: {
-      targets: [TT.spell('Target noncreature spell', (s, o) => !getDef(o.def).types.includes('Creature'))],
+      targets: [TT.spell('Target noncreature spell', (s, o) => !chars(s, o).types.includes('Creature'))],
       resolve: (c) => {
         const id = firstObj(c);
         const it = id !== undefined ? stackItemFor(c.s, id) : undefined;
@@ -105,7 +105,7 @@ export const PITCH: CardDef[] = [
       const owner = obj(c.s, id).owner;
       const top = c.ask<number>(owner, { kind: 'option', prompt: `Put ${getDef(obj(c.s, id).def).name} on the top or bottom of your library?`, options: ['Top', 'Bottom'] }) === 0;
       spellToLibrary(c.s, id, top ? 'top' : 'bottom');
-    }, { targets: [TT.upTo(TT.spell('Up to one target creature or planeswalker spell', (_s, o) => getDef(o.def).types.some((t) => t === 'Creature' || t === 'Planeswalker')))] })],
+    }, { targets: [TT.upTo(TT.spell('Up to one target creature or planeswalker spell', (s, o) => chars(s, o).types.some((t) => t === 'Creature' || t === 'Planeswalker')))] })],
   }),
   card('pmh2-32s', { // Solitude
     altCosts: [evoke('W')],

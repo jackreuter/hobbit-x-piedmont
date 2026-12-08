@@ -1113,8 +1113,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
   const how = fromTop ? ` from the top of their library, paying ${citadelLife} life` : a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : d.flashback ? ' with flashback' : ' with mayhem') : a.alt ? ` (${a.alt})` : '';
   log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}`);
-  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: face.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
-  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
+  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   castKeywordTriggers(s, p, item, d);
   emitTargeted(s, item.id, p, item.targets);
   return;
@@ -1399,8 +1399,8 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   s.stack.push(item);
   for (const part of splices) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${d.name}`);
   log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost`);
-  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(spliceCost(parts)), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
-  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: d.types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
+  emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(spliceCost(parts)), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
+  if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   castKeywordTriggers(s, p, item, d);
   emitTargeted(s, item.id, p, item.targets);
   return true;

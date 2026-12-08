@@ -176,7 +176,10 @@ function computeChars(s: GameState, o: GameObject): Chars {
       try { for (const st of d.statics ?? []) if (st.layer === '7a') st.apply(c, s, o, o); } finally { charsBefore = before; }
     }
     const spell = s.stack.find(it => it.kind === 'spell' && it.obj === o.id);
-    if (spell) { const face = spell.extra?.adventure ? d.adventure! : d; c.types = [...face.types]; c.colors = defColors({ ...d, cost: face.cost, colors: spell.extra?.adventure ? undefined : d.colors }); c.name = face.name; c.manaValue = manaValue(face.cost) + (spell.extra?.x ?? 0) * ((face.cost ?? '').match(/\{X\}/g)?.length ?? 0); }
+    if (spell) { const face = spell.extra?.adventure ? d.adventure! : d; c.types = [...face.types]; c.colors = defColors({ ...d, cost: face.cost, colors: spell.extra?.adventure ? undefined : d.colors }); c.name = face.name; c.manaValue = manaValue(face.cost) + (spell.extra?.x ?? 0) * ((face.cost ?? '').match(/\{X\}/g)?.length ?? 0);
+      // A bestowed spell is an Aura enchantment spell, not a creature spell (702.103b).
+      if (spell.alt && d.altCosts?.find((x) => x.name === spell.alt)?.bestow) { c.types = c.types.filter((t) => t !== 'Creature'); c.subtypes = ['Aura']; }
+    }
     return c;
   }
   c.noAbilities = lostAbilities(s, o);

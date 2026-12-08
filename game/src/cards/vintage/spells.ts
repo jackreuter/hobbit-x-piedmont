@@ -118,7 +118,7 @@ export const SPELLS: CardDef[] = [
   // ---- counterspells
   vintageCard('lea-54', { spell: counterSpell }), // Counterspell
   vintageCard('sth-36', { spell: spell([TT.spell()], (c) => counterUnlessPays(c, 3)) }), // Mana Leak
-  vintageCard('zen-67', { spell: spell([TT.spell('Target noncreature spell', (_s, o) => !getDef(o.def).types.includes('Creature'))], (c) => counterUnlessPays(c, 2)) }), // Spell Pierce
+  vintageCard('zen-67', { spell: spell([TT.spell('Target noncreature spell', (s, o) => !chars(s, o).types.includes('Creature'))], (c) => counterUnlessPays(c, 2)) }), // Spell Pierce
   vintageCard('ulg-36', { spell: spell([TT.spell()], (c) => counterUnlessPays(c, 2)), activated: [cycling('{2}')] }), // Miscalculation
   vintageCard('hml-32a', { spell: spell([TT.spell()], (c) => counterTo(c, 'top')) }), // Memory Lapse
   vintageCard('rav-63', { spell: spell([TT.spell()], (c) => { counterTo(c, 'hand'); draw(c.s, c.controller); }) }), // Remand
@@ -224,7 +224,7 @@ export const SPELLS: CardDef[] = [
     { text: 'Exile target artifact.', targets: [T.where('Target artifact', (s, o) => isType(s, o, 'Artifact'))], resolve: withFirst((c, id) => exile(c.s, id)) },
   ] } }),
   vintageCard('fra-155', { spell: { modes: [ // Theorix Charm
-    { text: 'Counter target noncreature spell unless its controller pays {2}.', targets: [TT.spell('Target noncreature spell', (_s, o) => !getDef(o.def).types.includes('Creature'))], resolve: (c) => counterUnlessPays(c, 2) },
+    { text: 'Counter target noncreature spell unless its controller pays {2}.', targets: [TT.spell('Target noncreature spell', (s, o) => !chars(s, o).types.includes('Creature'))], resolve: (c) => counterUnlessPays(c, 2) },
     { text: 'Target creature gets -2/-2 until end of turn.', targets: [T.creature()], resolve: withFirst((c, id) => pump(c.s, [id], -2, -2)) },
     { text: 'Mill three cards, then draw a card.', resolve: (c) => { for (const id of c.s.players[c.controller].library.slice(0, 3)) moveObject(c.s, id, 'graveyard'); draw(c.s, c.controller); } },
   ] as ModeDef[] } }),

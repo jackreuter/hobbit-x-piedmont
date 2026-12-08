@@ -29,11 +29,11 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 
 ## Where things stand (2026-12-08, after batch 10)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **439 automated, 99 partial, 2 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **440 automated, 98 partial, 2 manual** of 540.
 
 - **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
 - **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
-- **Partial (99):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
+- **Partial (98):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
   players do by hand. Joe wants these automated where it's reasonable (skip only the genuinely hard ones). Plan,
   grouped so one engine piece fixes several cards:
   1. Emblems (Dack, Teferi, Tezzeret, Wrenn and Six, Kaito, Nissa).
@@ -43,7 +43,6 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
   3. Companions (Lurrus, Lutri, Zirda).
   4. Smaller mechanics: splice, overload, retrace, eternalize, miracle, crew, saddle, emerge, improvise, ward, warp.
   5. Targeting abilities on the stack (Tidebinder, Redirect Lightning, Ertai): the biggest engine change.
-  - Springheart Nantuko is partial only because a bestowed spell still counts as a creature spell on the stack.
 - Batch 10 (`batch10.ts`) added the last manual cards and these general pieces:
   - Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via the new `ActivatedDef.special`: a special
     action that skips the stack); bestow (`bestow()` in `keywords.ts`, altCosts `bestow` in the engine);
