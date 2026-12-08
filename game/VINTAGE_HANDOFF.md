@@ -29,21 +29,19 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 
 ## Where things stand (2026-12-08, end of day)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **477 automated, 61 partial, 2 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **518 automated, 20 partial, 2 manual** of 540.
 
 - **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
 - **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
-- **Partial (61):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
-  players do by hand. Joe wants these automated where it's reasonable (skip only the genuinely hard ones).
-  Done today: emblems, retrace, protection, and two rounds of quick fixes. What's left, roughly by size:
-  - Mana color restrictions (Chrome Mox, Multiversal Passage, Squandered Resources, Orcish Lumberjack, Badgermole
-    Cub, Nissa's extra {G}, Urborg, Urza's {U}, Deathrite's mana ability on the stack, Wizard's Rockets' {X}).
-  - Companions (Lurrus, Lutri, Zirda), splice onto Arcane (Goryo's, Through the Breach), overload (Winds of
-    Abandon), eternalize, miracle, crew 4 (Esika's Chariot), saddle, emerge, improvise, ward—pay life, warp,
-    reconfigure, daybound, adventure for Virtue of Loyalty, "prepare" copies, meld.
-  - Copy effects (Chain Lightning, Chain of Smog, Saheeli), cost taxes and discounts (Anointed Peacekeeper,
-    Elite Spellbinder, Zero, Forensic Gadgeteer, Zirda, Otawara), and assorted one-offs.
-  - Targeting abilities on the stack (Tidebinder, Redirect Lightning, Ertai): the biggest engine change.
+- **Partial (20):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`). Joe wants these
+  automated where it's reasonable. What's left:
+  - Companions (Lurrus, Lutri, Zirda): needs a decision on how a deck declares its companion (CubeCobra exports).
+  - Targeting abilities on the stack (Tishana's Tidebinder, Redirect Lightning, Ertai Resurrected), the biggest
+    engine change; Invert Polarity's new targets.
+  - Daybound (Outland Liberator), Channel, Yawgmoth's Will, Etali, Aang, Arena of Glory's haste rider,
+    Collective Brutality's escalate timing, "prepare" copies (Carnivorous Cultivator, Emeritus of Abundance),
+    Tamiyo's protection, Wizard's Rockets X >= 3, meld (The Mightstone and Weakstone: Urza, Lord Protector isn't in
+    the cube, so it can never meld here), Booster Tutor (our booster is 15 random cube cards: a design choice).
 - General pieces added today (look here before writing something new):
   - Batch 10: Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via `ActivatedDef.special`: a special
     action that skips the stack); bestow (`bestow()`, altCosts `bestow`; a bestowed spell is an Aura spell on the
@@ -59,17 +57,28 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
     `graveyardPermission.mark` (Serra Paragon), `turnFlags.landPlayed` (Fastbond), DelayedTrigger `at: 'main'`
     (Mana Drain), `memory.sacrificeAtCleanup` (Necromancy), `extra.notSorceryTiming`, `memory.protectedFromOpponents`.
   - Spell filters ("noncreature spell" etc.) and cast events read types through `chars()`.
+  - Later the same day: mana (`mana.colors` + `manaColorsOf()`, basic land types' mana abilities, `extraManaOnTap`,
+    `CostSpec.tapOther`); `abilityDiscount` (discounts and taxes), `wardLife`, `shufflesInsteadOfGraveyard`,
+    `skipTurnToUntap`/`skipNextTurn` (Time Vault), Comet's `extraLoyalty`, `targeted` events list players,
+    Palace Jailer's `memory.jailer`, `MayPlay.extraCost`/`rogueTurnsOnly`, `drawsPlusOne`, the declareBlockers
+    `step` event (after blocks), `spliceOnto`, overload/emerge (`altCosts.reduceBySacrifice`), eternalize
+    (`memory.setColors`), `miracle`, improvise (ManaRestriction 'improvise'), reconfigure, `copyStackItem`,
+    double-faced tokens (Incubator), and **modal double-faced cards** (`modalBack`/`modalFace`, cast/playLand
+    `back`; `scripts/card_data.py` now stores their back faces).
+  - **Modal DFC lands were never playable before** (Witch Enchanter, Sink into Stupor): now they are.
 - **Bugs found and fixed today:** Skyclave Apparition returned the exiled card when it left (it used
   `exileUntilLeaves`; the engine returns `memory.held` cards automatically, so use another key for permanent
   exiles). Necromancy couldn't be cast at instant speed (a nonexistent `flash` field; use `flashIf`).
 - **Not checked in a real browser yet:** Citadel's face-up top library card, Booster Tutor's 15-card pick, the
   deck-size warning, batch 10's menus (Kicker X, plot from hand, bestow), the emblem badge, retrace's discard
-  prompt, Galvanic Discharge's energy choice. All are covered by tests only.
+  prompt, Galvanic Discharge's energy choice, modal DFC "Play/Cast <back face>" menu items, Urza's tap-an-artifact
+  pick, improvise's artifact mana while paying, Time Vault's skip prompt. All are covered by tests only.
 - Test gotchas: `scenario()` starts on turn 3 and doesn't mark token defs as tokens (use `makeTokens`);
   calling `destroy()` directly skips state-based actions (use a real action); `passUntil` stops at questions, so
   `settle` them; `on()` throws when the card is missing; give the other player priority (`act(s, 0, { type:
   'pass' })`) before they cast. The long fuzz tests sometimes time out under load (rerun one alone: ~45–90 s).
-- Tests for today's partial-card fixes are in `test/vintage-quickfixes.test.ts` and `test/vintage-emblems.test.ts`.
+- Tests for today's partial-card fixes: `test/vintage-quickfixes.test.ts`, `vintage-emblems.test.ts`, `vintage-mana.test.ts`,
+  `vintage-batch11.test.ts`, `vintage-mdfc.test.ts`.
 
 ## How to add a card (the pattern every batch follows)
 
