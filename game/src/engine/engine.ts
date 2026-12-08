@@ -829,7 +829,9 @@ function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | unde
   if (ids.length !== spec.count || new Set(ids).size !== ids.length) return spec.prompt;
   for (const id of ids) {
     const so = s.objects[id];
-    if (!so || so.zone !== 'battlefield' || so.controller !== p || (spec.another && id === sourceId) || !spec.filter(s, so, sourceId)) return spec.prompt;
+    const zone = spec.zone ?? 'battlefield';
+    const yours = zone === 'battlefield' ? so?.controller === p : so?.owner === p;
+    if (!so || so.zone !== zone || !yours || ((spec.another || zone !== 'battlefield') && id === sourceId) || !spec.filter(s, so, sourceId)) return spec.prompt;
   }
   return;
 }
@@ -1012,6 +1014,9 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     if (n > 0) log(s, `${s.players[p].name} delves ${n} card${n === 1 ? '' : 's'}`);
   }
   for (const id of sac) {
+    // A discard cost (Bone Shards: "or discard a card") or a graveyard exile cost, rather than a sacrifice.
+    if (s.objects[id]?.zone === 'hand') { discard(s, id); continue; }
+    if (s.objects[id]?.zone === 'graveyard') { moveObject(s, id, 'exile'); continue; }
     extra.sacrificedPower = chars(s, obj(s, id)).power;
     extra.sacrificedToughness = chars(s, obj(s, id)).toughness;
     if (getDef(obj(s, id).def).supertypes?.includes('Legendary')) extra.sacrificedLegendary = 1;

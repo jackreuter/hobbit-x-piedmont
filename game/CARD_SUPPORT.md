@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 283 | 30 | 227 |
-| All | 1037 | 780 | 30 | 227 |
+| Vintage (Vintage 6 Man Cube) | 540 | 300 | 35 | 205 |
+| All | 1037 | 797 | 35 | 205 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -52,12 +52,12 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Arid Mesa | `zen-211` | automated | Vintage |  |
 | Armory Automaton | `c16-51` | automated | Hobbit |  |
 | Armory of Iroas | `cmr-299` | automated | Hobbit |  |
-| Armus, Skin of Evil | `trk-91` | manual | Vintage |  |
+| Armus, Skin of Evil | `trk-91` | automated | Vintage |  |
 | Arwen, Mortal Queen | `ltr-193` | manual | Vintage |  |
 | Assassin Gauntlet | `acr-12` | automated | Hobbit |  |
 | Atraxa, Grand Unifier | `one-196` | manual | Vintage |  |
 | Attercop | `hob-116` | automated | Hobbit |  |
-| Auriok Salvagers | `2xm-6` | manual | Vintage |  |
+| Auriok Salvagers | `2xm-6` | automated | Vintage |  |
 | Avacyn's Pilgrim | `isd-170` | automated | Vintage |  |
 | Avatar of Burgeoning Echoes | `fra-122` | manual | Vintage |  |
 | Azog, Moria's Ruin | `hob-61` | automated | Hobbit |  |
@@ -92,7 +92,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bill Ferny, Bree Swindler | `ltr-42` | automated | Hobbit |  |
 | Bill the Pony | `ltr-3` | automated | Hobbit |  |
 | Birds of Paradise | `lea-186` | automated | Vintage |  |
-| Bitter Triumph | `lci-91` | manual | Vintage |  |
+| Bitter Triumph | `lci-91` | automated | Vintage |  |
 | Black Lotus | `lea-232` | automated | Vintage |  |
 | Black Widow, Super Spy | `msh-89` | manual | Vintage |  |
 | Blackcleave Cliffs | `som-224` | automated | Vintage |  |
@@ -114,9 +114,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bombard | `eoe-129` | automated | Hobbit |  |
 | Bombur, Gentle Dreamer | `hob-88` | automated | Hobbit |  |
 | Bone Picker | `2xm-78` | automated | Hobbit |  |
-| Bone Shards | `mh2-395` | manual | Vintage |  |
+| Bone Shards | `mh2-395` | automated | Vintage |  |
 | Bonehoard | `nec-147` | automated | Hobbit |  |
-| Boomerang Basics | `tla-46` | manual | Vintage |  |
+| Boomerang Basics | `tla-46` | automated | Vintage |  |
 | Booster Tutor | `unh-51` | manual | Vintage |  |
 | Borne Upon a Wind | `ltr-44` | automated | Hobbit |  |
 | Boseiju, Who Endures | `neo-266` | automated | Vintage |  |
@@ -131,7 +131,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Bred for the Hunt | `cm2-151` | automated | Hobbit |  |
 | Breeding Pool | `dis-172` | automated | Vintage |  |
 | Brigid, Clachan's Heart | `ecl-7` | automated | Hobbit |  |
-| Bristly Bill, Spine Sower | `otj-157` | manual | Vintage |  |
+| Bristly Bill, Spine Sower | `otj-157` | automated | Vintage |  |
 | Broadside Bombardiers | `lcc-86` | manual | Vintage |  |
 | Burn, Burn, Tree and Fern | `hob-90` | automated | Hobbit |  |
 | Burst Lightning | `zen-119` | automated | Vintage |  |
@@ -150,9 +150,9 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Caustic Bronco | `otj-82` | manual | Vintage |  |
 | Caves of Chaos Adventurer | `clb-167` | automated | Vintage |  |
 | Celebrate the Mountain-king | `hob-7` | automated | Hobbit |  |
-| Celestial Colonnade | `wwk-133` | manual | Vintage |  |
+| Celestial Colonnade | `wwk-133` | automated | Vintage |  |
 | Chain Lightning | `leg-137` | manual | Vintage |  |
-| Chain of Smog | `ons-132` | manual | Vintage |  |
+| Chain of Smog | `ons-132` | partial | Vintage | The discarding player may copy it: do that by hand. |
 | Channel | `lea-188` | manual | Vintage |  |
 | Channeled Force | `iko-180` | automated | Hobbit |  |
 | Chaos Defiler | `40k-110` | manual | Vintage |  |
@@ -191,7 +191,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Court of Garenbrig | `woc-25` | automated | Vintage |  |
 | Coveted Jewel | `c18-54` | partial | Vintage | When an opponent's unblocked attackers hit you, they draw three and gain control of it: do that by hand. |
 | Crabomination | `mh3-85` | manual | Vintage |  |
-| Creeping Tar Pit | `wwk-134` | manual | Vintage |  |
+| Creeping Tar Pit | `wwk-134` | partial | Vintage | "Can't be blocked this turn" is by hand. |
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
 | Crumbling Necropolis | `msc-237` | automated | Hobbit |  |
 | Crushing Vines | `cmr-221` | automated | Hobbit |  |
@@ -208,7 +208,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Dancing from Dark to Dawn | `hob-123` | automated | Hobbit |  |
 | Dark Bargain | `iko-82` | automated | Hobbit |  |
 | Dark Confidant | `rav-81` | automated | Vintage |  |
-| Dark Ritual | `lea-98` | manual | Vintage |  |
+| Dark Ritual | `lea-98` | automated | Vintage |  |
 | Darkslick Shores | `otc-281` | automated | Vintage |  |
 | Darksteel Axe | `2xm-247` | automated | Hobbit |  |
 | Dauthi Voidwalker | `mh2-397` | manual | Vintage |  |
@@ -220,7 +220,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Deathrite Shaman | `rtr-213` | manual | Vintage |  |
 | Deceive the Messenger | `ltr-47` | automated | Hobbit |  |
 | Deep-Cavern Bat | `lci-102` | manual | Vintage |  |
-| Delighted Halfling | `ltr-158` | manual | Vintage |  |
+| Delighted Halfling | `ltr-158` | automated | Vintage |  |
 | Demonic Consultation | `ice-121` | manual | Vintage |  |
 | Demonic Tutor | `lea-104` | automated | Vintage |  |
 | Desert | `afc-233` | automated | Hobbit |  |
@@ -343,7 +343,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Formidable Speaker | `ecl-176` | automated | Vintage |  |
 | Forth Eorlingas! | `ltc-139` | automated | Vintage |  |
 | Fracture | `soc-310` | automated | Hobbit |  |
-| Fractured Identity | `c17-37` | manual | Vintage |  |
+| Fractured Identity | `c17-37` | automated | Vintage |  |
 | Frantic Search | `ulg-32` | automated | Vintage |  |
 | Fresh Start | `tdm-46` | automated | Hobbit |  |
 | Friendly Rivalry | `ltr-204` | automated | Hobbit |  |
@@ -359,7 +359,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Galadriel's Dismissal | `ltc-500` | automated | Hobbit |  |
 | Galion, Elvenking's Butler | `hob-125` | automated | Hobbit |  |
 | Gallant Citizen | `msc-820` | automated | Hobbit |  |
-| Galvanic Discharge | `mh3-122` | manual | Vintage |  |
+| Galvanic Discharge | `mh3-122` | partial | Vintage | Unspent energy is not tracked: it deals all three. |
 | Gandalf, Spark Starter | `hob-97` | automated | Hobbit |  |
 | Gandalf, Wandering Wizard | `hob-41` | automated | Hobbit |  |
 | Gangly Stompling | `ecl-226` | automated | Hobbit |  |
@@ -443,7 +443,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Hymn to Tourach | `fem-38a` | automated | Vintage |  |
 | Icetill Explorer | `eoe-192` | manual | Vintage |  |
 | Ichor Wellspring | `c21-245` | automated | Hobbit |  |
-| Ignoble Hierarch | `mh2-166` | manual | Vintage |  |
+| Ignoble Hierarch | `mh2-166` | automated | Vintage |  |
 | Imperial Seal | `ptk-78` | automated | Vintage |  |
 | Impractical Joke | `sos-119` | automated | Vintage |  |
 | Inaction Injunction | `rtr-41` | automated | Hobbit |  |
@@ -460,7 +460,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Iron Hills | `hob-185` | automated | Hobbit |  |
 | Iron Hills Blacksmith | `hob-16` | automated | Hobbit |  |
 | Iron Hills Stalwart | `hob-102` | automated | Hobbit |  |
-| Iron-Shield Elf | `ecl-108` | manual | Vintage |  |
+| Iron-Shield Elf | `ecl-108` | automated | Vintage |  |
 | Isengard Unleashed | `ltc-495` | automated | Hobbit |  |
 | Isolation at Orthanc | `ltr-57` | automated | Hobbit |  |
 | Ivora, Insatiable Heir | `j25-50` | manual | Vintage |  |
@@ -575,7 +575,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Mirkwood Nurturer | `hob-160` | automated | Hobbit |  |
 | Mirkwood Pathmaker | `hob-129` | automated | Hobbit |  |
 | Miscalculation | `ulg-36` | automated | Vintage |  |
-| Mishra's Bauble | `csp-138` | manual | Vintage |  |
+| Mishra's Bauble | `csp-138` | automated | Vintage |  |
 | Mishra's Workshop | `atq-81` | automated | Vintage |  |
 | Mists of Lórien | `ltc-501` | automated | Hobbit |  |
 | Misty Mountains Raider | `hob-105` | automated | Hobbit |  |
@@ -621,7 +621,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Nighthowl Pursuer | `hob-78` | automated | Hobbit |  |
 | Nissa, Who Shakes the World | `war-169` | manual | Vintage |  |
 | No More Lies | `mkm-221` | automated | Vintage |  |
-| Noble Hierarch | `con-87` | manual | Vintage |  |
+| Noble Hierarch | `con-87` | automated | Vintage |  |
 | Nog, Ambitious Cadet | `trk-249` | manual | Vintage |  |
 | Nomad Outpost | `tdm-263` | automated | Hobbit |  |
 | Nori, Teller of Tales | `hob-161` | automated | Hobbit |  |
@@ -753,7 +753,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Scalding Tarn | `zen-223` | automated | Vintage |  |
 | Scorpion, Seething Striker | `spm-64` | automated | Hobbit |  |
 | Scorpion's Sting | `spm-65` | automated | Hobbit |  |
-| Screaming Nemesis | `dsk-157` | manual | Vintage |  |
+| Screaming Nemesis | `dsk-157` | partial | Vintage | "Can't gain life for the rest of the game" is by hand. |
 | Scrounging Bandar | `cmr-252` | automated | Hobbit |  |
 | Scrubland | `lea-281` | automated | Vintage |  |
 | Scythecat Cub | `j25-24` | manual | Vintage |  |
@@ -776,7 +776,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Shadow of the Enemy | `hoc-190` | automated | Hobbit |  |
 | Shadowfax, Lord of Horses | `ltr-227` | automated | Hobbit |  |
 | Shadowy Backstreet | `mkm-268` | automated | Vintage |  |
-| Shallow Grave | `mir-141` | manual | Vintage |  |
+| Shallow Grave | `mir-141` | automated | Vintage |  |
 | Shelldock Isle | `lrw-272` | manual | Vintage |  |
 | Shelob, Child of Ungoliant | `ltr-230` | automated | Hobbit |  |
 | Sheoldred, the Apocalypse | `dmu-107` | automated | Vintage |  |
@@ -823,7 +823,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Spell Pierce | `zen-67` | automated | Vintage |  |
 | Spelleater Wolverine | `iko-137` | automated | Hobbit |  |
 | Spellheart Chimera | `dds-25` | automated | Hobbit |  |
-| Sphinx of False Conclusions | `fra-338` | manual | Vintage |  |
+| Sphinx of False Conclusions | `fra-338` | partial | Vintage | The token copy when it dies is by hand. |
 | Sphinx Summoner | `2xm-220` | automated | Hobbit |  |
 | Spider Manifestation | `spm-148` | automated | Hobbit |  |
 | Spider-Byte, Web Warden | `spm-44` | automated | Hobbit |  |
@@ -862,7 +862,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Sundering Growth | `c19-203` | automated | Hobbit |  |
 | Sunfall | `mom-40` | manual | Vintage |  |
 | Sunken Ruins | `fic-430` | automated | Vintage |  |
-| Super Shredder | `tmt-83` | manual | Vintage |  |
+| Super Shredder | `tmt-83` | automated | Vintage |  |
 | Suplex | `fin-164` | automated | Vintage |  |
 | Supper for Spiders | `hob-86` | automated | Hobbit |  |
 | Surrak, Elusive Hunter | `tdm-161` | manual | Vintage |  |
@@ -992,7 +992,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Uro, Titan of Nature's Wrath | `plst-thb-229` | automated | Vintage |  |
 | Ursine Monstrosity | `dsc-36` | manual | Vintage |  |
 | Urza, Lord High Artificer | `mh1-75` | manual | Vintage |  |
-| Urza's Bauble | `me1-170` | manual | Vintage |  |
+| Urza's Bauble | `me1-170` | automated | Vintage |  |
 | Urza's Saga | `mh2-259` | automated | Vintage |  |
 | Vampiric Tutor | `vis-72` | automated | Vintage |  |
 | Vaultborn Tyrant | `big-20` | manual | Vintage |  |

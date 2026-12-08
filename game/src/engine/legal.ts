@@ -85,7 +85,8 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
       for (const id of s.battlefield) { const o = obj(s, id); if (o.controller === p && o.faceDown && getDef(o.def).types.includes('Creature')) actions.push({ type: 'turnFaceUp', card: id }); }
       const sacFor = (spec: SacrificeSpec | undefined, source: ObjId): ObjId[] | undefined | null => {
         if (!spec) return undefined;
-        const opts = s.battlefield.filter((x) => (!spec.another || x !== source) && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
+        const pool = spec.zone === 'hand' ? s.players[p].hand : spec.zone === 'graveyard' ? s.players[p].graveyard : s.battlefield;
+        const opts = pool.filter((x) => (!spec.another || x !== source) && (spec.zone === undefined || x !== source) && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
         return opts.length < spec.count ? null : sample(opts, spec.count, spec.count, r);
       };
       const playable = [
