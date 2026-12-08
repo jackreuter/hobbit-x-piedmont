@@ -553,6 +553,7 @@ function resolveTopTask(s: GameState, ask: Ask): void {
           o.memory = { ...(o.memory ?? {}), sneaked: s.turn };
         }
         if (item.extra?.x !== undefined || item.extra?.kicked) o.memory = { ...(o.memory ?? {}), x: item.extra.x ?? 0, kicked: item.extra.kicked ?? 0 };
+        for (const k of Object.keys(item.extra ?? {})) if (k.startsWith('mark:')) o.memory = { ...(o.memory ?? {}), [k.slice(5)]: 1 }; // a graveyard permission's mark
         d.onResolve?.(s, n, item);
         // Dash: haste, and back to its owner's hand at the beginning of the next end step.
         if (item.alt && d.altCosts?.find((x) => x.name === item.alt)?.dash) {
@@ -887,9 +888,10 @@ function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
   if (!sorcerySpeed(s, p)) return 'can only play lands in your main phase with an empty stack';
   if (s.players[p].landsPlayed >= landLimit(s, p)) return 'already played a land this turn';
   s.players[p].landsPlayed++;
-  if (o.zone === 'graveyard') useGraveyardPermit(s, p, o);
+  const mark = o.zone === 'graveyard' ? useGraveyardPermit(s, p, o) : undefined;
   log(s, `${s.players[p].name} plays ${nameOf(s, id)}`);
-  moveObject(s, id, 'battlefield', { controller: p });
+  s.turnFlags.landPlayed = id; // "whenever you play a land" (Fastbond) tells a land play from a land put onto the battlefield
+  moveObject(s, id, 'battlefield', { controller: p, ...(mark ? { memory: { [mark]: 1 } } : {}) });
   return;
 }
 
@@ -1072,7 +1074,10 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
-  if (fromGraveyard && !permit && graveyardCost(s, o) === undefined) useGraveyardPermit(s, p, o);
+  if (fromGraveyard && !permit && graveyardCost(s, o) === undefined) {
+    const mark = useGraveyardPermit(s, p, o);
+    if (mark) extra[`mark:${mark}`] = 1; // copied into the permanent's memory as it resolves
+  }
   const esc = escapeOf(s, o);
   const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!esc;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; if (retrace) extra.retraced = 1; }
@@ -1497,9 +1502,13 @@ export function graveyardPermit(s: GameState, p: PlayerId, o: GameObject): ObjId
     return !!perm && (!perm.oncePerTurn || !s.turnFlags[`gyPermit:${id}`]) && (!perm.yourTurnOnly || s.active === p) && perm.allows(s, x, o) && !lostAbilities(s, x);
   });
 }
-function useGraveyardPermit(s: GameState, p: PlayerId, o: GameObject): void {
+/** Use up a graveyard permission (once each turn ones); returns its mark for the permanent, if it has one. */
+function useGraveyardPermit(s: GameState, p: PlayerId, o: GameObject): string | undefined {
   const id = graveyardPermit(s, p, o);
-  if (id !== undefined && getDef(s.objects[id].def).graveyardPermission?.oncePerTurn) s.turnFlags[`gyPermit:${id}`] = true;
+  if (id === undefined) return undefined;
+  const perm = getDef(s.objects[id].def).graveyardPermission;
+  if (perm?.oncePerTurn) s.turnFlags[`gyPermit:${id}`] = true;
+  return perm?.mark;
 }
 
 /**

@@ -3,7 +3,7 @@ import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, addMana, dealDamage, destroy, discard, draw, firstObj, gainLife, loseLife, makeTokens, sacrifice, searchLibrary, stackItemFor, surveil, T, tap, untap } from '../../engine/effects';
 import { copySpell } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
-import { getDef, register } from '../../engine/registry';
+import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
@@ -45,8 +45,7 @@ export const BATCH6: CardDef[] = [
     graveyardPermission: { oncePerTurn: true, yourTurnOnly: true, allows: (_s, _self, o) => PERMANENT(getDef(o.def).types) && !getDef(o.def).types.includes('Land') && mvCard(o.def) <= 2 },
   }),
   vintageCard('dmu-32', { // Serra Paragon
-    partial: 'The "exile it and gain 2 life" rider on the permanent is by hand.',
-    graveyardPermission: { oncePerTurn: true, yourTurnOnly: true, allows: (_s, _self, o) => { const t = getDef(o.def).types; return t.includes('Land') || (PERMANENT(t) && mvCard(o.def) <= 3); } },
+    graveyardPermission: { oncePerTurn: true, yourTurnOnly: true, mark: 'paragon', allows: (_s, _self, o) => { const t = getDef(o.def).types; return t.includes('Land') || (PERMANENT(t) && mvCard(o.def) <= 3); } },
   }),
   vintageCard('eoe-192', { // Icetill Explorer
     extraLands: () => 1,
@@ -302,3 +301,9 @@ export const BATCH6: CardDef[] = [
 
 register(...BATCH6_TOKENS, ...BATCH6);
 void destroy; void loseLife; void sacrifice; void (0 as unknown as PlayerId);
+
+// Serra Paragon's rider on the permanent it let you play (memory.paragon; queued by emit()).
+registerSpecial('paragonRider', {
+  text: () => 'When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life.',
+  resolve: (c, data) => { const id = data.id as ObjId; if (exists(c.s, id, 'graveyard')) moveObject(c.s, id, 'exile'); gainLife(c.s, c.controller, 2); },
+});

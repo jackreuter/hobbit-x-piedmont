@@ -231,7 +231,11 @@ export interface CardDef {
    */
   /** Bolas's Citadel: its controller may look at and play the top card of their library, paying life equal to a spell's mana value instead of its mana cost. */
   playsFromLibraryTop?: boolean;
-  graveyardPermission?: { allows: (s: GameState, self: GameObject, card: GameObject) => boolean; oncePerTurn?: boolean; yourTurnOnly?: boolean };
+  graveyardPermission?: {
+    allows: (s: GameState, self: GameObject, card: GameObject) => boolean; oncePerTurn?: boolean; yourTurnOnly?: boolean;
+    /** The permanent played or cast this way gets memory[mark] = 1 (Serra Paragon's rider). */
+    mark?: string;
+  };
   /** As a permanent: each nonland card in its controller's graveyard has escape for its mana cost plus exiling three other cards (Underworld Breach). */
   grantsEscape?: boolean;
   /**

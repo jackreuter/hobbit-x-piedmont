@@ -13,7 +13,12 @@ const [BEAR, BEAST, DESTINY, FABLE, BOLT, ORB] = ['hob-133', 'eld-171', 'eve-139
 const [GUIDE, DRC, URSINE, SOL_RING] = ['mh3-29', 'mh2-121', 'dsc-36', 'lea-269'];
 const [PRIMUS, EVANGELIST, GSZ, TRACKER, NEMESIS, DISCHARGE, GREAVES, BORROWER, SKYDIVER, WST_SPIRIT] =
   ['shm-135', 'lci-34', 'mbs-81', 'soi-233', 'dsk-157', 'mh3-122', 'mrd-199', 'eld-39', 'otc-118', 'token-spirit-wst'];
+const [PYROMANCER, VACUUM, SKYCLAVE, SPHINX, PARAGON, FASTBOND] = ['mh1-145', 'dsk-326', 'znr-39', 'fra-338', 'dmu-32', 'lea-192'];
+const PLAINS = 'basic-plains';
 const [MOUNTAIN, FOREST] = ['basic-mountain', 'basic-forest'];
+
+/** Answer a targets question with object `id`. */
+const pickTarget = (id: number) => (q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === id)] : defaultAnswer(q));
 
 describe('vintage quick fixes', () => {
   it("Questing Beast: your creatures' combat damage can't be prevented, even by protection", () => {
@@ -155,5 +160,60 @@ describe('vintage quick fixes', () => {
     expect(canBlock(s, borrower, s.objects[on(s, 1, SKYDIVER)])).toBe(true);
     const [spirit] = makeTokens(s, WST_SPIRIT, 0, 1);
     expect(canBlock(s, s.objects[spirit], s.objects[on(s, 1, BEAR)])).toBe(false);
+  });
+
+  it('Seasoned Pyromancer: {3}{R}{R}, exile it from your graveyard: two 1/1 Elementals', () => {
+    let s = scenario({ p0: { battlefield: Array(5).fill(MOUNTAIN), graveyard: [PYROMANCER] } });
+    s = settle(activate(s, 0, PYROMANCER, 0, {}, 'graveyard'));
+    expect(s.battlefield.filter((id) => s.objects[id].def === 'token-elemental-red')).toHaveLength(2);
+    expect(inZone(s, 0, 'exile', PYROMANCER)).toBe(true);
+  });
+
+  it('Ghost Vacuum returns creature cards as 1/1 Spirits with flying', () => {
+    let s = scenario({ p0: { battlefield: [VACUUM, ...Array(6).fill(MOUNTAIN)] }, p1: { graveyard: [BEAR] } });
+    s = settle(activate(s, 0, VACUUM, 0, { targets: [[tgt(s.players[1].graveyard[0])]] }));
+    s.objects[on(s, 0, VACUUM)].tapped = false;
+    s = settle(activate(s, 0, VACUUM, 1));
+    const bear = on(s, 0, BEAR);
+    const ch = chars(s, s.objects[bear]);
+    expect([ch.power, ch.toughness, ch.keywords.has('flying')]).toEqual([1, 1, true]);
+    expect(ch.subtypes).toContain('Spirit');
+  });
+
+  it("Skyclave Apparition: when it leaves, the exiled card's owner gets an X/X Illusion", () => {
+    let s = scenario({ p0: { battlefield: [PLAINS, PLAINS, PLAINS, ORB, MOUNTAIN], hand: [SKYCLAVE] }, p1: { battlefield: [SOL_RING] } });
+    const ring = on(s, 1, SOL_RING);
+    s = settle(cast(s, 0, SKYCLAVE), [pickTarget(ring)]);
+    expect(inZone(s, 1, 'exile', SOL_RING)).toBe(true);
+    s = settle(activate(s, 0, ORB, 0, { targets: [[tgt(on(s, 0, SKYCLAVE))]] }));
+    const illusion = s.battlefield.find((id) => s.objects[id].def === 'token-illusion-x');
+    expect(illusion).toBeDefined();
+    expect(s.objects[illusion!].controller).toBe(1);
+    expect(chars(s, s.objects[illusion!]).power).toBe(1);
+    expect(inZone(s, 1, 'exile', SOL_RING)).toBe(true); // it stays exiled
+  });
+
+  it("Sphinx of False Conclusions: when it dies, if it isn't a token, a token copy", () => {
+    let s = scenario({ p0: { battlefield: [SPHINX, ORB, MOUNTAIN] } });
+    s = settle(activate(s, 0, ORB, 0, { targets: [[tgt(on(s, 0, SPHINX))]] }));
+    const copy = on(s, 0, SPHINX);
+    expect(copy).toBeDefined();
+    expect(s.objects[copy].token).toBe(true);
+  });
+
+  it('Serra Paragon: a land played from the graveyard is exiled when it goes to a graveyard, and you gain 2 life', () => {
+    let s = scenario({ p0: { battlefield: [PARAGON, ORB, MOUNTAIN], graveyard: [PLAINS] } });
+    s = settle(act(s, 0, { type: 'playLand', card: s.players[0].graveyard[0] }));
+    const plains = on(s, 0, PLAINS);
+    expect(s.objects[plains].memory?.paragon).toBe(1);
+    s = settle(activate(s, 0, ORB, 0, { targets: [[tgt(plains)]] }));
+    expect(inZone(s, 0, 'exile', PLAINS)).toBe(true);
+    expect(s.players[0].life).toBe(22);
+  });
+
+  it('Fastbond: 1 damage for each land played after the first this turn', () => {
+    let s = scenario({ p0: { battlefield: [FASTBOND], hand: [FOREST, FOREST, FOREST] } });
+    for (let i = 0; i < 3; i++) s = settle(act(s, 0, { type: 'playLand', card: s.players[0].hand[0] }));
+    expect(s.players[0].life).toBe(18);
   });
 });

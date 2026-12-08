@@ -7,7 +7,7 @@ import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent, snapshot } from '../../engine/state';
 import type { GameState, ObjId, PlayerId } from '../../engine/types';
-import { etb, hasType, isCreatureObj, landEnters, mvOf, srcSnap, TT } from '../lib';
+import { dies, etb, hasType, isCreatureObj, landEnters, mvOf, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
 const creatureOrWalker = (prompt = 'Target creature or planeswalker') => T.where(prompt, (s, o) => chars(s, o).types.some((t) => t === 'Creature' || t === 'Planeswalker'));
@@ -215,8 +215,9 @@ export const MISC: CardDef[] = [
     spell: { targets: [T.player()], resolve: (c) => discardN(c, firstPlayer(c) ?? opponent(c.controller), 2) },
   }),
   vintageCard('fra-338', { // Sphinx of False Conclusions
-    partial: 'The token copy when it dies is by hand.',
-    triggers: [{ text: 'Whenever this creature attacks, draw a card, then discard a card.', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => { draw(c.s, c.controller, 1); discardN(c, c.controller, 1); } }],
+    triggers: [
+      dies("When this creature dies, if it isn't a token, create a token that's a copy of it.", (c) => { if (!c.source.token) copyPermanent(c.s, c.source, c.controller); }),
+      { text: 'Whenever this creature attacks, draw a card, then discard a card.', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => { draw(c.s, c.controller, 1); discardN(c, c.controller, 1); } }],
   }),
   vintageCard('leg-137', { // Chain Lightning
     partial: 'The targeted player or controller may pay {R}{R} to copy it: do that by hand.',

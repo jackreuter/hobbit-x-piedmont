@@ -607,6 +607,10 @@ export function emit(s: GameState, e: GameEvent): void {
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && e.newId !== null && e.obj.memory?.earthbent && Number(e.obj.memory.earthbendTimestamp ?? e.obj.timestamp ?? 0) > (e.obj.abilityRemovalAt ?? -1)) {
     s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.owner, sourceId: e.newId, source: e.obj, event: e, special: { name: 'earthbendReturn', data: { id: e.newId } } });
   }
+  // Serra Paragon's rider: "When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life."
+  if (e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.newId !== null && e.obj.memory?.paragon) {
+    s.triggerQueue.push({ def: e.obj.def, ability: -1, controller: e.obj.controller, sourceId: e.newId, source: e.obj, event: e, special: { name: 'paragonRider', data: { id: e.newId } } });
+  }
   if (e.kind === 'cast') {
     const card = s.objects[e.card];
     getDef(e.def).triggers?.forEach((t, i) => {

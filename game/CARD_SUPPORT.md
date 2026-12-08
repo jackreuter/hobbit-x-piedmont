@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 461 | 77 | 2 |
-| All | 1037 | 958 | 77 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 467 | 71 | 2 |
+| All | 1037 | 964 | 71 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -310,7 +310,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Faithless Looting | `dka-87` | automated | Vintage |  |
 | Fallen Shinobi | `mh1-199` | automated | Vintage |  |
 | Fanatic of Rhonas | `mh3-152` | partial | Vintage | Eternalize from the graveyard is by hand. |
-| Fastbond | `lea-192` | partial | Vintage | The 1 damage for each land after the first each turn is by hand. |
+| Fastbond | `lea-192` | automated | Vintage |  |
 | Fatal Push | `aer-57` | automated | Vintage |  |
 | Fateful Discovery | `hob-40` | automated | Hobbit |  |
 | Fateful End | `thb-133` | automated | Hobbit |  |
@@ -370,7 +370,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Generous Plunderer | `big-11` | automated | Vintage |  |
 | Get Lost | `lci-14` | automated | Vintage |  |
 | Getaway Barrel | `hob-98` | automated | Hobbit |  |
-| Ghost Vacuum | `dsk-326` | partial | Vintage | The returned creatures are 1/1 Spirits: set their base power and toughness by hand. |
+| Ghost Vacuum | `dsk-326` | automated | Vintage |  |
 | Giant's Boulder | `hob-173` | automated | Hobbit |  |
 | Gift of Strands | `hoc-208` | automated | Hobbit |  |
 | Gigantic Big Bear | `hob-126` | automated | Hobbit |  |
@@ -760,7 +760,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Seachrome Coast | `som-229` | automated | Vintage |  |
 | Sear | `ecl-154` | automated | Vintage |  |
 | Seasoned Dungeoneer | `clb-660` | partial | Vintage | Protection from creatures is noted in the log; enforce it by hand. |
-| Seasoned Pyromancer | `mh1-145` | partial | Vintage | Its graveyard ability ({3}{R}{R}, exile it: two 1/1 Elementals) is by hand. |
+| Seasoned Pyromancer | `mh1-145` | automated | Vintage |  |
 | Seat of the Synod | `mrd-283` | automated | Vintage |  |
 | Securitron Squadron | `pip-23` | automated | Vintage |  |
 | Sedgemoor Witch | `stx-306` | partial | Vintage | Ward—Pay 3 life is by hand. |
@@ -770,7 +770,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Sensei's Divining Top | `chk-268` | automated | Vintage |  |
 | Sentinel of the Nameless City | `lci-211` | automated | Vintage |  |
 | Serpentine Curve | `stx-52` | automated | Hobbit |  |
-| Serra Paragon | `dmu-32` | partial | Vintage | The "exile it and gain 2 life" rider on the permanent is by hand. |
+| Serra Paragon | `dmu-32` | automated | Vintage |  |
 | Settle the Wreckage | `hob-26` | automated | Hobbit |  |
 | Sewer-veillance Cam | `tmt-53` | automated | Vintage |  |
 | Shadow of the Enemy | `hoc-190` | automated | Hobbit |  |
@@ -799,7 +799,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Six | `mh3-169` | automated | Vintage |  |
 | Skitter of Lizards | `cns-151` | automated | Hobbit |  |
 | Skullclamp | `dst-140` | automated | Vintage |  |
-| Skyclave Apparition | `znr-39` | partial | Vintage | When it leaves, the exiled card's owner gets an X/X blue Illusion (X = its mana value): make it by hand. |
+| Skyclave Apparition | `znr-39` | automated | Vintage |  |
 | Skywhaler's Shot | `cmr-46` | automated | Hobbit |  |
 | Slumbering Walker | `ecl-35` | automated | Hobbit |  |
 | Smash to Smithereens | `ori-163` | automated | Hobbit |  |
@@ -823,7 +823,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Spell Pierce | `zen-67` | automated | Vintage |  |
 | Spelleater Wolverine | `iko-137` | automated | Hobbit |  |
 | Spellheart Chimera | `dds-25` | automated | Hobbit |  |
-| Sphinx of False Conclusions | `fra-338` | partial | Vintage | The token copy when it dies is by hand. |
+| Sphinx of False Conclusions | `fra-338` | automated | Vintage |  |
 | Sphinx Summoner | `2xm-220` | automated | Hobbit |  |
 | Spider Manifestation | `spm-148` | automated | Hobbit |  |
 | Spider-Byte, Web Warden | `spm-44` | automated | Hobbit |  |

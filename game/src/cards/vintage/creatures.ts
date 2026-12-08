@@ -28,6 +28,7 @@ const noncreatureCast = (s: GameState, e: { types: string[] }) => !e.types.inclu
 const spiritGuide = (color: 'G' | 'R') => ({ text: `Exile this card from your hand: Add {${color}}.`, zone: 'hand' as const, cost: { exileSelf: true }, mana: { produce: [color], fixed: { [color]: 1 } } });
 
 export const CREATURE_TOKENS: CardDef[] = [
+  { key: 'token-illusion-x', name: 'Illusion', token: true, colors: ['U'], types: ['Creature'], subtypes: ['Illusion'], variableTokenPT: true },
   { key: 'token-bat', name: 'Bat', token: true, colors: ['B'], types: ['Creature'], subtypes: ['Bat'], power: 1, toughness: 1, keywords: ['flying'] },
   { key: 'token-elemental-red', name: 'Elemental', token: true, colors: ['R'], types: ['Creature'], subtypes: ['Elemental'], power: 1, toughness: 1 },
   { key: 'token-soldier-artifact', name: 'Soldier', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Soldier'], power: 1, toughness: 1 },
@@ -115,15 +116,29 @@ export const CREATURES: CardDef[] = [
     ],
   }),
   vintageCard('znr-39', { // Skyclave Apparition
-    partial: "When it leaves, the exiled card's owner gets an X/X blue Illusion (X = its mana value): make it by hand.",
     triggers: [
-      etb("When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.", (c) => exileUntilLeaves(c, firstObj(c)), {
+      leaves("When this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card.", (c) => {
+        // memory.skyclave: "<mana value>:<owner>" of the card it exiled (the exile is permanent, so not `held`).
+        const exiled = String((c.source as { memory?: Record<string, string | number> }).memory?.skyclave ?? '');
+        if (!exiled) return;
+        const [x, owner] = exiled.split(':').map(Number);
+        makeTokens(c.s, 'token-illusion-x', owner as PlayerId, 1, { memory: { x } });
+      }),
+      etb("When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.", (c) => {
+        const id = firstObj(c);
+        if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+        const o = obj(c.s, id), x = chars(c.s, o).manaValue, owner = o.owner;
+        moveObject(c.s, id, 'exile');
+        const self = c.s.objects[c.sourceId];
+        if (self?.zone === 'battlefield') self.memory = { ...(self.memory ?? {}), skyclave: `${x}:${owner}` };
+      }, {
         targets: [TT.upTo(T.where("Up to one target nonland, nontoken permanent you don't control with mana value 4 or less", (s, o, c) => o.controller !== c && !o.token && !isType(s, o, 'Land') && chars(s, o).manaValue <= 4))],
       }),
     ],
   }),
   vintageCard('mh1-145', { // Seasoned Pyromancer
-    partial: 'Its graveyard ability ({3}{R}{R}, exile it: two 1/1 Elementals) is by hand.',
+    activated: [{ text: '{3}{R}{R}, Exile this card from your graveyard: Create two 1/1 red Elemental creature tokens.', zone: 'graveyard',
+      cost: { mana: '{3}{R}{R}', exileSelf: true }, resolve: (c) => void makeTokens(c.s, 'token-elemental-red', c.controller, 2) }],
     triggers: [etb('When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.', (c) => {
       const hand = c.s.players[c.controller].hand;
       const k = Math.min(2, hand.length);

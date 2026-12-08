@@ -4,7 +4,7 @@ import { addCounters, addMana, atNextEndStep, dealDamage, discard, draw, firstOb
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { animate, chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
 import { etb, hasSubtype, hasType, isCreatureObj, srcSnap, TT } from '../lib';
 import { chooseModes } from './modal';
@@ -188,14 +188,13 @@ export const BATCH7: CardDef[] = [
     } }],
   }),
   vintageCard('dsk-326', { // Ghost Vacuum
-    partial: 'The returned creatures are 1/1 Spirits: set their base power and toughness by hand.',
     activated: [
       { text: '{T}: Exile target card from a graveyard.', cost: { tap: true }, targets: [TT.cardInGraveyard('Target card in a graveyard', () => true)],
         resolve: (c) => { const id = firstObj(c); if (id === undefined || !exists(c.s, id, 'graveyard')) return; const n = moveObject(c.s, id, 'exile'); if (n !== null) remember(c, 'vacuumed', n); } },
       { text: '{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its other types. Activate only as a sorcery.',
         cost: { mana: '{6}', tap: true, sacrificeSelf: true }, sorcery: true,
         resolve: (c) => {
-          for (const id of remembered(c.s, c.source, 'vacuumed', 'exile')) if (hasType(c.s.objects[id], 'Creature')) moveObject(c.s, id, 'battlefield', { controller: c.controller, counters: { flying: 1 }, extraSubtypes: ['Spirit'] });
+          for (const id of remembered(c.s, c.source, 'vacuumed', 'exile')) if (hasType(c.s.objects[id], 'Creature')) { const n = moveObject(c.s, id, 'battlefield', { controller: c.controller, counters: { flying: 1 } }); if (n !== null) animate(c.s, n, 1, 1, 'Spirit'); }
         } },
     ],
   }),

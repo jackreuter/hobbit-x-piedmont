@@ -140,8 +140,10 @@ export const ARTIFACTS: CardDef[] = [
   }),
   vintageCard('ice-350', { activated: [{ text: 'Sacrifice a land: You gain 2 life.', cost: { sacrifice: { count: 1, prompt: 'Sacrifice a land', filter: (_s, o) => hasType(o, 'Land') } }, resolve: (c) => gainLife(c.s, c.controller, 2) }] }), // Zuran Orb
   vintageCard('lea-192', { // Fastbond
-    partial: 'The 1 damage for each land after the first each turn is by hand.',
     extraLands: () => 99,
+    triggers: [{ text: "Whenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you.",
+      on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.obj.id === s.turnFlags.landPlayed && s.players[self.controller].landsPlayed >= 2 && e.newId !== null && s.objects[e.newId]?.controller === self.controller,
+      resolve: (c) => void dealDamage(c.s, srcSnap(c), { kind: 'player', id: c.controller }, 1) }],
   }),
   vintageCard('usg-218', { // Sneak Attack
     activated: [{ text: '{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step.', cost: { mana: '{R}' }, resolve: (c) => {
