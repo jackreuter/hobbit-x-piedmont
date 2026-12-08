@@ -27,36 +27,42 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 - Joe isn't reading the code closely, and Jack may inherit it someday. Keep core-engine changes small and
   general, put card-specific logic in card files, and avoid slowing the engine down.
 
-## Where things stand (2026-12-08)
+## Where things stand (2026-12-08, after batch 10)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **433 automated, 98 partial, 9 manual** of 540.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **439 automated, 99 partial, 2 manual** of 540.
 
-- **Manual, still to do (7):** Avatar of Burgeoning Echoes, Chaos Orb (it's a physical "flip the card"
-  effect, so probably leave it manual), Does Machines, Nog (Ambitious Cadet), Pillage the Bog, Springheart Nantuko,
-  Thieving Skydiver.
-- **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant.
-- **Partial (98):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
-  players do by hand. Common gaps:
-  - Something is chosen as the card resolves instead of being targeted.
-  - "Until your next turn" durations are simplified.
-  - Some copy and replacement effects are approximations.
-- Latest batch (`batch9.ts`): Bolas's Citadel, Redirect Lightning, Shifting Woodland, Tishana's Tidebinder,
-  Booster Tutor. In the same change, a deck that isn't 40 cards is now a **warning, not a block** (for
-  Advantageous Proclamation): see `deckSizeWarning` and `MAX_DECK_SIZE` in `src/preparation.ts` and the deck
-  editor. An imported list shorter than 40 isn't padded with basics if it contains a conspiracy.
-- **Not checked in a real browser yet:**
-  - Citadel's face-up top library card (`Piles` in `src/client/main.tsx`)
-  - Booster Tutor's 15-card pick
-  - The deck-size warning
-
-  All three are covered by tests only.
+- **Manual on purpose (2):** Advantageous Proclamation, Painter's Servant. Nothing else is manual.
+- **Chaos Orb uses Joe's house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
+- **Partial (99):** each has a `partial:` note in its definition (and in `CARD_SUPPORT.md`) saying what
+  players do by hand. Joe wants these automated where it's reasonable (skip only the genuinely hard ones). Plan,
+  grouped so one engine piece fixes several cards:
+  1. Emblems (Dack, Teferi, Tezzeret, Wrenn and Six, Kaito, Nissa).
+  2. Quick fixes: missing creature types, Green Sun's Zenith shuffle, persist, battle cry, "must attack",
+     **Questing Beast's "combat damage can't be prevented"** (it matters: protection from Mother/Giver of Runes
+     prevents damage).
+  3. Companions (Lurrus, Lutri, Zirda).
+  4. Smaller mechanics: splice, overload, retrace, eternalize, miracle, crew, saddle, emerge, improvise, ward, warp.
+  5. Targeting abilities on the stack (Tidebinder, Redirect Lightning, Ertai): the biggest engine change.
+  - Springheart Nantuko is partial only because a bestowed spell still counts as a creature spell on the stack.
+- Batch 10 (`batch10.ts`) added the last manual cards and these general pieces:
+  - Kicker {X} (`kicker.x`); plot (`plot()` in `keywords.ts`, via the new `ActivatedDef.special`: a special
+    action that skips the stack); bestow (`bestow()` in `keywords.ts`, altCosts `bestow` in the engine);
+    Class levels (`classLevelUp()` in `batch10.ts`); `animate()` in `state.ts` (becomes a P/T creature with no
+    duration); `CardDef.grantsActivated` ("planeswalkers you control have ...").
+- **Not checked in a real browser yet:** Citadel's face-up top library card (`Piles` in `src/client/main.tsx`),
+  Booster Tutor's 15-card pick, the deck-size warning, and batch 10's menus (Kicker X, plot from hand, bestow).
+  All are covered by tests only.
+- `test/vintage-manual.test.ts` now uses a test-only manual copy of Pillage the Bog (`test-manual-pillage`).
+- Test gotchas met in batch 10: `scenario()` starts on turn 3 and doesn't mark token defs as tokens (use
+  `makeTokens`); calling `destroy()` directly skips state-based actions (use a real action); `passUntil` stops
+  at questions, so `settle` them.
 
 ## How to add a card (the pattern every batch follows)
 
 1. Look the card up: `python3 -c "import json;d=json.load(open('src/cards/data-vintage.json'));print(d['<key>'])"`.
    Keys are listed in `src/cubes/vintage.json`. Manual cards are listed in `CARD_SUPPORT.md`.
-2. Add `vintageCard('<key>', { ... })` to a batch file in `src/cards/vintage/` (`batch9.ts` is the newest; start
-   a `batch10.ts` and add `import './vintage/batch10'` in `src/cards/index.ts` after `batch9`). Each batch
+2. Add `vintageCard('<key>', { ... })` to a batch file in `src/cards/vintage/` (`batch10.ts` is the newest; start
+   a `batch11.ts` and add `import './vintage/batch11'` in `src/cards/index.ts` after `batch10`). Each batch
    ends with `register(...BATCHN)`.
    - `vintageCard` merges in the simple "{T}: Add" mana abilities parsed from the card's text, so **your
      `activated` abilities come after them** (in tests the first non-mana ability is often index 1).
