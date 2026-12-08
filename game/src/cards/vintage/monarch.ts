@@ -1,9 +1,9 @@
 // Vintage cube monarch cards. The monarch draws at the beginning of their end step; combat damage to the
 // monarch steals it (engine: becomeMonarch in effects.ts).
 import type { CardDef, Ctx } from '../../engine/def';
-import { addCounters, becomeMonarch, creaturesOf, dealDamage, firstObj, makeTokens, T } from '../../engine/effects';
+import { addCounters, becomeMonarch, creaturesOf, dealDamage, firstObj, grant, makeTokens, T } from '../../engine/effects';
 import { register } from '../../engine/registry';
-import { exists, moveObject, obj, opponent } from '../../engine/state';
+import { exists, moveObject, obj, opponent, snapshot } from '../../engine/state';
 import type { PlayerId } from '../../engine/types';
 import { attacks, etb, isCreatureObj, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
@@ -68,15 +68,24 @@ export const MONARCH: CardDef[] = [
     ],
   }),
   vintageCard('msc-410', { // Okoye, Mighty and Adored
-    partial: 'Double strike when attacking the monarch is by hand.',
     triggers: [
       monarchEtb('Okoye'),
       {
-        text: 'At the beginning of combat on your turn, put a +1/+1 counter on target creature.',
+        text: 'At the beginning of combat on your turn, put a +1/+1 counter on target creature. Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn.',
         on: (_s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller,
         targets: [T.creature()],
-        resolve: (c: Ctx) => { const id = firstObj(c); if (id !== undefined) addCounters(c.s, id, '+1/+1', 1); },
+        resolve: (c: Ctx) => {
+          const id = firstObj(c);
+          if (id === undefined || !exists(c.s, id, 'battlefield')) return;
+          addCounters(c.s, id, '+1/+1', 1);
+          // A delayed trigger for this turn (a 'watch' on trigger 2), so it works even if Okoye leaves.
+          const src = 'tapped' in c.source ? snapshot(c.s, c.source) : c.source;
+          c.s.effects.push({ id: c.s.nextId++, kind: 'watch', source: { ...src, memory: { ...(src.memory ?? {}), okoyeTarget: id } }, def: src.def, ability: 2, until: 'eot', timestamp: c.s.timestamp++ });
+        },
       },
+      { text: 'Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn.', delayedOnly: true,
+        on: (s, e, self) => e.kind === 'attacks' && e.attacker === Number(self.memory?.okoyeTarget) && e.at === undefined && s.monarch === opponent(e.controller),
+        resolve: (c: Ctx) => { const e = c.event; if (e?.kind === 'attacks' && exists(c.s, e.attacker, 'battlefield')) grant(c.s, [e.attacker], ['double strike', 'trample']); } },
     ],
   }),
   vintageCard('woc-25', { // Court of Garenbrig

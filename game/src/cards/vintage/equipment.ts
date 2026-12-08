@@ -120,7 +120,17 @@ export const EQUIPMENT: CardDef[] = [
     }],
   }),
   vintageCard('lea-92', reanimationAura(true)), // Animate Dead
-  vintageCard('vis-64', { ...reanimationAura(false), flash: true, partial: 'Cast at instant speed, it should be sacrificed at the next cleanup step: do that by hand.' } as Partial<CardDef>), // Necromancy
+  vintageCard('vis-64', { ...reanimationAura(false), flashIf: () => true, // Necromancy: "You may cast this spell as though it had flash."
+    onResolve: (s, id, item) => {
+      reanimate(s, id, item as never);
+      // "If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at
+      // the beginning of the next cleanup step" (and its leaves trigger takes the creature with it: both go then).
+      if (!item.extra?.notSorceryTiming) return;
+      const aura = s.objects[id];
+      const creature = aura ? Number(aura.memory?.animated ?? aura.attachedTo) : NaN;
+      for (const x of [id, creature]) if (s.objects[x]?.zone === 'battlefield') s.objects[x].memory = { ...(s.objects[x].memory ?? {}), sacrificeAtCleanup: 1 };
+    },
+  } as Partial<CardDef>), // Necromancy
   vintageCard('mh2-259', { // Urza's Saga
     activated: [
       { text: '{T}: Add {C}.', cost: { tap: true }, mana: { produce: ['C'] }, condition: (_s, self) => (self.counters.lore ?? 0) >= 1 },

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 467 | 71 | 2 |
-| All | 1037 | 964 | 71 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 473 | 65 | 2 |
+| All | 1037 | 970 | 65 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Chromatic Star | `tsp-251` | automated | Vintage |  |
 | Chrome Mox | `mrd-152` | partial | Vintage | Its mana is any color: spend only the imprinted card's colors. |
 | Chronicler of Heroes | `2x2-193` | automated | Hobbit |  |
-| City of Brass | `tmc-62` | partial | Vintage | It deals 1 damage to you when tapped for mana; if it becomes tapped some other way, deal it by hand. |
+| City of Brass | `tmc-62` | automated | Vintage |  |
 | City of Traitors | `exo-143` | automated | Vintage |  |
 | Clarion Conqueror | `tdm-5` | automated | Vintage |  |
 | Cliffhaven Vampire | `ogw-153` | automated | Hobbit |  |
@@ -195,7 +195,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
 | Crumbling Necropolis | `msc-237` | automated | Hobbit |  |
 | Crushing Vines | `cmr-221` | automated | Hobbit |  |
-| Cryogen Relic | `eoe-52` | partial | Vintage | Its stun counter ability is by hand. |
+| Cryogen Relic | `eoe-52` | automated | Vintage |  |
 | Currency Converter | `ncc-81` | automated | Vintage |  |
 | Cut Down | `dmu-89` | automated | Vintage |  |
 | Dack Fayden | `cns-42` | automated | Vintage |  |
@@ -545,7 +545,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Malevolent Rumble | `mh3-161` | automated | Vintage |  |
 | Mana Confluence | `jou-163` | automated | Vintage |  |
 | Mana Crypt | `ema-225` | automated | Vintage |  |
-| Mana Drain | `leg-65` | partial | Vintage | The colorless mana for your next main phase isn't added: add it by hand (the log says how much). |
+| Mana Drain | `leg-65` | automated | Vintage |  |
 | Mana Leak | `sth-36` | automated | Vintage |  |
 | Mana Vault | `lea-259` | automated | Vintage |  |
 | Manamorphose | `shm-211` | automated | Vintage |  |
@@ -614,7 +614,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Nasty Little Rabbit | `hob-130` | automated | Hobbit |  |
 | Natural Order | `vis-114` | automated | Vintage |  |
 | Nazgûl Battle-Mace | `ltc-510` | automated | Hobbit |  |
-| Necromancy | `vis-64` | partial | Vintage | Cast at instant speed, it should be sacrificed at the next cleanup step: do that by hand. |
+| Necromancy | `vis-64` | automated | Vintage |  |
 | Neglected Manor | `dsk-264` | automated | Hobbit |  |
 | Night's Whisper | `5dn-55` | automated | Vintage |  |
 | Nightblade Brigade | `tdm-85` | automated | Hobbit |  |
@@ -632,7 +632,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ocelot Pride | `mh3-394` | automated | Vintage |  |
 | Óin the Brave | `hob-106` | automated | Hobbit |  |
 | Oko, Thief of Crowns | `eld-197` | automated | Vintage |  |
-| Okoye, Mighty and Adored | `msc-410` | partial | Vintage | Double strike when attacking the monarch is by hand. |
+| Okoye, Mighty and Adored | `msc-410` | automated | Vintage |  |
 | Old Fat Spider | `hob-132` | automated | Hobbit |  |
 | Old Fat Spider Can't See Me | `hob-50` | automated | Hobbit |  |
 | Old Thrush | `hob-2` | automated | Hobbit |  |
@@ -641,7 +641,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Omen of the Hunt | `cmm-906` | automated | Hobbit |  |
 | Omen of the Sun | `cmm-831` | automated | Hobbit |  |
 | Omnath, Locus of Creation | `znr-232` | automated | Vintage |  |
-| Once Upon a Time | `eld-169` | partial | Vintage | Casting it for free as your first spell of the game is by hand. |
+| Once Upon a Time | `eld-169` | automated | Vintage |  |
 | Orcish Bowmasters | `ltr-103` | automated | Vintage |  |
 | Orcish Lumberjack | `ice-210` | partial | Vintage | All three mana are one color (choose {R} or {G}); make a mix by hand. |
 | Orcish Medicine | `ltr-104` | automated | Hobbit |  |

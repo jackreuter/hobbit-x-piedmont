@@ -4,7 +4,7 @@ import {
   addCounters, addMana, creaturesOf, dealDamage, destroy, discard, draw, exile, firstObj, firstPlayer, gainLife, loseLife, makeTokens,
   pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap,
 } from '../../engine/effects';
-import { getDef, register } from '../../engine/registry';
+import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, hasKw, log, moveObject, obj, opponent } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
@@ -127,11 +127,13 @@ export const SPELLS: CardDef[] = [
     spell: spell([TT.spell('Target creature spell with power or toughness 2 or less', (s, o) => isCreatureObj(s, o) && (chars(s, o).power <= 2 || chars(s, o).toughness <= 2))], (c) => void counterTargetSpell(c)),
   }),
   vintageCard('leg-65', { // Mana Drain
-    partial: "The colorless mana for your next main phase isn't added: add it by hand (the log says how much).",
     spell: spell([TT.spell()], (c) => {
       const id = firstObj(c);
       const mv = id !== undefined ? chars(c.s, obj(c.s, id)).manaValue : 0;
-      if (counterTargetSpell(c)) log(c.s, `Mana Drain: add {C}×${mv} at your next main phase (by hand)`);
+      if (counterTargetSpell(c) && mv > 0) {
+        c.s.delayed.push({ at: 'main', controller: c.controller, sourceId: c.sourceId, source: srcSnap(c), special: { name: 'manaDrainMana', data: { n: mv } } });
+        log(c.s, `Mana Drain: {C}×${mv} at the beginning of your next main phase`);
+      }
     }),
   }),
   vintageCard('lea-169', { spell: { modes: [ // Red Elemental Blast
@@ -346,3 +348,9 @@ function edict(c: Ctx, pred: (s: GameState, o: GameObject) => boolean): void {
 }
 
 register(...SPELL_TOKENS, ...SPELLS);
+
+// Mana Drain: "At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."
+registerSpecial('manaDrainMana', {
+  text: (data) => `Mana Drain: add {C}×${Number(data.n)}`,
+  resolve: (c, data) => { c.s.players[c.controller].manaPool.C += Number(data.n); },
+});

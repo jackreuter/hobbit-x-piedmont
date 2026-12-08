@@ -86,6 +86,8 @@ export interface PlayerState {
   colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** Spells this player has cast this game (copies aren't cast): Once Upon a Time. */
+  spellsCast?: number;
   /** Can't gain life for the rest of the game (Screaming Nemesis). */
   noLifeGain?: boolean;
   /**
@@ -140,7 +142,8 @@ export interface Special {
 }
 
 export interface DelayedTrigger {
-  at: 'end' | 'upkeep';
+  /** 'main': at the beginning of the controller's next main phase (Mana Drain). */
+  at: 'end' | 'upkeep' | 'main';
   controller: PlayerId;
   sourceId: ObjId;
   source: Snapshot;

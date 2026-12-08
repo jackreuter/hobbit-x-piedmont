@@ -15,6 +15,8 @@ const [PRIMUS, EVANGELIST, GSZ, TRACKER, NEMESIS, DISCHARGE, GREAVES, BORROWER, 
   ['shm-135', 'lci-34', 'mbs-81', 'soi-233', 'dsk-157', 'mh3-122', 'mrd-199', 'eld-39', 'otc-118', 'token-spirit-wst'];
 const [PYROMANCER, VACUUM, SKYCLAVE, SPHINX, PARAGON, FASTBOND] = ['mh1-145', 'dsk-326', 'znr-39', 'fra-338', 'dmu-32', 'lea-192'];
 const PLAINS = 'basic-plains';
+const [NECROMANCY, CITY, OKOYE, DRAIN, RELIC, ONCE] = ['vis-64', 'tmc-62', 'msc-410', 'leg-65', 'eoe-52', 'eld-169'];
+const [SWAMP, ISLAND] = ['basic-swamp', 'basic-island'];
 const [MOUNTAIN, FOREST] = ['basic-mountain', 'basic-forest'];
 
 /** Answer a targets question with object `id`. */
@@ -215,5 +217,71 @@ describe('vintage quick fixes', () => {
     let s = scenario({ p0: { battlefield: [FASTBOND], hand: [FOREST, FOREST, FOREST] } });
     for (let i = 0; i < 3; i++) s = settle(act(s, 0, { type: 'playLand', card: s.players[0].hand[0] }));
     expect(s.players[0].life).toBe(18);
+  });
+
+  it('Necromancy cast at instant speed: it and its creature are sacrificed at the cleanup step', () => {
+    let s = scenario({ p0: { battlefield: [MOUNTAIN] }, p1: { battlefield: [SWAMP, SWAMP, SWAMP], hand: [NECROMANCY], graveyard: [BEAR] } });
+    s = act(s, 0, { type: 'pass' }); // player 1 casts it on player 0's turn
+    s = settle(cast(s, 1, NECROMANCY, { targets: [[tgt(s.players[1].graveyard[0])]] }));
+    expect(on(s, 1, BEAR)).toBeDefined();
+    s = passUntil(s, (x) => x.active === 1, 60, true);
+    expect(s.battlefield.some((id) => s.objects[id].def === BEAR || s.objects[id].def === NECROMANCY)).toBe(false); // on() throws when missing
+    expect(inZone(s, 1, 'graveyard', BEAR)).toBe(true);
+  });
+
+  it('Necromancy cast as a sorcery stays', () => {
+    let s = scenario({ p0: { battlefield: [SWAMP, SWAMP, SWAMP], hand: [NECROMANCY], graveyard: [BEAR] } });
+    s = settle(cast(s, 0, NECROMANCY, { targets: [[tgt(s.players[0].graveyard[0])]] }));
+    s = passUntil(s, (x) => x.active === 1, 60, true);
+    expect(on(s, 0, BEAR)).toBeDefined();
+  });
+
+  it('City of Brass deals 1 damage whenever it becomes tapped (not only for mana)', () => {
+    let s = scenario({ p0: { battlefield: [CITY] } });
+    const city = on(s, 0, CITY);
+    s = settle(activate(s, 0, CITY, 0, { color: 'R' }));
+    expect(s.players[0].life).toBe(19);
+    s.objects[city].tapped = false;
+    s = act(s, 0, { type: 'pass' });
+    s = settle(act(s, 1, { type: 'pass' }));
+    expect(s.players[0].life).toBe(19);
+  });
+
+  it('Okoye: the chosen creature gets double strike and trample when it attacks the monarch', () => {
+    let s = scenario({ p0: { battlefield: [OKOYE, BEAR] } });
+    s.monarch = 1;
+    const bear = on(s, 0, BEAR);
+    s = passUntil(s, (x) => x.step === 'beginCombat', 20);
+    s = settle(s, [pickTarget(bear)]);
+    expect(s.objects[bear].counters['+1/+1']).toBe(1);
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = settle(act(s, 0, { type: 'attack', attackers: [bear] }));
+    const ch = chars(s, s.objects[bear]);
+    expect(ch.keywords.has('double strike') && ch.keywords.has('trample')).toBe(true);
+  });
+
+  it('Mana Drain adds {C} equal to the countered spell\'s mana value at your next main phase', () => {
+    let s = scenario({ p0: { battlefield: [SWAMP], hand: [SOL_RING] }, p1: { battlefield: [ISLAND, ISLAND], hand: [DRAIN] } });
+    s = cast(s, 0, SOL_RING);
+    s = act(s, 0, { type: 'pass' });
+    s = settle(cast(s, 1, DRAIN, { targets: [[tgt(s.stack[0].obj)]] }));
+    expect(inZone(s, 0, 'graveyard', SOL_RING)).toBe(true);
+    s = passUntil(s, (x) => x.active === 1 && x.step === 'main1' && !x.stack.length && !x.triggerQueue.length, 200, true);
+    expect(s.players[1].manaPool.C).toBe(1);
+  });
+
+  it('Cryogen Relic: {1}{U}, sacrifice: a stun counter on up to one target tapped creature', () => {
+    let s = scenario({ p0: { battlefield: [RELIC, ISLAND, ISLAND], library: [BEAR, BEAR] }, p1: { battlefield: [BEAR] } });
+    const bear = on(s, 1, BEAR);
+    s.objects[bear].tapped = true;
+    s = settle(activate(s, 0, RELIC, 0, { targets: [[tgt(bear)]] }));
+    expect(s.objects[bear].counters.stun).toBe(1);
+    expect(s.players[0].hand).toHaveLength(1); // it left: draw a card
+  });
+
+  it('Once Upon a Time is free as your first spell of the game, not after', () => {
+    let s = scenario({ p0: { hand: [ONCE, ONCE], library: [BEAR, BEAR, BEAR, BEAR, BEAR, BEAR] } });
+    s = settle(cast(s, 0, ONCE, { alt: 'free (your first spell this game)' }));
+    expect(apply(s, 0, { type: 'cast', card: s.players[0].hand.find((id) => s.objects[id].def === ONCE)!, alt: 'free (your first spell this game)' }).error).toBeDefined();
   });
 });

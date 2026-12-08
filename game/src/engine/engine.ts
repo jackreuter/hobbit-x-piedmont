@@ -599,6 +599,14 @@ function revertTemporaryCopy(s: GameState, o: GameObject): void {
   log(s, `${getDef(o.def).name} is no longer a copy`);
 }
 
+/** Delayed triggers for this point ('main': only the active player's own). */
+function queueDelayed(s: GameState, at: 'main', active: PlayerId): void {
+  const now = s.delayed.filter((x) => x.at === at && x.controller === active);
+  if (!now.length) return;
+  for (const d of now) s.triggerQueue.push({ def: d.source.def, ability: -1, controller: d.controller, sourceId: d.sourceId, source: d.source, event: { kind: 'lifeGain', player: d.controller, amount: 0 }, special: d.special });
+  s.delayed = s.delayed.filter((x) => !now.includes(x));
+}
+
 function cleanupTask(s: GameState, ask: Ask): void {
   const p = s.active;
   const hand = s.players[p].hand;
@@ -607,6 +615,9 @@ function cleanupTask(s: GameState, ask: Ask): void {
     const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Discard down to 7 (discard ${k})`, options: [...hand], min: k, max: k });
     for (const id of ids) discard(s, id);
   }
+  // "Sacrifices it at the beginning of the next cleanup step" (Necromancy cast at instant speed). Done here directly:
+  // this engine gives no priority in the cleanup step.
+  for (const id of s.battlefield.filter((x) => s.objects[x].memory?.sacrificeAtCleanup)) sacrifice(s, id);
   for (const id of s.battlefield) {
     s.objects[id].damage = 0;
     s.objects[id].deathtouchDamage = false;
@@ -679,6 +690,7 @@ function beginStep(s: GameState): void {
         if (o && o.controller === a && getDef(o.def).saga) addCounters(s, id, 'lore', 1);
       }
       emit(s, { kind: 'step', step: 'main1', active: a });
+      queueDelayed(s, 'main', a);
       givePriority(s);
       return;
     case 'upkeep':
@@ -693,6 +705,7 @@ function beginStep(s: GameState): void {
       return;
     case 'main2':
       emit(s, { kind: 'step', step: 'main2', active: a });
+      queueDelayed(s, 'main', a);
       givePriority(s);
       return;
     case 'end':
@@ -1069,6 +1082,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const fromTop = o.zone === 'library';
   const citadelLife = fromTop ? manaValue(a.adventure ? d.adventure?.cost : d.cost) : 0;
   if (citadelLife > s.players[p].life) return `you need ${citadelLife} life to pay for it`;
+  const sorceryTiming = sorcerySpeed(s, p); // (before it's on the stack) Necromancy: "if you cast it any time a sorcery couldn't have been cast"
   const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p); // (read before it's used up)
   s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id && !(permit?.group && m.group === permit.group));
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
@@ -1090,6 +1104,8 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
+  if (!sorceryTiming) extra.notSorceryTiming = 1;
+  s.players[p].spellsCast = (s.players[p].spellsCast ?? 0) + 1;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
   s.stack.push(item);
   const treasureBefore = s.players[p].treasureSpent ?? 0;
@@ -1400,6 +1416,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   const splices = parts.map((part) => ({ def: s.objects[part.card].def, mode: part.mode }));
   const card = moveObject(s, id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...additional, free: 1, ...(d.cost?.includes('{X}') ? { x: 0 } : {}) };
+  s.players[p].spellsCast = (s.players[p].spellsCast ?? 0) + 1;
   if (opts.exileAfter) extra.flashback = 1; // "if it would be put into a graveyard, exile it instead"
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...parts.flatMap((part) => part.targets)], splices, mode, extra };
   s.stack.push(item);

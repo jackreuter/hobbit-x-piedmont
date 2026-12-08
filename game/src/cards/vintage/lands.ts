@@ -5,7 +5,7 @@ import { addCounters, creaturesOf, dealDamage, destroy, draw, firstObj, loseLife
 import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, obj, snapshot } from '../../engine/state';
 import type { GameObject, GameState, PlayerId } from '../../engine/types';
-import { bounce, cycling, etb, fetchCard, hasType, isBasicLand, isCreatureObj } from '../lib';
+import { bounce, cycling, etb, fetchCard, hasType, isBasicLand, isCreatureObj, srcSnap } from '../lib';
 import { VINTAGE_KEYS, vintageCard } from './index';
 
 const landsOf = (s: GameState, p: PlayerId) => s.battlefield.filter((id) => s.objects[id].controller === p && hasType(s.objects[id], 'Land'));
@@ -78,9 +78,10 @@ export const LANDS: CardDef[] = [
   vintageCard('tmp-315', { // Ancient Tomb
     activated: [{ text: '{T}: Add {C}{C}. This land deals 2 damage to you.', cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 }, after: selfDamage(2) } }],
   }),
-  vintageCard('tmc-62', { // City of Brass (its damage comes with the mana: it's tapped for mana nearly always)
-    partial: 'It deals 1 damage to you when tapped for mana; if it becomes tapped some other way, deal it by hand.',
-    activated: [{ text: '{T}: Add one mana of any color. (This land deals 1 damage to you.)', cost: { tap: true }, mana: { produce: 'any', after: selfDamage(1) } }],
+  vintageCard('tmc-62', { // City of Brass ("{T}: Add one mana of any color." is parsed from its text)
+    triggers: [{ text: 'Whenever this land becomes tapped, it deals 1 damage to you.',
+      on: (_s, e, self) => e.kind === 'tapped' && e.id === self.id,
+      resolve: (c) => void dealDamage(c.s, srcSnap(c), { kind: 'player', id: c.controller }, 1) }],
   }),
   vintageCard('jou-163'), // Mana Confluence
   vintageCard('exo-143', { // City of Traitors

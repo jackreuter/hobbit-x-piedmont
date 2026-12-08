@@ -313,7 +313,7 @@ export const MISC: CardDef[] = [
     }, { targets: [TT.cardInGraveyard('Target instant or sorcery card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.some((t) => t === 'Instant' || t === 'Sorcery'))] })],
   }),
   vintageCard('eld-169', { // Once Upon a Time
-    partial: 'Casting it for free as your first spell of the game is by hand.',
+    altCosts: [{ name: 'free (your first spell this game)', cost: '{0}', condition: (s, p) => !s.players[p].spellsCast }],
     spell: { resolve: (c) => {
       const lib = c.s.players[c.controller].library;
       const top = lib.slice(0, 5);

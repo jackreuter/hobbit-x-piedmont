@@ -182,7 +182,9 @@ export const ARTIFACTS: CardDef[] = [
     ],
   }),
   vintageCard('eoe-52', { // Cryogen Relic
-    partial: 'Its stun counter ability is by hand.',
+    activated: [{ text: '{1}{U}, Sacrifice this artifact: Put a stun counter on up to one target tapped creature.', cost: { mana: '{1}{U}', sacrificeSelf: true },
+      targets: [TT.upTo(T.where('Up to one target tapped creature', (s, o) => isCreatureObj(s, o) && o.tapped))],
+      resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) addCounters(c.s, id, 'stun', 1); } }],
     triggers: [
       etb('When this artifact enters, draw a card.', (c) => draw(c.s, c.controller)),
       leaves('When this artifact leaves the battlefield, draw a card.', (c) => draw(c.s, c.controller)),
