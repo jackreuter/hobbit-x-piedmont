@@ -1391,6 +1391,23 @@ export function copySpell(c: Ctx, stackId: number, controller: PlayerId, opts: {
   return it ? copyStackItem(c, it, controller, opts) : null;
 }
 
+/**
+ * "You may choose new targets for it" (a copy, or a stolen spell): the player is asked, then picks the same number
+ * of targets for each group (including zero for optional targets).
+ */
+export function chooseNewTargets(c: Ctx, it: StackItem, controller: PlayerId, what: string): void {
+  const specs = spellTargets(it);
+  if (!specs.length || !c.ask<boolean>(controller, { kind: 'yesno', prompt: `Choose new targets for ${what}?` })) return;
+  const name = getDef(it.def).name;
+  it.targets = specs.map((spec, i) => {
+    const cands = targetCandidates(c.s, spec, controller, it.obj);
+    const min = it.targets[i]?.length ?? 0, max = min;
+    if (!min || cands.length < min) return it.targets[i] ?? [];
+    const idx = c.ask<number[]>(controller, { kind: 'targets', prompt: `${name}: ${spec.prompt}`, options: cands, min, max });
+    return idx.length ? idx.map((k) => cands[k]) : it.targets[i] ?? [];
+  });
+}
+
 /** Copy a spell from its stack item, even one that's resolving now (Chain Lightning: "copy this spell"). */
 export function copyStackItem(c: Ctx, it: StackItem, controller: PlayerId, opts: { nonLegendary?: boolean } = {}): number | null {
   const s = c.s;
@@ -1400,18 +1417,8 @@ export function copyStackItem(c: Ctx, it: StackItem, controller: PlayerId, opts:
   const { flashback: _f, fromGraveyard: _g, ...keep } = it.extra ?? {};
   const copy: StackItem = { ...it, id: s.nextId++, obj: o.id, controller, targets: it.targets.map((l) => [...l]), extra: { ...keep, copy: 1, ...(opts.nonLegendary ? { nonlegendary: 1 } : {}) }, alt: undefined };
   const d = getDef(it.def);
-  const specs = spellTargets(it);
   const name = it.extra?.adventure ? d.adventure!.name : d.name;
-  if (specs.length && c.ask<boolean>(controller, { kind: 'yesno', prompt: `Choose new targets for the copy of ${name}?` })) {
-    copy.targets = specs.map((spec, i) => {
-      const cands = targetCandidates(s, spec, controller, o.id);
-      // A copy keeps the number of targets chosen, including zero for optional targets.
-      const min = copy.targets[i]?.length ?? 0, max = min;
-      if (!min || cands.length < min) return copy.targets[i] ?? [];
-      const idx = c.ask<number[]>(controller, { kind: 'targets', prompt: `Copy of ${name}: ${spec.prompt}`, options: cands, min, max });
-      return idx.length ? idx.map((k) => cands[k]) : copy.targets[i] ?? [];
-    });
-  }
+  chooseNewTargets(c, copy, controller, `the copy of ${name}`);
   s.stack.push(copy);
   emit(s, { kind: 'copy', stackId: copy.id, controller, types: d.types });
   log(s, `${s.players[controller].name} copies ${name}${d.types.some((t) => t !== 'Instant' && t !== 'Sorcery') ? ' (the copy will be a token)' : ''}`);

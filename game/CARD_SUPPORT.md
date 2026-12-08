@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 522 | 16 | 2 |
-| All | 1037 | 1019 | 16 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 524 | 14 | 2 |
+| All | 1037 | 1021 | 14 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -290,13 +290,13 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Erkenbrand, Lord of Westfold | `ltr-123` | automated | Hobbit |  |
 | Erode | `sos-310` | automated | Vintage |  |
 | Errand-Rider of Gondor | `hoc-165` | automated | Hobbit |  |
-| Ertai Resurrected | `dmu-199` | partial | Vintage | It always picks one mode, and it can counter only spells (not abilities). |
+| Ertai Resurrected | `dmu-199` | partial | Vintage | To counter an ability, choose no target for the first mode and pick the ability as it resolves (abilities can't be targeted here). |
 | Escape from Orthanc | `ltr-12` | automated | Hobbit |  |
 | Esgaroth Garrison | `hob-13` | automated | Hobbit |  |
 | Esika's Chariot | `khm-169` | automated | Vintage |  |
 | Esper Sentinel | `mh2-12` | automated | Vintage |  |
 | Essence Scatter | `sos-47` | automated | Hobbit |  |
-| Etali, Primal Conqueror | `mom-137` | partial | Vintage | The exiled spells stay castable for free until end of turn (not only as the ability resolves); transforming costs {9}{G} here (pay 2 life for {G} by hand). |
+| Etali, Primal Conqueror | `mom-137` | automated | Vintage |  |
 | Etched Cornfield | `dsk-258` | automated | Hobbit |  |
 | Eternal Thirst | `jmp-229` | automated | Hobbit |  |
 | Everflowing Chalice | `eoc-137` | automated | Hobbit |  |
@@ -455,7 +455,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Inspiration | `w17-10` | automated | Hobbit |  |
 | Inspiring Vantage | `kld-246` | automated | Vintage |  |
 | Inti, Seneschal of the Sun | `lci-156` | automated | Vintage |  |
-| Invert Polarity | `mh3-190` | partial | Vintage | You keep the stolen spell’s targets (choosing new ones is by hand). |
+| Invert Polarity | `mh3-190` | automated | Vintage |  |
 | Invigorating Hot Spring | `neo-223` | automated | Hobbit |  |
 | Iron Hills | `hob-185` | automated | Hobbit |  |
 | Iron Hills Blacksmith | `hob-16` | automated | Hobbit |  |

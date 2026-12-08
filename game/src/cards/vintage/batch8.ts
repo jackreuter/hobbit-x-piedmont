@@ -1,11 +1,12 @@
 // Vintage cube cards, batch 8: prepare and split cards, infect and poison, shadow, energy, and more.
+import { castWithoutPaying } from '../../engine/engine';
 import { COMPANIONS } from './keywords';
 import type { ActivatedDef, CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, dealDamage, draw, firstObj, gainLife, loseLife, makeTokens, sacrifice, searchLibrary, T, transform, untap } from '../../engine/effects';
 import { manaValue } from '../../engine/mana';
 import { getDef, register } from '../../engine/registry';
 import { shuffle } from '../../engine/rng';
-import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
+import { chars, exists, giveEmblem, log, moveObject, nameOf, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
 import { card, etb, exileUntilLeaves, hasSubtype, hasType, isCreatureObj, landEnters, loyalty, returnHeld, TT } from '../lib';
 import { vintageCard } from './index';
@@ -101,14 +102,24 @@ export const BATCH8: CardDef[] = [
     },
   }),
   vintageCard('mom-137', { // Etali, Primal Conqueror
-    partial: 'The exiled spells stay castable for free until end of turn (not only as the ability resolves); transforming costs {9}{G} here (pay 2 life for {G} by hand).',
     triggers: [etb('When Etali enters, each player exiles cards from the top of their library until they exile a nonland card. You may cast any number of spells from among the nonland cards exiled this way without paying their mana costs.', (c) => {
-      for (const p of [c.controller, opponent(c.controller)]) {
-        const n = exileUntilNonland(c, p);
-        if (n !== null) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: c.s.turn, free: true });
+      const exiled: ObjId[] = [];
+      for (const p of [c.controller, opponent(c.controller)]) { const n = exileUntilNonland(c, p); if (n !== null) exiled.push(n); }
+      // "You may cast any number of spells from among them without paying their mana costs" (now, as it resolves).
+      for (;;) {
+        const options = exiled.filter((id) => exists(c.s, id, 'exile'));
+        if (!options.length) break;
+        const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Etali: cast a spell from among these without paying its mana cost?', options, min: 0, max: 1, reveal: options });
+        if (pick === undefined) break;
+        exiled.splice(exiled.indexOf(pick), 1);
+        if (!castWithoutPaying(c, pick)) log(c.s, `${nameOf(c.s, pick)} can't be cast now`);
       }
     })],
-    activated: [{ text: '{9}{G/P}: Transform Etali. Activate only as a sorcery.', cost: { mana: '{9}{G}' }, sorcery: true, resolve: (c) => void transform(c.s, c.sourceId) }],
+    // {G/P}: pay {G} or 2 life.
+    activated: [
+      { text: '{9}{G/P}: Transform Etali. Activate only as a sorcery. (Paying {G}.)', cost: { mana: '{9}{G}' }, sorcery: true, resolve: (c) => void transform(c.s, c.sourceId) },
+      { text: '{9}{G/P}: Transform Etali. Activate only as a sorcery. (Paying 2 life for {G/P}.)', cost: { mana: '{9}', payLife: 2 }, sorcery: true, resolve: (c) => void transform(c.s, c.sourceId) },
+    ],
   }),
   card('mom-137b', { // Etali, Primal Sickness
     frontFace: 'mom-137',

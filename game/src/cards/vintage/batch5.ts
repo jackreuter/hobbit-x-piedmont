@@ -1,7 +1,7 @@
 // Vintage cube cards, batch 5.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, loseLife, makeTokens, orderCards, pump, sacrifice, searchLibrary, stackItemFor, T, untap } from '../../engine/effects';
-import { payMana } from '../../engine/engine';
+import { chooseNewTargets, payMana } from '../../engine/engine';
 import { manaValue, parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
@@ -102,14 +102,13 @@ export const BATCH5: CardDef[] = [
     } },
   }),
   vintageCard('mh3-190', { // Invert Polarity
-    partial: 'You keep the stolen spell’s targets (choosing new ones is by hand).',
     spell: { targets: [TT.spell()], resolve: (c) => {
       const id = firstObj(c);
       const it = id !== undefined ? stackItemFor(c.s, id) : undefined;
       if (!it || id === undefined) return;
       const won = randInt(c.s, 2) === 0;
       log(c.s, `${c.s.players[c.controller].name} ${won ? 'wins' : 'loses'} the coin flip`);
-      if (won) { it.controller = c.controller; obj(c.s, id).controller = c.controller; }
+      if (won) { it.controller = c.controller; obj(c.s, id).controller = c.controller; chooseNewTargets(c, it, c.controller, getDef(it.def).name); }
       else counterTargetSpell(c);
     } },
   }),
