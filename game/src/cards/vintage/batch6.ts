@@ -5,7 +5,7 @@ import { copySpell } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
-import { chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
+import { becomeCopy, chars, exists, giveEmblem, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
 import { counterUnlessPays, etb, srcSnap, hasType, isCreatureObj, landEnters, loyalty, mill, TT } from '../lib';
 import { vintageCard } from './index';
@@ -165,7 +165,16 @@ export const BATCH6: CardDef[] = [
     ],
   }),
   vintageCard('war-234', { // Saheeli, Sublime Artificer
-    partial: 'Its −2 (an artifact becomes a copy until end of turn) is by hand.',
+    activated: [loyalty(-2, "Target artifact you control becomes a copy of another target artifact or creature you control until end of turn, except it's an artifact in addition to its other types.", (c) => {
+      const a = firstObj(c, 0), b = firstObj(c, 1);
+      if (a === undefined || b === undefined || a === b || !exists(c.s, a, 'battlefield') || !exists(c.s, b, 'battlefield')) return;
+      becomeCopy(c.s, a, c.s.objects[b].def, { addTypes: ['Artifact'] });
+      const o = c.s.objects[a];
+      o.memory = { ...(o.memory ?? {}), copyUntilEot: c.s.turn };
+    }, { targets: [
+      T.where('Target artifact you control', (s, o, p) => o.controller === p && chars(s, o).types.includes('Artifact')),
+      T.where('Another target artifact or creature you control', (s, o, p) => o.controller === p && chars(s, o).types.some((t) => t === 'Artifact' || t === 'Creature')),
+    ] })],
     triggers: [{ text: 'Whenever you cast a noncreature spell, create a 1/1 colorless Servo artifact creature token.',
       on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller && !e.types.includes('Creature'), resolve: (c) => void makeTokens(c.s, 'token-servo', c.controller) }],
   }),

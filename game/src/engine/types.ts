@@ -171,6 +171,10 @@ export interface MayPlay {
   whileControls?: ObjId;
   /** Playing one card of the group ends the others' permissions ("you may play one of them"). */
   group?: string;
+  /** A spell cast this way costs this much more (Elite Spellbinder: {2}). */
+  extraCost?: number;
+  /** Only during a turn this player attacked with a Rogue (Robber of the Rich). */
+  rogueTurnsOnly?: boolean;
   /** May be cast at any time it has priority, ignoring sorcery timing (Bilbo, Thief in the Night). */
   anyTime?: boolean;
 }

@@ -179,7 +179,8 @@ export const CREATURES: CardDef[] = [
     triggers: [archon('enters'), archon('attacks')],
   }),
   vintageCard('eoe-72', { // Quantum Riddler
-    partial: 'Drawing one extra while you have one or fewer cards in hand is by hand. Warp isn\'t offered.',
+    drawsPlusOne: true,
+    warp: '{1}{U}',
     triggers: [etb('When this creature enters, draw a card.', (c) => draw(c.s, c.controller))],
   }),
   // ---- triggers

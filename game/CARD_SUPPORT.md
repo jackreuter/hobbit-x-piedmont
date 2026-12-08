@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 497 | 41 | 2 |
-| All | 1037 | 994 | 41 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 505 | 33 | 2 |
+| All | 1037 | 1002 | 33 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ancient Tomb | `tmp-315` | automated | Vintage |  |
 | Andúril, Narsil Reforged | `ltc-491` | automated | Hobbit |  |
 | Animate Dead | `lea-92` | automated | Vintage |  |
-| Anointed Peacekeeper | `dmu-383` | partial | Vintage | The {2} tax on the chosen name is by hand (the name is in the log). |
+| Anointed Peacekeeper | `dmu-383` | automated | Vintage |  |
 | Aragorn, Hornburg Hero | `ltc-492` | automated | Hobbit |  |
 | Aragorn, King of Gondor | `ltc-5` | automated | Vintage |  |
 | Arboreal Alliance | `ltc-497` | automated | Hobbit |  |
@@ -189,7 +189,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Courageous Resolve | `ltc-506` | automated | Hobbit |  |
 | Coursers' Accord | `rtr-154` | automated | Hobbit |  |
 | Court of Garenbrig | `woc-25` | automated | Vintage |  |
-| Coveted Jewel | `c18-54` | partial | Vintage | When an opponent's unblocked attackers hit you, they draw three and gain control of it: do that by hand. |
+| Coveted Jewel | `c18-54` | automated | Vintage |  |
 | Crabomination | `mh3-85` | partial | Vintage | Emerge (sacrificing an artifact to reduce the cost) is by hand. |
 | Creeping Tar Pit | `wwk-134` | automated | Vintage |  |
 | Crude Bent Blade | `hob-63` | automated | Hobbit |  |
@@ -263,7 +263,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Edgar, Ancient Bloodlord | `fra-270` | automated | Hobbit |  |
 | Electro's Bolt | `spm-77` | automated | Hobbit |  |
 | Elegant Parlor | `mkm-260` | automated | Vintage |  |
-| Elite Spellbinder | `stx-17` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
+| Elite Spellbinder | `stx-17` | automated | Vintage |  |
 | Elrond, Moon-Reader | `hob-36` | automated | Hobbit |  |
 | Elspeth, Storm Slayer | `tdm-11` | automated | Vintage |  |
 | Elven Passage | `hob-181` | automated | Hobbit |  |
@@ -293,7 +293,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Ertai Resurrected | `dmu-199` | partial | Vintage | It always picks one mode, and it can counter only spells (not abilities). |
 | Escape from Orthanc | `ltr-12` | automated | Hobbit |  |
 | Esgaroth Garrison | `hob-13` | automated | Hobbit |  |
-| Esika's Chariot | `khm-169` | partial | Vintage | Crew 4 and the attack trigger (copy a token) are by hand. |
+| Esika's Chariot | `khm-169` | automated | Vintage |  |
 | Esper Sentinel | `mh2-12` | automated | Vintage |  |
 | Essence Scatter | `sos-47` | automated | Hobbit |  |
 | Etali, Primal Conqueror | `mom-137` | partial | Vintage | The exiled spells stay castable for free until end of turn (not only as the ability resolves); transforming costs {9}{G} here (pay 2 life for {G} by hand). |
@@ -690,7 +690,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Pyrite Spellbomb | `2xm-283` | automated | Vintage |  |
 | Pyrogoyf | `m3c-111` | automated | Vintage |  |
 | Pyrokinesis | `plst-ddl-32` | automated | Vintage |  |
-| Quantum Riddler | `eoe-72` | partial | Vintage | Drawing one extra while you have one or fewer cards in hand is by hand. Warp isn't offered. |
+| Quantum Riddler | `eoe-72` | automated | Vintage |  |
 | Quarrel | `hob-135` | automated | Hobbit |  |
 | Quest for the Goblin Lord | `wwk-86` | automated | Hobbit |  |
 | Questing Beast | `eld-171` | automated | Vintage |  |
@@ -731,7 +731,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Rising of the Day | `ltr-145` | automated | Hobbit |  |
 | Risky Research | `spm-62` | automated | Hobbit |  |
 | Riverpyre Verge | `dft-260` | automated | Vintage |  |
-| Robber of the Rich | `eld-138` | partial | Vintage | The exiled cards stay castable only during the turn they were exiled (not every turn you attack with a Rogue). |
+| Robber of the Rich | `eld-138` | automated | Vintage |  |
 | Rohirrim Chargers | `ltc-496` | automated | Hobbit |  |
 | Roll-Roll-Roll-Roll | `hob-54` | automated | Hobbit |  |
 | Rosie Cotton of South Lane | `ltr-27` | automated | Hobbit |  |
@@ -741,7 +741,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Sacred Foundry | `rav-280` | automated | Vintage |  |
 | Sage of Lat-Nam | `dom-64` | automated | Hobbit |  |
 | Sage of the Skies | `tdm-22` | automated | Vintage |  |
-| Saheeli, Sublime Artificer | `war-234` | partial | Vintage | Its −2 (an artifact becomes a copy until end of turn) is by hand. |
+| Saheeli, Sublime Artificer | `war-234` | automated | Vintage |  |
 | Salt Vampire | `trk-127` | automated | Vintage |  |
 | Samut, Hazoret's Champion | `fra-251` | automated | Vintage |  |
 | Sandbender Scavengers | `tla-239` | automated | Hobbit |  |
@@ -1049,7 +1049,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Xander's Lounge | `snc-260` | automated | Vintage |  |
 | Yawgmoth's Will | `usg-171` | partial | Vintage | Only the cards in your graveyard as it resolves become playable, and only cards cast or played that way are exiled. |
 | Zagoth Triome | `iko-259` | automated | Vintage |  |
-| Zero, Incorporeal Sensate | `trk-258` | partial | Vintage | The exiled card stays playable by its owner, but the {2} extra cost is paid by hand. |
+| Zero, Incorporeal Sensate | `trk-258` | automated | Vintage |  |
 | Ziatora's Proving Ground | `snc-261` | automated | Vintage |  |
 | Zirda, the Dawnwaker | `iko-233` | partial | Vintage | Companion (starting outside the game) is by hand. |
 | Zuran Orb | `ice-350` | automated | Vintage |  |

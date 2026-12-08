@@ -1,7 +1,8 @@
 // Vintage cube partial cards made fully automated: ward—pay life, cost discounts, channel, Adventures, and more.
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
-import { becomeMonarch, discard, makeTokens } from '../src/engine/effects';
+import { becomeMonarch, discard, draw, makeTokens } from '../src/engine/effects';
+import { chars } from '../src/engine/state';
 import { apply } from '../src/engine/engine';
 import type { Question } from '../src/engine/types';
 import { activate, cast, defaultAnswer, inZone, on, player, settle, tgt } from './cardkit';
@@ -10,6 +11,7 @@ import { act, find, passUntil, scenario } from './helpers';
 const [WITCH, VIRTUE, TOUCH, OTAWARA, GADGETEER, ZIRDA, FOMO, JAILER, LEOVOLD, BLIGHTSTEEL, VAULT, COMET] =
   ['stx-306', 'woe-38', 'neo-40', 'neo-271', 'mkm-57', 'iko-233', 'dsk-136', 'cn2-18', 'cn2-77', 'mbs-99', 'me4-234', 'mb2-79'];
 const [BEAR, BOLT, ORB, SOL_RING] = ['hob-133', 'lea-161', '30a-528', 'lea-269'];
+const [SPELLBINDER, PEACEKEEPER, CHARIOT, SAHEELI, JEWEL, RIDDLER, ROBBER] = ['stx-17', 'dmu-383', 'khm-169', 'war-234', 'c18-54', 'eoe-72', 'eld-138'];
 const [MOUNTAIN, PLAINS, ISLAND, FOREST] = ['basic-mountain', 'basic-plains', 'basic-island', 'basic-forest'];
 const yes = (q: Question) => (q.kind === 'yesno' ? true : defaultAnswer(q));
 const no = (q: Question) => (q.kind === 'yesno' ? false : defaultAnswer(q));
@@ -121,5 +123,81 @@ describe('vintage batch 11', () => {
     expect(paid.turnFlags[`extraLoyalty:${comet}`]).toBe(1);
     s.turnFlags[`extraLoyalty:${comet}`] = 0;
     expect(apply(s, 0, { type: 'activate', source: comet, ability: 0 }).error).toBeDefined();
+  });
+
+  it('Elite Spellbinder: the exiled card stays playable by its owner for {2} more', () => {
+    let s = scenario({ p0: { battlefield: [PLAINS, PLAINS, PLAINS], hand: [SPELLBINDER] }, p1: { battlefield: [MOUNTAIN, MOUNTAIN], hand: [BOLT] } });
+    const exileFirst = (q: Question) => (q.kind === 'objects' && q.options.length ? [q.options[0]] : defaultAnswer(q));
+    s = settle(cast(s, 0, SPELLBINDER), [exileFirst, exileFirst]);
+    const bolt = find(s, 1, 'exile', BOLT);
+    s = act(s, 0, { type: 'pass' });
+    expect(apply(s, 1, { type: 'cast', card: bolt, targets: [[player(0)]] }).error).toBeDefined(); // {R} + {2} with two Mountains: not enough
+    s.players[1].manaPool.C = 1;
+    expect(apply(s, 1, { type: 'cast', card: bolt, targets: [[player(0)]] }).error).toBeUndefined();
+  });
+
+  it("Anointed Peacekeeper: the chosen name costs opponents {2} more, spells and abilities", () => {
+    const s = scenario({ p0: { battlefield: [PEACEKEEPER] }, p1: { battlefield: [MOUNTAIN, MOUNTAIN, ORB], hand: [BOLT] } });
+    s.objects[on(s, 0, PEACEKEEPER)].memory = { chosenName: 'Lightning Bolt' };
+    let t = act(s, 0, { type: 'pass' });
+    expect(apply(t, 1, { type: 'cast', card: t.players[1].hand[0], targets: [[player(0)]] }).error).toBeDefined();
+    s.objects[on(s, 0, PEACEKEEPER)].memory = { chosenName: 'Chaos Orb' };
+    t = act(s, 0, { type: 'pass' });
+    expect(apply(t, 1, { type: 'cast', card: t.players[1].hand[0], targets: [[player(0)]] }).error).toBeUndefined();
+    expect(apply(t, 1, { type: 'activate', source: on(t, 1, ORB), ability: 0, targets: [[tgt(on(t, 0, PEACEKEEPER))]] }).error).toBeDefined(); // its {1} becomes {3}: two Mountains aren't enough
+  });
+
+  it("Esika's Chariot: crew 4, and attacking copies a token you control", () => {
+    let s = scenario({ p0: { battlefield: [CHARIOT, BEAR] } });
+    const chariot = on(s, 0, CHARIOT);
+    const [cat] = makeTokens(s, 'token-cat', 0, 1);
+    s = settle(act(s, 0, { type: 'activate', source: chariot, ability: 0, crew: [on(s, 0, BEAR)] }));
+    expect(chars(s, s.objects[chariot]).types).toContain('Creature');
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = settle(act(s, 0, { type: 'attack', attackers: [chariot] }), [(q: Question) => (q.kind === 'targets' ? [q.options.findIndex((t) => t.kind === 'object' && t.id === cat)] : defaultAnswer(q))]);
+    expect(s.battlefield.filter((id) => s.objects[id].def === 'token-cat')).toHaveLength(2);
+  });
+
+  it("Saheeli's −2: an artifact becomes a copy of another permanent until end of turn, still an artifact", () => {
+    let s = scenario({ p0: { battlefield: [SAHEELI, SOL_RING, BEAR] } });
+    s.objects[on(s, 0, SAHEELI)].counters.loyalty = 5;
+    const ring = on(s, 0, SOL_RING);
+    s = settle(activate(s, 0, SAHEELI, 0, { targets: [[tgt(ring)], [tgt(on(s, 0, BEAR))]] }));
+    expect(s.objects[ring].def).toBe(BEAR);
+    expect(chars(s, s.objects[ring]).types).toEqual(expect.arrayContaining(['Creature', 'Artifact']));
+    s = passUntil(s, (x) => x.active === 1, 60, true);
+    expect(s.objects[ring].def).toBe(SOL_RING);
+  });
+
+  it('Coveted Jewel: unblocked attackers give their player three cards and the Jewel', () => {
+    let s = scenario({ p0: { battlefield: [BEAR], library: [BOLT, BOLT, BOLT] }, p1: { battlefield: [JEWEL] } });
+    const jewel = on(s, 1, JEWEL);
+    s.objects[jewel].tapped = true;
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = act(s, 0, { type: 'attack', attackers: [on(s, 0, BEAR)] });
+    s = passUntil(s, (x) => x.step === 'combatDamage' || x.objects[jewel].controller === 0, 30);
+    s = settle(s);
+    expect(s.objects[jewel].controller).toBe(0);
+    expect(s.objects[jewel].tapped).toBe(false);
+    expect(s.players[0].hand).toHaveLength(3);
+  });
+
+  it('Quantum Riddler: with one or fewer cards in hand, draws one more', () => {
+    const s = scenario({ p0: { battlefield: [RIDDLER], hand: [BOLT], library: [BEAR, BEAR, BEAR, BEAR] } });
+    draw(s, 0, 1);
+    expect(s.players[0].hand).toHaveLength(3);
+    draw(s, 0, 1); // three in hand now: no extra
+    expect(s.players[0].hand).toHaveLength(4);
+  });
+
+  it('Robber of the Rich: the exiled card stays castable on later turns you attack with a Rogue', () => {
+    let s = scenario({ p0: { battlefield: [ROBBER, MOUNTAIN] }, p1: { hand: [BOLT, BOLT, BOLT], library: [BOLT, BEAR] } });
+    const robber = on(s, 0, ROBBER);
+    s = passUntil(s, (x) => x.pending?.kind === 'attackers', 20);
+    s = settle(act(s, 0, { type: 'attack', attackers: [robber] }));
+    const exiled = s.players[1].exile[0];
+    expect(s.mayPlay.find((m) => m.id === exiled)?.rogueTurnsOnly).toBe(true);
+    s = passUntil(s, (x) => x.active === 0 && x.turn > 3 && x.step === 'main1', 200, true);
+    expect(apply(s, 0, { type: 'cast', card: exiled, targets: [[player(1)]] }).error).toBeDefined(); // no Rogue attack yet this turn
   });
 });

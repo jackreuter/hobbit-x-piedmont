@@ -1,8 +1,6 @@
 // Vintage cube artifacts and enchantments (first batch): Power, Moxen, rocks, bombs, equipment and engines.
 import type { ActivatedDef, CardDef, StaticDef } from '../../engine/def';
-import {
-  addCounters, atNextEndStep, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, makeTokens, sacrifice, T, untap,
-} from '../../engine/effects';
+import { addCounters, atNextEndStep, changeController, copyPermanent, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, makeTokens, sacrifice, T, untap } from '../../engine/effects';
 import { defColors, getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, snapshot } from '../../engine/state';
@@ -82,7 +80,23 @@ export const ARTIFACTS: CardDef[] = [
     activated: [{ text: 'Discard your hand, Sacrifice this artifact: Add three mana of any one color.', cost: { sacrificeSelf: true }, mana: { produce: 'any', amount: 3, after: (s, _self, p) => { for (const id of [...s.players[p].hand]) discard(s, id); } } }],
   }),
   talisman('mh1-231', ['U', 'R']), talisman('mrd-253', ['U', 'B']), talisman('mrd-256', ['W', 'U']),
-  vintageCard('c18-54', { triggers: [etb('When this artifact enters, draw three cards.', (c) => draw(c.s, c.controller, 3))], partial: 'When an opponent\'s unblocked attackers hit you, they draw three and gain control of it: do that by hand.' }), // Coveted Jewel
+  vintageCard('c18-54', { // Coveted Jewel ("{T}: Add three mana of any one color." is parsed from its text)
+    triggers: [
+      etb('When this artifact enters, draw three cards.', (c) => draw(c.s, c.controller, 3)),
+      { text: 'Whenever one or more creatures an opponent controls attack you and aren\'t blocked, that player draws three cards and gains control of this artifact. Untap it.',
+        on: (s, e, self) => e.kind === 'step' && e.step === 'declareBlockers' && e.active !== self.controller && !!s.combat
+          && s.combat.attackers.some((a) => !s.combat!.blocked.includes(a) && s.combat!.at?.[a] === undefined && s.objects[a]?.controller === e.active),
+        resolve: (c) => {
+          const e = c.event;
+          if (e?.kind !== 'step') return;
+          draw(c.s, e.active, 3);
+          if (!exists(c.s, c.sourceId, 'battlefield')) return;
+          changeController(c.s, c.sourceId, e.active);
+          untap(c.s, c.sourceId);
+          log(c.s, `${c.s.players[e.active].name} gains control of Coveted Jewel`);
+        } },
+    ],
+  }),
   vintageCard('mh1-220', { // Arcum's Astrolabe
     triggers: [etb('When this artifact enters, draw a card.', (c) => draw(c.s, c.controller))],
     activated: [{ text: '{1}, {T}: Add one mana of any color.', cost: { mana: '{1}', tap: true }, mana: { produce: 'any' } }],
@@ -205,8 +219,14 @@ export const ARTIFACTS: CardDef[] = [
     ],
   }),
   vintageCard('khm-169', { // Esika's Chariot
-    partial: 'Crew 4 and the attack trigger (copy a token) are by hand.',
-    triggers: [etb("When Esika's Chariot enters, create two 2/2 green Cat creature tokens.", (c) => void makeTokens(c.s, 'token-cat', c.controller, 2))],
+    activated: [{ text: 'Crew 4', cost: { tapPower: 4 }, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'types', objs: [c.sourceId], addTypes: ['Creature'], until: 'eot', timestamp: c.s.timestamp++ }); } }],
+    triggers: [
+      etb("When Esika's Chariot enters, create two 2/2 green Cat creature tokens.", (c) => void makeTokens(c.s, 'token-cat', c.controller, 2)),
+      { text: "Whenever Esika's Chariot attacks, create a token that's a copy of target token you control.",
+        on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id,
+        targets: [T.where('Target token you control', (_s, o, p) => o.token && o.controller === p)],
+        resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) copyPermanent(c.s, obj(c.s, id), c.controller); } },
+    ],
   }),
   // ---- equipment
   vintageCard('mrd-199', { // Lightning Greaves

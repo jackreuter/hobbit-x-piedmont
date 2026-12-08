@@ -268,6 +268,8 @@ export interface CardDef {
   shufflesInsteadOfGraveyard?: boolean;
   /** "If you would begin your turn while this is tapped, you may skip that turn instead. If you do, untap it." (Time Vault) */
   skipTurnToUntap?: boolean;
+  /** As a permanent: while its controller has one or fewer cards in hand, each draw instruction draws one more (Quantum Riddler). */
+  drawsPlusOne?: boolean;
   /** As a permanent: an opponent's draws (except the first in their draw step) become Treasures for you (Hullbreacher). */
   stealsOpponentDraws?: boolean;
   /** As a permanent: cards that would go to an opponent's graveyard are exiled with a void counter instead (Dauthi Voidwalker). */

@@ -28,7 +28,7 @@ const spellbind = (text: string): TriggerDef => etb(text, (c) => {
   const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may exile a nonland card', options, min: 0, max: Math.min(1, options.length), reveal: [...hand] });
   if (pick === undefined) return;
   const n = moveObject(c.s, pick, 'exile');
-  if (n !== null) c.s.mayPlay.push({ id: n, player: p, untilTurn: FOREVER });
+  if (n !== null) c.s.mayPlay.push({ id: n, player: p, untilTurn: FOREVER, extraCost: 2 }); // "A spell cast this way costs {2} more to cast."
 }, { targets: [T.opponent()] });
 /** "Whenever you or a permanent you control becomes the target of a spell or ability an opponent controls" (permanents only). */
 const targetedByOpponent = (s: Parameters<TriggerDef['on']>[0], e: Parameters<TriggerDef['on']>[1], self: { controller: PlayerId }, pred: (id: ObjId) => boolean) =>
@@ -103,12 +103,10 @@ export const BATCH3: CardDef[] = [
     activated: [{ text: '{W}, {T}, Remove a story counter from this artifact: Draw a card.', cost: { mana: '{W}', tap: true, removeCounter: { counter: 'story', count: 1 } }, resolve: (c) => draw(c.s, c.controller, 1) }],
   }),
   vintageCard('stx-17', { // Elite Spellbinder
-    partial: 'The exiled card stays playable by its owner, but the {2} extra cost is paid by hand.',
-    triggers: [spellbind("When this creature enters, look at target opponent's hand. You may exile a nonland card from it. Its owner may play it for as long as it remains exiled.")],
+    triggers: [spellbind("When this creature enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.")],
   }),
   vintageCard('trk-258', { // Zero, Incorporeal Sensate
-    partial: 'The exiled card stays playable by its owner, but the {2} extra cost is paid by hand.',
-    triggers: [spellbind("When Zero enters, look at target opponent's hand. You may exile a nonland card from it. Its owner may play it for as long as it remains exiled.")],
+    triggers: [spellbind("When Zero enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.")],
   }),
   vintageCard('lcc-86', { // Broadside Bombardiers
     activated: [{ text: "Boast — Sacrifice another creature or artifact: This creature deals damage equal to 2 plus the sacrificed permanent's mana value to any target. (Activate only if this creature attacked this turn and only once each turn.)",

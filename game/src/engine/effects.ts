@@ -10,6 +10,8 @@ import {
 import type { Duration, GameObject, GameState, Keyword, ManaType, ObjId, PlayerId, Snapshot, Special, Target } from './types';
 
 export function draw(s: GameState, p: PlayerId, n = 1): void {
+  // Quantum Riddler: "As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead."
+  if (n > 0 && s.players[p].hand.length <= 1) n += s.battlefield.filter((id) => { const x = s.objects[id]; return x.controller === p && getDef(x.def).drawsPlusOne && !lostAbilities(s, x); }).length;
   for (let i = 0; i < n; i++) {
     // Bard, King of Dale: every draw except the first in your draw step becomes two.
     const firstInDrawStep = s.step === 'draw' && s.active === p && !s.turnFlags[`drawStep:${p}`];

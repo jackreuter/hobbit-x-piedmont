@@ -754,6 +754,8 @@ function beginStep(s: GameState): void {
     }
     case 'declareBlockers': {
       const options = possibleBlockers(s);
+      // The step's event comes once blocks are known (here when nobody can block; else after they're declared).
+      if (!options.length) emit(s, { kind: 'step', step: 'declareBlockers', active: a });
       givePriority(s);
       if (options.length) s.pending = { kind: 'blockers', player: opponent(a), options };
       return;
@@ -916,7 +918,7 @@ function playableZone(s: GameState, p: PlayerId, o: GameObject): boolean {
   if (o.zone === 'library') return libraryTopPermit(s, p, o) !== undefined;
   if (o.zone === 'graveyard' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn)) return true;
   if (o.zone === 'graveyard') return o.owner === p && (graveyardCost(s, o) !== undefined || graveyardPermit(s, p, o) !== undefined || retraceOf(s, p, o));
-  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn
+  return o.zone === 'exile' && s.mayPlay.some((m) => m.id === o.id && m.player === p && m.untilTurn >= s.turn && (m.fromTurn ?? 0) <= s.turn && (!m.rogueTurnsOnly || attackedWithRogue(s, p))
     && (m.whileControls === undefined || (s.objects[m.whileControls]?.zone === 'battlefield' && s.objects[m.whileControls].controller === p)));
 }
 
@@ -1588,6 +1590,11 @@ function extraManaOnTap(s: GameState, tapped: GameObject, p: PlayerId): void {
   }
 }
 
+/** Did p attack with a Rogue this turn? (Robber of the Rich) */
+function attackedWithRogue(s: GameState, p: PlayerId): boolean {
+  return s.turnLog.some((e) => e.kind === 'attacks' && e.controller === p && !!s.objects[e.attacker] && chars(s, s.objects[e.attacker]).subtypes.includes('Rogue'));
+}
+
 /** Retrace's additional cost: discard a land card. */
 export const RETRACE_DISCARD: SacrificeSpec = { count: 1, zone: 'hand', prompt: 'Retrace: discard a land card', filter: (_s, o) => getDef(o.def).types.includes('Land') };
 
@@ -1637,6 +1644,8 @@ function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { ty
   if (a.x) cost.generic += a.x * xCount(base);
   if (a.kicked && d.kicker) for (let i = 0; i < a.kicked; i++) cost = addCosts(cost, parseCost(d.kicker.cost));
   cost.generic = Math.max(0, cost.generic - spellReduction(s, p, d, targets, o?.zone ?? 'hand'));
+  const permitCost = o && o.zone === 'exile' ? s.mayPlay.find((m) => m.id === o.id && m.player === p)?.extraCost : undefined;
+  if (permitCost) cost.generic += permitCost; // Elite Spellbinder
   // Delve: each card exiled from your graveyard pays {1} (as many as help; the oldest cards go first).
   if (d.delve && !noDelve) cost.generic -= Math.min(cost.generic, s.players[p].graveyard.filter((id) => id !== a.card).length);
   return cost;
@@ -1672,7 +1681,9 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
     const x = s.objects[id], f = getDef(x.def).abilityDiscount;
     if (!f || lostAbilities(s, x)) continue;
     const total = cost.generic + Object.values(cost.colored).reduce((a, b) => a + b, 0) + (cost.hybrid?.length ?? 0);
-    cost.generic -= Math.max(0, Math.min(f(s, x, self, ab), cost.generic, total - 1)); // not below one mana
+    const v = f(s, x, self, ab);
+    if (v < 0) cost.generic -= v; // a tax (Anointed Peacekeeper)
+    else cost.generic -= Math.max(0, Math.min(v, cost.generic, total - 1)); // a discount: not below one mana
   }
   if (ab.isEquip) {
     const t = targets[0]?.[0];
@@ -1965,6 +1976,7 @@ function declareBlockers(s: GameState, blocks: { blocker: ObjId; attacker: ObjId
   c.blocked = [...new Set(blocks.map((b) => b.attacker))];
   for (const b of blocks) log(s, `${nameOf(s, b.blocker)} blocks ${nameOf(s, b.attacker)}`);
   for (const atk of c.blocked) emit(s, { kind: 'blocked', attacker: atk, blockers: blocks.filter((b) => b.attacker === atk).map((b) => b.blocker) });
+  emit(s, { kind: 'step', step: 'declareBlockers', active: s.active });
   return;
 }
 

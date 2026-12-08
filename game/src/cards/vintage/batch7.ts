@@ -140,15 +140,15 @@ export const BATCH7: CardDef[] = [
       resolve: (c) => { const id = firstObj(c); if (id !== undefined && id !== c.sourceId && exists(c.s, id, 'battlefield')) c.s.effects.push({ id: c.s.nextId++, kind: 'basept', objs: [id], power: 3, toughness: 3, until: 'eot', timestamp: c.s.timestamp++ }); } }],
   }),
   vintageCard('eld-138', { // Robber of the Rich
-    partial: 'The exiled cards stay castable only during the turn they were exiled (not every turn you attack with a Rogue).',
-    triggers: [{ text: 'Whenever this creature attacks, if defending player has more cards in hand than you, exile the top card of their library. You may cast it this turn, spending mana as though it were mana of any color.',
+    triggers: [{ text: 'Whenever this creature attacks, if defending player has more cards in hand than you, exile the top card of their library. During any turn you attacked with a Rogue, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.',
       on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && s.players[opponent(self.controller)].hand.length > s.players[self.controller].hand.length,
       resolve: (c) => {
         const top = c.s.players[opponent(c.controller)].library[0];
         if (top === undefined) return;
         const land = hasType(c.s.objects[top], 'Land');
         const n = moveObject(c.s, top, 'exile');
-        if (n !== null && !land) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: c.s.turn, anyType: true });
+        // "During any turn you attacked with a Rogue, you may cast that card" (lands can't be cast).
+        if (n !== null && !land) c.s.mayPlay.push({ id: n, player: c.controller, untilTurn: 1e9, anyType: true, rogueTurnsOnly: true });
       } }],
   }),
   vintageCard('mh3-85', { // Crabomination

@@ -279,7 +279,8 @@ export const BATCH8: CardDef[] = [
       } }],
   }),
   vintageCard('dmu-383', { // Anointed Peacekeeper
-    partial: 'The {2} tax on the chosen name is by hand (the name is in the log).',
+    spellCostReduction: (_s, self, caster, spell) => (caster !== self.controller && self.memory?.chosenName === spell.name ? -2 : 0),
+    abilityDiscount: (s, self, source, ab) => (!ab.mana && self.memory?.chosenName !== undefined && chars(s, source).name === self.memory.chosenName ? -2 : 0),
     asEnters: (c) => {
       const p = opponent(c.controller);
       const hand = [...c.s.players[p].hand];
