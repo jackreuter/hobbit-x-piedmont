@@ -155,9 +155,10 @@ order, with no sideboarding at all. 2–2 → each secretly picks a deck for a o
 Draft → **Winston** (`#winston`): 2–4 players (default 2; bots fill open seats) share a pool (default 100
 cards, 30–540, set by the host). Three face-down piles of one card; on your turn you turn over pile 1: take it
 (a new card from the deck replaces it) or pass (it grows by one card from the deck) and look at the next. Passing
-pile 3 draws the top card of the deck blind. Empty piles are skipped once the deck runs out; with the deck empty
+pile 3 draws the top card of the deck blind (it shows face up on the deck for a moment, then joins your picks). Empty piles are skipped once the deck runs out; with the deck empty
 you must take the last pile you have left. Picks are arranged like a booster draft's and saved as decks to build
-when every card is taken; players then face each other from the lobby.
+when every card is taken; players then face each other from the lobby. The builder offers a drafted deck
+(booster or Winston) only its own cards: no "Whole cube" tab.
 
 - Rules: `src/winston.ts` (pure; bots take a pile when its rated cards are worth enough, `winstonBotTakes`).
   `winstonView` shows the pile you're looking at only on your turn, and the cards you've seen that are still

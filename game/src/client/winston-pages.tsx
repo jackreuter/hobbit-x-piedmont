@@ -1,7 +1,7 @@
 // A seat at a Winston draft (src/winston.ts): the face-down deck, three piles, and your turn's choice.
 // The draft table page (draft-pages.tsx) supplies the header pieces and your arranged picks below.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DraftTableMsg } from '../draft';
 import type { WinstonEvent, WinstonView } from '../winston';
 import { getDef } from '../engine/registry';
@@ -33,7 +33,14 @@ function Stack({ n, max = 7 }: { n: number; max?: number }) {
   );
 }
 
-export function WinstonBoard({ conn, t, w, picks }: { conn: DraftConnection; t: DraftTableMsg; w: WinstonView; picks: ComponentChildren }) {
+/** How long a card drawn blind from the deck shows face up on the deck before it joins your picks. */
+const DRAW_SHOW_MS = 900;
+
+export function WinstonBoard({ conn, t, w, picks }: {
+  conn: DraftConnection; t: DraftTableMsg; w: WinstonView;
+  /** Your arranged picks, given the cards to show (a card being drawn joins them after its reveal). */
+  picks: (shown: string[]) => ComponentChildren;
+}) {
   const [hover, setHover] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [sent, setSent] = useState(false);
@@ -42,6 +49,18 @@ export function WinstonBoard({ conn, t, w, picks }: { conn: DraftConnection; t: 
   const lookKey = `${w.turn}:${w.at}:${w.piles.join(',')}:${w.log.length}:${w.deck}`;
   useEffect(() => { setRevealed(false); setSent(false); }, [lookKey]);
   useEffect(() => { if (conn.error) setSent(false); }, [conn.error]);
+  // A card you drew blind from the deck turns over on top of it for a moment.
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const seenPicks = useRef(w.picks.length);
+  useEffect(() => {
+    const before = seenPicks.current;
+    seenPicks.current = w.picks.length;
+    const e = w.log.find((x) => x.seat === t.you); // your latest turn (a bot may have moved since)
+    if (w.picks.length !== before + 1 || !e || e.took !== 'deck') return;
+    setDrawn(w.picks[w.picks.length - 1]);
+    const timer = setTimeout(() => setDrawn(null), DRAW_SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [w.picks.length]);
   const names = t.joined.map((x) => x ?? '');
   const last = w.piles.reduce((at, n, i) => (n > 0 ? i : at), -1);
   const move = (m: 'take' | 'pass') => { if (sent) return; setSent(true); conn.send({ t: 'winston', move: m }); };
@@ -79,7 +98,10 @@ export function WinstonBoard({ conn, t, w, picks }: { conn: DraftConnection; t: 
             <>
               <div class="w-table">
                 <div class="w-deck">
-                  <Stack n={w.deck} max={9} />
+                  <div class="w-deck-top">
+                    <Stack n={w.deck} max={9} />
+                    {drawn && <div class="w-drawn" key={drawn}><CardImg k={drawn} onHover={setHover} /></div>}
+                  </div>
                   <span class="w-label">Deck <b>{w.deck}</b></span>
                 </div>
                 {w.piles.map((n, i) => {
@@ -90,14 +112,12 @@ export function WinstonBoard({ conn, t, w, picks }: { conn: DraftConnection; t: 
                       title={now && mine ? 'Look at this pile' : undefined}>
                       <Stack n={n} />
                       <span class="w-label">Pile {i + 1} <b>{n}</b></span>
-                      {w.seen[i].length > 0 && <span class="w-seen small">you've seen {w.seen[i].length}</span>}
                     </button>
                   );
                 })}
               </div>
 
               <div class="w-choice">
-                {mine && !revealed && <p class="w-hint">Click <b>pile {w.at + 1}</b> to look at it.</p>}
                 {mine && revealed && w.looking && (
                   <>
                     <div class="w-reveal">
@@ -136,7 +156,7 @@ export function WinstonBoard({ conn, t, w, picks }: { conn: DraftConnection; t: 
         </aside>
       </div>
 
-      {picks}
+      {picks(drawn ? w.picks.slice(0, -1) : w.picks)}
     </div>
   );
 }

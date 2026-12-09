@@ -31,3 +31,13 @@ button.w-pile.open { box-shadow: 0 0 0 3px #f3d68b; }
 .w-yours { color: var(--red); }
 .w-seen-card { cursor: default; text-decoration: underline dotted; }
 @media (max-width: 760px) { .w-stack { width: 84px; height: calc(118px + var(--n, 1) * 3px); } .w-deck .w-stack { width: 92px; height: calc(129px + var(--n, 1) * 3px); } .w-deck { margin-right: 0; } }
+.w-deck-top { position: relative; }
+/* A card drawn blind turns over on top of the deck, then goes to your picks. */
+.w-drawn { position: absolute; left: 0; right: 0; top: 0; z-index: 2; animation: w-draw .9s ease-in-out both; }
+.w-drawn button.card-img { width: 100%; box-shadow: 0 0 0 3px #f3d68b, 0 8px 18px rgba(0,0,0,.6); }
+@keyframes w-draw {
+  0% { transform: rotateY(90deg); }
+  20% { transform: none; }
+  78% { transform: none; opacity: 1; }
+  100% { transform: translateY(220px) scale(.6); opacity: 0; }
+}

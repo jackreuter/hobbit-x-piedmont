@@ -82,7 +82,8 @@ export function DeckBuilder({ id }: { id: string | null }) {
       setSaved(d);
       setWork({ name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion ?? null, notes: d.notes ?? '', layout: d.layout ?? null });
       setDirty(false);
-      setSource(d.side.length ? 'side' : 'cube');
+      // A drafted deck builds from its draft pool only (main deck + sideboard), never the whole cube.
+      setSource(d.side.length || d.source === 'draft' ? 'side' : 'cube');
     }).catch((e) => setErr((e as Error).message));
   }, [id]);
 
@@ -104,9 +105,9 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const used = useMemo(() => new Set([...(work?.main ?? []), ...(work?.side ?? [])]), [work]);
   const poolKeys = useMemo(() => {
     if (!work) return [];
-    const keys = source === 'side' ? work.side : VINTAGE_KEYS.filter((k) => !used.has(k));
+    const keys = source === 'side' || saved?.source === 'draft' ? work.side : VINTAGE_KEYS.filter((k) => !used.has(k));
     return keys.filter((k) => matches(k, filter));
-  }, [work, source, filter, used]);
+  }, [work, source, filter, used, saved]);
 
   if (err && !work) return <div class="site-page"><SiteNav here="build" /><p class="warn">{err}</p><a href="#decks">Back to decks</a></div>;
   if (!work) return <div class="site-page"><SiteNav here="build" /><p class="muted">Loading…</p></div>;
@@ -186,7 +187,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           <div class="pool-bar">
             <div class="tabs">
               <button class={source === 'side' ? 'on' : ''} onClick={() => setSource('side')}>{fromDraft ? 'Draft pool' : 'Sideboard'} ({work.side.length})</button>
-              <button class={source === 'cube' ? 'on' : ''} onClick={() => setSource('cube')}>Whole cube</button>
+              {!fromDraft && <button class={source === 'cube' ? 'on' : ''} onClick={() => setSource('cube')}>Whole cube</button>}
             </div>
             <input type="search" placeholder="Search name, type, text" value={filter.text} onInput={(e) => setFilter({ ...filter, text: (e.target as HTMLInputElement).value })} />
             <span class="color-filter">
@@ -218,7 +219,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
             {' '}{poolKeys.length} shown.
           </p>
           {poolKeys.length === 0
-            ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
+            ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : fromDraft ? 'Every card you drafted is in the main deck. Click a main-deck card to move it here.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
             : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false}
               onCard={(k, e) => { if (e.detail > 1) return; /* a double-click moves one card, not two */ if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
         </section>

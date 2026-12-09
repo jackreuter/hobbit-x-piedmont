@@ -206,18 +206,17 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   }
 
   if (w) {
-    const arrangedW = arrange(layout, w.picks);
     return (
-      <WinstonBoard conn={conn} t={t} w={w} picks={
+      <WinstonBoard conn={conn} t={t} w={w} picks={(shown) => { const arrangedW = arrange(layout, shown); return (
         <section class="draft-picks felt">
           <div class="pack-head">
-            <h2>Your picks <span class="muted">({w.picks.length - arrangedW.side.length}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''})</span></h2>
+            <h2>Your picks <span class="muted">({shown.length - arrangedW.side.length}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''})</span></h2>
             <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
             <ColumnCount n={arrangedW.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arrangedW, n))} />
           </div>
           <ArrangedColumns layout={arrangedW} onChange={setLayout} onHover={setHover} withSide />
         </section>
-      } />
+      ); }} />
     );
   }
   if (!v) return null;
