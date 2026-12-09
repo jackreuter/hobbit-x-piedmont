@@ -15,6 +15,8 @@ export interface Ctx {
   event?: GameEvent;
   /** castingCost: the mode chosen for the spell being cast (escalate). */
   mode?: number;
+  /** castingCost: the damage split announced while casting (TargetSpec.divide), one amount per target. */
+  divide?: number[];
   /** Ask a player something. Throws internally until the answer is known. */
   ask<T = unknown>(player: PlayerId, q: Question): T;
 }
@@ -26,6 +28,12 @@ export interface TargetSpec {
   max?: number; // default 1
   /** Whether t is an acceptable target for a spell/ability controlled by `controller`. */
   filter: (s: GameState, t: Target, controller: PlayerId, sourceId: ObjId) => boolean;
+  /**
+   * "Damage divided as you choose": the split is announced while casting, one amount (1 or more) per
+   * target, sent as the cast action's `divide`. `total` fixes the sum (Pyrokinesis: 4); without it the
+   * sum is free, up to your life (Fire Covenant's X life). Without a split (bots), the spell asks on resolving.
+   */
+  divide?: { total?: number };
   /** Zone the target lives in (default battlefield for objects). */
   zone?: 'battlefield' | 'graveyard' | 'stack';
   /** With zone 'stack': activated and triggered abilities can be targeted too (their stand-in objects). */

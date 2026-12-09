@@ -711,3 +711,9 @@ button.mana { min-width: 34px; }
 /* What the stack item under the pointer targets. */
 .card.aimed, .stack-card.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8) !important; }
 .player-badge.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8); }
+
+/* A graveyard or exile card targeted by the hovered stack item comes forward in its pile. */
+.fan-item:has(.card.aimed) { position: relative; z-index: 6; transform: translateY(-8px); }
+.preview { position: relative; }
+.preview-pt { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.82); color: #fff; font: 600 14px var(--label); border-radius: 8px; padding: 4px 10px; }
+.preview-pt b { font-size: 18px; margin-left: 4px; }

@@ -4,6 +4,7 @@ import { counterItem, dealDamage, destroy, discard, draw, exile, firstObj, first
 import { defColors, getDef, register } from '../../engine/registry';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { Color, GameState, ObjId, Target } from '../../engine/types';
+import { announcedSplit } from '../../engine/engine';
 import { card, counterTargetSpell, counterUnlessPays, etb, hasType, isCreatureObj, srcSnap, toBottomRandom, TT } from '../lib';
 
 const ofColor = (color: Color) => (d: CardDef) => defColors(d).includes(color);
@@ -18,9 +19,11 @@ const isType = (s: GameState, id: ObjId, ...types: string[]) => chars(s, obj(s, 
 /** Deal `total` damage divided among the chosen targets (at least 1 each); the controller picks the split. */
 export function divideDamage(c: Ctx, total: number, targets: Target[]): void {
   if (!targets.length) return;
-  const split = targets.length === 1 ? [total] : c.ask<number[]>(c.controller, {
+  // Split while casting (rule 601.2d): a target that has become illegal just doesn't get its share.
+  const announced = announcedSplit(c.item, targets);
+  const split = announced ?? (targets.length === 1 ? [total] : c.ask<number[]>(c.controller, {
     kind: 'divide', prompt: `Divide ${total} damage`, source: c.sourceId, options: targets, lethal: targets.map(() => 0), total, minimum: 1,
-  });
+  }));
   targets.forEach((t, i) => { if (split[i] > 0) dealDamage(c.s, srcSnap(c), t, split[i]); });
 }
 
@@ -67,7 +70,7 @@ export const PITCH: CardDef[] = [
   card('plst-ddl-32', { // Pyrokinesis
     altCosts: [{ name: 'Pyrokinesis', cost: '', condition: () => true, exileFromHand: pitch('R') }],
     spell: {
-      targets: [{ ...T.creature('Any number of target creatures (4 damage divided)'), min: 1, max: 4 }],
+      targets: [{ ...T.creature('Any number of target creatures (4 damage divided)'), min: 1, max: 4, divide: { total: 4 } }],
       resolve: (c) => divideDamage(c, 4, c.targets[0] ?? []),
     },
   }),

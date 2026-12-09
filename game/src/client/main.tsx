@@ -14,12 +14,12 @@ import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef, hasDef } from '../engine/registry';
 import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
-import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
+import { leftToPay, costText, canCommitMana, totalCost, poolPaysExactly, MANA_TYPES, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf, manaColorsOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
-  buildCandidates, buildNeed, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
+  buildCandidates, buildNeed, castPT, divideStatus, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
@@ -862,6 +862,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) showError(err); else setPaused(false);
   };
+  // Mana already floating that covers the rest of the cost, in only one sensible way (colorless first for
+  // generic), is spent without clicking the symbols; with a real choice, the player clicks.
+  const freeKey = MANA_TYPES.map((k) => freePool[k]).join(',');
+  const leftKey = payLeft ? costText(payLeft) : '';
+  useEffect(() => {
+    if (!paying || !payLeft || totalCost(payLeft) === 0) return;
+    const auto = poolPaysExactly(payLeft, freePool);
+    if (!auto) return;
+    setCommitted(Object.fromEntries(MANA_TYPES.map((k) => [k, used[k] + auto[k]])) as Record<ManaType, number>);
+  }, [paying, freeKey, leftKey]);
   // Once the tapped mana covers the cost, cast it: no separate Confirm click.
   useEffect(() => { if (paying && payReady) confirmPay(); }, [paying, payReady]);
   // A trigger (or a redirect) that needs one target and has only one legal choice ("target opponent"): take it.
@@ -891,7 +901,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (need === 'sacrifice' && t.kind === 'object') {
       const sac = build.sacrifice.includes(t.id) ? build.sacrifice.filter((x) => x !== t.id) : [...build.sacrifice, t.id];
       const crewSum = build.crew !== undefined ? sac.reduce((n, id) => n + crewPower(s, s.objects[id]), 0) : undefined;
-      advanceBuild({ ...build, sacrifice: sac, ...(crewSum !== undefined ? { crewSum } : {}) });
+      let next: Build = { ...build, sacrifice: sac, ...(crewSum !== undefined ? { crewSum } : {}) };
+      // Squandered Resources: the land is chosen first; then only the mana it could make is offered
+      // (none to pick when it makes one kind).
+      if (build.colorsFromSacrifice && build.action.type === 'activate' && sac.length >= (build.sac?.count ?? 1)) {
+        const ab = activatedOf(s, s.objects[build.sourceId])[build.action.ability]?.ab;
+        const cs = ab ? manaColorsOf(s, ab, s.objects[build.sourceId], sac) : [];
+        next = cs.length === 1 ? { ...next, colors: undefined, action: { ...next.action, color: cs[0] } as Build['action'] } : cs.length ? { ...next, colors: cs } : next;
+      }
+      advanceBuild(next);
       return true;
     }
     if (need === 'targets') {
@@ -901,6 +919,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const list = has ? cur.filter((x) => key(x) !== key(t)) : [...cur, t];
       const targets = build.targets.map((l, i) => (i === build.step ? list : l));
       const max = spec.max ?? 1;
+      // Divided damage: each chosen target gets a 0 to set with its arrows; Done moves on.
+      if (spec.divide) {
+        const divide = { ...build.divide };
+        if (has) delete divide[key(t)]; else if (list.length <= max) divide[key(t)] = 0;
+        if (!has && list.length > max) { setError(`At most ${max} targets.`); return true; }
+        setUi({ ...ui, build: { ...build, targets, divide } });
+        return true;
+      }
       if (list.length >= max) advanceBuild({ ...build, targets, step: build.step + 1 });
       else setUi({ ...ui, build: { ...build, targets } });
       return true;
@@ -941,14 +967,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       }
     }
     if (pend?.kind === 'question' && pend.question.kind === 'objects' && pend.question.options.includes(id)) {
-      // Choosing one card: clicking another switches to it.
-      if (pend.question.max === 1) setUi({ ...ui, picked: ui.picked.includes(id) ? [] : [id] });
-      else togglePick(id);
+      pickOne(id);
       return;
     }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
       const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === id);
-      if (i >= 0) { togglePick(i); return; }
+      if (i >= 0) { pickOne(i); return; }
     }
     // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
     const clicked = s.objects[id];
@@ -977,12 +1001,22 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const picked = ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : [...ui.picked, v];
     setUi({ ...ui, picked });
   };
+  /** A pick for the question being asked: when only one thing can be chosen, the click is the answer (no Confirm). */
+  const pickOne = (v: unknown) => {
+    const q = pend?.kind === 'question' ? pend.question : null;
+    if (pend?.kind === 'question' && q && (q.kind === 'targets' || q.kind === 'objects') && q.max === 1 && canAct(pend.player)) {
+      setUi({ ...ui, picked: [] });
+      act(pend.player, { type: 'answer', value: [v] });
+      return;
+    }
+    togglePick(v);
+  };
 
   const clickPlayer = (p: PlayerId) => {
     if (build) { if (!clickTarget({ kind: 'player', id: p })) notATarget({ player: p }); return; }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
       const i = pend.question.options.findIndex((t) => t.kind === 'player' && t.id === p);
-      if (i >= 0) togglePick(i);
+      if (i >= 0) pickOne(i);
     }
   };
 
@@ -1134,7 +1168,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
             if (build && it.kind === 'spell') { notATarget(tid); return; }
             if (pend?.kind === 'question' && pend.question.kind === 'targets') {
               const i = pend.question.options.findIndex((t) => t.kind === 'object' && t.id === tid);
-              if (i >= 0) { togglePick(i); return; }
+              if (i >= 0) { pickOne(i); return; }
             }
           }
           setUi({ ...ui, stackMenu: { id, x: e.clientX, y: e.clientY } });
@@ -1168,7 +1202,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       </div>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <div class="game-scroll-frame scroll-frame"><aside class="side scroll-paper">
-        <Preview def={hover} />
+        <Preview def={hover} pt={objHover !== null && s.objects[objHover]?.def === hover ? castPT(s, objHover) : null} />
         <div class="controls">
           <div class="row tight">
             {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}
@@ -1342,12 +1376,13 @@ function MiniCard({ s, def }: { s: GameState; def: string }) {
 }
 
 /** Large image of the last card you hovered. */
-function Preview({ def }: { def: string | null }) {
+function Preview({ def, pt }: { def: string | null; /** A Lhurgoyf in hand or a graveyard: its size if cast now. */ pt?: { power: number; toughness: number } | null }) {
   if (!def) return <div class="preview empty"><div class="preview-placeholder"><span>Hover a card to see it here</span></div></div>;
   const d = getDef(def);
   return (
     <div class="preview">
       {d.image ? <img src={d.image} alt={d.name} /> : <div class="preview-text"><b>{d.name}</b><p><SymText text={d.text ?? ''} /></p></div>}
+      {pt && <div class="preview-pt" title="Its power and toughness if you cast it now">If cast: <b>{pt.power}/{pt.toughness}</b></div>}
       {(d.partial || d.manual) && <div class="warn small">⚠ <SymText text={d.partial ?? MANUAL_NOTE} /></div>}
     </div>
   );
@@ -1471,7 +1506,8 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
   const viewing = open && portrait && ids.length > 0;
   // Normally just the latest few; when you're choosing a card here (a target, a card to exile...),
   // fan out the whole pile so every candidate can be clicked.
-  const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id));
+  // A hovered spell or ability that targets a card here fans the pile out too, so the target shows.
+  const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id) || cardProps.aimed?.has(id));
   const shown = choosing ? ids : ids.slice(-FAN_MAX);
   const older = ids.length - shown.length;
   return (
@@ -1479,9 +1515,9 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
       onClick={portrait && ids.length ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}>
       <div class="fan" style={older ? stackStyle(older, ['#3a3836', '#1c1b1a']) : undefined}>
         {shown.length ? shown.map((id) => (
-          <div key={id} class="fan-item" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}
+          <div key={id} class="fan-item" onMouseEnter={() => { cardProps.onHover?.(s.objects[id].def); cardProps.onHoverObj?.(id); }} onMouseLeave={() => cardProps.onHoverObj?.(null)}
             onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
+            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''} ${cardProps.aimed?.has(id) ? 'aimed' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
@@ -1813,6 +1849,45 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
   );
 }
 
+/**
+ * While casting a "damage divided as you choose" spell: a 0 with − and + on each chosen target, and the
+ * running total (Fire Covenant: the life you'll pay; Pyrokinesis: how much of its 4 is left).
+ */
+function DivideTickers({ s, build, life, onChange }: { s: GameState; build: Build; life: number; onChange: (b: Build) => void }) {
+  const st = divideStatus(build, life)!;
+  const list = build.targets[build.step];
+  const [hosts, setHosts] = useState<(HTMLElement | null)[]>([]);
+  const listKey = list.map(key).join(',');
+  useEffect(() => {
+    const find = () => setHosts(list.map((t) => document.querySelector<HTMLElement>(t.kind === 'object' ? `.tablewrap [data-id="${t.id}"]` : `.player-badge[data-player="${t.id}"]`)));
+    find();
+    const id = setInterval(find, 500);
+    return () => clearInterval(id);
+  }, [listKey]);
+  const bump = (i: number, d: number) => {
+    const k = key(list[i]);
+    const next = Math.max(0, (build.divide?.[k] ?? 0) + d);
+    if (d > 0 && st.sum >= st.max) return;
+    onChange({ ...build, divide: { ...build.divide, [k]: next } });
+  };
+  return (
+    <div class="divide-status">
+      {st.total !== null
+        ? <b>{st.sum} of {st.total} damage assigned{st.sum < st.total ? `: ${st.total - st.sum} left` : ''}</b>
+        : <b>X = {st.sum}: you'll pay {st.sum} life</b>}
+      <span class="muted small"> Click targets, then set each one's damage with − and +. Targets left at 0 aren't targeted.</span>
+      {list.map((t, i) => hosts[i] && createPortal(
+        <div class={`dmg-ticker ${t.kind === 'player' ? 'on-player' : ''}`} key={key(t)} onClick={(e) => e.stopPropagation()}>
+          <button onClick={() => bump(i, -1)} disabled={st.amounts[i] === 0} aria-label="Less damage">−</button>
+          <b>{st.amounts[i]}</b>
+          <button onClick={() => bump(i, 1)} disabled={st.sum >= st.max} aria-label="More damage">+</button>
+        </div>,
+        hosts[i]!,
+      ))}
+    </div>
+  );
+}
+
 function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Question, { kind: 'divide' }>; name: string; onAnswer: (v: unknown) => void }) {
   // Start from lethal damage to each blocker in order, the rest on the last one.
   const start = (): number[] => {
@@ -2021,13 +2096,14 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
         {need === 'sacrifice' && <div>{build.sac!.prompt}{build.crew !== undefined ? ` (so far ${build.crewSum ?? 0})` : `: click ${build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted ${build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}`}.</div>}
+        {need === 'targets' && spec.divide && <DivideTickers s={s} build={build} life={s.players[viewer].life} onChange={(b) => setUi({ ...ui, build: b })} />}
         {need === 'targets' && (() => {
           const g = targetGuidance(s, viewer, build);
           const extra = [g.count, g.step].filter(Boolean).join(' · ');
           return <div><b>{g.title}</b>{extra && <span class="muted"> ({extra})</span>}<div class="muted">{g.where}</div></div>;
         })()}
         <div class="row">
-          {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (
+          {need === 'targets' && build.targets[build.step].length >= (spec.min ?? 1) && (divideStatus(build, s.players[viewer].life)?.ok ?? true) && (
             <button class="primary" onClick={() => {
               let b = { ...build, step: build.step + 1 };
               while (buildNeed(b) === 'targets' && skippableStep(s, viewer, b)) b = { ...b, step: b.step + 1 };
@@ -2115,7 +2191,11 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const answer = (v: unknown) => act(player, { type: 'answer', value: v });
   // Picking a card when only one can be chosen swaps the choice to it.
   const single = q.kind === 'objects' && q.max === 1;
-  const toggle = (v: unknown) => setUi({ ...ui, picked: ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : single ? [v] : [...ui.picked, v] });
+  const toggle = (v: unknown) => {
+    // Choosing exactly one thing: the click is the answer (no Confirm).
+    if ((q.kind === 'objects' || q.kind === 'targets') && q.max === 1) { setUi({ ...ui, picked: [] }); answer([v]); return; }
+    setUi({ ...ui, picked: ui.picked.includes(v) ? ui.picked.filter((x) => x !== v) : single ? [v] : [...ui.picked, v] });
+  };
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':

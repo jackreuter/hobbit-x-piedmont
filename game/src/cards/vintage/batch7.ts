@@ -2,6 +2,7 @@
 import { activatedOf, manaColorsOf } from '../../engine/abilities';
 import type { CardDef, Ctx, ModeDef } from '../../engine/def';
 import { addCounters, addMana, atNextEndStep, attach, dealDamage, discard, draw, firstObj, gainLife, loseLife, makeTokens, pump, sacrifice, T } from '../../engine/effects';
+import { announcedSplit } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
@@ -92,17 +93,20 @@ export const BATCH7: CardDef[] = [
   vintageCard('ice-289', { // Fire Covenant
     castingCost: (c) => {
       const max = c.s.players[c.controller].life;
-      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Fire Covenant: pay X life', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
+      // X is the damage divided among the targets while casting; without a split (bots), it's asked.
+      const x = c.divide ? Math.min(max, c.divide.reduce((n, d) => n + d, 0))
+        : c.ask<number>(c.controller, { kind: 'option', prompt: 'Fire Covenant: pay X life', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
       loseLife(c.s, c.controller, x);
       log(c.s, `${c.s.players[c.controller].name} pays ${x} life`);
       return { x };
     },
-    spell: { targets: [{ ...T.creature('Any number of target creatures'), min: 0, max: 10 }], resolve: (c) => {
+    spell: { targets: [{ ...T.creature('Any number of target creatures'), min: 0, max: 10, divide: {} }], resolve: (c) => {
       const x = Number(c.item?.extra?.x ?? 0);
       const ids = (c.targets[0] ?? []).flatMap((t) => (t.kind === 'object' && exists(c.s, t.id, 'battlefield') ? [t.id] : []));
       if (!x || !ids.length) return;
-      const split = ids.length === 1 ? [x] : c.ask<number[]>(c.controller, { kind: 'divide', prompt: `Divide ${x} damage among the targets`, source: c.sourceId, options: ids,
-        lethal: ids.map((id) => Math.max(1, chars(c.s, obj(c.s, id)).toughness - obj(c.s, id).damage)), minimum: x >= ids.length ? 1 : 0, total: x } as never);
+      const announced = announcedSplit(c.item, ids.map((id) => ({ kind: 'object', id })));
+      const split = announced ?? (ids.length === 1 ? [x] : c.ask<number[]>(c.controller, { kind: 'divide', prompt: `Divide ${x} damage among the targets`, source: c.sourceId, options: ids,
+        lethal: ids.map((id) => Math.max(1, chars(c.s, obj(c.s, id)).toughness - obj(c.s, id).damage)), minimum: x >= ids.length ? 1 : 0, total: x } as never));
       ids.forEach((id, i) => { if ((split[i] ?? 0) > 0) dealDamage(c.s, srcSnap(c), { kind: 'object', id }, split[i]); });
     } },
   }),

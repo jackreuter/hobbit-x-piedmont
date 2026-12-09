@@ -122,3 +122,38 @@ export function costText(c: ManaCost): string {
   for (const symbol of c.hybrid ?? []) out += `{${symbol.join('/')}}`;
   return out || '{0}';
 }
+
+/**
+ * Mana from `pool` that pays all of `cost`, when there is only one sensible way to pay it: colored
+ * symbols with their color, generic with colorless first, then with whatever is left if only one color is
+ * left or all of it is needed. Returns null when the pool can't cover it all, or when the choice is the
+ * player's (a hybrid symbol either color could pay, generic that could come from different colors, or a
+ * Phyrexian symbol they might pay with life).
+ */
+export function poolPaysExactly(cost: ManaCost, pool: Record<ManaType, number>): Record<ManaType, number> | null {
+  const pay = EMPTY();
+  const left = { ...pool };
+  for (const k of MANA_TYPES) {
+    const need = cost.colored[k];
+    if (!need) continue;
+    if (left[k] < need) return null;
+    left[k] -= need; pay[k] += need;
+  }
+  for (const symbol of cost.hybrid ?? []) {
+    const can = symbol.filter((k) => left[k] > 0);
+    if (can.length !== 1) return null; // none, or the player's choice
+    left[can[0]]--; pay[can[0]]++;
+  }
+  let g = cost.generic;
+  const c = Math.min(g, left.C);
+  left.C -= c; pay.C += c; g -= c;
+  if (g > 0) {
+    const colors = MANA_TYPES.filter((k) => k !== 'C' && left[k] > 0);
+    const have = colors.reduce((n, k) => n + left[k], 0);
+    if (have < g) return null;
+    if (colors.length > 1 && have > g) return null; // which color to spend is the player's choice
+    for (const k of colors) { const take = Math.min(g, left[k]); pay[k] += take; g -= take; }
+  }
+  if (cost.phyrexian?.length) return null; // they may want to pay life instead
+  return pay;
+}

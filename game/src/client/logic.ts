@@ -39,6 +39,24 @@ export interface Build {
   specs: TargetSpec[];
   targets: Target[][];
   step: number;                 // index of the spec being chosen
+  /** The mana it makes depends on what's sacrificed (Squandered Resources): sacrifice first, then the color. */
+  colorsFromSacrifice?: boolean;
+  /** Damage divided among the targets while casting (TargetSpec.divide), by target `key`. */
+  divide?: Record<string, number>;
+}
+
+/**
+ * The split of a "damage divided as you choose" step: each chosen target's amount (0 until set), the
+ * sum, and whether it can be cast like this. Targets left at 0 are dropped when it's cast.
+ */
+export function divideStatus(b: Build, life: number): { amounts: number[]; sum: number; total: number | null; max: number; ok: boolean } | null {
+  const spec = b.specs[b.step];
+  if (!spec?.divide) return null;
+  const amounts = b.targets[b.step].map((t) => b.divide?.[key(t)] ?? 0);
+  const sum = amounts.reduce((n, x) => n + x, 0);
+  const total = spec.divide.total ?? null;
+  const max = total ?? life;
+  return { amounts, sum, total, max, ok: total !== null ? sum === total : sum <= life };
 }
 
 const ALL: ManaType[] = ['W', 'U', 'B', 'R', 'G'];
@@ -131,6 +149,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     const discardSpec = ab.cost.discard ? { count: ab.cost.discard, another: true, prompt: `Discard ${ab.cost.discard === 1 ? 'a card' : `${ab.cost.discard} cards`}`, filter: () => true, zone: 'hand' as const } : undefined;
     const crewSpec = ab.cost.tapPower ? { count: 99, another: true, prompt: `Crew ${ab.cost.tapPower}: tap creatures with total power ${ab.cost.tapPower}`, filter: (st: GameState, x: GameObject) => !x.tapped && chars(st, x).types.includes('Creature') } : undefined;
     const b = newBuild(ab.text, { type: 'activate', source: id, ability: i }, id, ab.targets ?? [], crewSpec ?? discardSpec ?? ab.cost.exile ?? ab.cost.tapOther ?? ab.cost.sacrifice, colors && colors.length > 1 && !ab.mana?.fixed ? colors : undefined);
+    if (ab.mana?.colors && ab.cost.sacrifice) b.colorsFromSacrifice = true;
     if (ab.mana?.pair) b.pair = true;
     if (ab.mana?.combo) b.combo = ab.mana.combo;
     if (discardSpec) b.discardInstead = true;
@@ -169,6 +188,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
 
 /** What the current build step is waiting for. */
 export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
+  if (b.colorsFromSacrifice && b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
   if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
   if (b.pair && b.action.type === 'activate' && !b.action.color2) return 'color';
   if (b.combo && b.action.type === 'activate' && (b.action.colors?.length ?? 0) < b.combo - 1) return 'color';
@@ -243,7 +263,32 @@ export function finishBuild(b: Build): Action {
   if (b.exileInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, exile: b.sacrifice };
   if (b.discardInstead && b.action.type === 'activate') return { ...b.action, targets: b.targets, discard: b.sacrifice };
   if ((b.crew !== undefined || b.tapInstead) && b.action.type === 'activate') return { ...b.action, targets: b.targets, crew: b.sacrifice };
+  // A damage split chosen while casting: targets left at 0 aren't targets at all.
+  const div = b.specs.findIndex((sp) => sp.divide);
+  if (b.action.type === 'cast' && div >= 0 && b.divide) {
+    const chosen = b.targets[div].filter((t) => (b.divide![key(t)] ?? 0) > 0);
+    const targets = b.targets.map((l, i) => (i === div ? chosen : l));
+    return { ...b.action, targets, sacrifice: b.sac ? b.sacrifice : undefined, divide: chosen.map((t) => b.divide![key(t)]) };
+  }
   return { ...b.action, targets: b.targets, sacrifice: b.sac ? b.sacrifice : undefined };
+}
+
+/**
+ * A creature card in a hand or graveyard whose power and toughness come from an ability (the Lhurgoyfs:
+ * "card types in all graveyards"): its size if it were cast now. It counts as gone from where it is.
+ * Null for any other card (its printed numbers are on the card).
+ */
+export function castPT(s: GameState, id: ObjId | null): { power: number; toughness: number } | null {
+  const o = id === null ? undefined : s.objects[id];
+  if (!o || (o.zone !== 'hand' && o.zone !== 'graveyard' && o.zone !== 'exile')) return null;
+  const d = getDef(o.def);
+  if (!d.types.includes('Creature')) return null;
+  const cdas = (d.statics ?? []).filter((x) => x.layer === '7a' && x.affects(s, o, o));
+  if (!cdas.length) return null;
+  const without = { ...s, players: s.players.map((pl) => ({ ...pl, graveyard: pl.graveyard.filter((x) => x !== o.id), hand: pl.hand.filter((x) => x !== o.id) })) } as GameState;
+  const c = { ...chars(s, o) };
+  for (const st of cdas) st.apply(c, without, o, o);
+  return { power: c.power, toughness: c.toughness };
 }
 
 /** Roughly how much mana p could make right now (for offering values of X). */

@@ -35,6 +35,26 @@ describe('vintage batch 7', () => {
     expect(s.players[0].life).toBe(15);
     expect(count(s, 1, BEAR)).toBe(0);
   });
+  it('Fire Covenant: damage divided while casting sets X; nothing is asked', () => {
+    const BIG = 'lea-232';
+    let s = scenario({ p0: { battlefield: [SWAMP, MOUNTAIN, MOUNTAIN], hand: ['ice-289'] }, p1: { battlefield: [BEAR, BEAR] } });
+    const [a, b] = s.battlefield.filter((id) => s.objects[id].def === BEAR);
+    s = settle(cast(s, 0, 'ice-289', { targets: [[tgt(a), tgt(b)]], divide: [5, 2] }), [() => { throw new Error('asked'); }]);
+    expect(s.players[0].life).toBe(13); // X = 7
+    expect(count(s, 1, BEAR)).toBe(1); // 5 kills one 4/5, 2 marks the other
+    expect(s.objects[b].damage).toBe(2);
+    void BIG;
+  });
+  it('a divided split needs at least 1 per target', () => {
+    const s = scenario({ p0: { battlefield: [SWAMP, MOUNTAIN, MOUNTAIN], hand: ['ice-289'] }, p1: { battlefield: [BEAR] } });
+    expect(() => cast(s, 0, 'ice-289', { targets: [[tgt(on(s, 1, BEAR))]], divide: [0] })).toThrow(/at least 1/);
+  });
+  it('Pyrokinesis deals the split announced while casting', () => {
+    let s = scenario({ p0: { battlefield: Array(6).fill(MOUNTAIN), hand: ['plst-ddl-32'] }, p1: { battlefield: [BEAR, BEAR] } });
+    const [a, b] = s.battlefield.filter((id) => s.objects[id].def === BEAR);
+    s = settle(cast(s, 0, 'plst-ddl-32', { targets: [[tgt(a), tgt(b)]], divide: [3, 1] }), [() => { throw new Error('asked'); }]);
+    expect([s.objects[a].damage, s.objects[b].damage]).toEqual([3, 1]);
+  });
   it('Goblin Welder swaps an artifact with one in the graveyard', () => {
     let s = scenario({ p0: { battlefield: ['ulg-80', SOL_RING], graveyard: ['lea-232'] } });
     s.objects[on(s, 0, 'ulg-80')].controlSince = 0;

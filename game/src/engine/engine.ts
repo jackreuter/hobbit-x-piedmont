@@ -31,6 +31,7 @@ export type Action =
     /** The value chosen for X. */ x?: number;
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
     /** How many Phyrexian mana symbols ({U/P}) are paid with 2 life each. */ phyrexian?: number;
+    /** Damage divided among the first target group's targets, announced while casting (TargetSpec.divide). */ divide?: number[];
   }
   | { type: 'turnFaceUp'; card: ObjId; pay?: ManaPay }
   | { type: 'activate'; source: ObjId; ability: number; targets?: Target[][]; color?: ManaType; color2?: ManaType; /** The rest of a `combo` mana ability's colors. */ colors?: ManaType[]; sacrifice?: ObjId[]; pay?: ManaPay; discard?: ObjId[]; exile?: ObjId[]; crew?: ObjId[] }
@@ -1026,7 +1027,7 @@ function pitchOptions(s: GameState, p: PlayerId, source: ObjId, spec: { filter: 
 function castTask(s: GameState, ask: Ask, task: Task): void {
   const { player: p, action } = task.cast!;
   const o = obj(s, action.card), d = getDef(o.def);
-  const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask, mode: action.mode }) ?? {} : {};
+  const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask, mode: action.mode, divide: action.divide }) ?? {} : {};
   const pitch = action.alt ? d.altCosts?.find((x) => x.name === action.alt)?.exileFromHand : undefined;
   if (pitch) {
     const options = pitchOptions(s, p, o.id, pitch);
@@ -1089,6 +1090,16 @@ function useBackFace(s: GameState, id: ObjId, back: boolean | undefined): string
   if (!b) return "that card has no back face to play";
   o.def = b;
   return undefined;
+}
+
+/** Where a stack item's `extra` keeps the damage announced for a target (see the cast action's `divide`). */
+export const divideKey = (t: Target) => `dmg:${t.kind === 'player' ? 'p' : 'o'}${t.id}`;
+
+/** The damage split announced while casting, for these (still legal) targets, if one was announced. */
+export function announcedSplit(item: StackItem | undefined, targets: Target[]): number[] | null {
+  const extra = item?.extra ?? {};
+  if (!Object.keys(extra).some((k) => k.startsWith('dmg:'))) return null;
+  return targets.map((t) => extra[divideKey(t)] ?? 0);
 }
 
 function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, paidCastingCost?: Record<string, number>): string | undefined {
@@ -1183,6 +1194,11 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     if (err) return err;
     addedTargets.push(...part.targets);
   }
+  // A damage split announced while casting: one amount, at least 1, for each target of the first group.
+  if (a.divide) {
+    const group = a.targets?.[0] ?? [];
+    if (!Array.isArray(a.divide) || a.divide.length !== group.length || a.divide.some((n) => !Number.isInteger(n) || n < 1 || n > 999)) return 'divide the damage: at least 1 to each target';
+  }
   const fromGraveyard = o.zone === 'graveyard';
   // Bolas's Citadel: "pay life equal to its mana value rather than pay its mana cost".
   const fromTop = o.zone === 'library';
@@ -1210,6 +1226,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   }
   if (a.kicked) extra.kicked = a.kicked;
   if (a.x !== undefined) extra.x = a.x;
+  if (a.divide) a.divide.forEach((n, i) => { extra[divideKey(a.targets![0][i])] = n; });
   if (!sorceryTiming) extra.notSorceryTiming = 1;
   s.players[p].spellsCast = (s.players[p].spellsCast ?? 0) + 1;
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...addedTargets], splices: a.splices?.map((part) => ({ def: s.objects[part.card].def, mode: part.mode })), mode: a.mode, extra, ...(a.alt ? { alt: a.alt } : {}) };
