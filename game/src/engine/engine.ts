@@ -1,3 +1,4 @@
+import { clone } from './clone';
 import { crewPower } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
@@ -87,15 +88,15 @@ export interface ApplyResult {
 }
 
 export function apply(state: GameState, player: PlayerId, action: Action): ApplyResult {
-  let s = structuredClone(state);
+  let s = clone(state);
   try {
     const err = withEntryChoices(s, <T>(p: PlayerId, q: Question): T => { throw new NeedAnswer(p, q); }, () => applyMut(s, player, action));
     if (err) return { state, error: err };
   } catch (e) {
     if (!(e instanceof NeedAnswer)) throw e;
-    s = structuredClone(state);
+    s = clone(state);
     s.pending = null;
-    s.task = { kind: 'action', action: { player, action }, answers: [], base: structuredClone(state) };
+    s.task = { kind: 'action', action: { player, action }, answers: [], base: clone(state) };
   }
   advance(s);
   s.actionNo++;
@@ -142,13 +143,12 @@ function forcedAnswer(q: Question): { value: unknown } | null {
 function runTask(s: GameState): void {
   for (;;) {
     const task = s.task!;
-    if (!task.base) {
-      const b = structuredClone(s);
-      b.task = null;
-      b.pending = null;
-      task.base = b;
-    }
-    const draft = structuredClone(task.base);
+    // A new task starts from `s` itself, and `s` stays untouched while the draft runs, so the base (kept
+    // only for re-running after an answer) is copied from it lazily: most tasks never ask anything, and
+    // this saves copying the whole game once per task (state-based actions run after almost every step).
+    const fresh = !task.base;
+    const draft = clone(fresh ? s : task.base!);
+    if (fresh) { draft.task = null; draft.pending = null; }
     draft.actionNo = s.actionNo; // the task's base is older; log lines belong to the current action
     let i = 0;
     const ask: Ask = <T>(p: PlayerId, q: Question): T => {
@@ -159,6 +159,12 @@ function runTask(s: GameState): void {
       withEntryChoices(draft, ask, () => TASKS[task.kind](draft, ask, task));
     } catch (e) {
       if (!(e instanceof NeedAnswer)) throw e;
+      if (fresh) { // it asks after all: keep the starting state (still `s`) to re-run from
+        const b = clone(s);
+        b.task = null;
+        b.pending = null;
+        task.base = b;
+      }
       const forced = forcedAnswer(e.question);
       if (forced) {
         task.answers.push(forced.value);
@@ -677,7 +683,7 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
     case 'attackers': {
       if (a.type !== 'attack') return 'declare attackers first';
       if (a.attackers.some(id => s.objects[id] && (getDef(obj(s, id).def).enlist || getDef(obj(s, id).def).exertOnAttack) && !lostAbilities(s, obj(s, id)))) {
-        const err = declareAttackers(structuredClone(s), a.attackers, pend.options);
+        const err = declareAttackers(clone(s), a.attackers, pend.options);
         if (err) return err;
         s.task = { kind: 'declareAttackers', answers: [], attack: { ids: a.attackers, options: pend.options } };
         s.pending = null;
@@ -784,7 +790,7 @@ function castTask(s: GameState, ask: Ask, task: Task): void {
   const o = obj(s, action.card), d = getDef(o.def);
   const paid = !action.adventure ? d.castingCost?.({ s, controller: p, sourceId: o.id, source: o, targets: action.targets ?? [], ask }) ?? {} : {};
   const selected = chooseSplices(s, ask, p, action.card, (parts) => {
-    const trial = structuredClone(s);
+    const trial = clone(s);
     trial.autoPay = true;
     return !cast(trial, p, { ...action, pay: undefined, splices: parts }, paid);
   });
@@ -860,7 +866,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
 
   if (!a.adventure && d.canPayCastingCost && !d.canPayCastingCost(s, p, o.id)) return 'cannot pay the additional casting cost';
   if (!a.adventure && d.castingCost && paidCastingCost === undefined) {
-    const err = cast(structuredClone(s), p, { ...a, splices: [] }, {});
+    const err = cast(clone(s), p, { ...a, splices: [] }, {});
     if (err) return err;
     s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
     return;
@@ -868,7 +874,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (a.splices === undefined && face.types.some((t) => t === 'Instant' || t === 'Sorcery')
     && s.players[p].hand.some((id) => id !== a.card && getDef(s.objects[id].def).splice)) {
     // Validate payment before starting a resumable casting decision. No cast event or priority yet.
-    const err = cast(structuredClone(s), p, { ...a, splices: [] });
+    const err = cast(clone(s), p, { ...a, splices: [] });
     if (err) return err;
     s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
     return;
@@ -1097,7 +1103,7 @@ export function castWithoutPaying(c: Ctx, id: ObjId, opts: { exileAfter?: boolea
 }
 
 function transactionalCast(c: Ctx, work: (s: GameState) => boolean): boolean {
-  const trial = structuredClone(c.s);
+  const trial = clone(c.s);
   try {
     const ok = withEntryChoices(trial, c.ask, () => work(trial));
     if (ok) replaceState(c.s, trial);
@@ -1130,7 +1136,7 @@ export function castDuringResolution(c: Ctx, id: ObjId, exileAfter = false): boo
     const paid = d.castingCost?.({ ...c, s, source: o, sourceId: id, targets }) ?? {};
     s.mayPlay.push({ id, player: p, untilTurn: s.turn, anyTime: true, exileAfter });
     const autoPay = s.autoPay; s.autoPay = true;
-    action.splices = chooseSplices(s, c.ask, p, id, parts => !cast(structuredClone(s), p, { ...action, splices: parts }, paid));
+    action.splices = chooseSplices(s, c.ask, p, id, parts => !cast(clone(s), p, { ...action, splices: parts }, paid));
     const error = cast(s, p, action, paid);
     s.autoPay = autoPay;
     if (error) { log(c.s, `Cannot cast ${d.name}: ${error}`); return false; }
@@ -1168,7 +1174,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
     return cost;
   };
   const parts = canSplice ? chooseSplices(s, c.ask, p, id, (chosen) => {
-    const trial = structuredClone(s);
+    const trial = clone(s);
     trial.autoPay = true;
     return payMana(trial, p, spliceCost(chosen));
   }) : [];
@@ -1425,7 +1431,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
 export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
   const s = c.s, p = c.controller;
   for (;;) {
-    const trial = structuredClone(s); trial.autoPay = true;
+    const trial = clone(s); trial.autoPay = true;
     if (!payWith(trial, p, cost, undefined)) {
       const autoPay = s.autoPay; replaceState(s, trial); s.autoPay = autoPay; return true;
     }
@@ -1440,7 +1446,7 @@ export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
         const sacrifices: ObjId[][] = sac ? s.battlefield.filter(x => s.objects[x].controller === p && (!sac.another || x !== id) && sac.filter(s, obj(s, x), id)).map(x => [x]) : [[]];
         for (const color of colors) for (const color2 of ab.mana.pair ? colors : [undefined]) for (const sacrifice of sacrifices) {
           const action: Extract<Action, { type: 'activate' }> = { type: 'activate', source: id, ability, color, color2, sacrifice };
-          const test = structuredClone(s); test.autoPay = true;
+          const test = clone(s); test.autoPay = true;
           let valid = false;
           try { valid = withEntryChoices(test, <T>(player: PlayerId, question: Question): T => { throw new NeedAnswer(player, question); }, () => !activate(test, p, action)); }
           catch (e) { if (!(e instanceof NeedAnswer)) throw e; valid = true; }

@@ -1,5 +1,6 @@
 // What one player is allowed to see. The server sends this, never the full state.
 // It keeps the GameState shape so the same UI and helper code run on it unchanged.
+import { clone } from './clone';
 import type { GameState, ObjId, PlayerId } from './types';
 
 /**
@@ -10,7 +11,7 @@ import type { GameState, ObjId, PlayerId } from './types';
  * - RNG state, task bookkeeping (which holds a full earlier state) and hidden events are dropped
  */
 export function redact(s: GameState, you: PlayerId): GameState {
-  const r = structuredClone(s);
+  const r = clone(s);
   const keep = new Set<ObjId>();
   const pend = s.pending;
   if (pend?.kind === 'question' && pend.player === you) {

@@ -9,7 +9,7 @@ import { chars, obj } from '../../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId, Target } from '../../engine/types';
 import type { BotContext, BotPolicy } from '../types';
 
-const HARMFUL = /destroy|damage|exile|sacrifices?|-\d+\/-\d+|gets -|fights?|tap target|return target .* to its owner's hand|counter target|loses? \d+ life|can't block|discard/i;
+export const HARMFUL = /destroy|damage|exile|sacrifices?|-\d+\/-\d+|gets -|fights?|tap target|return target .* to its owner's hand|counter target|loses? \d+ life|can't block|discard/i;
 
 const isCreature = (s: GameState, o: GameObject) => chars(s, o).types.includes('Creature');
 const creaturesOf = (s: GameState, p: PlayerId) => s.battlefield.map((id) => obj(s, id)).filter((o) => o.controller === p && isCreature(s, o));
@@ -20,7 +20,7 @@ const value = (s: GameState, o: GameObject) => manaValue(getDef(o.def).cost) + p
 const isLand = (s: GameState, id: ObjId) => !!s.objects[id] && getDef(s.objects[id].def).types.includes('Land');
 
 /** How much we like these targets for an effect: harmful effects should hit the opponent's side. */
-function targetScore(s: GameState, seat: PlayerId, targets: Target[], harmful: boolean): number {
+export function targetScore(s: GameState, seat: PlayerId, targets: Target[], harmful: boolean): number {
   let n = 0;
   for (const t of targets) {
     const mine = t.kind === 'player' ? t.id === seat : s.objects[t.id]?.controller === seat;
@@ -30,7 +30,7 @@ function targetScore(s: GameState, seat: PlayerId, targets: Target[], harmful: b
   return n;
 }
 
-function cardText(s: GameState, id: ObjId): string {
+export function cardText(s: GameState, id: ObjId): string {
   const o = s.objects[id];
   return o ? getDef(o.def).text ?? '' : '';
 }

@@ -21,7 +21,7 @@ const STEP_BUDGET = 30000;
 const legalIn = (s: GameState, p: PlayerId) => (a: Action) => { try { return !apply(s, p, a).error; } catch { return false; } };
 
 /** Ways the side declaring blockers might block: none, the basic bot's choice, each single block, chumps. */
-function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
+export function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
   if (s.pending?.kind !== 'blockers' || !s.combat) return [];
   const out: Action[] = [{ type: 'block', blocks: [] }];
   const basic = chooseBlocks(s, p, legalIn(s, p));

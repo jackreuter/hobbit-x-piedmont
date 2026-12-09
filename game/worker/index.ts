@@ -11,7 +11,7 @@ import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
 import { runAutoPass, type AutoPass } from '../src/client/autopass';
-import { botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
+import { BOT_CHOICES, botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
 import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
 
 /** How long the bot waits before each move it makes (passes happen at once). */
@@ -138,7 +138,8 @@ function botSeat(body: unknown): { error: string } | { seat: Seated; policy: str
   const b = body as { deckKey?: unknown; policy?: unknown } | null;
   const key = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? b.deckKey : null;
   if (!key) return { error: 'choose a deck for the bot' };
-  const policy = typeof b?.policy === 'string' && Object.hasOwn(POLICIES, b.policy) ? b.policy : getPolicy(undefined).id;
+  // Only the bots on offer (BOT_CHOICES); anything else gets the default.
+  const policy = typeof b?.policy === 'string' && BOT_CHOICES.some((c) => c.id === b.policy) ? b.policy : getPolicy(undefined).id;
   const preset = DECKS[key];
   const deck = withBasics(preset.cards);
   if (deck.some(k => !hasDef(k) || getDef(k).token)) return { error: 'that deck has cards the game cannot play yet' };

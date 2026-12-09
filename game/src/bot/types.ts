@@ -20,6 +20,11 @@ export interface BotContext {
   candidates(): Action[];
   /** Would the game accept this action now? Checks legality only; reveals nothing hidden. */
   isLegal(action: Action): boolean;
+  /**
+   * This seat's own deck list: every non-token card it owns, in every zone, in no particular order. A
+   * player knows what's in their own deck (not the order of their library). Optional for older callers.
+   */
+  ownDeck?: string[];
 }
 
 export interface BotPolicy {

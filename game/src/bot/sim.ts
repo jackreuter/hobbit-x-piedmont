@@ -1,3 +1,4 @@
+import { clone } from '../engine/clone';
 // Looking ahead from what a bot can see. The redacted view has no objects for hidden cards (the
 // opponent's hand, both libraries), so `determinize` fills them with blank placeholder cards; then
 // `simulate` plays an action and carries the game on (the opponent passing, or blocking as asked)
@@ -14,7 +15,7 @@ if (!hasDef(UNKNOWN)) register({ key: UNKNOWN, name: 'Unknown card', types: [], 
 
 /** A playable copy of a redacted view: hidden cards become placeholder objects. */
 export function determinize(view: GameState): GameState {
-  const s = structuredClone(view);
+  const s = clone(view);
   for (const p of s.players) {
     for (const zone of ['hand', 'library'] as const) {
       p[zone] = p[zone].map((id) => {

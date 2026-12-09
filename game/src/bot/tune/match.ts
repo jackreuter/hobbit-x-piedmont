@@ -6,7 +6,8 @@
 // better) and beta (missing a real one), or at --max pairs ("inconclusive").
 //
 // Run: npx tsx src/bot/tune/match.ts <A> <B> [--delta=0.04] [--max=1000] [--workers=9] [--seed=N]
-//   A and B: smart, basic, learned, learned:<model.json>, or weights:<file.json> (the smart bot with
+//   A and B: smart, basic, learned, deep, deep-blind, deep-instants, learned:<model.json>, deep:<model.json> (deep scoring with a distilled model), deep-guided:<model.json> (deep whose rollouts cast by the model),
+//   distilled:<model.json> (smart's search scoring with a model distilled from deep), or weights:<file.json> (the smart bot with
 //   those evaluation weights, e.g. logs/tune/<run>/result.json).
 import { readFileSync } from 'node:fs';
 import { Pool } from './pool';
