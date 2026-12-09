@@ -474,28 +474,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [hover, setHover] = useState<string | null>(null);
   // A triggered ability with no legal target never goes on the stack (it just does nothing): say so.
   const [notice, setNotice] = useState<string | null>(null);
+  /** The stack item under the pointer: what it targets is marked on the table. */
+  const [stackHover, setStackHover] = useState<number | null>(null);
   /** Bot moves (action indexes) reported as mistakes in this session. */
   const [reported, setReported] = useState<Set<number>>(() => new Set());
-  // Each such line is announced once, even when the log is rebuilt (undo, untapping a land, a rewind).
-  const noticed = useRef<Set<string> | null>(null);
+  // A notice (e.g. "reported") goes away by itself after a few seconds.
   useEffect(() => {
-    const keyOf = (i: number) => `${s.logAt[i]}|${s.log[i]}`;
-    if (!noticed.current) {
-      noticed.current = new Set(s.log.map((_, i) => keyOf(i)));
-      return;
-    }
-    let hit: string | null = null;
-    for (let i = Math.max(0, s.log.length - 12); i < s.log.length; i++) {
-      const k = keyOf(i);
-      if (noticed.current.has(k)) continue;
-      noticed.current.add(k);
-      if (s.log[i].includes('no legal targets, so it does nothing')) hit = s.log[i];
-    }
-    if (!hit) return;
-    setNotice(hit.replace(/^T\d+ \w+: /, ''));
+    if (!notice) return;
     const t = setTimeout(() => setNotice(null), 3500);
     return () => clearTimeout(t);
-  }, [s]);
+  }, [notice]);
   /** The end-of-game window was closed to look at the table. */
   const [resultClosed, setResultClosed] = useState(false);
   /** "Turn 7 · Eric", shown across the table for a moment when a turn starts. */
@@ -538,10 +526,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const opp: PlayerId = viewer === 0 ? 1 : 0;
   const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
   /** Show a refused move's reason, except "not your decision": clicking out of turn just does nothing. */
-  const showError = (m: string) => { if (!/not your decision/.test(m)) setError(friendlyError(m)); };
+  // Refusals that explain themselves (out of turn, a second land, a land outside your main phase) show
+  // nothing: the card just doesn't go.
+  const showError = (m: string) => { if (!/not your decision|already played a land|can only play lands|declare attackers first/.test(m)) setError(friendlyError(m)); };
 
   useEffect(() => {
-    ctl.onError = (m) => showError(m);
+    ctl.onError = (m) => { lastSent.current = null; showError(m); };
     if (ctl instanceof OnlineController) ctl.onReported = (at) => { setReported((r) => new Set(r).add(at)); setNotice('Thanks: reported. Flagged moves are used to train the bot.'); };
     return () => { ctl.onError = undefined; if (ctl instanceof OnlineController) ctl.onReported = undefined; };
   }, [ctl]);
@@ -588,9 +578,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   }, [s, ctl.rev]);
   for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
 
+  // The same move sent twice before the game has moved on (a double-click on Attack or Pass) is sent
+  // once: the second would be refused ("... can't attack") or, for Pass, skip a step.
+  const lastSent = useRef<{ s: GameState; key: string } | null>(null);
   const act = (p: PlayerId, a: Action): boolean => {
+    const key = `${p}:${JSON.stringify(a)}`;
+    if (a.type !== 'override' && lastSent.current?.s === s && lastSent.current.key === key) return true;
+    lastSent.current = { s, key };
     const err = ctl.act(p, a);
     if (err) {
+      lastSent.current = null; // refused: trying again is allowed
       showError(err);
       return false;
     }
@@ -969,7 +966,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
     if (casts.length === 1) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
     if (casts.length > 1) { setUi({ ...ui, build: null, menu: { id, x, y } }); return; }
-    setError(`You can't play ${nameOf(s, id)} right now.`);
+    // Nothing to do with it now: it just goes back to the hand.
   };
 
   // highlight sets
@@ -1059,7 +1056,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   const showPlayable = !build && canAct(decider) && decider === viewer;
   const playable = useMemo(() => (showPlayable ? playableCards(s, viewer) : new Set<ObjId>()), [s, viewer, showPlayable]);
-  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover };
+  // Hovering a spell or ability on the stack marks what it targets.
+  const hovered = s.stack.find((x) => x.id === stackHover);
+  const aimed = new Set<ObjId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'object' ? [t.id] : [])) ?? []);
+  const aimedPlayers = new Set<PlayerId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'player' ? [t.id] : [])) ?? []);
+  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, aimed, aimedPlayers };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1087,7 +1088,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
-        <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onClick={(id, e) => {
+        <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onHoverItem={setStackHover} hoverId={stackHover} onClick={(id, e) => {
           // A spell or ability on the stack can be a target too: click it (an ability by its stand-in object).
           const it = s.stack.find((x) => x.id === id);
           const tid = it?.kind === 'spell' ? it.obj : it?.abilityObj;
@@ -1216,6 +1217,9 @@ function OnlineInfo({ ctl, s, viewer }: { ctl: OnlineController; s: GameState; v
 interface CardProps {
   s: GameState;
   highlight: Set<ObjId>;
+  /** Targeted by the stack item under the pointer. */
+  aimed?: Set<ObjId>;
+  aimedPlayers?: Set<PlayerId>;
   selected: Set<ObjId>;
   attacking: Set<ObjId>;
   /** Attackers going after a planeswalker, with its name. */
@@ -1248,6 +1252,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const cls = [
     'card', size, p.highlight.has(id) ? 'hl' : '', p.selected.has(id) ? 'sel' : '',
     p.attacking.has(id) ? 'attacking' : '', p.blocking.has(id) ? 'blocking' : '', p.playable?.has(id) ? 'playable' : '',
+    p.aimed?.has(id) ? 'aimed' : '',
   ].join(' ');
   return (
     <div class={cls} data-id={id} onMouseEnter={() => p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
@@ -1507,7 +1512,7 @@ function PlayerBadge({ s, p, cardProps, onPlayer, pool, onMana, useful, onChanne
   const shown = pool ?? pl.manaPool; // while paying, mana committed to the spell isn't shown as free
   const targetable = !!cardProps.playerTargets?.has(p);
   return (
-    <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
+    <div class={`player-badge ${s.active === p ? 'active' : ''} ${targetable ? 'hl' : ''} ${cardProps.aimedPlayers?.has(p) ? 'aimed' : ''}`} data-player={p} onClick={() => onPlayer(p)} title={targetable ? 'Click to target' : undefined}>
       <LifeTotal life={pl.life} />
       <div class="badge-info">
         <div class="pname">{pl.name}{s.monarch === p ? <span class="status-chip" title="The monarch: draws a card at the beginning of their end step. Only one player is the monarch.">👑 Monarch</span> : null}{s.initiative === p ? <span class="status-chip" title="Has the initiative: ventures into the Undercity at their upkeep. Only one player has it.">🗝️ Initiative</span> : null}{s.undercity?.[p] !== undefined || s.dungeonsCompleted?.[p] ? <span class="dungeon-progress" title={`Dungeon progress (not the initiative). Undercity: ${s.undercity?.[p] !== undefined ? UNDERCITY[s.undercity[p]!].name : 'not in it'}; dungeons completed: ${s.dungeonsCompleted?.[p] ?? 0}`}>🏰{s.undercity?.[p] !== undefined ? s.undercity[p]! + 1 : '✓'}</span> : null}{onChannel && s.turnFlags[`channel:${p}`] ? <button type="button" class="companion-chip channel-chip" title="Channel: until end of turn, pay 1 life to add {C}" onClick={(e) => { e.stopPropagation(); onChannel(); }}>1 life → {'{C}'}</button> : null}{(pl.companion ?? []).map((id) => s.objects[id] && <button key={id} type="button" class={`companion-chip ${cardProps.playable?.has(id) ? 'playable' : ''}`} title={`Companion: ${getDef(s.objects[id].def).name}. {3}: put it into your hand (as a sorcery).`} onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as unknown as MouseEvent); }} onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}>{getDef(s.objects[id].def).name}</button>)}{(pl.emblems ?? []).map((em) => <span key={em.id} class="monarch emblem" title={`Emblem (${getDef(em.def).name.replace(/ emblem$/, '')}): ${getDef(em.def).text ?? ''}`}>🎖️</span>)}{s.active === p ? <span class="turn-dot" title="Their turn" /> : null}{s.active === p && s.dayNight ? <span class="monarch" title={s.dayNight === 'day' ? 'Day: if the active player casts no spells this turn, it becomes night' : 'Night: if the active player casts two or more spells this turn, it becomes day'}>{s.dayNight === 'day' ? '☀️' : '🌙'}</span> : null}<span class="hand-count" title={`${pl.hand.length} ${pl.hand.length === 1 ? 'card' : 'cards'} in hand`}>✋{pl.hand.length}</span></div>
@@ -2199,7 +2204,7 @@ function StackMenu({ s, id, showManual, onRemove, onClose }: { s: GameState; id:
 }
 
 /** The stack as an actual pile of cards; the top one resolves first, and resolved ones lift away. */
-function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: GameState; rects: Map<number, Geom>; highlight: Set<ObjId>; selected: Set<ObjId>; onHover: (def: string) => void; onClick: (id: number, e: MouseEvent) => void }) {
+function StackPile({ s, rects, highlight, selected, onHover, onHoverItem, hoverId, onClick }: { s: GameState; rects: Map<number, Geom>; highlight: Set<ObjId>; selected: Set<ObjId>; onHover: (def: string) => void; onHoverItem: (id: number | null) => void; hoverId: number | null; onClick: (id: number, e: MouseEvent) => void }) {
   const prev = useRef<StackItem[]>(s.stack);
   const box = useRef<HTMLDivElement>(null);
   // Remember where each stack card is drawn, so a resolving spell can fly from there.
@@ -2219,13 +2224,17 @@ function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: Gam
   }, [s.stack]);
   if (!s.stack.length && !leaving.length) return null;
   const top = s.stack[s.stack.length - 1];
+  // The caption describes the item under the pointer, else the top one.
+  const shown = s.stack.find((x) => x.id === hoverId) ?? top;
+  // A hovered counterspell (or anything aimed at the stack) marks the spell it targets too.
+  const aimedHere = new Set(s.stack.find((x) => x.id === hoverId)?.targets.flat().flatMap((t) => (t.kind === 'object' ? [t.id] : [])) ?? []);
   return (
     <div class="stack-pile" ref={box}>
       <div class="stack-head">The stack{s.stack.length > 1 ? ` · ${s.stack.length}` : ''}</div>
       <div class="stack-cards" style={{ '--n': s.stack.length + leaving.length } as Record<string, number>}>
         {s.stack.map((it, i) => (
-          <div class={`stack-card ${it === top ? 'top' : ''} ${highlight.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'hl' : ''} ${selected.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'sel' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
-            onMouseEnter={() => onHover(it.def)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
+          <div class={`stack-card ${it === top ? 'top' : ''} ${aimedHere.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'aimed' : ''} ${highlight.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'hl' : ''} ${selected.has(it.kind === 'spell' ? it.obj : it.abilityObj ?? -1) ? 'sel' : ''}`} key={it.id} data-stack-id={it.id} style={{ '--i': i } as Record<string, number>}
+            onMouseEnter={() => { onHover(it.def); onHoverItem(it.id); }} onMouseLeave={() => onHoverItem(null)} onClick={(e) => { e.stopPropagation(); onClick(it.id, e as MouseEvent); }}>
             <StackFace s={s} it={it} />
           </div>
         ))}
@@ -2233,10 +2242,10 @@ function StackPile({ s, rects, highlight, selected, onHover, onClick }: { s: Gam
           <div class="stack-card leaving" key={`l${it.id}`} style={{ '--i': s.stack.length + k } as Record<string, number>}><StackFace s={s} it={it} /></div>
         ))}
       </div>
-      {top && (
+      {shown && (
         <div class="stack-caption">
-          <b><SymText text={stackText(s, top)} /></b>
-          <div>{s.players[top.controller].name}{top.targets.flat().length ? ` → ${top.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
+          <b><SymText text={stackText(s, shown)} /></b>
+          <div>{s.players[shown.controller].name}{shown.targets.flat().length ? ` → ${shown.targets.flat().map((t) => targetLabel(s, t)).join(', ')}` : ''}</div>
         </div>
       )}
     </div>

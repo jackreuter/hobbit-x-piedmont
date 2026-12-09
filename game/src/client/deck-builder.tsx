@@ -220,7 +220,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           {poolKeys.length === 0
             ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
             : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false}
-              onCard={(k, e) => (source === 'side' && e.shiftKey && !fromDraft ? dropFromSide(k) : toMain(k, source))} />}
+              onCard={(k, e) => { if (e.detail > 1) return; /* a double-click moves one card, not two */ if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
         </section>
 
         <section class="builder-main felt">
@@ -239,7 +239,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
             ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
             : deckGroup === 'custom'
               ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} />
-              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} />}
+              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k, e) => { if (e.detail < 2) toSide(k); }} />}
         </section>
 
         <aside class="builder-side paper">

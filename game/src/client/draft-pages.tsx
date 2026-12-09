@@ -263,7 +263,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
       <section class="draft-picks felt">
         <div class="pack-head">
           <h2>Your picks <span class="muted">({v.picks.length - arranged.side.length}{arranged.side.length ? ` + ${arranged.side.length} sideboard` : ''})</span></h2>
-          <span class="small muted">Drag cards to arrange them; the deck you build starts this way.</span>
+          <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
           <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arranged, n))} />
         </div>
         <ArrangedColumns layout={arranged} onChange={setLayout} onHover={setHover} withSide />

@@ -420,7 +420,7 @@ button.mana { min-width: 34px; }
 .manual-toggle { font-size: 12px; color: var(--ink-soft); border-style: dashed; }
 .modal { position: fixed; inset: 0; background: rgba(43,36,24,.35); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-body { background: var(--page); border-radius: 8px; padding: 12px; max-width: 760px; width: 100%; max-height: 80vh; overflow: auto; }
-.toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 80; box-shadow: 0 4px 14px rgba(43,36,24,.3); }
+.toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 400; box-shadow: 0 4px 14px rgba(43,36,24,.3); }
 
 @media (max-width: 1000px) {
   .game, .game.panel-closed { grid-template-columns: 1fr; height: auto; overflow: visible; }
@@ -707,3 +707,7 @@ button.mana { min-width: 34px; }
 .prompt button.option-with-card { display: flex; align-items: center; gap: 8px; text-align: left; }
 .prompt .option-card { width: 34px; height: 47px; object-fit: cover; border-radius: 3px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .prompt .option-card-name { flex: none; font-size: 12px; }
+
+/* What the stack item under the pointer targets. */
+.card.aimed, .stack-card.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8) !important; }
+.player-badge.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8); }

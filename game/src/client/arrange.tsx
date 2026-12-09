@@ -3,7 +3,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { isBasic } from '../preparation';
-import type { PileLayout } from '../pile-layout';
+import { bucketOf, defaultColumn, type PileLayout } from '../pile-layout';
 import { CardImg } from './card-views';
 
 type Where = number | 'side';
@@ -104,10 +104,24 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, withSide = 
     addEventListener('pointercancel', up);
   };
 
+  /** Double-click: a card in the columns goes to the sideboard pile; one in the pile goes back to the columns. */
+  const swap = (w: Where, e: Entry) => {
+    if (!withSide) return;
+    if (w !== 'side') { move(w, e, 'side', layout.side.length); return; }
+    const b = bucketOf(e.k);
+    let to = defaultColumn(e.k, layout.cols.length), most = 0;
+    layout.cols.forEach((c, i) => { const like = c.filter((x) => bucketOf(x) === b).length; if (like > most) { most = like; to = i; } });
+    move('side', e, to, layout.cols[to].length);
+  };
+
   const card = (w: Where, e: Entry) => (
     <div key={`${e.k}:${e.at}`} class={`arr-card ${ghost && dragging.current?.from === w && dragging.current.e.at === e.at ? 'lifted' : ''}`}
       data-entry={e.at} data-n={e.n} onPointerDown={down(w, e)}>
-      <CardImg k={e.k} onHover={onHover} onClick={() => { if (!swallow.current) onCard?.(e.k, w); }}>
+      <CardImg k={e.k} onHover={onHover} onClick={(ev) => {
+        if (swallow.current) return;
+        if (ev.detail === 2) swap(w, e); // the second click of a double-click
+        else if (ev.detail < 2) onCard?.(e.k, w);
+      }}>
         {e.n > 1 && <span class="card-count">×{e.n}</span>}
       </CardImg>
     </div>
