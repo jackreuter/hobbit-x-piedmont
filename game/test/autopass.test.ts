@@ -21,12 +21,22 @@ describe('auto-pass runs straight to the next stop', () => {
     expect(where(sess.state)).toBe('0:beginCombat:0');
   });
 
-  it("ending the turn skips the opponent's steps and stops at their main 1", () => {
+  it("passing until next turn skips the rest of your turn; the opponent still stops at your end step", () => {
     const sess = sessionAt(scenario({ p0: { battlefield: [R] } }));
     const cfg: [AutoPass, AutoPass] = [{ stops: DEFAULT_STOPS, skipTurn: sess.state.turn }, { stops: DEFAULT_STOPS, skipTurn: null }];
     sess.act(0, { type: 'pass' });
     runAutoPass(sess, cfg);
+    expect(where(sess.state)).toBe('0:end:1'); // their default end-step stop (no attack, so no combat stop)
+    sess.act(1, { type: 'pass' });
+    runAutoPass(sess, cfg);
     expect(where(sess.state)).toBe('1:main1:1');
+  });
+  it('without pass-until-next-turn, your own stops still apply on your turn', () => {
+    const sess = sessionAt(scenario({ p0: { battlefield: [R] } }));
+    const none: [AutoPass, AutoPass] = [{ stops: DEFAULT_STOPS, skipTurn: null }, { stops: DEFAULT_STOPS, skipTurn: null }];
+    sess.act(0, { type: 'pass' });
+    runAutoPass(sess, none);
+    expect(where(sess.state)).toBe('0:beginCombat:0');
   });
 
   it('with no stops set, a player is never asked on an empty stack', () => {

@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 536 | 2 | 2 |
-| All | 1037 | 1033 | 2 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 537 | 1 | 2 |
+| All | 1037 | 1034 | 1 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -902,7 +902,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | The Lonely Mountain | `hob-187` | automated | Hobbit |  |
 | The Lord of the Eagles | `hob-46` | automated | Hobbit |  |
 | The Master of Lake-town | `hob-77` | automated | Hobbit |  |
-| The Mightstone and Weakstone | `bro-238` | partial | Vintage | Melding with Urza, Lord Protector is by hand. |
+| The Mightstone and Weakstone | `bro-238` | automated | Vintage |  |
 | The Misty Mountains Cold | `hob-104` | automated | Hobbit |  |
 | The Mountain-king's Return | `hob-22` | automated | Hobbit |  |
 | The Mouth of Sauron | `ltr-216` | automated | Hobbit |  |

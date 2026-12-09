@@ -42,12 +42,15 @@ export function WinstonBoard({ conn, t, w, picks }: {
   picks: (shown: string[]) => ComponentChildren;
 }) {
   const [hover, setHover] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [revealedAt, setRevealedAt] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const mine = !w.done && w.turn === t.you;
   // A new look (another pile, or a new turn) starts face down.
   const lookKey = `${w.turn}:${w.at}:${w.piles.join(',')}:${w.log.length}:${w.deck}`;
-  useEffect(() => { setRevealed(false); setSent(false); }, [lookKey]);
+  // (Revealed means "this look was turned over": a new look is face down in the very same render.)
+  const revealed = revealedAt === lookKey;
+  const setRevealed = (on: boolean) => setRevealedAt(on ? lookKey : null);
+  useEffect(() => { setSent(false); }, [lookKey]);
   useEffect(() => { if (conn.error) setSent(false); }, [conn.error]);
   // A card you drew blind from the deck turns over on top of it for a moment.
   const [drawn, setDrawn] = useState<string | null>(null);

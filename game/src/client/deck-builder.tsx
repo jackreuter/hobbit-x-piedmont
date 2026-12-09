@@ -183,7 +183,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
       </header>
 
       <div class="builder-body">
-        <section class="builder-pool felt">
+        <section class="builder-pool felt" data-drop-out>
           <div class="pool-bar">
             <div class="tabs">
               <button class={source === 'side' ? 'on' : ''} onClick={() => setSource('side')}>{fromDraft ? 'Draft pool' : 'Sideboard'} ({work.side.length})</button>
@@ -221,7 +221,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           {poolKeys.length === 0
             ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : fromDraft ? 'Every card you drafted is in the main deck. Click a main-deck card to move it here.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
             : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false}
-              onCard={(k, e) => { if (e.detail > 1) return; /* a double-click moves one card, not two */ if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
+              onCard={(k, e) => { if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
         </section>
 
         <section class="builder-main felt">
@@ -235,12 +235,12 @@ export function DeckBuilder({ id }: { id: string | null }) {
               <option value="custom">as you arranged it</option><option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
             </select></label>
           </div>
-          <p class="hint small">Click a card to move it to the sideboard.{deckGroup === 'custom' ? ' Drag cards to rearrange them.' : ''}</p>
+          <p class="hint small">Click a card to move it to the sideboard.{deckGroup === 'custom' ? ' Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.' : ''}</p>
           {work.main.length === 0
             ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
             : deckGroup === 'custom'
-              ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} />
-              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k, e) => { if (e.detail < 2) toSide(k); }} />}
+              ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
+              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} />}
         </section>
 
         <aside class="builder-side paper">

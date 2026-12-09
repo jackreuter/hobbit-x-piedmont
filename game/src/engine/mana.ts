@@ -124,11 +124,10 @@ export function costText(c: ManaCost): string {
 }
 
 /**
- * Mana from `pool` that pays all of `cost`, when there is only one sensible way to pay it: colored
- * symbols with their color, generic with colorless first, then with whatever is left if only one color is
- * left or all of it is needed. Returns null when the pool can't cover it all, or when the choice is the
- * player's (a hybrid symbol either color could pay, generic that could come from different colors, or a
- * Phyrexian symbol they might pay with life).
+ * Mana from `pool` that pays all of `cost`, or null if it can't. Colored symbols take their color;
+ * hybrid symbols the color you have more of; generic takes colorless first, then whatever color you
+ * have the most of (one at a time), so the most varied mana is left floating. Phyrexian symbols are
+ * paid with mana when the pool has it.
  */
 export function poolPaysExactly(cost: ManaCost, pool: Record<ManaType, number>): Record<ManaType, number> | null {
   const pay = EMPTY();
@@ -140,20 +139,17 @@ export function poolPaysExactly(cost: ManaCost, pool: Record<ManaType, number>):
     left[k] -= need; pay[k] += need;
   }
   for (const symbol of cost.hybrid ?? []) {
-    const can = symbol.filter((k) => left[k] > 0);
-    if (can.length !== 1) return null; // none, or the player's choice
-    left[can[0]]--; pay[can[0]]++;
+    const k = [...symbol].sort((a, b) => left[b] - left[a])[0];
+    if (!k || left[k] <= 0) return null;
+    left[k]--; pay[k]++;
   }
   let g = cost.generic;
   const c = Math.min(g, left.C);
   left.C -= c; pay.C += c; g -= c;
-  if (g > 0) {
-    const colors = MANA_TYPES.filter((k) => k !== 'C' && left[k] > 0);
-    const have = colors.reduce((n, k) => n + left[k], 0);
-    if (have < g) return null;
-    if (colors.length > 1 && have > g) return null; // which color to spend is the player's choice
-    for (const k of colors) { const take = Math.min(g, left[k]); pay[k] += take; g -= take; }
+  while (g > 0) {
+    const k = MANA_TYPES.filter((x) => x !== 'C' && left[x] > 0).sort((a, b) => left[b] - left[a])[0];
+    if (!k) return null;
+    left[k]--; pay[k]++; g--;
   }
-  if (cost.phyrexian?.length) return null; // they may want to pay life instead
   return pay;
 }

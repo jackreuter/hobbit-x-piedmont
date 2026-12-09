@@ -360,7 +360,11 @@ export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
  */
 export interface PhaseStops { mine: Step[]; theirs: Step[] }
 /** By default you click through your own turn's main phases, combat and end step yourself. */
-export const DEFAULT_STOPS: PhaseStops = { mine: ['main1', 'beginCombat', 'main2', 'end'], theirs: [] };
+/**
+ * Where you get priority by default. On the opponent's turn: once attackers are declared (combat tricks,
+ * removal) and at their end step (instants), so "pass until next turn" on your turn never skips theirs.
+ */
+export const DEFAULT_STOPS: PhaseStops = { mine: ['main1', 'beginCombat', 'main2', 'end'], theirs: ['declareAttackers', 'end'] };
 /** Steps shown on the phase bar (where a stop can be set). */
 export const STOP_STEPS: Step[] = ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'main2', 'end'];
 
@@ -381,6 +385,8 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
   // Holding a card you could sneak in right now (an unblocked attacker to return): stop to offer it.
   if (step === 'declareBlockers' && s.players[p].hand.some((id) => getDef(s.objects[id].def).altCosts?.some((a) => a.name === 'sneak' && a.condition(s, p)))) return false;
+  // A stop at declare attackers only matters once someone attacks.
+  if (step === 'declareAttackers' && !s.combat?.attackers?.length) return true;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);
 }
 

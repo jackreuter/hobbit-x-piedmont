@@ -717,3 +717,7 @@ button.mana { min-width: 34px; }
 .preview { position: relative; }
 .preview-pt { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.82); color: #fff; font: 600 14px var(--label); border-radius: 8px; padding: 4px 10px; }
 .preview-pt b { font-size: 18px; margin-left: 4px; }
+
+/* Identical creatures piled up: each extra card shows a strip (its own room to tap is kept by the pile's last card). */
+.row-field.creatures .land-pile > .perm + .perm { margin-left: calc(var(--bf-w) * -1.1); }
+.land-pile > .pile-count { right: auto; left: calc(var(--land-w) * .3 * (var(--n) - 1) + var(--land-w) - 14px); top: -8px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; }

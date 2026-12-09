@@ -971,7 +971,13 @@ export default {
     if (j && req.method === 'POST') {
       const room = roomFor(env, j[1]);
       if (!room) return json({ error: 'no such game' }, 404);
-      return room.fetch(`https://room/${j[2]}`, { method: 'POST', body: await req.text() });
+      const res = await room.fetch(`https://room/${j[2]}`, { method: 'POST', body: await req.text() });
+      // A lobby entry whose room is gone (or already cancelled) can't be closed from the room: drop it here.
+      if (j[2] === 'cancel' && res.status === 404) {
+        await env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: j[1] }) });
+        return json({ ok: true });
+      }
+      return res;
     }
     const m = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/ws$/);
     if (m) {

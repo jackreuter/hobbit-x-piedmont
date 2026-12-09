@@ -21,11 +21,14 @@ describe('spending floating mana without clicking', () => {
     expect(pays('{2}{R}', 'RUU')).toBe('UUR');
     expect(pays('{2}', 'UB')).toBe('UB');
   });
-  it('waits for the player when it is their choice, or the pool is short', () => {
-    expect(pays('{1}', 'UB')).toBeNull();
+  it('always pays when the pool covers it: generic from the color you have most of', () => {
+    expect(pays('{1}', 'UBB')).toBe('B');
+    expect(pays('{1}{R}', 'RRG')).toBe('RR');
+    expect(pays('{R/G}', 'RGG')).toBe('G');
+    expect(pays('{U/P}', 'U')).toBe('U');
+  });
+  it('waits when the pool is short', () => {
     expect(pays('{1}{R}', 'R')).toBeNull();
-    expect(pays('{R/G}', 'RG')).toBeNull();
-    expect(pays('{R/G}', 'G')).toBe('G');
-    expect(pays('{U/P}', 'U')).toBeNull();
+    expect(pays('{R}', 'G')).toBeNull();
   });
 });

@@ -381,7 +381,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
       </nav>
 
       <div class="builder-body fds-body">
-        <section class="builder-pool felt" onPointerLeave={() => { pointer.current = null; }}>
+        <section class="builder-pool felt" data-drop-out onPointerLeave={() => { pointer.current = null; }}>
           <PoolBar filter={filter} setFilter={setFilter} group={group} setGroup={setGroup} sort={sort} setSort={setSort}>
             <div class="tabs">
               <button class={show === 'unused' ? 'on' : ''} onClick={() => setShow('unused')}>Unused ({unused.length})</button>
@@ -396,7 +396,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             ? <p class="empty-note">{show === 'unused' && !unused.length ? (rework ? 'Every stolen card is in a deck. Cards you take out of a deck come back here.' : 'Every card is in a deck.') : 'No cards match.'}</p>
             : <CardColumns columns={columns} onHover={hov} stackBasics={false}
               cardClass={(k) => `${took.has(k) ? 'stolen' : ''} ${show === 'all' && where.has(k) ? `in-deck in-${where.get(k)}` : ''}`}
-              onCard={(k, e) => { if (e.detail > 1) return; const w = where.get(k); if (w === active) moveTo(k, null); else moveTo(k, active); }} />}
+              onCard={(k) => { const w = where.get(k); if (w === active) moveTo(k, null); else moveTo(k, active); }} />}
         </section>
 
         <section class="builder-main felt" onPointerLeave={() => { pointer.current = null; }}>
@@ -412,10 +412,10 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
                 <span class="spacer" />
                 <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((ds) => ds.map((d, i) => (i === active ? { ...d, layout: withColumnCount(arranged, n).cols } : d)))} />
               </div>
-              <p class="hint small">Click a card to send it back to your unused cards. Drag cards to rearrange them.</p>
+              <p class="hint small">Click a card to send it back to your unused cards. Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.</p>
               {deck.main.length === 0
                 ? <p class="empty-note">Empty. Click cards above to add them, or try “Suggest four decks”.</p>
-                : <ArrangedColumns layout={arranged} onHover={hov} onCard={(k) => moveTo(k, null)}
+                : <ArrangedColumns layout={arranged} onHover={hov} onCard={(k) => moveTo(k, null)} onDropOut={(keys) => keys.forEach((k) => moveTo(k, null))}
                   onChange={(l) => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: l.cols.flat(), layout: l.cols } : d)))} />}
             </>
           )}

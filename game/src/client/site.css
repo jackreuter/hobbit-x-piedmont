@@ -211,3 +211,12 @@ button.card-img img { width: 100%; height: 100%; display: block; object-fit: cov
 .side-pile-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .column-count { display: inline-flex; align-items: center; gap: 6px; }
 .column-count b { min-width: 1.2em; text-align: center; }
+
+/* Several cards at once: the selection box, picked cards, and the pool lighting up as a drop target. */
+.arr-box { position: fixed; z-index: 250; border: 1px dashed #f3d68b; background: rgba(243, 214, 139, .12); pointer-events: none; }
+.arranged .arr-card.picked button.card-img { box-shadow: 0 0 0 3px #f3d68b, 0 2px 4px #0006; }
+.arr-selection { position: absolute; right: 4px; bottom: 4px; z-index: 5; background: rgba(0,0,0,.75); color: #f7f0dd; border-radius: 8px; padding: 3px 10px; white-space: nowrap; pointer-events: none; }
+.arranged { position: relative; }
+.arr-ghost .card-count { position: absolute; right: 6px; top: 6px; }
+.arr-ghost { position: fixed; }
+body:has(.arranged.dropping-out) [data-drop-out] { box-shadow: inset 0 0 0 3px #f3d68b, inset 0 0 0 1px rgba(166,124,30,.55); }

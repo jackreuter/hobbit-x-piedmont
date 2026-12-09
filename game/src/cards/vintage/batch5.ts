@@ -1,6 +1,6 @@
 // Vintage cube cards, batch 5.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, loseLife, makeTokens, orderCards, pump, sacrifice, searchLibrary, stackItemFor, T, untap } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, loseLife, makeTokens, orderCards, pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap } from '../../engine/effects';
 import { chooseNewTargets, payMana } from '../../engine/engine';
 import { manaValue, parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -349,6 +349,7 @@ export const BATCH5: CardDef[] = [
       on: (_s, e, self) => e.kind === 'step' && e.step === 'end' && e.active === self.controller,
       resolve: (c) => {
         if (exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, 'influence', 1);
+        scry(c, 2);
         const x = c.s.objects[c.sourceId]?.counters.influence ?? 1;
         const p = opponent(c.controller);
         if (askYesNo(c, p, `Palantír of Orthanc: let ${c.s.players[c.controller].name} draw a card? (Otherwise they mill ${x} and you lose life equal to the total mana value.)`)) { draw(c.s, c.controller, 1); return; }

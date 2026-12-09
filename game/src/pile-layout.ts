@@ -6,7 +6,7 @@ import { manaValue } from './engine/mana';
 
 export const MIN_COLUMNS = 4;
 export const MAX_COLUMNS = 14;
-export const DEFAULT_COLUMNS = 7;
+export const DEFAULT_COLUMNS = 9;
 
 export interface PileLayout { cols: string[][]; side: string[] }
 

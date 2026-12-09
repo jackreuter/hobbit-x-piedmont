@@ -383,7 +383,6 @@ function Setup() {
         {games?.length === 0 && <p class="muted">No games yet. Create one above.</p>}
         {games?.map((g) => {
           const here = (g.online ?? [false, false]).filter(Boolean).length;
-          const people = (g.online ?? [false, false]).filter((on, i) => on && g.bot !== i).length;
           const open = g.players.findIndex((p) => !p);
           return (
             <div class="lobby-row" key={g.id}>
@@ -398,7 +397,8 @@ function Setup() {
                 </span>
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
-                  {people === 0 && <button class="tiny" disabled={busy} title="Remove this game from the lobby" onClick={() => (g.status === 'open' || confirm('Close this game? It ends here and leaves the lobby.')) && cancelRoom(g.id)}>{g.status === 'open' ? 'Cancel lobby' : 'Close game'}</button>}
+                  {/* Always offered: "who's here" can be stale (a server restart drops connections silently); the room refuses if someone is really in it. */}
+                  {<button class="tiny" disabled={busy} title="Remove this game from the lobby" onClick={() => (g.status === 'open' || confirm('Close this game? It ends here and leaves the lobby.')) && cancelRoom(g.id)}>{g.status === 'open' ? 'Cancel lobby' : 'Close game'}</button>}
                   {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
@@ -474,7 +474,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // Each player's phase stops (kept on this device).
   const [allStops, setAllStops] = useState<[PhaseStops, PhaseStops]>(() => {
     try {
-      const v = JSON.parse(localStorage.getItem('hobbit-stops-v2') ?? 'null');
+      const v = JSON.parse(localStorage.getItem('hobbit-stops-v3') ?? 'null');
       if (Array.isArray(v) && v.length === 2) return v as [PhaseStops, PhaseStops];
     } catch { /* storage unavailable */ }
     return [DEFAULT_STOPS, DEFAULT_STOPS];
@@ -484,7 +484,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const next = [...allStops] as [PhaseStops, PhaseStops];
     next[p] = { ...allStops[p], [side]: cur.includes(step) ? cur.filter((x) => x !== step) : [...cur, step] };
     setAllStops(next);
-    try { localStorage.setItem('hobbit-stops-v2', JSON.stringify(next)); } catch { /* storage unavailable */ }
+    try { localStorage.setItem('hobbit-stops-v3', JSON.stringify(next)); } catch { /* storage unavailable */ }
   };
   const [lock, setLock] = useState<'auto' | PlayerId>('auto');
   const [peek, setPeek] = useState(false);
@@ -862,8 +862,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) showError(err); else setPaused(false);
   };
-  // Mana already floating that covers the rest of the cost, in only one sensible way (colorless first for
-  // generic), is spent without clicking the symbols; with a real choice, the player clicks.
+  // Mana already floating that covers the rest of the cost is spent without clicking the symbols
+  // (colorless first for generic; see poolPaysExactly).
   const freeKey = MANA_TYPES.map((k) => freePool[k]).join(',');
   const leftKey = payLeft ? costText(payLeft) : '';
   useEffect(() => {
@@ -982,6 +982,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
+    // A card in your hand with just one way to play it: the click plays it (choose targets, then tap mana;
+    // it's cast once the mana is there). With several ways (alternative costs, two faces), the menu opens.
+    if (clicked?.zone === 'hand' && clicked.owner === viewer && canAct(viewer) && !paying) {
+      const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
+      if (casts.length === 1) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
+    }
     const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
     setUi({ ...ui, build: null, menu: { id, x: e.clientX, y: e.clientY, from: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined } });
   };
@@ -1388,7 +1394,23 @@ function Preview({ def, pt }: { def: string | null; /** A Lhurgoyf in hand or a 
   );
 }
 
+/** The cards' standard width on the table (the CSS `--bf-w`: clamp(56px, 10.2vh, 132px)). */
+const baseCardWidth = () => Math.min(132, Math.max(56, innerHeight * 0.102));
+/** Never shrink cards below this to fit a row; past it, rows wrap. */
+const MIN_CARD_W = 38;
+
 function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'top' | 'bottom'; cardProps: CardProps }) {
+  // The field's width, to shrink every card on this side when a row wouldn't fit on one line.
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
   const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
   const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
   // A card it exiled face down (hideaway: Shelldock Isle...), shown tucked under it.
@@ -1436,7 +1458,40 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   // The most equipment/auras on any one permanent in a row: the top half reserves that much room above the row.
   const maxAtt = (ids: ObjId[]) => Math.max(0, ...ids.map((id) => attached(id).length));
   const creatureIds = nonlands.filter(isCreature);
-  const creatures = <div class="row-field creatures" style={{ '--maxatt': maxAtt(creatureIds) } as Record<string, number>}>{creatureIds.map((id) => perm(id, 'bf'))}</div>;
+  // Identical creatures (tokens especially) share a pile with a count, like lands: same card, nothing on
+  // them, no damage, not in combat. While attackers or blockers are being chosen, each stands alone.
+  const choosingCombat = s.pending?.kind === 'attackers' || s.pending?.kind === 'blockers';
+  const plainCreature = (id: ObjId) => {
+    const o = s.objects[id];
+    return !choosingCombat && !Object.keys(o.counters).length && !attached(id).length && !under(id).length && !o.damage
+      && !cardProps.attacking.has(id) && !blocks.some((b) => b.blocker === id);
+  };
+  const creatureGroups: ObjId[][] = [];
+  for (const id of creatureIds) {
+    const g = plainCreature(id) && creatureGroups.find((x) => plainCreature(x[0]) && s.objects[x[0]].def === s.objects[id].def);
+    if (g) g.push(id); else creatureGroups.push([id]);
+  }
+  const countBadge = (g: ObjId[]) => (g.length > 1 ? <span class="pile-count" title={`${g.length} × ${getDef(s.objects[g[0]].def).name}`}>×{g.length}</span> : null);
+  // Fit: how wide each row is in card widths (a creature keeps room to lie on its side; each extra card in
+  // a pile shows a strip), and the card width at which both rows fit on one line.
+  const pileUnits = (g: ObjId[], solo: number) => solo + 0.3 * (g.length - 1);
+  const creatureUnits = creatureGroups.reduce((n, g) => n + pileUnits(g, 1.4), 0);
+  const landUnits = [...otherGroups, ...groups].reduce((n, g) => n + pileUnits(g, g.some((id) => s.objects[id].tapped) ? 1.4 : 1), 0);
+  const gapsPx = (n: number) => Math.max(0, n - 1) * 10;
+  const fitFor = (units: number, items: number, extra = 0) => (units ? (width - gapsPx(items) - extra) / units : Infinity);
+  const fit = width ? Math.min(fitFor(creatureUnits, creatureGroups.length), fitFor(landUnits, otherGroups.length + groups.length, otherGroups.length && groups.length ? 35 : 0)) : Infinity;
+  const cardW = Math.max(MIN_CARD_W, Math.floor(Math.min(baseCardWidth(), fit)));
+  const sizeStyle = cardW < baseCardWidth() - 1 ? { '--bf-w': `${cardW}px`, '--land-w': `${cardW}px`, '--step': `${Math.round(cardW * 0.32)}px` } : {};
+  const creatures = (
+    <div class="row-field creatures" style={{ '--maxatt': maxAtt(creatureIds) } as Record<string, number>}>
+      {creatureGroups.map((g) => (g.length === 1 ? perm(g[0], 'bf') : (
+        <div class="land-pile creature-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
+          {g.map((id) => perm(id, 'bf'))}
+          {countBadge(g)}
+        </div>
+      )))}
+    </div>
+  );
   const landRow = (
     <div class="row-field lands" style={{ '--maxatt': maxAtt(roots.filter((id) => !isCreature(id))) } as Record<string, number>}>
       {s.players[p].enduringStory && (
@@ -1451,6 +1506,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
           {otherGroups.map((g) => (
             <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>} title={g.length > 1 ? `${g.length} × ${getDef(s.objects[g[0]].def).name}` : undefined}>
               {g.map((id) => perm(id, 'land'))}
+              {countBadge(g)}
             </div>
           ))}
         </div>
@@ -1460,6 +1516,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
           {groups.map((g) => (
             <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
               {g.map((id) => perm(id, 'land'))}
+              {countBadge(g)}
             </div>
           ))}
         </div>
@@ -1468,7 +1525,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   );
   // The top half lays its rows out from the middle up (column-reverse), so if a row grows (equipment
   // peeking above a creature) the extra spills up under the hand, never down over the phase bar.
-  return <div class={`field ${side}`}>{creatures}{landRow}</div>;
+  return <div class={`field ${side}`} ref={box} style={sizeStyle as Record<string, string>}>{creatures}{landRow}</div>;
 }
 
 /** A pile drawn as a real stack: one card edge per couple of cards, so its height shows how many there are. */
