@@ -476,6 +476,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [notice, setNotice] = useState<string | null>(null);
   /** The stack item under the pointer: what it targets is marked on the table. */
   const [stackHover, setStackHover] = useState<number | null>(null);
+  /** The permanent under the pointer: an attacker marks what it's attacking. */
+  const [objHover, setObjHover] = useState<ObjId | null>(null);
   /** Bot moves (action indexes) reported as mistakes in this session. */
   const [reported, setReported] = useState<Set<number>>(() => new Set());
   // A notice (e.g. "reported") goes away by itself after a few seconds.
@@ -1068,7 +1070,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const hovered = s.stack.find((x) => x.id === stackHover);
   const aimed = new Set<ObjId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'object' ? [t.id] : [])) ?? []);
   const aimedPlayers = new Set<PlayerId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'player' ? [t.id] : [])) ?? []);
-  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, aimed, aimedPlayers };
+  // Hovering an attacker marks the planeswalker or player it's attacking.
+  if (objHover !== null && attacking.has(objHover) && s.objects[objHover]?.zone === 'battlefield') {
+    const at = (pend?.kind === 'attackers' ? ui.attackAt : s.combat?.at ?? {})[objHover];
+    if (at !== undefined && s.objects[at]?.zone === 'battlefield') aimed.add(at);
+    else aimedPlayers.add(s.objects[objHover].controller === 0 ? 1 : 0);
+  }
+  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, onHoverObj: setObjHover, aimed, aimedPlayers };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1228,6 +1236,8 @@ interface CardProps {
   /** Targeted by the stack item under the pointer. */
   aimed?: Set<ObjId>;
   aimedPlayers?: Set<PlayerId>;
+  /** The permanent under the pointer (null when it leaves). */
+  onHoverObj?: (id: ObjId | null) => void;
   selected: Set<ObjId>;
   attacking: Set<ObjId>;
   /** Attackers going after a planeswalker, with its name. */
@@ -1263,7 +1273,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
     p.aimed?.has(id) ? 'aimed' : '',
   ].join(' ');
   return (
-    <div class={cls} data-id={id} onMouseEnter={() => p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
+    <div class={cls} data-id={id} onMouseEnter={() => { p.onHover?.(o.def); p.onHoverObj?.(id); }} onMouseLeave={() => p.onHoverObj?.(null)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }}>
       {d.image ? <img src={d.image} alt={d.name} draggable={false} /> : (
         <div class="textcard"><div class="tc-name">{d.name}</div><div class="tc-type">{d.types.join(' ')}</div>{d.power !== undefined && <div class="tc-pt">{d.power}/{d.toughness}</div>}</div>
       )}
@@ -1291,12 +1301,12 @@ function Counters({ counters }: { counters: Record<string, number> }) {
   return (
     <div class="counters">
       {list.map(([k, n]) => {
-        const kind = k === '+1/+1' ? 'plus' : k === '-1/-1' ? 'minus' : k === 'lore' ? 'lore' : k === 'charge' ? 'charge' : KEYWORD_COUNTERS.has(k) ? 'keyword' : 'other';
-        const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'keyword' ? (FULL_NAME_COUNTERS.has(k) ? k : k.slice(0, 4)) : kind === 'charge' ? '⚡' : k.slice(0, 3);
+        const kind = k === '+1/+1' ? 'plus' : k === '-1/-1' ? 'minus' : k === 'lore' ? 'lore' : k === 'loyalty' ? 'loyalty' : k === 'charge' ? 'charge' : KEYWORD_COUNTERS.has(k) ? 'keyword' : 'other';
+        const face = kind === 'plus' ? `+${n}` : kind === 'minus' ? `−${n}` : kind === 'lore' ? (ROMAN[n] ?? n) : kind === 'loyalty' ? n : kind === 'keyword' ? (FULL_NAME_COUNTERS.has(k) ? k : k.slice(0, 4)) : kind === 'charge' ? '⚡' : k.slice(0, 3);
         return (
           <div class="coin-stack" key={k} title={`${n} ${k} counter${n > 1 ? 's' : ''}`}>
-            <div class={`coin k-${kind} ${FULL_NAME_COUNTERS.has(k) ? 'wide' : ''} ${k === 'menace' ? 'menace' : ''}`} style={{ '--n': n } as Record<string, number>}>{face}</div>
-            {n > 1 && kind !== 'lore' && kind !== 'plus' && kind !== 'minus' && <div class="coin-n">×{n}</div>}
+            <div class={`coin k-${kind} ${FULL_NAME_COUNTERS.has(k) ? 'wide' : ''} ${k === 'menace' ? 'menace' : ''}`} style={{ '--n': kind === 'loyalty' ? 1 : n } as Record<string, number>}>{face}</div>
+            {n > 1 && kind !== 'lore' && kind !== 'loyalty' && kind !== 'plus' && kind !== 'minus' && <div class="coin-n">×{n}</div>}
           </div>
         );
       })}

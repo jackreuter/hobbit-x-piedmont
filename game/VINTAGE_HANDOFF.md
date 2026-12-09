@@ -9,7 +9,7 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
   client and a Cloudflare Worker.
 - **Joe** is adding CubeCobra's [Vintage 6 Man Cube](https://cubecobra.com/cube/list/3b734d48-beee-4856-bcf3-7ff652da0690)
   (540 cards) to it. The card list in `src/cubes/vintage.json` matched the live cube on 2026-12-08.
-- All the work is on the local branch **`vintage-cube`** (about 60 commits ahead of `main`; nothing pushed).
+- All the work is on the local branch **`vintage-cube`** (about 70 commits ahead of `main`; nothing pushed).
 
 ## Joe's decisions
 
@@ -39,10 +39,20 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 - Joe isn't reading the code closely, and Jack may inherit it. Keep core-engine changes small and general, put
   card-specific logic in card files, and don't slow the engine down (time the long fuzz test before and after).
 
-## Status (2026-12-08)
+## Status (2026-12-09)
 
 `npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **536 automated, 2 partial, 2 manual** of 540.
-The partial ones are Booster Tutor and The Mightstone and Weakstone (both accepted, see above). 945 fast tests pass.
+The partial ones are Booster Tutor and The Mightstone and Weakstone (both accepted, see above). 970 fast tests pass.
+
+## Running it locally
+
+`npm run dev:worker` (wrangler, port 8787) and `npm run dev` (vite, port 5173, proxies `/api`); open
+http://localhost:5173/play/. Local drafts, decks and games live in `.wrangler/state` (test data from play-testing
+is in there: tables "Arrange test" and "Pile test"). In development any code edit reloads the page rather than
+hot-swapping modules (`main.tsx`, `vite:beforeUpdate`): re-running the card modules registers cards twice and can
+leave a second table on screen. If a draft page hangs on "Joining the table…", the vite websocket proxy is wedged:
+restart vite. To look at any game state in the UI, `window.__mountGame(controller)` (dev only) mounts it; a
+minimal controller around `apply()` from `src/engine/engine.ts` and `scenario()` from `test/helpers.ts` is enough.
 
 ## Drafts, saved decks, deck builder (added 2026-12-08)
 
@@ -52,6 +62,32 @@ only (Jack's Hobbit cube pages untouched); optional pick timer set by the host. 
 and the deck builder" has the map. Tests: `test/draft.test.ts`. Not yet: no draft review/replay of picks (the
 `log` is stored in each DraftRoom's state but not shown), no deck stats beyond curve/colors/types, no accounts.
 Wrangler migration `v3` adds the `DraftRoom` and `DeckStore` classes; deploying it is a one-way step.
+
+## Play-test rounds with Joe (2026-12-08/09)
+
+Joe plays in the browser and sends lists of fixes; each round is one commit (`git log` from `1e4230a`). What exists
+now, so nothing gets rebuilt:
+- **Hand:** drag a card onto the table to play it (window pointer listeners, not pointer capture, which retargets
+  clicks); drawn cards slide in; an exact payment confirms itself.
+- **Draft picks** are arranged by hand: `src/pile-layout.ts` (pure layout logic, `arrange()` keeps every card once)
+  and `src/client/arrange.tsx` (drag between/within columns, column count 4–14, a sideboard pile; double-click
+  swaps a card between columns and pile). The layout is saved on the DraftRoom and becomes the saved deck's
+  `main`/`side`/`layout`; the builder and deck page show it "as arranged".
+- **Stack and log:** the log names targets and the chosen mode ("casts Sheoldred's Edict — Each opponent
+  sacrifices..."). Hovering a stack item outlines its targets (`.aimed`); hovering an attacker outlines the player
+  or planeswalker it attacks.
+- **Prompts:** planeswalker attack targets, card thumbnails when ordering triggers, a lone legal target is chosen
+  automatically (builds: `loneTarget()` in `logic.ts`; trigger questions: an effect in `main.tsx`). Planeswalker
+  menus hide loyalty abilities that can't be used (the `HARD` error list in `logic.ts`).
+- **Quieter UI:** no banner for a second land, a land outside the main phase or a trigger with no targets; the
+  same action sent twice before the state changes is sent once (`lastSent` in `main.tsx`).
+- **Rewind** clears "pass until next turn" (server `rewind()`, local `propose()`, and the screen).
+- **Hidden cards:** Shelldock Isle's exiled card has `memory.hiddenExile`; `redact()` turns it into a face-down card
+  for the opponent, and it's drawn face down under the land (owner sees it on hover).
+- Loyalty is a plain numbered coin.
+
+Not yet seen in a live game (unit-tested or checked with a mounted scenario only): the rewind fix, Shelldock's
+face-down card, the lone-target auto pick, the quieter banners.
 
 ## Next steps
 

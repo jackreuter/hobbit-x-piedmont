@@ -297,10 +297,16 @@ function putTriggersTask(s: GameState, ask: Ask): void {
         id, kind: 'ability', abilityKind: 'triggered', ability: t.ability, obj: t.sourceId, def: t.def,
         controller: t.controller, granted: t.granted, targets, mode, division, lastKnown: t.lastKnown, lastKnownObjects: t.lastKnownObjects, source: t.source, event: t.event, special: t.special,
       });
-      log(s, `${triggerText(t)} (triggered${targetsPhrase(s, targets).replace(/^ /, ', ')})`);
+      log(s, `${triggerText(t)} (triggered${modePhrase(trigger?.modes, mode).replace(/^ — /, ': ')}${targetsPhrase(s, targets).replace(/^ /, ', ')})`);
       emitTargeted(s, id, t.controller, targets);
     }
   }
+}
+
+/** " — the chosen mode" for the log of a modal spell or ability (empty otherwise). */
+function modePhrase(modes: { text: string }[] | undefined, mode: number | undefined): string {
+  const m = mode !== undefined ? modes?.[mode] : undefined;
+  return m ? ` — ${m.text.replace(/\.$/, '')}` : '';
 }
 
 /** " targeting X and Y" for the log (empty with no targets), so everyone can see what a spell or ability aims at. */
@@ -1238,7 +1244,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (life) { loseLife(s, p, life); log(s, `${s.players[p].name} pays ${life} life`); }
   for (const part of item.splices ?? []) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${a.adventure ? d.adventure!.name : d.name}`);
   const how = fromTop ? ` from the top of their library, paying ${citadelLife} life` : a.adventure ? ` as ${d.adventure!.name}` : fromGraveyard ? (extra.escaped ? ' with escape' : extra.retraced ? ' with retrace' : d.flashback ? ' with flashback' : d.mayhem ? ' with mayhem' : ' from their graveyard') : a.alt ? ` (${a.alt})` : '';
-  log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}${targetsPhrase(s, item.targets)}`);
+  log(s, `${s.players[p].name} casts ${d.name}${how}${a.kicked ? ` (kicked${a.kicked > 1 ? ` ×${a.kicked}` : ''})` : ''}${a.x !== undefined ? ` (X=${a.x})` : ''}${modePhrase(a.adventure ? undefined : d.spell?.modes, item.mode)}${targetsPhrase(s, item.targets)}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(cost), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   castKeywordTriggers(s, p, item, d);
@@ -1563,7 +1569,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   const item: StackItem = { id: s.nextId++, kind: 'spell', obj: card, def: o.def, controller: p, targets: [...targets, ...parts.flatMap((part) => part.targets)], splices, mode, extra };
   s.stack.push(item);
   for (const part of splices) log(s, `${s.players[p].name} splices ${getDef(part.def).name} onto ${d.name}`);
-  log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost${targetsPhrase(s, item.targets)}`);
+  log(s, `${s.players[p].name} casts ${d.name} without paying its mana cost${modePhrase(d.spell?.modes, item.mode)}${targetsPhrase(s, item.targets)}`);
   emit(s, { kind: 'cast', stackId: item.id, card, def: o.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types, manaValue: chars(s, obj(s, card)).manaValue, manaSpent: totalCost(spliceCost(parts)), treasureSpent: (s.players[p].treasureSpent ?? 0) - treasureBefore });
   if (extra.conspired) s.triggerQueue.push({ def: item.def, ability: -1, sourceId: card, source: snapshot(s, obj(s, card)), controller: p, event: { kind: 'cast', stackId: item.id, card, def: item.def, controller: p, colors: chars(s, obj(s, card)).colors, types: chars(s, obj(s, card)).types }, special: { name: 'conspireCopy', data: { stackId: item.id } } });
   castKeywordTriggers(s, p, item, d);
