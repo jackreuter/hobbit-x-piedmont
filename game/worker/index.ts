@@ -10,7 +10,7 @@ import { getDef, hasDef } from '../src/engine/registry';
 import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
-import { runAutoPass, type AutoPass } from '../src/client/autopass';
+import { clearSkips, runAutoPass, type AutoPass } from '../src/client/autopass';
 import { BOT_CHOICES, botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
 import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
 
@@ -300,6 +300,8 @@ export class GameRoom extends DurableObject<Env> {
     const before = s.data.actions.length;
     const err = s.rewindTo(to);
     if (err) return err;
+    clearSkips(this.auto);
+    await this.ctx.storage.put({ auto0: this.auto[0], auto1: this.auto[1] });
     const keys: string[] = [];
     for (let i = to; i < before; i++) keys.push(`a:${pad(i)}`);
     for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));

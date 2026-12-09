@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASICS } from '../src/cards';
-import { runAutoPass, type AutoPass } from '../src/client/autopass';
+import { clearSkips, runAutoPass, type AutoPass } from '../src/client/autopass';
 import { DEFAULT_STOPS } from '../src/client/logic';
 import { Session } from '../src/engine/session';
 import type { GameState } from '../src/engine/types';
@@ -53,5 +53,25 @@ describe('responding on the stack', () => {
     runAutoPass(sess, both);
     expect(sess.state.stack).toHaveLength(2);
     expect(where(sess.state)).toBe('0:main1:0');
+  });
+});
+
+describe('going back in time', () => {
+  it('cancels "pass until next turn", so the turn it was asked on can be played again', () => {
+    // Eight cards in hand: passing the turn away ends in a discard at cleanup.
+    const sess = sessionAt(scenario({ p0: { battlefield: [R], hand: Array(8).fill(R) } }));
+    const cfg: [AutoPass, AutoPass] = [{ stops: DEFAULT_STOPS, skipTurn: sess.state.turn }, { stops: DEFAULT_STOPS, skipTurn: null }];
+    const start = sess.data.actions.length;
+    sess.act(0, { type: 'pass' });
+    runAutoPass(sess, cfg);
+    expect(sess.state.pending?.kind).toBe('question'); // discard down to seven
+    expect(sess.state.active).toBe(0);
+
+    sess.rewindTo(start);
+    clearSkips(cfg);
+    expect(cfg[0].skipTurn).toBeNull();
+    sess.act(0, { type: 'pass' });
+    runAutoPass(sess, cfg);
+    expect(where(sess.state)).toBe('0:beginCombat:0'); // your turn goes on, to your next stop
   });
 });

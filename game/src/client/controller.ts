@@ -4,7 +4,7 @@ import type { WaitingRoom } from '../preparation';
 import { apply, type Action, type NewGameOpts } from '../engine/engine';
 import { Session, type SessionData } from '../engine/session';
 import type { GameState, PlayerId } from '../engine/types';
-import { runAutoPass, type AutoPass } from './autopass';
+import { clearSkips, runAutoPass, type AutoPass } from './autopass';
 export type { AutoPass } from './autopass';
 
 export interface Proposal {
@@ -122,6 +122,7 @@ export class LocalController extends Base implements Controller {
     if (!confirm(`Both players agree to go back to before:\n\n${label}`)) return;
     const err = this.sess.rewindTo(to);
     if (err) { this.onError?.(err); return; }
+    clearSkips(this.auto);
     this.rev++;
     this.save();
     this.emit();

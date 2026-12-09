@@ -470,7 +470,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // passes for everyone until someone reaches one of their stops, so the table jumps straight there.
   // This keeps it told each player's stops; "Skip to my turn" counts until that player's next turn.
   useEffect(() => {
-    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); }
+    // After going back in time: pause auto-pass once, and drop "pass until next turn" (see clearSkips).
+    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); setSkipTurn(null); setSkipBy(null); }
     if (skipTurn !== null && s.turn > skipTurn) setSkipTurn(null);
   }, [s, ctl.rev]);
   for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
