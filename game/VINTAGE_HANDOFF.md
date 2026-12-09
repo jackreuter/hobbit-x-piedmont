@@ -46,7 +46,7 @@ The partial ones are Booster Tutor and The Mightstone and Weakstone (both accept
 
 ## Running it locally
 
-`npm run dev:worker` (wrangler, port 8787) and `npm run dev` (vite, port 5173, proxies `/api`); open
+`npm run worker` (builds, then wrangler on port 8787) and `npm run dev` (vite, port 5173, proxies `/api`); open
 http://localhost:5173/play/. Local drafts, decks and games live in `.wrangler/state` (test data from play-testing
 is in there: tables "Arrange test" and "Pile test"). In development any code edit reloads the page rather than
 hot-swapping modules (`main.tsx`, `vite:beforeUpdate`): re-running the card modules registers cards twice and can
