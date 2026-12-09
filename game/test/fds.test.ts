@@ -89,6 +89,14 @@ describe('Four Deck Sealed', () => {
     const decks = st.decks[0].map((d) => ({ ...d, main: [...d.main] }));
     decks[2].main.push(take0[0]);
     expect(setDecks(st, 0, decks)).toBeNull();
+    // …but the rest of your unused cards are out of reach now.
+    const leftover = unusedCards(st, 0).find((k) => !take0.includes(k))!;
+    expect(setDecks(st, 0, decks.map((d, i) => (i === 0 ? { ...d, main: [...d.main, leftover] } : d)))).toMatch(/isn't in your pile/);
+    expect(fdsView(st, 0).buildPool).not.toContain(leftover);
+    // A card cut from one deck can go into another.
+    const cut = decks[0].main.find((k) => !isBasic(k))!;
+    const moved = decks.map((d, i) => (i === 0 ? { ...d, main: d.main.filter((k) => k !== cut) } : i === 1 ? { ...d, main: [...d.main, cut] } : d));
+    expect(setDecks(st, 0, moved)).toBeNull();
   });
 
   it('pairs every deck once and plays four best-of-three matches in a random order', () => {
@@ -100,7 +108,7 @@ describe('Four Deck Sealed', () => {
     expect(st.matches.map((m) => m.decks[1]).sort()).toEqual([0, 1, 2, 3]);
     const seat = gameSeat(st, 1);
     expect(seat.deck).toEqual(st.decks[1][currentMatch(st)!.decks[1]].main);
-    expect(seat.pool).toEqual([...seat.deck.filter((k) => !isBasic(k)), ...unusedCards(st, 1)]);
+    expect(seat.pool).toEqual(seat.deck.filter((k) => !isBasic(k))); // no sideboarding
     // A draw doesn't count; 2 wins take the match.
     play(st, 0); play(st, null); play(st, 1); play(st, 0);
     expect(st.matches[0].winner).toBe(0);

@@ -5,7 +5,7 @@ import '../src/cards';
 import { DECKS, withBasics } from '../src/decks';
 import sideboards from '../src/sideboards.json';
 import { bothReady, isBasic, validateDeck, type PreparedSeat, type WaitingRoom } from '../src/preparation';
-import type { Action } from '../src/engine/engine';
+import { COMPANION_PREFIX, type Action } from '../src/engine/engine';
 import { getDef, hasDef } from '../src/engine/registry';
 import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
@@ -59,6 +59,13 @@ interface Meta {
   event?: string;
   /** The event closed this game itself (its result was recorded by hand): don't tell it again. */
   eventClosed?: boolean;
+  /**
+   * Players get the preparation table (sideboarding) before this game starts. Only a rematch ("Next game")
+   * has it: a first game starts with the decks as brought. Rooms made before this flag kept their table.
+   */
+  sideboarding?: boolean;
+  /** The rematch made from this game, if any: its id and each seat's link (null for a bot). */
+  next?: { id: string; seats: [string | null, string | null] };
 }
 
 /** What the lobby lists about a game. */
@@ -90,6 +97,8 @@ export type ClientMsg =
   | { t: 'rewindReply'; ok: boolean }
   | { t: 'rewindCancel' }
   | { t: 'freeUndo' }
+  /** After the game: make (or get) the rematch, where both players may sideboard. */
+  | { t: 'nextGame' }
   | { t: 'freeUntap'; obj: number }
   | { t: 'auto'; cfg: AutoPass }
   /** "Am I up to date?" sent while waiting on the other side: `actions` is how many the client has seen. */
@@ -103,6 +112,10 @@ export type ServerMsg =
     proposal: Proposal | null; rev: number; online: [boolean, boolean]; cancelBy: PlayerId | null;
     /** The seat a bot plays, if any (its moves can be reported). */
     bot: PlayerId | null;
+    /** A game of a Four Deck Sealed event (its next game is started by the event, not here). */
+    event: boolean;
+    /** The rematch, once someone asked for it: its id and your seat's link. */
+    next: { id: string; token: string } | null;
   }
   | { t: 'reported'; at: number }
   | ({ t: 'waiting' } & WaitingRoom)
@@ -126,14 +139,18 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
   return new Response(stream).text();
 }
 
+/** A deck entry's card (a `companion:<key>` entry names its companion). */
+const cardOf = (k: unknown) => (typeof k === 'string' && k.startsWith(COMPANION_PREFIX) ? k.slice(COMPANION_PREFIX.length) : k);
+
 /** Validate a player taking a seat: their name and their deck. */
 function parseSeat(body: unknown): { error: string } | Seated {
   const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown; pool?: unknown };
   const preset = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? DECKS[b.deckKey] : null;
   if (b?.deckKey !== undefined && !preset) return { error: 'unknown deck' };
   const d = preset ? withBasics(preset.cards) : b?.deck;
-  if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
-  for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
+  if (!Array.isArray(d) || d.length < 30 || d.length > 81) return { error: 'decks must have 30-80 cards' };
+  if (d.filter((k) => typeof k === 'string' && k.startsWith(COMPANION_PREFIX)).length > 1) return { error: 'a deck has at most one companion' };
+  for (const k of d.map(cardOf)) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
   const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
   if (!name) return { error: 'enter your name' };
   const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
@@ -144,7 +161,7 @@ function parseSeat(body: unknown): { error: string } | Seated {
   if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
   if (imported) {
     const rest = [...pool];
-    for (const k of d as string[]) {
+    for (const k of (d as string[]).map(cardOf) as string[]) {
       if (isBasic(k)) continue;
       const i = rest.indexOf(k);
       if (i < 0) return { error: 'the deck has cards that are not in its pool' };
@@ -170,7 +187,7 @@ function botSeat(body: unknown): { error: string } | { seat: Seated; policy: str
   if (Array.isArray(b?.deck)) {
     const deck = b.deck as unknown[];
     if (deck.length < 30 || deck.length > 80) return { error: 'the bot\'s deck must have 30-80 cards' };
-    if (deck.some(k => typeof k !== 'string' || !hasDef(k) || getDef(k).token)) return { error: 'the bot\'s deck has unknown cards' };
+    if (deck.map(cardOf).some(k => typeof k !== 'string' || !hasDef(k) || getDef(k).token)) return { error: 'the bot\'s deck has unknown cards' };
     const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Saved deck';
     return { policy, seat: { name: `${POLICIES[policy].label} bot`, deckName, deck: deck as string[], pool: [...deck as string[]], ready: true } };
   }
@@ -238,6 +255,9 @@ export class GameRoom extends DurableObject<Env> {
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
       const event = (body as { event?: unknown } | null)?.event;
       if (typeof event === 'string' && /^[0-9a-f]{64}$/.test(event)) meta.event = event;
+      // A rematch ("Next game", makeNextGame) sideboards first; every other game starts with the decks as brought.
+      if ((body as { sideboard?: unknown } | null)?.sideboard === true) meta.sideboarding = true;
+      p.ready = !meta.sideboarding;
       const botReq = (body as { bot?: unknown } | null)?.bot;
       if (botReq) {
         const b = botSeat(botReq);
@@ -246,6 +266,7 @@ export class GameRoom extends DurableObject<Env> {
         meta.bot = { seat: 1, policy: b.policy, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
       }
       this.meta = meta;
+      await this.startIfReady();
       await this.ctx.storage.put('meta', meta);
       await this.tellLobby();
       return json({ seat: meta.seats[0] });
@@ -288,7 +309,9 @@ export class GameRoom extends DurableObject<Env> {
       if (m.opts || !m.players || m.players[1]) return json({ error: 'that game is full' }, 409);
       const p = parseSeat(await req.json().catch(() => null));
       if ('error' in p) return json(p, 400);
+      p.ready = !m.sideboarding;
       m.players = [m.players[0], p];
+      await this.startIfReady();
       await this.ctx.storage.put('meta', m);
       await this.tellLobby();
       this.broadcast(); // Both players now prepare their decks.
@@ -502,6 +525,8 @@ export class GameRoom extends DurableObject<Env> {
     const msg: ServerMsg = {
       t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
       proposal: this.proposal, rev: this.rev, online: this.online(), cancelBy: this.meta?.cancelBy ?? null, bot: this.meta?.bot?.seat ?? null,
+      event: !!this.meta?.event,
+      next: this.meta?.next && this.meta.next.seats[seat] ? { id: this.meta.next.id, token: this.meta.next.seats[seat]! } : null,
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
@@ -535,20 +560,19 @@ export class GameRoom extends DurableObject<Env> {
         me.deck = [...msg.deck];
       }
       me.ready = msg.ready;
-      if (bothReady(this.meta!.players!)) {
-        const [a, b] = this.meta!.players as [Seated, Seated];
-        const rnd = crypto.getRandomValues(new Uint32Array(2));
-        this.meta!.opts = {
-          decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false,
-          ...(this.meta!.bot ? { autoPayFor: [this.meta!.bot.seat] } : {}),
-        };
-        this.sess = new Session({ opts: this.meta!.opts, actions: [] });
-        await this.saveState();
-      }
+      await this.startIfReady();
       await this.ctx.storage.put('meta', this.meta!);
       this.broadcast();
       await this.tellLobby();
       await this.scheduleBot();
+      return;
+    }
+    if (msg.t === 'nextGame') {
+      const m = this.meta!;
+      if (!m.over || !m.opts) return;
+      if (m.event) { try { ws.send(JSON.stringify({ t: 'error', msg: 'The event starts its next game itself.' })); } catch { /* closing */ } return; }
+      if (!m.next) { await this.makeNextGame(); await this.ctx.storage.put('meta', m); }
+      this.broadcast();
       return;
     }
     if (msg.t === 'sync') {
@@ -660,6 +684,45 @@ export class GameRoom extends DurableObject<Env> {
     }
     await this.settle();
     await this.scheduleBot();
+  }
+
+  /** Start the game once both seats are filled and ready (without sideboarding, as soon as they sit down). */
+  private async startIfReady(): Promise<void> {
+    const m = this.meta!;
+    if (m.opts || !m.players || !bothReady(m.players)) return;
+    const [a, b] = m.players as [Seated, Seated];
+    const rnd = crypto.getRandomValues(new Uint32Array(2));
+    m.opts = {
+      decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false,
+      ...(m.bot ? { autoPayFor: [m.bot.seat] } : {}),
+    };
+    this.sess = new Session({ opts: m.opts, actions: [] });
+    await this.saveState();
+  }
+
+  /** "Next game": a rematch between the same players and decks, where everyone may sideboard first. */
+  private async makeNextGame(): Promise<void> {
+    const m = this.meta!, players = m.players;
+    if (!players?.[0] || !players[1] || !m.opts) return;
+    const seat = (i: 0 | 1) => {
+      const p = players[i]!;
+      return { name: p.name, deckName: p.deckName, deck: m.opts!.decks[i], pool: p.pool ?? p.deck.filter((k) => !isBasic(k)) };
+    };
+    const id = this.env.ROOMS.newUniqueId();
+    const room = this.env.ROOMS.get(id);
+    const botSeat = m.bot?.seat ?? null;
+    if (botSeat === 0) return; // bots only ever take seat 1
+    const bot = m.bot ? { deck: m.opts.decks[1], deckName: players[1].deckName, policy: m.bot.policy } : undefined;
+    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...seat(0), sideboard: true, ...(bot ? { bot } : {}) }) });
+    if (!res.ok) { console.warn(`next game init failed: ${await res.text()}`); return; }
+    const t0 = ((await res.json()) as { seat: string }).seat;
+    let t1: string | null = null;
+    if (!bot) {
+      const j = await room.fetch('https://room/join', { method: 'POST', body: JSON.stringify(seat(1)) });
+      if (!j.ok) { console.warn(`next game join failed: ${await j.text()}`); return; }
+      t1 = ((await j.json()) as { seat: string }).seat;
+    }
+    m.next = { id: id.toString(), seats: [t0, t1] };
   }
 
   /** A Four Deck Sealed game: tell the event it ended (or was cancelled). */

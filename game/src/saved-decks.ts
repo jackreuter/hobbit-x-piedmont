@@ -4,6 +4,7 @@ import { VINTAGE_KEYS } from './cards/vintage';
 import { withBasics } from './decks';
 import { hasDef, getDef } from './engine/registry';
 import { arrange } from './pile-layout';
+import { COMPANION_PREFIX } from './engine/engine';
 import { isBasic, MAX_DECK_SIZE } from './preparation';
 
 export type DeckSource = 'draft' | 'built' | 'import';
@@ -73,13 +74,15 @@ export function cleanDeck(body: unknown, prev?: SavedDeck): SavedDeck | { error:
 }
 
 /**
- * What a game seat needs from a saved deck: the deck, its pool and a name. A short deck gets basics
- * (the game room takes 30-80 cards; the preparation table can trim them again). The companion is
- * picked again at the preparation table, which offers the sideboard's companions.
+ * What a game seat needs from a saved deck: the deck (with its companion), its pool and a name. A short
+ * deck gets basics (the game room takes 30-80 cards). Games start with the deck as brought; a rematch's
+ * preparation table can sideboard from the pool.
  */
-export function seatDeck(d: Pick<SavedDeck, 'main' | 'side' | 'name' | 'owner'>): { deck: string[]; pool: string[]; deckName: string } {
+export function seatDeck(d: Pick<SavedDeck, 'main' | 'side' | 'name' | 'owner'> & { companion?: string | null }): { deck: string[]; pool: string[]; deckName: string } {
+  const main = d.main.length >= 30 ? [...d.main].slice(0, 80) : withBasics(d.main);
   return {
-    deck: d.main.length >= 30 ? [...d.main].slice(0, 80) : withBasics(d.main),
+    // The game starts as brought (no preparation table), so the deck's companion comes along.
+    deck: d.companion ? [...main, COMPANION_PREFIX + d.companion] : main,
     pool: [...d.main, ...d.side].filter((k) => !isBasic(k)),
     deckName: `${d.name} (${d.owner})`,
   };

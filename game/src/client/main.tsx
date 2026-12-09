@@ -61,12 +61,13 @@ function parseHash(): { id: string; token: string } | null {
 }
 
 /** The vintage cube pages: drafts, saved decks and the deck builder. */
-type SitePage = { page: 'drafts' } | { page: 'booster' } | { page: 'sealed' } | { page: 'event'; id: string; token: string } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
+type SitePage = { page: 'drafts' } | { page: 'booster' } | { page: 'winston' } | { page: 'sealed' } | { page: 'event'; id: string; token: string } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
 function parseSite(): SitePage | null {
   const raw = location.hash.slice(1);
   const h = new URLSearchParams(raw);
   if (raw === 'drafts') return { page: 'drafts' };
   if (raw === 'booster') return { page: 'booster' };
+  if (raw === 'winston') return { page: 'winston' };
   if (raw === 'sealed') return { page: 'sealed' };
   const ev = h.get('sealed');
   if (ev && h.get('s') && /^[0-9a-f]{64}$/.test(ev) && /^[0-9a-f]{32}$/.test(h.get('s')!)) return { page: 'event', id: ev, token: h.get('s')! };
@@ -95,7 +96,8 @@ function App() {
   if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
   if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
   if (site?.page === 'drafts') return <DraftFormats />;
-  if (site?.page === 'booster') return <DraftsPage />;
+  if (site?.page === 'booster') return <DraftsPage key="booster" />;
+  if (site?.page === 'winston') return <DraftsPage key="winston" format="winston" />;
   if (site?.page === 'sealed') return <SealedLobby />;
   if (site?.page === 'event') return <SealedEvent key={site.id + site.token} id={site.id} token={site.token} />;
   if (site?.page === 'draft') return <DraftTable key={site.id + site.token} id={site.id} token={site.token} />;
@@ -257,6 +259,12 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
   );
 }
 
+/** Games start with the deck as brought: a deck that isn't 40 cards is confirmed before you sit down. */
+function okSize(deck: readonly string[]): boolean {
+  const n = deck.filter((k) => !k.startsWith('companion:')).length;
+  return n === 40 || confirm(`Your deck has ${n} cards, not 40. Play it anyway?`);
+}
+
 function Setup() {
   const parchment = useRef<HTMLDivElement>(null);
   useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
@@ -293,6 +301,7 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
+      if (!okSize(seatFor(deck, me.trim()).deck)) return;
       const botSaved = botDeck?.startsWith(SAVED) ? seatFor(botDeck, 'bot') : null;
       const bot = botDeck ? (botSaved ? { deck: botSaved.deck, deckName: botSaved.deckName, policy: botPolicy } : { deckKey: botDeck, policy: botPolicy }) : null;
       const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(bot ? { bot } : {}) });
@@ -325,7 +334,9 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const { seat } = await joinOnlineGame(id, seatFor(joinDeck, joinMe.trim()));
+      const seat0 = seatFor(joinDeck, joinMe.trim());
+      if (!okSize(seat0.deck)) return;
+      const { seat } = await joinOnlineGame(id, seat0);
       enter(id, seat, joinMe.trim(), joinDeck);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -1136,13 +1147,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} onPlay={canAct(viewer) && !build ? dragPlay : undefined} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
-          <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
+          <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} next={<NextGame ctl={ctl} />} />
         )}
         {s.pending?.kind === 'gameOver' && resultClosed && (
           <div class="over-bar">
             <div class="over-title">{s.pending.winner === null ? 'Draw!' : `${s.players[s.pending.winner].name} wins!`}</div>
             <div class="row center">
               <button class="primary" onClick={() => setResultClosed(false)}>Show result</button>
+              <NextGame ctl={ctl} />
               <button onClick={onQuit}>Leave game</button>
             </div>
           </div>
@@ -1874,8 +1886,26 @@ function LifeTotal({ life }: { life: number }) {
 }
 
 /** The end of the game: who won and how, both players' final life, and what next. */
-function GameResult({ s, winner, you, online, onLook, onQuit }: {
-  s: GameState; winner: PlayerId | null; you: PlayerId | null; online: boolean; onLook: () => void; onQuit: () => void;
+/**
+ * After an online game: a rematch with the same decks where both players may sideboard first (games
+ * themselves start as brought). Not for Four Deck Sealed games: the event starts its own next game.
+ */
+function NextGame({ ctl }: { ctl: Controller }) {
+  const [asked, setAsked] = useState(false);
+  const next = ctl.next ?? null;
+  const go = () => {
+    if (!next) return;
+    rememberOnline({ id: next.id, token: next.token, created: new Date().toISOString() });
+    location.hash = `g=${next.id}&s=${next.token}`;
+  };
+  useEffect(() => { if (asked && next) go(); }, [asked, next?.id]);
+  if (ctl.kind !== 'online' || ctl.event || ctl.seat === null || !ctl.requestNextGame) return null;
+  if (next && !asked) return <button class="primary" onClick={go} title="Your opponent started a rematch">Join the next game</button>;
+  return <button disabled={asked} onClick={() => { setAsked(true); ctl.requestNextGame!(); }} title="Same decks; both of you can sideboard before it starts">{asked ? 'Starting…' : 'Next game (sideboard)'}</button>;
+}
+
+function GameResult({ s, winner, you, online, onLook, onQuit, next }: {
+  s: GameState; winner: PlayerId | null; you: PlayerId | null; online: boolean; onLook: () => void; onQuit: () => void; next?: preact.ComponentChildren;
 }) {
   const loser = winner === null ? null : (winner === 0 ? 1 : 0) as PlayerId;
   const title = winner === null ? 'A draw' : you !== null ? (winner === you ? 'You win!' : `${s.players[winner].name} wins`) : `${s.players[winner].name} wins!`;
@@ -1906,6 +1936,7 @@ function GameResult({ s, winner, you, online, onLook, onQuit }: {
           <div class="result-turn">After {Math.ceil(s.turn / 2)} turn{s.turn <= 2 ? '' : 's'}</div>
           <div class="row">
             <button class="primary" onClick={onQuit}>{online ? 'Leave game' : 'New game'}</button>
+            {next}
             <button onClick={onLook}>Look at the table</button>
           </div>
         </div>

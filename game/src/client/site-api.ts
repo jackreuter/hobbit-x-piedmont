@@ -37,7 +37,7 @@ export async function restoreDeck(id: string): Promise<SavedDeck> {
 // ---- Draft tables
 
 export const listDrafts = async () => (await call<{ drafts: DraftLobbyEntry[] }>('/api/drafts')).drafts;
-export const createDraftTable = (o: { name: string; host: string; seats: number; timer: number }) => call<{ id: string; seat: string }>('/api/drafts', o);
+export const createDraftTable = (o: { name: string; host: string; seats: number; timer: number; format?: 'booster' | 'winston'; poolSize?: number }) => call<{ id: string; seat: string }>('/api/drafts', o);
 export const joinDraftTable = (id: string, name: string) => call<{ seat: string }>(`/api/drafts/${id}/join`, { name });
 export const draftSeatLink = (id: string, seat: number) => call<{ seat: string }>(`/api/drafts/${id}/seat`, { seat });
 export const cancelDraftTable = (id: string) => call<{ ok: boolean }>(`/api/drafts/${id}/cancel`, {});

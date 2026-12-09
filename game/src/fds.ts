@@ -5,10 +5,10 @@
 //    Ready locks the decks.
 // 3. Steal: once both are ready a six-sided die is rolled. Each player takes that many cards from the
 //    other player's unused cards (both choose at the same time, from the other's locked pile).
-// 4. Rework: everyone may rebuild all four decks freely with the stolen cards, then Ready again.
+// 4. Rework: everyone fits the stolen cards into their decks, then Ready again. Only the cards in your
+//    locked decks and the ones you stole can be used now; the rest of your unused cards are out.
 // 5. Matches: each of your decks is paired at random with one of the opponent's, and the four
-//    best-of-three matches are played in a random order. Between games you can sideboard from your
-//    unused cards (the game's preparation table).
+//    best-of-three matches are played in a random order. No sideboarding, ever.
 // 6. If the matches end 2–2, each player secretly picks their best deck for one sudden-death game.
 //
 // Pure and deterministic: the Worker's SealedRoom stores an FdsState and calls these functions.
@@ -70,6 +70,8 @@ export interface FdsState {
   die: number | null;
   /** Cards each player chose to steal (waiting for the other), then what they took. */
   steals: [string[] | null, string[] | null];
+  /** Rework: the cards each player may use (their locked decks' cards plus what they stole). */
+  reworkPools?: [string[], string[]];
   matches: FdsMatch[];
   /** The match being played (index into `matches`). */
   current: number;
@@ -153,11 +155,16 @@ export function deckProblem(d: FdsDeck): string | null {
   return null;
 }
 
+/** The cards a player may build with now: the whole pile, or in rework only their decks' cards and steals. */
+export function buildPool(st: FdsState, p: Seat): string[] {
+  return st.phase === 'rework' && st.reworkPools ? st.reworkPools[p] : st.piles[p];
+}
+
 /** Replace a player's decks (while building or reworking, and not ready). Returns an error, or null. */
 export function setDecks(st: FdsState, p: Seat, decks: unknown): string | null {
   if (st.phase !== 'build' && st.phase !== 'rework') return 'decks are locked now';
   if (st.ready[p]) return 'you are ready: unlock to change your decks';
-  const r = checkDecks(decks, st.piles[p]);
+  const r = checkDecks(decks, buildPool(st, p));
   if ('error' in r) return r.error;
   st.decks[p] = r;
   return null;
@@ -199,6 +206,7 @@ export function submitSteal(st: FdsState, p: Seat, cards: unknown): string | nul
   }
   st.steals[p] = [...cards as string[]];
   if (!st.steals[0] || !st.steals[1]) return null;
+  st.reworkPools = [0, 1].map((q) => [...st.decks[q].flatMap((d) => d.main.filter((k) => !isBasic(k))), ...st.steals[q]!]) as [string[], string[]];
   for (const q of [0, 1] as const) {
     st.piles[q] = [...st.piles[q], ...st.steals[q]!];
     st.piles[other(q)] = minus(st.piles[other(q)], st.steals[q]!);
@@ -296,7 +304,7 @@ export function pickShowdown(st: FdsState, p: Seat, deck: unknown): string | nul
 // ---------------------------------------------------------------------------
 // What a game in this event needs.
 
-/** The deck a player brings to the current game, and what they can sideboard from. */
+/** The deck a player brings to the current game. There is no sideboarding in this format: the pool is the deck. */
 export function gameSeat(st: FdsState, p: Seat): { name: string; deckName: string; deck: string[]; pool: string[] } {
   const m = currentMatch(st)!;
   const d = st.decks[p][m.decks[p]];
@@ -304,7 +312,7 @@ export function gameSeat(st: FdsState, p: Seat): { name: string; deckName: strin
     name: st.players[p].name,
     deckName: d.name,
     deck: [...d.main],
-    pool: [...d.main.filter((k) => !isBasic(k)), ...unusedCards(st, p)],
+    pool: d.main.filter((k) => !isBasic(k)),
   };
 }
 
@@ -335,7 +343,7 @@ function deckColorName(main: readonly string[]): string {
 export function runFdsBot(st: FdsState, p: Seat): boolean {
   if (!st.players[p].bot) return false;
   if ((st.phase === 'build' || st.phase === 'rework') && !st.ready[p]) {
-    st.decks[p] = botDecks(st.piles[p]);
+    st.decks[p] = botDecks(buildPool(st, p));
     setReady(st, p, true);
     return true;
   }
@@ -368,6 +376,8 @@ export interface FdsView {
   die: number | null;
   /** Your cards and decks. */
   pile: string[];
+  /** The cards you may build with now (in rework: your decks' cards and what you stole). */
+  buildPool: string[];
   decks: FdsDeck[];
   /** The opponent's decks: names, sizes and colors once matches begin (contents stay hidden). */
   theirDecks: FdsOpponentDeck[] | null;
@@ -398,6 +408,7 @@ export function fdsView(st: FdsState, p: Seat): FdsView {
     ready: [...st.ready],
     die: st.die,
     pile: [...st.piles[p]],
+    buildPool: [...buildPool(st, p)],
     decks: st.decks[p].map((d) => ({ ...d, main: [...d.main] })),
     theirDecks: st.phase === 'matches' || st.phase === 'showdown' || st.phase === 'done'
       ? st.decks[o].map((d) => ({ name: d.name, size: d.main.length, colors: deckColorsOf(d.main) })) : null,

@@ -10,6 +10,7 @@ import { withBasics } from './decks';
 import { getDef } from './engine/registry';
 import type { Color } from './engine/types';
 import type { PileLayout } from './pile-layout';
+import type { WinstonView } from './winston';
 
 export const PACK_SIZE = 15;
 export const ROUNDS = 3;
@@ -246,9 +247,15 @@ export function draftView(st: DraftState, seat: number): DraftView {
 // ---------------------------------------------------------------------------
 // Online draft tables (worker/draft-room.ts): what goes over the wire.
 
+export type DraftFormat = 'booster' | 'winston';
+
 /** A draft table as the draft lobby lists it. */
 export interface DraftLobbyEntry {
   id: string;
+  /** Missing on tables made before Winston: booster. */
+  format?: DraftFormat;
+  /** Winston: how many cards the pool has. */
+  poolSize?: number;
   name: string;
   created: string;
   seats: number;
@@ -263,6 +270,8 @@ export interface DraftLobbyEntry {
 export type DraftClientMsg =
   | { t: 'start' }
   | { t: 'pick'; card: string }
+  /** Winston: take the pile you're looking at, or pass it. */
+  | { t: 'winston'; move: 'take' | 'pass' }
   /** How you've arranged your picks (columns, and a sideboard pile): kept for the deck you'll build. */
   | { t: 'layout'; layout: PileLayout };
 
@@ -270,6 +279,7 @@ export interface DraftTableMsg {
   t: 'table';
   id: string;
   name: string;
+  format: DraftFormat;
   /** Your seat (0-based). The host is seat 0. */
   you: number;
   seats: number;
@@ -277,8 +287,9 @@ export interface DraftTableMsg {
   /** Before the start: who has sat down in each seat (null = open, filled by a bot at the start). */
   joined: (string | null)[];
   online: boolean[];
-  /** Once started: what you can see of the draft. */
+  /** Once started: what you can see of the draft (booster), or of the Winston draft. */
   view: DraftView | null;
+  winston: WinstonView | null;
   /** When your current pick times out (ms since epoch), if the table has a timer. */
   deadline: number | null;
   /** Once over: the saved deck for each seat. */

@@ -134,14 +134,14 @@ Draft (`#drafts`) asks for a format: **Booster draft** (`#booster`, the tables a
 (`#sealed`). FDS is two players (a friend, or a bot): the cube is split into two piles of 270; each player builds
 four decks (basics free; under 40 is allowed with a warning, down to 30, the game's minimum) and locks in. A die
 is rolled; each player takes that many of the other's unused cards (both choose at once), everyone reworks and
-locks in again, then the decks are paired at random and four best-of-three matches are played in a random
-order. 2–2 → each secretly picks a deck for a one-game showdown. At the end all eight decks are saved to Decks.
+locks in again (in rework only the cards in your locked decks and the ones you stole can be used: the
+rest of your unused cards are out), then the decks are paired at random and four best-of-three matches are played in a random
+order, with no sideboarding at all. 2–2 → each secretly picks a deck for a one-game showdown. At the end all eight decks are saved to Decks.
 
 - Rules: `src/fds.ts` (pure; also the bot: `botDecks`, `runFdsBot`; and `fdsView`, which hides the opponent's
   cards). Tests: `test/fds.test.ts`.
 - Server: `worker/sealed-room.ts` (`SealedRoom`, one per event, migration `v4`). It creates each match game as an
-  ordinary GameRoom (`/init` with an `event` id, then `/join`, or a bot seat). The game's pool is the deck plus
-  the player's unused cards, so the preparation table is where you sideboard between games. A GameRoom with an
+  ordinary GameRoom (`/init` with an `event` id, then `/join`, or a bot seat); it starts at once. A GameRoom with an
   `event` tells it when it ends (`/game-over` with the winner) or is cancelled (the game is void and replayed);
   `/event-close` closes a room whose result was recorded by hand. Lobby keys `s:<id>`; API `/api/sealed…`.
 - Client: `src/client/sealed-pages.tsx` (+ `sealed.css`): the format chooser, the event list, and one seat at an
@@ -149,6 +149,23 @@ order. 2–2 → each secretly picks a deck for a one-game showdown. At the end 
   under the pointer to a deck and 0 back), the steal picker, the match board (play, or record a result by hand).
   “Back to lobby” in a match game returns to its event (`setGameReturn`/`gameReturn` in `site-api.ts`).
 - Two-client check: start a local worker, then `npx tsx scripts/test-sealed.mts <port>`.
+
+### Winston drafts (vintage cube)
+
+Draft → **Winston** (`#winston`): 2–4 players (default 2; bots fill open seats) share a pool (default 100
+cards, 30–540, set by the host). Three face-down piles of one card; on your turn you turn over pile 1: take it
+(a new card from the deck replaces it) or pass (it grows by one card from the deck) and look at the next. Passing
+pile 3 draws the top card of the deck blind. Empty piles are skipped once the deck runs out; with the deck empty
+you must take the last pile you have left. Picks are arranged like a booster draft's and saved as decks to build
+when every card is taken; players then face each other from the lobby.
+
+- Rules: `src/winston.ts` (pure; bots take a pile when its rated cards are worth enough, `winstonBotTakes`).
+  `winstonView` shows the pile you're looking at only on your turn, and the cards you've seen that are still
+  in each pile (added cards stay hidden). Tests: `test/winston.test.ts`.
+- Server: the same `DraftRoom` as booster drafts (`format: 'winston'`, `poolSize`; `m.winston` instead of
+  `m.state`; message `{ t: 'winston', move: 'take' | 'pass' }`). No migration needed. No pick timer.
+- Client: `DraftsPage format="winston"` (the lobby), `src/client/winston-pages.tsx` + `winston.css` (the table).
+- Two-client check (also covers lobby games starting at once and Next game): `npx tsx scripts/test-winston.mts <port>`.
 
 ## Playing against a bot
 
@@ -285,9 +302,16 @@ this change. Versioned saves/replay fixtures are a worthwhile next improvement.
 
 ### Preparing an online deck
 
-Creating or joining a room opens the preparation table immediately. Sideboard is above the deck;
+**A game starts as soon as both seats are filled, with the decks as brought: there is no
+pre-game sideboarding** (Joe, 2026-12-09). The lobby asks before you sit down with a deck that isn't 40 cards;
+a saved deck's companion comes along as its `companion:<key>` entry. After an online game, **Next game
+(sideboard)** (`nextGame` message, `GameRoom.makeNextGame`) makes a rematch with the same players and decks
+whose room has `sideboarding` set: that room opens the preparation table below. Four Deck Sealed games never
+offer it (their event starts the next game).
+
+The preparation table (rematches only): sideboard is above the deck;
 players drag cards into columns or click a card to move it between deck and sideboard; confirming fewer than 40 cards asks first. The initial columns use mana value.
-Basic lands have +/− controls. Confirmation requires exactly 40 cards, validated on the Worker
+Basic lands have +/− controls. Any size from 1 card is accepted (a warning only), validated on the Worker
 against the seat’s original pool and unlimited basics. Both seats must confirm before the game starts.
 A confirmed player can choose Edit deck until the other player confirms. Ongoing games are unchanged.
 

@@ -1,6 +1,9 @@
 // Booster drafts of the vintage cube: #booster lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { DraftLobbyEntry } from '../draft';
+import type { DraftFormat, DraftLobbyEntry } from '../draft';
+import { WINSTON_DEFAULT_POOL, WINSTON_MAX_SEATS, WINSTON_MIN_POOL, WINSTON_MIN_SEATS } from '../winston';
+import { VINTAGE_KEYS } from '../cards/vintage';
+import { WinstonBoard } from './winston-pages';
 import { MAX_SEATS, MIN_SEATS } from '../draft';
 import { getDef } from '../engine/registry';
 import { CardImg, CardPreview, ColorPips, poolColors, SiteNav } from './card-views';
@@ -15,14 +18,20 @@ const TIMERS = [0, 30, 45, 60, 90, 120];
 const ME_KEY = 'hobbit-me';
 const me = () => { try { return localStorage.getItem(ME_KEY) ?? ''; } catch { return ''; } };
 const setMe = (n: string) => { try { localStorage.setItem(ME_KEY, n); } catch { /* private */ } };
+/** Which lobby a table belongs to (tables made before Winston are booster drafts). */
+const formatOf = (d: DraftLobbyEntry): DraftFormat => d.format ?? 'booster';
 const go = (id: string, token: string) => { rememberDraftSeat(id, token); location.hash = `draft=${id}&s=${token}`; };
 const STATUS = { open: 'Waiting to start', drafting: 'Drafting', done: 'Finished' } as const;
 
-export function DraftsPage() {
+export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
+  const winston = format === 'winston';
   const [drafts, setDrafts] = useState<DraftLobbyEntry[] | null>(null);
   const [name, setName] = useState(me);
   const [title, setTitle] = useState('');
-  const [seats, setSeats] = useState(8);
+  const [seats, setSeats] = useState(winston ? 2 : 8);
+  const [poolSize, setPoolSize] = useState(WINSTON_DEFAULT_POOL);
+  const [lo, hi] = winston ? [WINSTON_MIN_SEATS, WINSTON_MAX_SEATS] : [MIN_SEATS, MAX_SEATS];
+  const seatChoices = Array.from({ length: hi - lo + 1 }, (_, i) => i + lo);
   const [timer, setTimer] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -30,7 +39,7 @@ export function DraftsPage() {
 
   useEffect(() => {
     let live = true;
-    const load = () => listDrafts().then((d) => live && setDrafts(d)).catch(() => live && setDrafts((x) => x ?? []));
+    const load = () => listDrafts().then((d) => live && setDrafts(d.filter((x) => formatOf(x) === format))).catch(() => live && setDrafts((x) => x ?? []));
     load();
     const t = setInterval(load, 4000);
     return () => { live = false; clearInterval(t); };
@@ -43,7 +52,8 @@ export function DraftsPage() {
   const create = () => run(async () => {
     if (!name.trim()) throw new Error('Enter your name first.');
     setMe(name.trim());
-    const { id, seat } = await createDraftTable({ name: title.trim(), host: name.trim(), seats, timer });
+    if (winston && !(poolSize >= WINSTON_MIN_POOL && poolSize <= VINTAGE_KEYS.length)) throw new Error(`The pool has ${WINSTON_MIN_POOL}–${VINTAGE_KEYS.length} cards.`);
+    const { id, seat } = await createDraftTable({ name: title.trim(), host: name.trim(), seats, timer: winston ? 0 : timer, ...(winston ? { format, poolSize } : {}) });
     go(id, seat);
   });
   const join = (d: DraftLobbyEntry) => run(async () => {
@@ -63,8 +73,10 @@ export function DraftsPage() {
   return (
     <div class="site-page">
       <SiteNav here="drafts" />
-      <h1>Booster draft</h1>
-      <p class="muted"><a href="#drafts">Other formats</a> · Three packs of fifteen. Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
+      <h1>{winston ? 'Winston draft' : 'Booster draft'}</h1>
+      <p class="muted"><a href="#drafts">Other formats</a> · {winston
+        ? 'Take turns looking at three face-down piles: take one, or pass it (it grows by a card) and look at the next. Pass all three and you draw blind from the deck.'
+        : 'Three packs of fifteen.'} Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
 
       <section class="panel">
         <h2>New table</h2>
@@ -72,11 +84,13 @@ export function DraftsPage() {
           <label>Your name<input type="text" maxLength={24} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Who are you?" /></label>
           <label>Table name<input type="text" maxLength={60} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} placeholder={`Draft ${new Date().toISOString().slice(0, 10)}`} /></label>
           <label>Seats<select value={seats} onChange={(e) => setSeats(Number((e.target as HTMLSelectElement).value))}>
-            {Array.from({ length: MAX_SEATS - MIN_SEATS + 1 }, (_, i) => i + MIN_SEATS).map((n) => <option key={n} value={n}>{n} seats</option>)}
+            {seatChoices.map((n) => <option key={n} value={n}>{n} seats</option>)}
           </select></label>
-          <label>Pick timer<select value={timer} onChange={(e) => setTimer(Number((e.target as HTMLSelectElement).value))}>
-            {TIMERS.map((t) => <option key={t} value={t}>{t ? `${t} seconds` : 'No timer'}</option>)}
-          </select></label>
+          {winston
+            ? <label>Pool size<input type="number" min={WINSTON_MIN_POOL} max={VINTAGE_KEYS.length} step={1} value={poolSize} onInput={(e) => setPoolSize(Number((e.target as HTMLInputElement).value))} /></label>
+            : <label>Pick timer<select value={timer} onChange={(e) => setTimer(Number((e.target as HTMLSelectElement).value))}>
+              {TIMERS.map((t) => <option key={t} value={t}>{t ? `${t} seconds` : 'No timer'}</option>)}
+            </select></label>}
           <button class="primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create table'}</button>
         </div>
         {timer > 0 && <p class="small muted">When time runs out, you get the card a bot would take.</p>}
@@ -90,7 +104,7 @@ export function DraftsPage() {
         {live.map((d) => (
           <div class="table-row" key={d.id}>
             <div>
-              <b>{d.name}</b> <span class="muted small">· {STATUS[d.status]}{d.status === 'drafting' && d.round !== undefined ? `, pack ${d.round + 1}` : ''} · {d.humans.length} of {d.seats} seats taken{d.timer ? ` · ${d.timer}s picks` : ''}</span>
+              <b>{d.name}</b> <span class="muted small">· {STATUS[d.status]}{d.poolSize ? ` · ${d.poolSize}-card pool` : ''}{d.status === 'drafting' && d.round !== undefined ? `, pack ${d.round + 1}` : ''} · {d.humans.length} of {d.seats} seats taken{d.timer ? ` · ${d.timer}s picks` : ''}</span>
               <div class="small">{d.humans.join(', ')}</div>
             </div>
             <span class="row-acts">
@@ -157,25 +171,26 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   };
   const t = conn.table;
   const v = t?.view ?? null;
+  const w = t?.winston ?? null;
   const packKey = v?.pack ? `${v.pack.id}:${v.pack.cards.length}` : '';
   useEffect(() => { setChosen(null); setSent(null); }, [packKey]);
   useEffect(() => { if (conn.error) setSent(null); }, [conn.error]);
 
   if (!t) {
-    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#booster">All tables</a></div>;
+    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#drafts">All tables</a></div>;
   }
 
   const pick = (k: string) => { if (sent) return; setSent(k); conn.send({ t: 'pick', card: k }); };
   const copyInvite = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#booster`); } catch { /* ignore */ } };
 
   // Before the start: who's here, and the host's Start button.
-  if (!v) {
+  if (!v && !w) {
     const bots = t.joined.filter((x) => !x).length;
     return (
       <div class="site-page">
         <SiteNav here="drafts" />
         <h1>{t.name}</h1>
-        <p class="muted">{t.seats} seats{t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href="#booster">Draft → Booster draft</a> page.</p>
+        <p class="muted">{t.format === 'winston' ? 'Winston draft · ' : ''}{t.seats} seats{t.format === 'winston' ? '' : t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href={t.format === 'winston' ? '#winston' : '#booster'}>Draft → {t.format === 'winston' ? 'Winston' : 'Booster draft'}</a> page.</p>
         <ol class="seat-list">
           {t.joined.map((n, i) => (
             <li key={i}>{n ? <><span class={`dot ${t.online[i] ? 'on' : ''}`} /> <b>{n}</b>{i === 0 && ' (host)'}{i === t.you && ' — you'}</> : <span class="muted">open (a bot, if nobody sits down)</span>}</li>
@@ -190,6 +205,22 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
     );
   }
 
+  if (w) {
+    const arrangedW = arrange(layout, w.picks);
+    return (
+      <WinstonBoard conn={conn} t={t} w={w} picks={
+        <section class="draft-picks felt">
+          <div class="pack-head">
+            <h2>Your picks <span class="muted">({w.picks.length - arrangedW.side.length}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''})</span></h2>
+            <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
+            <ColumnCount n={arrangedW.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arrangedW, n))} />
+          </div>
+          <ArrangedColumns layout={arrangedW} onChange={setLayout} onHover={setHover} withSide />
+        </section>
+      } />
+    );
+  }
+  if (!v) return null;
   const n = t.seats;
   const from = (t.you - v.direction + n) % n;
   const to = (t.you + v.direction + n) % n;

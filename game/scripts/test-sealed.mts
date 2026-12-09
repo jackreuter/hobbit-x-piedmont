@@ -48,10 +48,10 @@ async function humans() {
   t = await a.until((t) => t.view?.phase === 'matches' && !!t.game, 'matches + first game');
   await b.until((t) => !!t.game && t.game.id === a.table!.game!.id, 'b has the same game');
   ok(t.view!.matches.length === 4, 'four matches');
-  // The game room: preparation table with the deck and the unused cards to sideboard from.
+  // The game room starts at once with the locked deck: no preparation table, no sideboarding.
   const g = new WebSocket(`${BASE.replace('http', 'ws')}/api/games/${t.game!.id}/ws?seat=${t.game!.token}`);
-  const waiting: any = await new Promise((r) => { g.onmessage = (e) => { const m = JSON.parse(String(e.data)); if (m.t === 'waiting') r(m); }; });
-  ok(waiting.deck.length === 40 && waiting.pool.length > 150, `game prep: deck ${waiting.deck.length}, sideboard pool ${waiting.pool.length}`);
+  const started: any = await new Promise((r) => { g.onmessage = (e) => r(JSON.parse(String(e.data))); });
+  ok(started.t === 'state' && started.event === true, `the game started without a preparation table (${started.t})`);
   g.close();
   await new Promise((r) => setTimeout(r, 300));
   // Cancel the game room from the lobby (nobody in it): the event voids it and makes a new one.
@@ -100,8 +100,8 @@ async function bot() {
   a.send({ t: 'ready', ready: true });
   t = await a.until((t) => !!t.game, 'bot game');
   const g = new WebSocket(`${BASE.replace('http', 'ws')}/api/games/${t.game!.id}/ws?seat=${t.game!.token}`);
-  const waiting: any = await new Promise((r) => { g.onmessage = (e) => { const m = JSON.parse(String(e.data)); if (m.t === 'waiting') r(m); }; });
-  ok(waiting.players[1]?.ready === true, 'bot seat confirmed in the game room');
+  const first: any = await new Promise((r) => { g.onmessage = (e) => r(JSON.parse(String(e.data))); });
+  ok(first.t === 'state', 'bot game started at once');
   g.close(); a.ws.close();
 }
 

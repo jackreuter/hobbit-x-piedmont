@@ -44,6 +44,11 @@ export function DraftFormats() {
           <p>2–8 seats. Three packs of fifteen, passed left, right, left. Bots fill the empty seats. Everyone builds one deck.</p>
           <span class="button-link primary">Draft tables</span>
         </a>
+        <a class="format-card" href="#winston">
+          <h2>Winston</h2>
+          <p>2–4 players (usually 2) share a pool, 100 cards by default. On your turn, look at three face-down piles one at a time: take a pile, or pass it and it grows. Pass all three and you draw blind.</p>
+          <span class="button-link primary">Winston tables</span>
+        </a>
         <a class="format-card" href="#sealed">
           <h2>Four Deck Sealed</h2>
           <p>Two players. The whole cube is split in half; each builds four decks from their half. Roll a die and steal that many of the other's unused cards, then the decks are paired off for four best-of-three matches. A 2–2 tie ends in a one-game showdown.</p>
@@ -281,9 +286,10 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
     decks.forEach((d, i) => d.main.forEach((k) => { if (!isBasic(k)) m.set(k, i); }));
     return m;
   }, [decks]);
-  const unused = useMemo(() => minus(v.pile, decks.flatMap((d) => d.main.filter((k) => !isBasic(k)))), [v.pile, decks]);
+  const pile = v.buildPool;
+  const unused = useMemo(() => minus(pile, decks.flatMap((d) => d.main.filter((k) => !isBasic(k)))), [pile, decks]);
   const took = useMemo(() => new Set(v.took ?? []), [v.took]);
-  const poolKeys = useMemo(() => (show === 'unused' ? unused : v.pile).filter((k) => matches(k, filter)), [show, unused, v.pile, filter]);
+  const poolKeys = useMemo(() => (show === 'unused' ? unused : pile).filter((k) => matches(k, filter)), [show, unused, pile, filter]);
   const columns = useMemo(() => columnsOf(poolKeys, group, sort), [poolKeys, group, sort]);
 
   /** Move a card to a deck (or back to the unused cards, with null). */
@@ -328,8 +334,8 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   const fillBasics = () => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: withBasics(d.main.filter((k) => !isBasic(k)), DECK_SIZE) } : d)));
   const clearDeck = () => { if (confirm(`Move every card in ${deck.name} back to your unused cards?`)) update((ds) => ds.map((d, i) => (i === active ? { ...d, main: [], layout: undefined } : d))); };
   const suggest = () => {
-    if (!confirm('Replace all four decks with suggested builds from your whole pile (each the best two colors of what is left, 17 lands)?')) return;
-    update((ds) => botDecks(v.pile).map((d, i) => ({ ...d, name: ds[i].name.startsWith('Deck ') ? d.name : ds[i].name })));
+    if (!confirm(`Replace all four decks with suggested builds from ${rework ? "your decks' cards and the stolen ones" : 'your whole pile'} (each the best two colors of what is left, 17 lands)?`)) return;
+    update((ds) => botDecks(pile).map((d, i) => ({ ...d, name: ds[i].name.startsWith('Deck ') ? d.name : ds[i].name })));
   };
 
   const problems = decks.map((d) => (d.main.length < FDS_MIN_DECK ? `${d.name}: ${d.main.length} cards (a game needs ${FDS_MIN_DECK})` : null)).filter(Boolean);
@@ -353,7 +359,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
 
       {rework && (v.took?.length || v.lost?.length) ? (
         <div class="fds-banner">
-          The die showed <b>{v.die}</b>. You took {nameList(v.took ?? [])}<span class="muted"> (marked ★ below)</span>. {v.players[o].name} took {nameList(v.lost ?? [])} from you. Rework any deck, then lock in again.
+          The die showed <b>{v.die}</b>. You took {nameList(v.took ?? [])}<span class="muted"> (marked ★ below)</span>. {v.players[o].name} took {nameList(v.lost ?? [])} from you. Fit the stolen cards into your decks: only your decks' cards and the stolen ones can be used now (cards you cut come back here). Then lock in again.
         </div>
       ) : !rework && (
         <div class="fds-banner">
@@ -379,7 +385,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
           <PoolBar filter={filter} setFilter={setFilter} group={group} setGroup={setGroup} sort={sort} setSort={setSort}>
             <div class="tabs">
               <button class={show === 'unused' ? 'on' : ''} onClick={() => setShow('unused')}>Unused ({unused.length})</button>
-              <button class={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All my cards ({v.pile.length})</button>
+              <button class={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>{rework ? 'Decks + stolen' : 'All my cards'} ({pile.length})</button>
             </div>
           </PoolBar>
           <p class="hint small">
@@ -387,7 +393,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             {' '}{poolKeys.length} shown.
           </p>
           {poolKeys.length === 0
-            ? <p class="empty-note">{show === 'unused' && !unused.length ? 'Every card is in a deck.' : 'No cards match.'}</p>
+            ? <p class="empty-note">{show === 'unused' && !unused.length ? (rework ? 'Every stolen card is in a deck. Cards you take out of a deck come back here.' : 'Every card is in a deck.') : 'No cards match.'}</p>
             : <CardColumns columns={columns} onHover={hov} stackBasics={false}
               cardClass={(k) => `${took.has(k) ? 'stolen' : ''} ${show === 'all' && where.has(k) ? `in-deck in-${where.get(k)}` : ''}`}
               onCard={(k, e) => { if (e.detail > 1) return; const w = where.get(k); if (w === active) moveTo(k, null); else moveTo(k, active); }} />}
@@ -417,7 +423,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
 
         <aside class="builder-side paper">
           <CardPreview k={hover} />
-          {hover && !isBasic(hover) && <p class="small fds-where">{where.has(hover) ? <>In <b>{decks[where.get(hover)!].name}</b></> : v.pile.includes(hover) ? 'Unused' : ''}{took.has(hover) ? ' · ★ taken from ' + v.players[o].name : ''}</p>}
+          {hover && !isBasic(hover) && <p class="small fds-where">{where.has(hover) ? <>In <b>{decks[where.get(hover)!].name}</b></> : pile.includes(hover) ? 'Unused' : ''}{took.has(hover) ? ' · ★ taken from ' + v.players[o].name : ''}</p>}
           <div class="side-block">
             <h3>{deck.name}: basic lands</h3>
             <div class="basic-lands">
@@ -610,7 +616,7 @@ function MatchBoard({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg;
             {t.game
               ? <p><button class="primary big" onClick={play}>Play game {gameNo}</button></p>
               : <p class="muted">Setting up the game…</p>}
-            <p class="small muted">Before each game you can sideboard: the preparation table offers all your unused cards.</p>
+            <p class="small muted">Decks are played as locked in: no sideboarding between games.</p>
             {t.game && (
               <details class="fds-fix" open={fix} onToggle={(e) => setFix((e.target as HTMLDetailsElement).open)}>
                 <summary class="small">Game broke, or played it elsewhere?</summary>

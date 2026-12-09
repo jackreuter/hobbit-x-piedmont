@@ -20,6 +20,12 @@ export interface Controller {
   state: GameState | null;
   /** Online, before the game starts: our seat and who has sat down. */
   waiting?: WaitingRoom | null;
+  /** Online: a Four Deck Sealed game (the event makes the next game). */
+  event?: boolean;
+  /** Online, after the game: the rematch (sideboarding first), once someone asked for it. */
+  next?: { id: string; token: string } | null;
+  /** Ask for the rematch. */
+  requestNextGame?(): void;
   prepareDeck?(deck: string[], ready: boolean): void;
   undoTo: number | null;
   proposal: Proposal | null;
@@ -202,6 +208,9 @@ export class OnlineController extends Base implements Controller {
   cancelBy: PlayerId | null = null;
   /** The seat a bot plays in this game, if any. */
   bot: PlayerId | null = null;
+  event = false;
+  next: { id: string; token: string } | null = null;
+  requestNextGame(): void { this.send({ t: 'nextGame' }); }
   /** Called when the room has saved a report of a bot move. */
   onReported?: (at: number) => void;
   /** Report the bot's move number `at` (an index into the game's actions) as looking wrong. */
@@ -295,6 +304,8 @@ export class OnlineController extends Base implements Controller {
         this.proposal = msg.proposal as Proposal | null;
         this.cancelBy = (msg.cancelBy ?? null) as PlayerId | null;
         this.bot = (msg.bot ?? null) as PlayerId | null;
+        this.event = !!msg.event;
+        this.next = (msg.next ?? null) as { id: string; token: string } | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
         this.actions = msg.actions as number;

@@ -5,10 +5,15 @@ import { DurableObject } from 'cloudflare:workers';
 import '../src/cards';
 import {
   botPick, createDraft, draftView, makePick, MAX_SEATS, MIN_SEATS, runBots, suggestDeck,
-  type DraftClientMsg, type DraftLobbyEntry, type DraftServerMsg, type DraftState,
+  type DraftClientMsg, type DraftFormat, type DraftLobbyEntry, type DraftServerMsg, type DraftState,
 } from '../src/draft';
 import { newDeckId, type SavedDeck } from '../src/saved-decks';
 import { arrange, type PileLayout } from '../src/pile-layout';
+import {
+  createWinston, runWinstonBots, WINSTON_DEFAULT_POOL, WINSTON_MAX_SEATS, WINSTON_MIN_POOL, WINSTON_MIN_SEATS, winstonPass, winstonTake, winstonView,
+  type WinstonState,
+} from '../src/winston';
+import { VINTAGE_KEYS } from '../src/cards/vintage';
 import type { Env } from './index';
 
 const json = (data: unknown, status = 200) =>
@@ -26,12 +31,22 @@ interface Meta {
   timer: number;
   tokens: string[];
   joined: (string | null)[];
+  /** Missing on tables made before Winston: booster. */
+  format?: DraftFormat;
+  /** Winston: the pool's size. */
+  poolSize?: number;
+  /** A booster draft once started. */
   state?: DraftState;
+  /** A Winston draft once started. */
+  winston?: WinstonState;
   decks?: (string | null)[];
   /** Each seat's arrangement of its picks (people only). */
   layouts?: (PileLayout | null)[];
   cancelled?: boolean;
 }
+
+/** The draft in progress, either format: who sits where and what they've picked. */
+const game = (m: Meta): { seats: { name: string; bot: boolean }[]; picks: string[][]; done: boolean } | undefined => m.state ?? m.winston;
 
 export class DraftRoom extends DurableObject<Env> {
   private meta: Meta | null = null;
@@ -48,15 +63,22 @@ export class DraftRoom extends DurableObject<Env> {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
       if (await this.ctx.storage.get('meta')) return json({ error: 'table already exists' }, 409);
-      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; seats?: unknown; timer?: unknown };
+      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; seats?: unknown; timer?: unknown; format?: unknown; poolSize?: unknown };
       const host = cleanName(b.host);
       if (!host) return json({ error: 'enter your name' }, 400);
+      const format: DraftFormat = b.format === 'winston' ? 'winston' : 'booster';
+      const [lo, hi] = format === 'winston' ? [WINSTON_MIN_SEATS, WINSTON_MAX_SEATS] : [MIN_SEATS, MAX_SEATS];
       const seats = Number(b.seats);
-      if (!Number.isInteger(seats) || seats < MIN_SEATS || seats > MAX_SEATS) return json({ error: `a table has ${MIN_SEATS}–${MAX_SEATS} seats` }, 400);
-      const timer = TIMERS.includes(Number(b.timer)) ? Number(b.timer) : 0;
+      if (!Number.isInteger(seats) || seats < lo || seats > hi) return json({ error: `a table has ${lo}–${hi} seats` }, 400);
+      const poolSize = b.poolSize === undefined ? WINSTON_DEFAULT_POOL : Number(b.poolSize);
+      if (format === 'winston' && (!Number.isInteger(poolSize) || poolSize < WINSTON_MIN_POOL || poolSize > VINTAGE_KEYS.length)) {
+        return json({ error: `the pool has ${WINSTON_MIN_POOL}–${VINTAGE_KEYS.length} cards` }, 400);
+      }
+      const timer = format === 'booster' && TIMERS.includes(Number(b.timer)) ? Number(b.timer) : 0;
       const created = new Date().toISOString();
       this.meta = {
-        name: cleanName(b.name, 60) || `Draft ${created.slice(0, 10)}`, created, seats, timer,
+        ...(format === 'winston' ? { format, poolSize } : {}),
+        name: cleanName(b.name, 60) || `${format === 'winston' ? 'Winston' : 'Draft'} ${created.slice(0, 10)}`, created, seats, timer,
         tokens: Array.from({ length: seats }, token), joined: [host, ...Array(seats - 1).fill(null)],
       };
       await this.save();
@@ -69,7 +91,7 @@ export class DraftRoom extends DurableObject<Env> {
       const b = (await req.json().catch(() => ({}))) as { name?: unknown };
       const name = cleanName(b.name);
       if (!name) return json({ error: 'enter your name' }, 400);
-      if (m.state) return json({ error: 'that draft has started' }, 409);
+      if (game(m)) return json({ error: 'that draft has started' }, 409);
       const seat = m.joined.indexOf(null);
       if (seat < 0) return json({ error: 'that table is full' }, 409);
       m.joined[seat] = name;
@@ -85,7 +107,7 @@ export class DraftRoom extends DurableObject<Env> {
       return json({ seat: m.tokens[seat] });
     }
     if (url.pathname === '/cancel' && req.method === 'POST') {
-      if (m.state) return json({ error: 'only tables that have not started can be cancelled' }, 409);
+      if (game(m)) return json({ error: 'only tables that have not started can be cancelled' }, 409);
       m.cancelled = true;
       await this.save();
       await this.lobby('/remove-draft', { id: this.ctx.id.toString() });
@@ -112,10 +134,21 @@ export class DraftRoom extends DurableObject<Env> {
     const now = Date.now();
     if (msg.t === 'start') {
       if (seat !== 0) return err('Only the host can start the draft.');
-      if (m.state) return;
+      if (game(m)) return;
       const seats = m.joined.map((name, i) => (name ? { name, bot: false } : { name: `Bot ${i + 1}`, bot: true }));
-      m.state = createDraft(seats, crypto.getRandomValues(new Uint32Array(1))[0], now);
-      runBots(m.state, now);
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      if (m.format === 'winston') {
+        m.winston = createWinston(seats, seed, m.poolSize ?? WINSTON_DEFAULT_POOL);
+        runWinstonBots(m.winston);
+      } else {
+        m.state = createDraft(seats, seed, now);
+        runBots(m.state, now);
+      }
+    } else if (msg.t === 'winston') {
+      if (!m.winston) return err('This is not a Winston draft, or it has not started.');
+      const e = msg.move === 'take' ? winstonTake(m.winston, seat) : msg.move === 'pass' ? winstonPass(m.winston, seat) : 'take or pass?';
+      if (e) return err(e);
+      runWinstonBots(m.winston);
     } else if (msg.t === 'pick') {
       if (!m.state) return err('The draft has not started.');
       if (typeof msg.card !== 'string') return;
@@ -123,9 +156,10 @@ export class DraftRoom extends DurableObject<Env> {
       if (e) return err(e);
       runBots(m.state, now);
     } else if (msg.t === 'layout') {
-      if (!m.state || !msg.layout || typeof msg.layout !== 'object') return;
-      const layout = arrange(msg.layout, m.state.picks[seat]);
-      m.layouts ??= m.state.seats.map(() => null);
+      const g = game(m);
+      if (!g || !msg.layout || typeof msg.layout !== 'object') return;
+      const layout = arrange(msg.layout, g.picks[seat]);
+      m.layouts ??= g.seats.map(() => null);
       m.layouts[seat] = layout;
       await this.save();
       // Arranged after the draft ended (the deck was saved at the last pick): update the saved deck.
@@ -157,7 +191,7 @@ export class DraftRoom extends DurableObject<Env> {
 
   private async afterChange(): Promise<void> {
     const m = this.meta!;
-    if (m.state?.done && !m.decks) m.decks = await this.saveDecks();
+    if (game(m)?.done && !m.decks) m.decks = await this.saveDecks();
     await this.save();
     await this.scheduleTimer();
     await this.tellLobby();
@@ -174,7 +208,7 @@ export class DraftRoom extends DurableObject<Env> {
 
   /** Every seat's pool as a saved deck: people build theirs, bots' come built. Returns the deck ids. */
   private async saveDecks(): Promise<string[]> {
-    const m = this.meta!, st = m.state!;
+    const m = this.meta!, st = game(m)!;
     const now = new Date().toISOString();
     const draft = (seat: number) => ({ id: this.ctx.id.toString(), name: m.name, seat, date: m.created.slice(0, 10) });
     const decks: SavedDeck[] = st.seats.map((x, i) => {
@@ -197,7 +231,7 @@ export class DraftRoom extends DurableObject<Env> {
 
   private online(): boolean[] {
     const on = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.seatOf(ws));
-    return this.meta!.joined.map((_, i) => on.includes(i) || !!this.meta!.state?.seats[i]?.bot);
+    return this.meta!.joined.map((_, i) => on.includes(i) || !!game(this.meta!)?.seats[i]?.bot);
   }
 
   private send(ws: WebSocket, msg: DraftServerMsg): void {
@@ -212,9 +246,11 @@ export class DraftRoom extends DurableObject<Env> {
       const seat = this.seatOf(ws);
       if (seat === null) continue;
       const view = m.state ? draftView(m.state, seat) : null;
+      const g = game(m);
       this.send(ws, {
-        t: 'table', id: this.ctx.id.toString(), name: m.name, you: seat, seats: m.seats, timer: m.timer,
-        joined: m.state ? m.state.seats.map((x) => x.name) : m.joined, online, view,
+        t: 'table', id: this.ctx.id.toString(), name: m.name, format: m.format ?? 'booster', you: seat, seats: m.seats, timer: m.timer,
+        joined: g ? g.seats.map((x) => x.name) : m.joined, online, view,
+        winston: m.winston ? winstonView(m.winston, seat) : null,
         deadline: m.timer && view?.since != null ? view.since + m.timer * 1000 : null,
         decks: m.decks ?? null,
         layout: m.layouts?.[seat] ?? null,
@@ -223,11 +259,12 @@ export class DraftRoom extends DurableObject<Env> {
   }
 
   private entry(): DraftLobbyEntry {
-    const m = this.meta!;
+    const m = this.meta!, g = game(m);
     return {
       id: this.ctx.id.toString(), name: m.name, created: m.created, seats: m.seats, timer: m.timer,
-      humans: (m.state ? m.state.seats.filter((x) => !x.bot).map((x) => x.name) : m.joined.filter((x): x is string => !!x)),
-      status: m.state?.done ? 'done' : m.state ? 'drafting' : 'open',
+      ...(m.format === 'winston' ? { format: m.format, poolSize: m.poolSize } : {}),
+      humans: (g ? g.seats.filter((x) => !x.bot).map((x) => x.name) : m.joined.filter((x): x is string => !!x)),
+      status: g?.done ? 'done' : g ? 'drafting' : 'open',
       ...(m.state ? { round: m.state.round } : {}),
     };
   }

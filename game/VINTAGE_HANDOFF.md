@@ -67,10 +67,18 @@ Wrangler migration `v3` adds the `DraftRoom` and `DeckStore` classes; deploying 
 
 Joe's second draft format; README § "Four Deck Sealed" has the map. Decisions: friend or bot opponent; decks are
 normal 40-card decks but smaller ones can be locked in after a warning (30 is the game room's floor); decks lock
-at Ready, the die is rolled, both steal simultaneously from the other's unused cards, then free rework; between
-games you sideboard from all your unused cards at the preparation table (each game starts from the registered
-deck); games start and record themselves, with a by-hand result/restart fallback. Deploying adds wrangler
+at Ready, the die is rolled, both steal simultaneously from the other's unused cards, then rework, where only the
+locked decks' cards and the stolen ones can be used (the rest of the unused cards are out); between
+games there is **no sideboarding at all**; games start and record themselves, with a by-hand result/restart fallback. Deploying adds wrangler
 migration `v4` (`SealedRoom`), a one-way step. Not yet: no spectating, no undo of a hand-recorded result.
+
+## Winston drafts, and no pre-game sideboarding (added 2026-12-09)
+
+- Winston: Draft → Winston, 2–4 players, pool size set by the host (default 100). README § "Winston drafts".
+  Lives in the existing `DraftRoom` (format `winston`), so no new migration.
+- Joe: **no "pre-sideboarding" in any game mode.** Every game starts as soon as both seats are filled, with the
+  decks as brought (this changes Jack's Hobbit-cube lobby games too). Sideboarding happens only in a rematch
+  (Next game, after a game ends). Four Deck Sealed never sideboards.
 
 ## Play-test rounds with Joe (2026-12-08/09)
 
