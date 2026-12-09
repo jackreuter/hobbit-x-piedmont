@@ -41,6 +41,8 @@ export function redact(s: GameState, you: PlayerId): GameState {
     r.pending = { kind: 'question', player: pend.player, question: { kind: 'yesno', prompt: 'Opponent is deciding' } };
   }
   for (const o of Object.values(r.objects)) if (o.faceDown && o.controller !== you) { o.def = 'token-manifest'; delete o.memory; }
+  // Cards exiled face down (hideaway): only their owner sees what they are.
+  for (const o of Object.values(r.objects)) if (o.zone === 'exile' && o.memory?.hiddenExile && o.owner !== you) { o.def = 'token-manifest'; o.memory = { hiddenExile: 1 }; }
   const hideSnapshots = (value: unknown): void => {
     if (!value || typeof value !== 'object') return;
     const record = value as Record<string, unknown>;

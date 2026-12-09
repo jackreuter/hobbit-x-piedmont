@@ -3,6 +3,7 @@
 import { VINTAGE_KEYS } from './cards/vintage';
 import { withBasics } from './decks';
 import { hasDef, getDef } from './engine/registry';
+import { arrange } from './pile-layout';
 import { isBasic, MAX_DECK_SIZE } from './preparation';
 
 export type DeckSource = 'draft' | 'built' | 'import';
@@ -19,6 +20,8 @@ export interface SavedDeck {
   main: string[];
   /** Sideboard: the rest of a draft pool, or cards set aside. */
   side: string[];
+  /** The main deck as arranged by hand: columns of card keys (the same cards as `main`). */
+  layout?: string[][];
   /** A companion picked from the sideboard, if any. */
   companion?: string | null;
   notes?: string;
@@ -62,6 +65,7 @@ export function cleanDeck(body: unknown, prev?: SavedDeck): SavedDeck | { error:
     ...(prev?.draft ? { draft: prev.draft } : {}),
     ...(prev?.bot ? { bot: true } : {}),
     main: b.main as string[], side: b.side as string[], companion,
+    ...(Array.isArray(b.layout) ? { layout: arrange({ cols: b.layout }, b.main as string[], { sideAllowed: false }).cols } : {}),
     notes: typeof b.notes === 'string' ? b.notes.slice(0, 4000) : prev?.notes ?? '',
     ...(rec ? { record: rec } : {}),
     created: prev?.created ?? now, updated: now,

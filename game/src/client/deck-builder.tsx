@@ -15,10 +15,12 @@ import {
   type GroupBy, type SortBy,
 } from './card-views';
 import { getDeck, saveDeck } from './site-api';
+import { ArrangedColumns, ColumnCount } from './arrange';
+import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import './site.css';
 
 type Source = 'side' | 'cube';
-interface Work { name: string; owner: string; main: string[]; side: string[]; companion: string | null; notes: string }
+interface Work { name: string; owner: string; main: string[]; side: string[]; companion: string | null; notes: string; /** The main deck arranged by hand (columns). */ layout?: string[][] | null }
 
 const ME_KEY = 'hobbit-me';
 const DRAFT_KEY = 'vintage-build-unsaved';
@@ -64,7 +66,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [poolGroup, setPoolGroup] = useState<GroupBy>('color');
   const [poolSort, setPoolSort] = useState<SortBy>('mv');
-  const [deckGroup, setDeckGroup] = useState<GroupBy>('mv');
+  const [deckGroup, setDeckGroup] = useState<GroupBy | 'custom'>('custom');
   const [importing, setImporting] = useState<string | null>(null);
 
   // Load the deck (or the unsaved new one on this device).
@@ -78,7 +80,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
     }
     getDeck(id).then((d) => {
       setSaved(d);
-      setWork({ name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion ?? null, notes: d.notes ?? '' });
+      setWork({ name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion ?? null, notes: d.notes ?? '', layout: d.layout ?? null });
       setDirty(false);
       setSource(d.side.length ? 'side' : 'cube');
     }).catch((e) => setErr((e as Error).message));
@@ -150,7 +152,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
     if (!work.owner.trim()) { setErr('Say whose deck it is.'); return; }
     setBusy(true);
     try {
-      const d = await saveDeck({ name: work.name, owner: work.owner, main: work.main, side: work.side, companion: work.companion, notes: work.notes }, saved?.id);
+      const d = await saveDeck({ name: work.name, owner: work.owner, main: work.main, side: work.side, companion: work.companion, notes: work.notes, layout: arranged.cols }, saved?.id);
       setSaved(d); setDirty(false);
       try { localStorage.setItem(ME_KEY, work.owner.trim()); } catch { /* private */ }
       if (!saved) { try { localStorage.removeItem(DRAFT_KEY); } catch { /* private */ } location.hash = `build=${d.id}`; }
@@ -160,6 +162,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const companions = [...new Set(work.side.filter((k) => getDef(k).companion))];
   const companionIssue = work.companion ? companionProblem(work.companion, work.main) : null;
   const b = deckBreakdown(work.main);
+  const arranged = arrange({ cols: work.layout ?? undefined }, work.main, { sideAllowed: false });
   const sizeWarn = deckSizeWarning(work.main.length);
 
   return (
@@ -226,14 +229,17 @@ export function DeckBuilder({ id }: { id: string | null }) {
             <strong class={`deck-total ${work.main.length === 40 ? 'ok' : ''}`}>{work.main.length} / 40</strong>
             {sizeWarn && <span class="small warn-light">{sizeWarn}</span>}
             <span class="spacer" />
-            <label class="small">Group <select value={deckGroup} onChange={(e) => setDeckGroup((e.target as HTMLSelectElement).value as GroupBy)}>
-              <option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
+            {deckGroup === 'custom' && <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((w) => ({ ...w, layout: withColumnCount(arranged, n).cols }))} />}
+            <label class="small">Show <select value={deckGroup} onChange={(e) => setDeckGroup((e.target as HTMLSelectElement).value as GroupBy | 'custom')}>
+              <option value="custom">as you arranged it</option><option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
             </select></label>
           </div>
-          <p class="hint small">Click a card to move it to the sideboard.</p>
+          <p class="hint small">Click a card to move it to the sideboard.{deckGroup === 'custom' ? ' Drag cards to rearrange them.' : ''}</p>
           {work.main.length === 0
             ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
-            : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} />}
+            : deckGroup === 'custom'
+              ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} />
+              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} />}
         </section>
 
         <aside class="builder-side paper">

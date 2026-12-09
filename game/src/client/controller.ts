@@ -122,6 +122,7 @@ export class LocalController extends Base implements Controller {
     if (!confirm(`Both players agree to go back to before:\n\n${label}`)) return;
     const err = this.sess.rewindTo(to);
     if (err) { this.onError?.(err); return; }
+    for (const p of [0, 1] as const) if (this.auto[p]) this.auto[p] = { ...this.auto[p]!, skipTurn: null }; // a rewind cancels "pass until next turn"
     this.rev++;
     this.save();
     this.emit();

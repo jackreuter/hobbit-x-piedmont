@@ -186,3 +186,28 @@ button.card-img img { width: 100%; height: 100%; display: block; object-fit: cov
 /* Dragging cards shouldn't select page text. */
 .builder, .deck-workshop, .card-columns, .pack-grid, .deck-page .felt { -webkit-user-select: none; user-select: none; }
 .builder :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
+/* Columns you arrange by hand (draft picks, the builder's main deck). */
+.arranged { display: flex; gap: 12px; align-items: flex-start; }
+.arranged-cols { flex: 1; display: grid; grid-template-columns: repeat(var(--cols), minmax(70px, 1fr)); align-items: stretch; }
+/* Every column is as tall as the tallest, with room below its last card, so there is always somewhere to drop. */
+.arranged-cols .card-column { padding-bottom: 48px; }
+.arranged-cols .card-column { max-width: 170px; min-width: 0; min-height: 120px; border-radius: 6px; transition: background .12s; }
+.arranged .card-column.drop-here, .side-pile.drop-here { background: rgba(240, 200, 90, .14); }
+.arranged .arr-card { touch-action: none; cursor: grab; }
+.arranged .arr-card + .arr-card { margin-top: -118%; }
+.arranged .arr-card.lifted { opacity: .3; }
+.arr-ghost { position: fixed; z-index: 300; pointer-events: none; transform: translate(-50%, -20%) rotate(-2deg); filter: drop-shadow(0 10px 16px rgba(0,0,0,.55)); max-width: 170px; }
+.arr-ghost img { width: 100%; display: block; border-radius: 5px; }
+.side-pile { flex: none; width: 130px; border: 1px dashed rgba(247,240,221,.3); border-radius: 8px; padding: 6px; }
+.side-pile.open { width: min(46%, 560px); }
+.side-pile-head { display: flex; gap: 6px; align-items: baseline; width: 100%; background: none; border: 0; color: #ddcfaa; font: 600 13px var(--label); cursor: pointer; padding: 0 2px 6px; }
+.side-pile-stack { position: relative; height: 150px; cursor: pointer; display: grid; place-items: center; }
+.side-pile-card { position: absolute; width: 96px; aspect-ratio: 5 / 7; border-radius: 5px; overflow: hidden; box-shadow: 0 2px 4px #0007; background: #ded2b7; }
+.side-pile-card:nth-child(1) { transform: rotate(-6deg) translateX(-6px); }
+.side-pile-card:nth-child(2) { transform: rotate(2deg); }
+.side-pile-card:nth-child(3) { transform: rotate(7deg) translateX(6px); }
+.side-pile-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.side-pile-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.column-count { display: inline-flex; align-items: center; gap: 6px; }
+.column-count b { min-width: 1.2em; text-align: center; }

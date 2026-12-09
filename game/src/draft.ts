@@ -9,6 +9,7 @@ import { VINTAGE_KEYS } from './cards/vintage';
 import { withBasics } from './decks';
 import { getDef } from './engine/registry';
 import type { Color } from './engine/types';
+import type { PileLayout } from './pile-layout';
 
 export const PACK_SIZE = 15;
 export const ROUNDS = 3;
@@ -261,7 +262,9 @@ export interface DraftLobbyEntry {
 
 export type DraftClientMsg =
   | { t: 'start' }
-  | { t: 'pick'; card: string };
+  | { t: 'pick'; card: string }
+  /** How you've arranged your picks (columns, and a sideboard pile): kept for the deck you'll build. */
+  | { t: 'layout'; layout: PileLayout };
 
 export interface DraftTableMsg {
   t: 'table';
@@ -280,6 +283,8 @@ export interface DraftTableMsg {
   deadline: number | null;
   /** Once over: the saved deck for each seat. */
   decks: (string | null)[] | null;
+  /** How you last arranged your picks, if you have. */
+  layout: PileLayout | null;
 }
 
 export type DraftServerMsg = DraftTableMsg | { t: 'error'; msg: string };

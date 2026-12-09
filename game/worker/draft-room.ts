@@ -8,6 +8,7 @@ import {
   type DraftClientMsg, type DraftLobbyEntry, type DraftServerMsg, type DraftState,
 } from '../src/draft';
 import { newDeckId, type SavedDeck } from '../src/saved-decks';
+import { arrange, type PileLayout } from '../src/pile-layout';
 import type { Env } from './index';
 
 const json = (data: unknown, status = 200) =>
@@ -27,6 +28,8 @@ interface Meta {
   joined: (string | null)[];
   state?: DraftState;
   decks?: (string | null)[];
+  /** Each seat's arrangement of its picks (people only). */
+  layouts?: (PileLayout | null)[];
   cancelled?: boolean;
 }
 
@@ -119,6 +122,16 @@ export class DraftRoom extends DurableObject<Env> {
       const e = makePick(m.state, seat, msg.card, now);
       if (e) return err(e);
       runBots(m.state, now);
+    } else if (msg.t === 'layout') {
+      if (!m.state || !msg.layout || typeof msg.layout !== 'object') return;
+      const layout = arrange(msg.layout, m.state.picks[seat]);
+      m.layouts ??= m.state.seats.map(() => null);
+      m.layouts[seat] = layout;
+      await this.save();
+      // Arranged after the draft ended (the deck was saved at the last pick): update the saved deck.
+      const deck = m.decks?.[seat];
+      if (deck) await this.env.DECKS.get(this.env.DECKS.idFromName('main')).fetch('https://decks/draft-layout', { method: 'POST', body: JSON.stringify({ id: deck, layout }) });
+      return;
     } else return;
     await this.afterChange();
   }
@@ -165,7 +178,9 @@ export class DraftRoom extends DurableObject<Env> {
     const now = new Date().toISOString();
     const draft = (seat: number) => ({ id: this.ctx.id.toString(), name: m.name, seat, date: m.created.slice(0, 10) });
     const decks: SavedDeck[] = st.seats.map((x, i) => {
-      const built = x.bot ? suggestDeck(st.picks[i]) : { main: [], side: [...st.picks[i]] };
+      // A person's deck: their picks as they arranged them (main deck columns, sideboard pile).
+      const l = x.bot ? null : arrange(m.layouts?.[i], st.picks[i]);
+      const built = l ? { main: l.cols.flat(), side: l.side, layout: l.cols } : suggestDeck(st.picks[i]);
       return {
         id: newDeckId(), name: x.bot ? `${m.name}: ${x.name}` : m.name, owner: x.bot ? 'Bot' : x.name, source: 'draft',
         draft: draft(i), ...built, companion: null, notes: '', ...(x.bot ? { bot: true } : {}), created: now, updated: now,
@@ -202,6 +217,7 @@ export class DraftRoom extends DurableObject<Env> {
         joined: m.state ? m.state.seats.map((x) => x.name) : m.joined, online, view,
         deadline: m.timer && view?.since != null ? view.since + m.timer * 1000 : null,
         decks: m.decks ?? null,
+        layout: m.layouts?.[seat] ?? null,
       });
     }
   }

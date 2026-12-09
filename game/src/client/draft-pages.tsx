@@ -1,9 +1,11 @@
 // Drafting the vintage cube: #drafts lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DraftLobbyEntry } from '../draft';
 import { MAX_SEATS, MIN_SEATS } from '../draft';
 import { getDef } from '../engine/registry';
-import { CardColumns, CardImg, CardPreview, ColorPips, columnsOf, poolColors, SiteNav, type GroupBy } from './card-views';
+import { CardImg, CardPreview, ColorPips, poolColors, SiteNav } from './card-views';
+import { ArrangedColumns, ColumnCount } from './arrange';
+import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount, type PileLayout } from '../pile-layout';
 import {
   cancelDraftTable, createDraftTable, DraftConnection, draftSeatLink, joinDraftTable, listDrafts, rememberDraftSeat, savedDraftSeats,
 } from './site-api';
@@ -138,7 +140,21 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   const [hover, setHover] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
-  const [group, setGroup] = useState<GroupBy>('color');
+  // Your arrangement of your picks: kept on the server (so the deck you build gets it) and on this device.
+  const [layout, setLayoutState] = useState<PileLayout | null>(null);
+  const layoutKey = `draft-layout:${id}:${token}`;
+  const sendTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    try { const x = JSON.parse(localStorage.getItem(layoutKey) ?? 'null'); if (x?.cols) setLayoutState(x); } catch { /* none */ }
+  }, [layoutKey]);
+  const serverLayout = conn.table?.layout ?? null;
+  useEffect(() => { if (serverLayout && !layout) setLayoutState(serverLayout); }, [serverLayout]);
+  const setLayout = (l: PileLayout) => {
+    setLayoutState(l);
+    try { localStorage.setItem(layoutKey, JSON.stringify(l)); } catch { /* private mode */ }
+    clearTimeout(sendTimer.current);
+    sendTimer.current = setTimeout(() => conn.send({ t: 'layout', layout: l }), 300) as unknown as number;
+  };
   const t = conn.table;
   const v = t?.view ?? null;
   const packKey = v?.pack ? `${v.pack.id}:${v.pack.cards.length}` : '';
@@ -179,6 +195,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   const to = (t.you + v.direction + n) % n;
   const pickNo = v.pack ? v.packSize - v.pack.cards.length + 1 : null;
   const myDeck = t.decks?.[t.you] ?? null;
+  const arranged = arrange(layout, v.picks);
 
   return (
     <div class="draft-table">
@@ -245,12 +262,11 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
 
       <section class="draft-picks felt">
         <div class="pack-head">
-          <h2>Your picks <span class="muted">({v.picks.length})</span></h2>
-          <label class="small">Group <select value={group} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupBy)}>
-            <option value="color">by color</option><option value="mv">by mana value</option><option value="type">by type</option><option value="none">in pick order</option>
-          </select></label>
+          <h2>Your picks <span class="muted">({v.picks.length - arranged.side.length}{arranged.side.length ? ` + ${arranged.side.length} sideboard` : ''})</span></h2>
+          <span class="small muted">Drag cards to arrange them; the deck you build starts this way.</span>
+          <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arranged, n))} />
         </div>
-        {v.picks.length ? <CardColumns columns={group === 'none' ? [{ label: 'In pick order', keys: v.picks }] : columnsOf(v.picks, group)} onHover={setHover} /> : <p class="empty-note">Nothing yet.</p>}
+        <ArrangedColumns layout={arranged} onChange={setLayout} onHover={setHover} withSide />
       </section>
     </div>
   );

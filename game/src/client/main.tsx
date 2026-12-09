@@ -583,7 +583,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // passes for everyone until someone reaches one of their stops, so the table jumps straight there.
   // This keeps it told each player's stops; "Skip to my turn" counts until that player's next turn.
   useEffect(() => {
-    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); }
+    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); setSkipTurn(null); } // a rewind also cancels "pass until next turn"
     if (skipTurn !== null && s.turn > skipTurn) setSkipTurn(null);
   }, [s, ctl.rev]);
   for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
@@ -1233,6 +1233,13 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const { s } = p;
   const o = s.objects[id];
   if (!o) return <div class={`card back ${size}`} />;
+  // Exiled face down (hideaway): a card back. Its owner can hover it to see the card; nobody else is sent it.
+  if (o.zone === 'exile' && o.memory?.hiddenExile) {
+    const known = o.def !== 'token-manifest';
+    return <div class={`card back ${size} hidden-exile ${p.selected.has(id) ? 'sel' : ''}`} data-id={id}
+      title={known ? `Exiled face down: ${getDef(o.def).name} (only you can see it)` : 'A card exiled face down'}
+      onMouseEnter={() => known && p.onHover?.(o.def)} onClick={(e) => { e.stopPropagation(); p.onClick(id, e as MouseEvent); }} />;
+  }
   const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const onBf = o.zone === 'battlefield';
   const pt = onBf ? ptOf(s, id) : null;
@@ -1304,6 +1311,8 @@ function Preview({ def }: { def: string | null }) {
 function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'top' | 'bottom'; cardProps: CardProps }) {
   const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
   const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
+  // A card it exiled face down (hideaway: Shelldock Isle...), shown tucked under it.
+  const under = (host: ObjId): ObjId[] => { const h = Number(s.objects[host].memory?.hidden); return Number.isInteger(h) && s.objects[h]?.zone === 'exile' ? [h] : []; };
   const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
   const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
   const blocks = s.combat?.blocks ?? [];
@@ -1313,10 +1322,11 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const atk = cardProps.attacking.has(id);
     const blk = blocks.find((b) => b.blocker === id);
     return (
-      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id} style={{ '--att': attached(id).length } as Record<string, number>}>
-        <div class="perm-cards" style={{ '--att': attached(id).length } as Record<string, number>}>
+      <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id} style={{ '--att': attached(id).length + under(id).length } as Record<string, number>}>
+        <div class="perm-cards" style={{ '--att': attached(id).length + under(id).length } as Record<string, number>}>
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
           {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
+          {under(id).map((h, i) => <div class={`attached slot ${size} hideaway`} key={`h${h}`} style={{ '--i': attached(id).length + i + 1 } as Record<string, number>}><Card id={h} p={cardProps} size={size} /></div>)}
         </div>
       </div>
     );
@@ -1327,9 +1337,9 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const groups: ObjId[][] = [];
   for (const id of lands) {
     const o = s.objects[id];
-    const plain = !Object.keys(o.counters).length && !attached(id).length;
+    const plain = !Object.keys(o.counters).length && !attached(id).length && !under(id).length;
     // Group by card only (not tapped state), so tapping one never reshuffles the pile.
-    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && !Object.keys(f.counters).length && !attached(x[0]).length; });
+    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && !Object.keys(f.counters).length && !attached(x[0]).length && !under(x[0]).length; });
     if (g) g.push(id); else groups.push([id]);
   }
   // Front row: creatures. Back row: other permanents (artifacts, enchantments, tokens) in one group beside
@@ -1485,7 +1495,7 @@ function Piles({ s, p, viewer, cardProps }: { s: GameState; p: PlayerId; viewer?
 
 function MiniPileCard({ s, id, cls = '' }: { s: GameState; id: ObjId; cls?: string }) {
   const o = s.objects[id];
-  const d = o ? getDef(o.def) : null;
+  const d = o && !o.memory?.hiddenExile ? getDef(o.def) : null;
   return d?.image ? <img class={`card pile ${cls}`} data-id={id} src={d.image} alt={d.name} /> : <div class={`card back pile ${cls}`} data-id={id} />;
 }
 
@@ -2277,6 +2287,10 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
 }
 
 render(<App />, document.getElementById('app')!);
+// In development, any code edit reloads the page rather than swapping modules in place: running the
+// card modules again registered every card twice, and could leave a second copy of the table on screen.
+// (Games and drafts live on the server, so a reload loses nothing.)
+if (import.meta.hot) import.meta.hot.on('vite:beforeUpdate', () => location.reload());
 
 /** Where a spell's card ended up after leaving the stack, as a selector for its new spot on screen. */
 function destinationOf(prev: GameState, next: GameState, it: StackItem): { selector: string; hide: boolean } | null {

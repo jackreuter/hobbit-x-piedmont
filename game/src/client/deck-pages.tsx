@@ -10,6 +10,7 @@ import {
   type GroupBy,
 } from './card-views';
 import { deleteDeck, getDeck, listDecks, restoreDeck, saveDeck } from './site-api';
+import { arrange } from '../pile-layout';
 import './site.css';
 
 const SOURCE_LABEL = { draft: 'Drafted', built: 'Built', import: 'Pasted' } as const;
@@ -131,7 +132,7 @@ export function DeckPage({ id }: { id: string }) {
   const [d, setD] = useState<SavedDeck | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [group, setGroup] = useState<GroupBy>('mv');
+  const [group, setGroup] = useState<GroupBy | 'custom'>('custom');
   const [copied, setCopied] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [siblings, setSiblings] = useState<DeckSummary[]>([]);
@@ -202,16 +203,16 @@ export function DeckPage({ id }: { id: string }) {
         <div class="deck-page-cards">
           <div class="section-head">
             <h2>Main deck <span class="muted">({d.main.length})</span></h2>
-            <label class="small">Group <select value={group} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupBy)}>
-              <option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
+            <label class="small">Show <select value={group} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupBy | 'custom')}>
+              <option value="custom">as arranged</option><option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
             </select></label>
           </div>
           <div class="felt">
-            {d.main.length ? <CardColumns columns={columnsOf(d.main, group)} onHover={setHover} /> : <p class="empty-note">Not built yet. <a href={`#build=${d.id}`}>Build it</a> from the {d.side.length} cards in its pool.</p>}
+            {d.main.length ? <CardColumns columns={group === 'custom' ? arrange({ cols: d.layout }, d.main, { sideAllowed: false }).cols.map((keys) => ({ label: '', keys })).filter((c) => c.keys.length) : columnsOf(d.main, group)} onHover={setHover} /> : <p class="empty-note">Not built yet. <a href={`#build=${d.id}`}>Build it</a> from the {d.side.length} cards in its pool.</p>}
           </div>
           {d.side.length > 0 && <>
             <div class="section-head"><h2>Sideboard <span class="muted">({d.side.length})</span></h2></div>
-            <div class="felt"><CardColumns columns={columnsOf(d.side, group)} onHover={setHover} /></div>
+            <div class="felt"><CardColumns columns={columnsOf(d.side, group === 'custom' ? 'mv' : group)} onHover={setHover} /></div>
           </>}
           {d.notes && <><h2>Notes</h2><p class="notes">{d.notes}</p></>}
         </div>

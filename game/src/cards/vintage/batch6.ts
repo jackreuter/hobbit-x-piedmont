@@ -252,6 +252,8 @@ export const BATCH6: CardDef[] = [
       shuffle(c.s, rest); lib.push(...rest);
       if (pick === undefined) return;
       const n = moveObject(c.s, pick, 'exile');
+      // Face down: only its owner may look at it (the opponent's view hides it, see redact).
+      if (n !== null) c.s.objects[n].memory = { ...(c.s.objects[n].memory ?? {}), hiddenExile: 1 };
       const src = c.s.objects[c.sourceId];
       if (n !== null && src?.zone === 'battlefield') src.memory = { ...(src.memory ?? {}), hidden: n };
     })],

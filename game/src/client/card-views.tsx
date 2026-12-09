@@ -82,14 +82,14 @@ export function CardColumns({ columns, onCard, onHover, stackBasics = true, card
 }) {
   return (
     <div class="card-columns">
-      {columns.map((col) => {
+      {columns.map((col, ci) => {
         const shown: { k: string; n: number }[] = [];
         for (const k of col.keys) {
           const prev = stackBasics && isBasic(k) ? shown.find((x) => x.k === k) : undefined;
           if (prev) prev.n++; else shown.push({ k, n: 1 });
         }
         return (
-          <div class="card-column" key={col.label}>
+          <div class="card-column" key={`${col.label}:${ci}`}>
             <div class="card-column-head"><span>{col.label}</span><b>{col.keys.length}</b></div>
             <div class="card-column-cards">
               {shown.map(({ k, n }, i) => (

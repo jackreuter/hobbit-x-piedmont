@@ -332,6 +332,11 @@ export class GameRoom extends DurableObject<Env> {
     for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
     this.rev++;
     await this.ctx.storage.put('rev', this.rev);
+    // A rewind cancels "pass until next turn": going back means you want to play that part again.
+    for (const p of [0, 1] as const) {
+      const a = this.auto[p];
+      if (a?.skipTurn != null) { this.auto[p] = { ...a, skipTurn: null }; await this.ctx.storage.put(`auto${p}`, this.auto[p]); }
+    }
     await this.saveState();
     return;
   }

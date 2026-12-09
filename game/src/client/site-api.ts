@@ -18,7 +18,7 @@ export async function listDecks(): Promise<DeckSummary[]> {
   return deckCache;
 }
 export const getDeck = async (id: string) => (await call<{ deck: SavedDeck }>(`/api/decks/${encodeURIComponent(id)}`)).deck;
-export type DeckInput = Pick<SavedDeck, 'name' | 'owner' | 'main' | 'side'> & Partial<Pick<SavedDeck, 'companion' | 'notes' | 'record' | 'source'>>;
+export type DeckInput = Pick<SavedDeck, 'name' | 'owner' | 'main' | 'side'> & Partial<Pick<SavedDeck, 'companion' | 'notes' | 'record' | 'source' | 'layout'>>;
 export async function saveDeck(d: DeckInput, id?: string): Promise<SavedDeck> {
   const out = (await call<{ deck: SavedDeck }>(id ? `/api/decks/${encodeURIComponent(id)}` : '/api/decks', d)).deck;
   deckCache = null;
