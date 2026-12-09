@@ -55,7 +55,8 @@ export function activatedOf(s: GameState, o: GameObject): { ab: ActivatedDef; re
     if (lock && lock(s, x, o) && !lostAbilities(s, x)) return [];
   }
   // Improvise: while its controller has an improvise spell in hand, an artifact can tap to help pay for it.
-  if (s.players[o.controller].hand.some((id) => getDef(s.objects[id].def).improvise) && chars(s, o).types.includes('Artifact')) out.push({ ab: IMPROVISE_ABILITY, ref: { special: 'improvise' } });
+  // (A player's view lacks the opponent's hand: their cards are missing from `objects`.)
+  if (s.players[o.controller].hand.some((id) => s.objects[id] && getDef(s.objects[id].def).improvise) && chars(s, o).types.includes('Artifact')) out.push({ ab: IMPROVISE_ABILITY, ref: { special: 'improvise' } });
   // Waterbend: while its controller controls a permanent with a waterbend ability, an artifact or creature can help pay.
   if (chars(s, o).types.some((t) => t === 'Artifact' || t === 'Creature') && s.battlefield.some((id) => s.objects[id].controller === o.controller && getDef(s.objects[id].def).activated?.some((ab) => ab.waterbend))) out.push({ ab: WATERBEND_ABILITY, ref: { special: 'waterbend' } });
   // Basic land types it has but wasn't printed with give it their mana abilities (Urborg, Multiversal Passage).

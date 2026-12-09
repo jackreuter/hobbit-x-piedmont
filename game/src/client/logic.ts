@@ -384,7 +384,7 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   }
   const step: Step = s.step === 'firstStrikeDamage' ? 'combatDamage' : s.step;
   // Holding a card you could sneak in right now (an unblocked attacker to return): stop to offer it.
-  if (step === 'declareBlockers' && s.players[p].hand.some((id) => getDef(s.objects[id].def).altCosts?.some((a) => a.name === 'sneak' && a.condition(s, p)))) return false;
+  if (step === 'declareBlockers' && s.players[p].hand.some((id) => !!s.objects[id] && getDef(s.objects[id].def).altCosts?.some((a) => a.name === 'sneak' && a.condition(s, p)))) return false;
   // A stop at declare attackers only matters once someone attacks.
   if (step === 'declareAttackers' && !s.combat?.attackers?.length) return true;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);

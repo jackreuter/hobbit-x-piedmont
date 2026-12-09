@@ -720,4 +720,5 @@ button.mana { min-width: 34px; }
 
 /* Identical creatures piled up: each extra card shows a strip (its own room to tap is kept by the pile's last card). */
 .row-field.creatures .land-pile > .perm + .perm { margin-left: calc(var(--bf-w) * -1.1); }
-.land-pile > .pile-count { right: auto; left: calc(var(--land-w) * .3 * (var(--n) - 1) + var(--land-w) - 14px); top: -8px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; }
+/* The count sits on the top card's bottom-left corner: the one corner that stays put when a card taps. */
+.land-pile > .pile-count { right: auto; top: auto; left: calc(var(--land-w) * .3 * (var(--n) - 1) - 7px); bottom: -7px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; z-index: 6; }

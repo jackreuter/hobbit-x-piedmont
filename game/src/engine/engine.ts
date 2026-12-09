@@ -1021,7 +1021,7 @@ function spellReduction(s: GameState, p: PlayerId, d: CardDef, targets: Target[]
 
 /** Cards in hand that can pay a pitch cost ("exile a blue card from your hand"). */
 function pitchOptions(s: GameState, p: PlayerId, source: ObjId, spec: { filter: (d: CardDef) => boolean }): ObjId[] {
-  return s.players[p].hand.filter((id) => id !== source && spec.filter(getDef(s.objects[id].def)));
+  return s.players[p].hand.filter((id) => id !== source && !!s.objects[id] && spec.filter(getDef(s.objects[id].def)));
 }
 
 function castTask(s: GameState, ask: Ask, task: Task): void {
@@ -1173,7 +1173,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     return;
   }
   if (a.splices === undefined && face.types.some((t) => t === 'Instant' || t === 'Sorcery')
-    && s.players[p].hand.some((id) => id !== a.card && spliceFits(d, getDef(s.objects[id].def)))) {
+    && s.players[p].hand.some((id) => id !== a.card && !!s.objects[id] && spliceFits(d, getDef(s.objects[id].def)))) {
     // Validate payment before starting a resumable casting decision. No cast event or priority yet.
     const err = cast(structuredClone(s), p, { ...a, splices: [] });
     if (err) return err;

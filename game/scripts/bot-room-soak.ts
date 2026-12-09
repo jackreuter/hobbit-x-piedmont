@@ -1,12 +1,25 @@
 // Plays the human seat of bot games against a local Worker and reports any stall: the bot has a
 // decision but no new state arrives. Run (worker on :8789): npx tsx scripts/bot-room-soak.ts [games]
+// VINTAGE=1 plays vintage cube decks (built by suggestDeck from random pools); STOPS='{"mine":[...],"theirs":[...]}'
+// sets the human's phase stops (default: the client's defaults).
 import '../src/cards';
 import { randomAnswer } from '../src/engine/legal';
+import { getDef } from '../src/engine/registry';
 import { mulberry } from '../src/bot';
 import { chooseBlocks } from '../src/bot/policies/basic';
 import type { Action } from '../src/engine/engine';
 import { DEFAULT_STOPS } from '../src/client/logic';
 import type { GameState } from '../src/engine/types';
+import { VINTAGE_KEYS } from '../src/cards/vintage';
+import { rng, suggestDeck } from '../src/draft';
+
+const STOPS = process.env.STOPS ? JSON.parse(process.env.STOPS) : DEFAULT_STOPS;
+/** A vintage cube deck: the suggested build of a random 45-card pool. */
+function vintageDeck(seed: number): string[] {
+  const r = rng(seed);
+  const pool = [...VINTAGE_KEYS].sort(() => r() - 0.5).slice(0, 45);
+  return suggestDeck(pool).main;
+}
 
 const base = process.env.BASE ?? 'http://127.0.0.1:8789';
 const post = async (path: string, body: unknown) => {
@@ -23,12 +36,16 @@ function human(s: GameState, r: () => number): Action {
   if (p.kind === 'attackers') return { type: 'attack', attackers: p.options };
   if (p.kind === 'blockers') return chooseBlocks(s, 0, () => true) ?? { type: 'block', blocks: [] };
   const land = s.active === 0 && (s.step === 'main1' || s.step === 'main2') && !s.stack.length
-    ? s.players[0].hand.find((id) => s.objects[id]?.types?.includes('Land')) : undefined;
+    ? s.players[0].hand.find((id) => (s.objects[id] as unknown as { def: string })?.def && getDef(s.objects[id].def).types.includes('Land')) : undefined;
   return land !== undefined ? { type: 'playLand', card: land } : { type: 'pass' };
 }
 
 async function game(n: number): Promise<string> {
-  const { id, seat } = await post('/api/games', { name: 'Soak', deckName: 'x', deckKey: decks[n % decks.length], bot: { deckKey: decks[(n + 2) % decks.length], policy: process.env.BOT ?? 'smart' } });
+  const policy = process.env.BOT ?? 'smart';
+  const body = process.env.VINTAGE
+    ? (() => { const a = vintageDeck(n * 31 + 1), b = vintageDeck(n * 31 + 2); return { name: 'Soak', deckName: 'x', deck: a, pool: a, bot: { deck: b, deckName: 'y', policy } }; })()
+    : { name: 'Soak', deckName: 'x', deckKey: decks[n % decks.length], bot: { deckKey: decks[(n + 2) % decks.length], policy } };
+  const { id, seat } = await post('/api/games', body);
   const ws = new WebSocket(`${base.replace('http', 'ws')}/api/games/${id}/ws?seat=${seat}`);
   return new Promise((resolve) => {
     let readySent = false;
@@ -54,7 +71,7 @@ async function game(n: number): Promise<string> {
       }
       if (m.t !== 'state') return;
       msgs++;
-      if (msgs === 1) ws.send(JSON.stringify({ t: 'auto', cfg: { stops: DEFAULT_STOPS, skipTurn: null } }));
+      if (msgs === 1) ws.send(JSON.stringify({ t: 'auto', cfg: { stops: STOPS, skipTurn: null } }));
       last = m.state; lastAt = Date.now(); lastActions = m.actions;
       const s: GameState = m.state;
       const p = s.pending;

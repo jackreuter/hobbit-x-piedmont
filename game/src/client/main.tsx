@@ -3,7 +3,7 @@ import { UNDERCITY } from '../cards/vintage/initiative';
 import { DeckEditor } from './deck-editor';
 import { render } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
@@ -128,7 +128,25 @@ function GameShell({ ctl, onQuit }: { ctl: Controller; onQuit: () => void }) {
   if (!ctl.state) {
     return <div class="setup"><h2>Connecting…</h2><p class="muted">{ctl.status === 'closed' ? 'Connection lost, retrying.' : 'Joining the game.'}</p><button onClick={onQuit}>Back</button></div>;
   }
-  return <Game ctl={ctl} s={ctl.state} onQuit={onQuit} />;
+  return <GameGuard ctl={ctl} state={ctl.state}><Game ctl={ctl} s={ctl.state} onQuit={onQuit} /></GameGuard>;
+}
+
+/**
+ * If drawing the table ever throws, say so and draw it again with the next update (or on request),
+ * rather than leaving a frozen screen that only a reload fixes. The game itself lives on the server.
+ */
+function GameGuard({ ctl, state, children }: { ctl: Controller; state: GameState; children: preact.ComponentChildren }) {
+  const [err, reset] = useErrorBoundary((e) => console.error('drawing the table failed', e));
+  useEffect(() => { if (err) reset(); }, [state]); // a new state: try again
+  if (!err) return <>{children}</>;
+  return (
+    <div class="setup">
+      <h2>Something went wrong drawing the table</h2>
+      <p class="muted small">{String((err as Error)?.message ?? err)}</p>
+      <div class="row center"><button class="primary" onClick={() => reset()}>Draw it again</button><button onClick={() => location.reload()}>Reload</button></div>
+      <p class="muted small">{ctl.kind === 'online' ? 'The game is safe on the server.' : ''}</p>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1183,7 +1201,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Prompt s={s} ui={ui} setUi={setUi} build={build} act={act} viewer={viewer} decider={decider} canAct={canAct(decider)}
             submit={submit} paying={paying} payReady={payReady} onCancelPay={cancelPay} onConfirmPay={confirmPay}
             payLeft={payLeft} onShowResult={() => setResultClosed(false)}
-            onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }} />
+            onPassTurn={() => { setSkipTurn(s.turn); setSkipBy(decider); setPaused(false); ctl.setAutoPass(decider, { stops: allStops[decider], skipTurn: s.turn }); act(decider, { type: 'pass' }); }}
+            onStopSkip={skipTurn !== null && skipBy !== null && s.turn <= skipTurn ? () => { const by = skipBy; setSkipTurn(null); ctl.setAutoPass(by, { stops: allStops[by], skipTurn: null }); } : undefined} />
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} onPlay={canAct(viewer) && !build ? dragPlay : undefined} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
@@ -1413,8 +1432,19 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   }, []);
   const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
   const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
-  // A card it exiled face down (hideaway: Shelldock Isle...), shown tucked under it.
-  const under = (host: ObjId): ObjId[] => { const h = Number(s.objects[host].memory?.hidden); return Number.isInteger(h) && s.objects[h]?.zone === 'exile' ? [h] : []; };
+  // Cards it holds in exile, tucked under it: one exiled face down (hideaway: Shelldock Isle...), and ones
+  // exiled until it leaves (Tidehollow Sculler's `heldCard`; Banisher Priest-style `held` lists "id:owner,").
+  const under = (host: ObjId): ObjId[] => {
+    const m = s.objects[host].memory;
+    const out: ObjId[] = [];
+    const h = Number(m?.hidden);
+    if (Number.isInteger(h) && s.objects[h]?.zone === 'exile') out.push(h);
+    for (const part of [String(m?.heldCard ?? ''), ...String(m?.held ?? '').split(',')]) {
+      const id = Number(part.split(':')[0]);
+      if (part && Number.isInteger(id) && s.objects[id]?.zone === 'exile' && !out.includes(id)) out.push(id);
+    }
+    return out;
+  };
   const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
   const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
   const blocks = s.combat?.blocks ?? [];
@@ -1428,7 +1458,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
         <div class="perm-cards" style={{ '--att': attached(id).length + under(id).length } as Record<string, number>}>
           <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
           {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
-          {under(id).map((h, i) => <div class={`attached slot ${size} hideaway`} key={`h${h}`} style={{ '--i': attached(id).length + i + 1 } as Record<string, number>}><Card id={h} p={cardProps} size={size} /></div>)}
+          {under(id).map((h, i) => <div class={`attached slot ${size} ${h === Number(o.memory?.hidden) ? 'hideaway' : 'held'}`} key={`h${h}`} title={h === Number(o.memory?.hidden) ? undefined : `Exiled by ${getDef(o.def).name}`} style={{ '--i': attached(id).length + i + 1 } as Record<string, number>}><Card id={h} p={cardProps} size={size} /></div>)}
         </div>
       </div>
     );
@@ -2104,9 +2134,10 @@ function Phases({ s, stops, onToggle }: { s: GameState; stops: PhaseStops; onTog
   );
 }
 
-function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, submit, paying, payReady, onCancelPay, onConfirmPay, payLeft, onShowResult }: {
+function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn, onStopSkip, submit, paying, payReady, onCancelPay, onConfirmPay, payLeft, onShowResult }: {
   s: GameState; ui: UIState; setUi: (u: UIState) => void; build: Build | null;
   act: (p: PlayerId, a: Action) => boolean; viewer: PlayerId; decider: PlayerId; canAct: boolean; onPassTurn: () => void;
+  /** While "pass until next turn" is on: turn it off. */ onStopSkip?: () => void;
   submit: (b: Build) => void; paying: Build | null; payReady: boolean; onCancelPay: () => void; onConfirmPay: () => void;
   payLeft: ManaCost | null; onShowResult: () => void;
 }) {
@@ -2115,7 +2146,13 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
   if (!canAct && pend && pend.kind !== 'gameOver' && !build) {
     const what = pend.kind === 'attackers' ? 'choosing attackers' : pend.kind === 'blockers' ? 'choosing blockers'
       : pend.kind === 'question' ? pend.question.prompt.replace(/^Opponent is deciding: /, '') : s.stack.length ? 'deciding whether to respond' : `playing (${STEP_LABEL[s.step]})`;
-    return <div class="prompt waiting"><div class="ptitle">Waiting for {name}…</div><div class="muted small"><SymText text={what} /></div></div>;
+    return (
+      <div class="prompt waiting">
+        <div class="ptitle">Waiting for {name}…</div><div class="muted small"><SymText text={what} /></div>
+        {/* Changed your mind about "pass until next turn" while they think: your stops apply again. */}
+        {onStopSkip && <div class="row"><button class="tiny" onClick={onStopSkip} title="Your stops apply again for the rest of this turn">Stop passing until next turn</button></div>}
+      </div>
+    );
   }
   if (paying && !build) {
     return (
