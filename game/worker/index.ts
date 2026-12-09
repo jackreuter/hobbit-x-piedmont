@@ -16,8 +16,10 @@ import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
 import type { DraftLobbyEntry } from '../src/draft';
 import { DeckStore } from './deck-store';
 import { DraftRoom } from './draft-room';
+import { SealedRoom } from './sealed-room';
+import type { SealedLobbyEntry } from '../src/fds';
 
-export { DeckStore, DraftRoom };
+export { DeckStore, DraftRoom, SealedRoom };
 
 /** How long the bot waits before each move it makes (passes happen at once). */
 const BOT_DELAY_MS = 800;
@@ -27,6 +29,8 @@ export interface Env {
   LOBBY: DurableObjectNamespace<Lobby>;
   /** One draft table each (vintage cube). */
   DRAFTS: DurableObjectNamespace<DraftRoom>;
+  /** One Four Deck Sealed event each (vintage cube). */
+  SEALED: DurableObjectNamespace<SealedRoom>;
   /** Saved decks (one store, named "main"). */
   DECKS: DurableObjectNamespace<DeckStore>;
   ASSETS: Fetcher;
@@ -51,6 +55,10 @@ interface Meta {
   ended?: string;
   /** A computer player in this seat, and the policy that decides its moves. */
   bot?: { seat: PlayerId; policy: string; seed: number };
+  /** A game of a Four Deck Sealed event (the SealedRoom's id): told when this game ends or is cancelled. */
+  event?: string;
+  /** The event closed this game itself (its result was recorded by hand): don't tell it again. */
+  eventClosed?: boolean;
 }
 
 /** What the lobby lists about a game. */
@@ -131,7 +139,7 @@ function parseSeat(body: unknown): { error: string } | Seated {
   const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
   // An imported deck (drafted on CubeCobra) brings its own pool: deck + sideboard, without basics.
   const imported = !preset && Array.isArray(b.pool) ? b.pool : null;
-  if (imported && (imported.length > 200 || imported.some(k => typeof k !== 'string'))) return { error: 'bad draft pool' };
+  if (imported && (imported.length > 600 || imported.some(k => typeof k !== 'string'))) return { error: 'bad draft pool' };
   const pool = preset ? [...preset.cards, ...((sideboards as Record<string, string[]>)[b.deckKey as string] ?? [])] : imported ? imported as string[] : d as string[];
   if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
   if (imported) {
@@ -228,6 +236,8 @@ export class GameRoom extends DurableObject<Env> {
       const p = parseSeat(body);
       if ('error' in p) return json(p, 400);
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
+      const event = (body as { event?: unknown } | null)?.event;
+      if (typeof event === 'string' && /^[0-9a-f]{64}$/.test(event)) meta.event = event;
       const botReq = (body as { bot?: unknown } | null)?.bot;
       if (botReq) {
         const b = botSeat(botReq);
@@ -246,6 +256,13 @@ export class GameRoom extends DurableObject<Env> {
       if (!(await this.load())) return json({ error: 'no such game' }, 404);
       if (this.connected().some(Boolean)) return json({ error: 'Someone is in this game. Wait until the players have left.' }, 409);
       if (this.sess) { try { await this.logGame(true); } catch { /* logging is best-effort */ } }
+      await this.cancelNow();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/event-close' && req.method === 'POST') {
+      // From this game's Four Deck Sealed event: the game no longer counts (recorded by hand, or replayed).
+      if (!(await this.load()) || this.meta!.over) return json({ ok: true });
+      this.meta!.eventClosed = true;
       await this.cancelNow();
       return json({ ok: true });
     }
@@ -346,6 +363,7 @@ export class GameRoom extends DurableObject<Env> {
     this.meta!.cancelled = true;
     await this.ctx.storage.put('meta', this.meta);
     await this.ctx.storage.deleteAlarm();
+    if (!this.meta!.over && !this.meta!.eventClosed) await this.tellEvent({ cancelled: true });
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
     await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
     for (const socket of this.ctx.getWebSockets()) {
@@ -360,6 +378,8 @@ export class GameRoom extends DurableObject<Env> {
       this.meta!.ended = new Date().toISOString();
       await this.ctx.storage.put('meta', this.meta);
       await this.tellLobby();
+      const st = this.sess.state;
+      await this.tellEvent({ winner: st.pending?.kind === 'gameOver' ? st.pending.winner : null });
     }
     this.broadcast();
     await this.logGame();
@@ -642,6 +662,15 @@ export class GameRoom extends DurableObject<Env> {
     await this.scheduleBot();
   }
 
+  /** A Four Deck Sealed game: tell the event it ended (or was cancelled). */
+  private async tellEvent(body: { winner?: PlayerId | null; cancelled?: boolean }): Promise<void> {
+    const ev = this.meta?.event;
+    if (!ev) return;
+    try {
+      await this.env.SEALED.get(this.env.SEALED.idFromString(ev)).fetch('https://sealed/game-over', { method: 'POST', body: JSON.stringify({ game: this.ctx.id.toString(), ...body }) });
+    } catch (e) { console.warn(`telling the event failed: ${(e as Error).message}`); }
+  }
+
   /** Keep the lobby's listing of this game up to date. */
   private async tellLobby(): Promise<void> {
     try {
@@ -724,6 +753,24 @@ export class Lobby extends DurableObject<Env> {
       const stale = all.filter((e) => Date.parse(e.created) < old || (e.status === 'open' && Date.parse(e.created) < Date.now() - 2 * 24 * 3600 * 1000));
       if (stale.length) await this.ctx.storage.delete(stale.map((e) => `d:${e.id}`).slice(0, 128));
       return json({ drafts: all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created)) });
+    }
+    if (url.pathname === '/put-sealed' && req.method === 'POST') {
+      const e = (await req.json()) as SealedLobbyEntry;
+      await this.ctx.storage.put(`s:${e.id}`, e);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/remove-sealed' && req.method === 'POST') {
+      const { id } = await req.json() as { id: string };
+      await this.ctx.storage.delete(`s:${id}`);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/sealed') {
+      // Four Deck Sealed events: like draft tables, finished ones stay a month, unstarted ones two days.
+      const all = [...(await this.ctx.storage.list<SealedLobbyEntry>({ prefix: 's:' })).values()];
+      const old = Date.now() - 30 * 24 * 3600 * 1000;
+      const stale = all.filter((e) => Date.parse(e.created) < old || (e.status === 'open' && Date.parse(e.created) < Date.now() - 2 * 24 * 3600 * 1000));
+      if (stale.length) await this.ctx.storage.delete(stale.map((e) => `s:${e.id}`).slice(0, 128));
+      return json({ events: all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created)) });
     }
     if (url.pathname === '/put' && req.method === 'POST') {
       const e = (await req.json()) as LobbyEntry;
@@ -815,6 +862,27 @@ async function draftsApi(req: Request, env: Env, url: URL): Promise<Response> {
   return room.fetch(`https://draft/${m[2]}`, { method: 'POST', body: await req.text() });
 }
 
+/** Four Deck Sealed events: POST /api/sealed (new), GET /api/sealed (list), POST /api/sealed/<id>/(join|seat|cancel), /ws. */
+async function sealedApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/sealed' && req.method === 'POST') {
+    const id = env.SEALED.newUniqueId();
+    const res = await env.SEALED.get(id).fetch('https://sealed/init', { method: 'POST', body: await req.text() });
+    if (!res.ok) return res;
+    const { seat } = (await res.json()) as { seat: string };
+    return json({ id: id.toString(), seat });
+  }
+  if (url.pathname === '/api/sealed' && req.method === 'GET') {
+    return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/sealed');
+  }
+  const m = url.pathname.match(/^\/api\/sealed\/([0-9a-f]{64})\/(join|seat|cancel|ws)$/);
+  if (!m) return json({ error: 'not found' }, 404);
+  let room: DurableObjectStub<SealedRoom>;
+  try { room = env.SEALED.get(env.SEALED.idFromString(m[1])); } catch { return json({ error: 'no such event' }, 404); }
+  if (m[2] === 'ws') return room.fetch(req);
+  if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+  return room.fetch(`https://sealed/${m[2]}`, { method: 'POST', body: await req.text() });
+}
+
 const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
   try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
 };
@@ -832,6 +900,7 @@ export default {
     if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
     if (url.pathname.startsWith('/api/decks')) return decksApi(req, env, url);
     if (url.pathname.startsWith('/api/drafts')) return draftsApi(req, env, url);
+    if (url.pathname.startsWith('/api/sealed')) return sealedApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
     }

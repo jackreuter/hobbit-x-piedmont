@@ -33,9 +33,9 @@ function removeOne(list: string[], k: string): string[] {
 }
 
 /** Filters for the card pool. */
-interface Filter { text: string; colors: (Color | 'C' | 'M')[]; type: string; mv: string }
-const NO_FILTER: Filter = { text: '', colors: [], type: '', mv: '' };
-function matches(k: string, f: Filter): boolean {
+export interface Filter { text: string; colors: (Color | 'C' | 'M')[]; type: string; mv: string }
+export const NO_FILTER: Filter = { text: '', colors: [], type: '', mv: '' };
+export function matches(k: string, f: Filter): boolean {
   const d = getDef(k);
   if (f.text) {
     const q = f.text.toLowerCase();

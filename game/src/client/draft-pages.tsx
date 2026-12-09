@@ -1,4 +1,4 @@
-// Drafting the vintage cube: #drafts lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
+// Booster drafts of the vintage cube: #booster lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DraftLobbyEntry } from '../draft';
 import { MAX_SEATS, MIN_SEATS } from '../draft';
@@ -63,8 +63,8 @@ export function DraftsPage() {
   return (
     <div class="site-page">
       <SiteNav here="drafts" />
-      <h1>Draft the vintage cube</h1>
-      <p class="muted">Three packs of fifteen. Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
+      <h1>Booster draft</h1>
+      <p class="muted"><a href="#drafts">Other formats</a> · Three packs of fifteen. Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
 
       <section class="panel">
         <h2>New table</h2>
@@ -162,11 +162,11 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   useEffect(() => { if (conn.error) setSent(null); }, [conn.error]);
 
   if (!t) {
-    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#drafts">All tables</a></div>;
+    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#booster">All tables</a></div>;
   }
 
   const pick = (k: string) => { if (sent) return; setSent(k); conn.send({ t: 'pick', card: k }); };
-  const copyInvite = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#drafts`); } catch { /* ignore */ } };
+  const copyInvite = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#booster`); } catch { /* ignore */ } };
 
   // Before the start: who's here, and the host's Start button.
   if (!v) {
@@ -175,7 +175,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
       <div class="site-page">
         <SiteNav here="drafts" />
         <h1>{t.name}</h1>
-        <p class="muted">{t.seats} seats{t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href="#drafts">Draft</a> page.</p>
+        <p class="muted">{t.seats} seats{t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href="#booster">Draft → Booster draft</a> page.</p>
         <ol class="seat-list">
           {t.joined.map((n, i) => (
             <li key={i}>{n ? <><span class={`dot ${t.online[i] ? 'on' : ''}`} /> <b>{n}</b>{i === 0 && ' (host)'}{i === t.you && ' — you'}</> : <span class="muted">open (a bot, if nobody sits down)</span>}</li>

@@ -1,0 +1,99 @@
+/* Draft formats and Four Deck Sealed. Builds on site.css (the deck builder's layout). */
+
+.format-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 20px; }
+.format-card { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 1px solid var(--rule); border-radius: 10px; background: var(--page); color: var(--ink); text-decoration: none; transition: border-color .12s, transform .12s; }
+.format-card:hover { border-color: var(--red); transform: translateY(-2px); }
+.format-card h2 { margin: 0; }
+.format-card p { margin: 0; flex: 1; text-align: left; }
+.format-card .button-link { align-self: flex-start; display: inline-block; font: 600 13px var(--label); letter-spacing: .03em; border-radius: 999px; padding: 5px 12px; background: var(--red); color: var(--page); }
+.sealed-form { grid-template-columns: 1fr 1.4fr auto auto; }
+@media (max-width: 760px) { .sealed-form { grid-template-columns: 1fr 1fr; } }
+
+/* Header: the event's steps */
+.fds-title { font: 400 24px var(--display); margin: 0; }
+.fds-steps { list-style: none; display: flex; gap: 2px; padding: 0; margin: 0 6px; }
+.fds-steps li { font: 600 12px var(--label); padding: 2px 10px; border: 1px solid var(--rule); color: var(--ink-soft); background: var(--page); }
+.fds-steps li:first-child { border-radius: 999px 0 0 999px; }
+.fds-steps li:last-child { border-radius: 0 999px 999px 0; }
+.fds-steps li.past { color: var(--green); }
+.fds-steps li.now { background: var(--red); border-color: var(--red); color: var(--page); }
+.fds-banner { background: #1b3623; color: #f3e9cc; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid #0c1a10; }
+.fds-banner .muted { color: #cfc2a0; }
+
+/* Deck tabs */
+.fds-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding: 8px 8px 0; }
+.fds-tab { display: inline-flex; align-items: center; gap: 7px; border-radius: 10px 10px 0 0; border: 1px solid rgba(247,240,221,.25); border-bottom: 0; background: #1d3a26; color: #f7f0dd; padding: 6px 12px; font: 600 14px var(--label); max-width: 280px; }
+.fds-tab:hover { background: #26492f; }
+.fds-tab.on { background: #24492f; border-color: var(--gold); box-shadow: inset 0 3px 0 var(--gold); }
+.fds-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fds-tab-key { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: rgba(0,0,0,.35); color: #f3d68b; font: 700 11px var(--label); flex: none; }
+.fds-tab.overview { font-style: italic; }
+.fds-size { font: 700 14px var(--label); }
+.fds-size.ok { color: #9fd7a8; }
+.fds-size.off { color: #f3d68b; }
+.fds-size.bad { color: #f0b7a8; }
+.fds-unused { margin-left: auto; color: #cfc2a0; font: 600 13px var(--label); padding: 0 6px 6px; }
+.fds-body { padding-top: 0; }
+.fds-deck-name { font: 400 20px var(--display); width: min(320px, 50vw); height: 32px; }
+.fds-where { margin: 6px 0 0; text-align: center; }
+kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .85; }
+
+/* Cards in the pool: where they are */
+button.card-img.stolen::after { content: '★'; position: absolute; left: 4px; top: 3px; color: #f3d68b; font-size: 18px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+button.card-img.in-deck { opacity: .55; }
+button.card-img.in-deck::before { position: absolute; right: 4px; bottom: 4px; z-index: 1; background: rgba(0,0,0,.8); color: #f3d68b; font: 700 12px var(--label); border-radius: 6px; padding: 1px 6px; }
+button.card-img.in-0::before { content: 'in 1'; }
+button.card-img.in-1::before { content: 'in 2'; }
+button.card-img.in-2::before { content: 'in 3'; }
+button.card-img.in-3::before { content: 'in 4'; }
+button.card-img.chosen { outline: 3px solid var(--gold); outline-offset: -3px; }
+button.card-img.chosen::after { content: '✓'; position: absolute; left: 4px; top: 2px; color: #f3d68b; font: 700 20px var(--label); text-shadow: 0 0 3px #000; }
+
+/* All four decks as lists */
+.fds-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fds-list { min-width: 0; }
+.fds-list-head { display: flex; gap: 6px; align-items: center; width: 100%; background: transparent; border: 0; border-bottom: 1px solid rgba(247,240,221,.2); color: inherit; padding: 2px 0 6px; font: 600 15px var(--label); cursor: pointer; text-align: left; }
+.fds-list-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fds-list .mana-curve { height: 54px; }
+.fds-list .curve-label, .fds-list .curve-n { color: inherit; opacity: .8; }
+.fds-list ul { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.fds-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 3px; padding: 0 3px; }
+.fds-list li:hover { background: rgba(240,200,90,.18); }
+.fds-mv { display: inline-block; width: 1.4em; color: #f3d68b; font: 600 12px var(--label); }
+.paper-lists .fds-mv { color: var(--red); }
+.paper-lists .fds-list-head { border-color: var(--rule); cursor: default; }
+@media (max-width: 900px) { .fds-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The steal */
+.fds-steal-top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; padding: 10px 16px; background: #1b3623; color: #f3e9cc; }
+.fds-steal-top h2 { font: 400 24px var(--display); margin: 0; color: #f7f0dd; }
+.fds-steal-top p { margin: 4px 0 0; max-width: 560px; }
+.fds-die { width: 64px; height: 64px; border-radius: 12px; background: #f7f0dd; box-shadow: 0 3px 8px #000a, inset 0 -3px 0 #cdbd98; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 8px; animation: fds-roll .9s cubic-bezier(.2, .8, .3, 1.2); }
+.fds-die span { place-self: center; width: 11px; height: 11px; border-radius: 50%; }
+.fds-die span.pip { background: var(--red); }
+@keyframes fds-roll { 0% { transform: rotate(-540deg) scale(.4); opacity: 0; } 70% { transform: rotate(15deg) scale(1.1); opacity: 1; } 100% { transform: none; } }
+.fds-chosen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+.fds-slot { display: inline-grid; place-items: center; width: 30px; height: 24px; border: 1px dashed #cfc2a0; border-radius: 6px; color: #cfc2a0; }
+.fds-body.steal { grid-template-rows: minmax(0, 1fr); }
+.fds-body.steal .builder-pool { grid-row: 1; }
+.fds-body.steal .builder-side { grid-row: 1; }
+
+/* The matches */
+.fds-score { display: flex; justify-content: center; align-items: baseline; gap: 18px; font: 400 24px var(--display); margin: 6px 0 4px; }
+.fds-score b { font: 700 36px var(--label); }
+.fds-score .win { color: var(--red); }
+.fds-score .win::after { content: ' 👑'; }
+.fds-current { text-align: center; }
+.fds-current h2 { border: 0; }
+.fds-vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center; max-width: 640px; margin: 10px auto; font-size: 18px; }
+.fds-vs > div:first-child { text-align: right; }
+.fds-vs > div:last-child { text-align: left; }
+.fds-vs-score { font: 700 30px var(--label); }
+.fds-fix { margin: 10px auto 0; max-width: 560px; }
+.fds-fix .row-buttons { justify-content: center; }
+.fds-pick { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.fds-pick-deck { display: grid; gap: 4px; justify-items: center; padding: 10px 16px; min-width: 150px; }
+.fds-table { width: 100%; border-collapse: collapse; }
+.fds-table th { font: 600 13px var(--label); color: var(--ink-soft); text-align: left; border-bottom: 1px solid var(--rule); padding: 4px 6px; }
+.fds-table td { padding: 6px; border-bottom: 1px dotted var(--rule); }
+.fds-table tr.now td { background: color-mix(in srgb, var(--gold) 16%, transparent); }

@@ -128,6 +128,28 @@ The game client has pages beside the lobby (links at the top of each): **Draft**
   a list), sharing `card-views.tsx`, `site-api.ts` and `site.css`.
 - In the game lobby, saved decks appear in the deck pickers (`saved:<id>`), for you and for the computer.
 
+### Four Deck Sealed (vintage cube)
+
+Draft (`#drafts`) asks for a format: **Booster draft** (`#booster`, the tables above) or **Four Deck Sealed**
+(`#sealed`). FDS is two players (a friend, or a bot): the cube is split into two piles of 270; each player builds
+four decks (basics free; under 40 is allowed with a warning, down to 30, the game's minimum) and locks in. A die
+is rolled; each player takes that many of the other's unused cards (both choose at once), everyone reworks and
+locks in again, then the decks are paired at random and four best-of-three matches are played in a random
+order. 2–2 → each secretly picks a deck for a one-game showdown. At the end all eight decks are saved to Decks.
+
+- Rules: `src/fds.ts` (pure; also the bot: `botDecks`, `runFdsBot`; and `fdsView`, which hides the opponent's
+  cards). Tests: `test/fds.test.ts`.
+- Server: `worker/sealed-room.ts` (`SealedRoom`, one per event, migration `v4`). It creates each match game as an
+  ordinary GameRoom (`/init` with an `event` id, then `/join`, or a bot seat). The game's pool is the deck plus
+  the player's unused cards, so the preparation table is where you sideboard between games. A GameRoom with an
+  `event` tells it when it ends (`/game-over` with the winner) or is cancelled (the game is void and replayed);
+  `/event-close` closes a room whose result was recorded by hand. Lobby keys `s:<id>`; API `/api/sealed…`.
+- Client: `src/client/sealed-pages.tsx` (+ `sealed.css`): the format chooser, the event list, and one seat at an
+  event: the four-deck builder (deck tabs, “All four” lists, unused/all-cards pool, number keys 1–4 send the card
+  under the pointer to a deck and 0 back), the steal picker, the match board (play, or record a result by hand).
+  “Back to lobby” in a match game returns to its event (`setGameReturn`/`gameReturn` in `site-api.ts`).
+- Two-client check: start a local worker, then `npx tsx scripts/test-sealed.mts <port>`.
+
 ## Playing against a bot
 
 In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes seat 2, already confirmed.

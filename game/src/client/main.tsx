@@ -30,6 +30,8 @@ import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
 import { DeckBuilder } from './deck-builder';
 import { DeckPage, DecksPage } from './deck-pages';
 import { DraftsPage, DraftTable } from './draft-pages';
+import { DraftFormats, SealedEvent, SealedLobby } from './sealed-pages';
+import { gameReturn } from './site-api';
 import { SiteNav } from './card-views';
 import { cachedDecks, listDecks } from './site-api';
 import { seatDeck, type DeckSummary } from '../saved-decks';
@@ -59,11 +61,15 @@ function parseHash(): { id: string; token: string } | null {
 }
 
 /** The vintage cube pages: drafts, saved decks and the deck builder. */
-type SitePage = { page: 'drafts' } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
+type SitePage = { page: 'drafts' } | { page: 'booster' } | { page: 'sealed' } | { page: 'event'; id: string; token: string } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
 function parseSite(): SitePage | null {
   const raw = location.hash.slice(1);
   const h = new URLSearchParams(raw);
   if (raw === 'drafts') return { page: 'drafts' };
+  if (raw === 'booster') return { page: 'booster' };
+  if (raw === 'sealed') return { page: 'sealed' };
+  const ev = h.get('sealed');
+  if (ev && h.get('s') && /^[0-9a-f]{64}$/.test(ev) && /^[0-9a-f]{32}$/.test(h.get('s')!)) return { page: 'event', id: ev, token: h.get('s')! };
   if (raw === 'decks') return { page: 'decks' };
   if (raw === 'build') return { page: 'build', id: null };
   const draft = h.get('draft'), seat = h.get('s');
@@ -88,7 +94,10 @@ function App() {
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mountGame: unknown }).__mountGame = setDevCtl; }, []);
   if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
   if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
-  if (site?.page === 'drafts') return <DraftsPage />;
+  if (site?.page === 'drafts') return <DraftFormats />;
+  if (site?.page === 'booster') return <DraftsPage />;
+  if (site?.page === 'sealed') return <SealedLobby />;
+  if (site?.page === 'event') return <SealedEvent key={site.id + site.token} id={site.id} token={site.token} />;
   if (site?.page === 'draft') return <DraftTable key={site.id + site.token} id={site.id} token={site.token} />;
   if (site?.page === 'decks') return <DecksPage />;
   if (site?.page === 'deck') return <DeckPage key={site.id} id={site.id} />;
@@ -99,7 +108,8 @@ function App() {
 function OnlineGame({ id, token }: { id: string; token: string }) {
   const ctl = useMemo(() => new OnlineController(id, token), [id, token]);
   useEffect(() => () => ctl.close(), [ctl]);
-  return <GameShell ctl={ctl} onQuit={() => { location.hash = ''; }} />;
+  // A Four Deck Sealed match game goes back to its event.
+  return <GameShell ctl={ctl} onQuit={() => { location.hash = gameReturn(id); }} />;
 }
 
 /** Re-renders on controller updates; waits for the first state. */

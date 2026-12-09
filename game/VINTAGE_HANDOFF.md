@@ -63,6 +63,15 @@ and the deck builder" has the map. Tests: `test/draft.test.ts`. Not yet: no draf
 `log` is stored in each DraftRoom's state but not shown), no deck stats beyond curve/colors/types, no accounts.
 Wrangler migration `v3` adds the `DraftRoom` and `DeckStore` classes; deploying it is a one-way step.
 
+## Four Deck Sealed (added 2026-12-09)
+
+Joe's second draft format; README § "Four Deck Sealed" has the map. Decisions: friend or bot opponent; decks are
+normal 40-card decks but smaller ones can be locked in after a warning (30 is the game room's floor); decks lock
+at Ready, the die is rolled, both steal simultaneously from the other's unused cards, then free rework; between
+games you sideboard from all your unused cards at the preparation table (each game starts from the registered
+deck); games start and record themselves, with a by-hand result/restart fallback. Deploying adds wrangler
+migration `v4` (`SealedRoom`), a one-way step. Not yet: no spectating, no undo of a hand-recorded result.
+
 ## Play-test rounds with Joe (2026-12-08/09)
 
 Joe plays in the browser and sends lists of fixes; each round is one commit (`git log` from `1e4230a`). What exists

@@ -1,5 +1,6 @@
 // The client side of saved decks and draft tables (worker/deck-store.ts, worker/draft-room.ts).
 import type { DraftClientMsg, DraftLobbyEntry, DraftServerMsg, DraftTableMsg } from '../draft';
+import type { SealedClientMsg, SealedLobbyEntry, SealedServerMsg, SealedTableMsg } from '../fds';
 import type { DeckSummary, SavedDeck } from '../saved-decks';
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -53,9 +54,9 @@ export function rememberDraftSeat(id: string, token: string): void {
   } catch { /* storage unavailable */ }
 }
 
-/** A live connection to one draft table seat; reconnects with backoff. */
-export class DraftConnection {
-  table: DraftTableMsg | null = null;
+/** A live connection to one seat of a room (a draft table or a sealed event); reconnects with backoff. */
+class SeatConnection<Table, Client> {
+  table: Table | null = null;
   status: 'connecting' | 'open' | 'closed' = 'connecting';
   error: string | null = null;
   private ws: WebSocket | null = null;
@@ -63,12 +64,12 @@ export class DraftConnection {
   private closed = false;
   private subs = new Set<() => void>();
 
-  constructor(readonly id: string, readonly token: string) { this.connect(); }
+  constructor(private readonly path: string, readonly id: string, readonly token: string) { this.connect(); }
 
   subscribe(fn: () => void): () => void { this.subs.add(fn); return () => this.subs.delete(fn); }
   private emit(): void { this.subs.forEach((f) => f()); }
 
-  send(msg: DraftClientMsg): void {
+  send(msg: Client): void {
     this.error = null;
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
     else { this.error = 'Not connected — reconnecting…'; this.emit(); }
@@ -81,15 +82,15 @@ export class DraftConnection {
 
   private connect(): void {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/api/drafts/${this.id}/ws?seat=${encodeURIComponent(this.token)}`);
+    const ws = new WebSocket(`${proto}://${location.host}/api/${this.path}/${this.id}/ws?seat=${encodeURIComponent(this.token)}`);
     this.ws = ws;
     this.status = 'connecting';
     this.emit();
     ws.onopen = () => { this.retry = 0; this.status = 'open'; this.emit(); };
     ws.onmessage = (ev) => {
-      let msg: DraftServerMsg;
-      try { msg = JSON.parse(String(ev.data)) as DraftServerMsg; } catch { return; }
-      if (msg.t === 'table') { this.table = msg; this.error = null; } else if (msg.t === 'error') this.error = msg.msg;
+      let msg: { t: string; msg?: string };
+      try { msg = JSON.parse(String(ev.data)) as { t: string; msg?: string }; } catch { return; }
+      if (msg.t === 'table') { this.table = msg as Table; this.error = null; } else if (msg.t === 'error') this.error = msg.msg ?? 'error';
       this.emit();
     };
     ws.onclose = (ev) => {
@@ -100,4 +101,46 @@ export class DraftConnection {
       setTimeout(() => !this.closed && this.connect(), Math.min(10000, 500 * 2 ** this.retry++));
     };
   }
+}
+
+/** A live connection to one draft table seat. */
+export class DraftConnection extends SeatConnection<DraftTableMsg, DraftClientMsg> {
+  constructor(id: string, token: string) { super('drafts', id, token); }
+}
+
+// ---- Four Deck Sealed events
+
+export const listSealed = async () => (await call<{ events: SealedLobbyEntry[] }>('/api/sealed')).events;
+export const createSealed = (o: { name: string; host: string; bot: boolean }) => call<{ id: string; seat: string }>('/api/sealed', o);
+export const joinSealed = (id: string, name: string) => call<{ seat: string }>(`/api/sealed/${id}/join`, { name });
+export const sealedSeatLink = (id: string, seat: number) => call<{ seat: string }>(`/api/sealed/${id}/seat`, { seat });
+export const cancelSealed = (id: string) => call<{ ok: boolean }>(`/api/sealed/${id}/cancel`, {});
+
+/** Events this device sat at (id → seat token). */
+const SEALED_KEY = 'vintage-sealed-seats';
+export function savedSealedSeats(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(SEALED_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+export function rememberSealedSeat(id: string, token: string): void {
+  try {
+    const all = Object.entries({ [id]: token, ...savedSealedSeats() }).slice(0, 30);
+    localStorage.setItem(SEALED_KEY, JSON.stringify(Object.fromEntries(all)));
+  } catch { /* storage unavailable */ }
+}
+
+export class SealedConnection extends SeatConnection<SealedTableMsg, SealedClientMsg> {
+  constructor(id: string, token: string) { super('sealed', id, token); }
+}
+export type { SealedServerMsg };
+
+/** Where "Back" goes from a game started elsewhere (a sealed event's match): game id → page hash. */
+const RETURN_KEY = 'hobbit-game-return';
+export function setGameReturn(gameId: string, hash: string): void {
+  try {
+    const all = Object.entries({ [gameId]: hash, ...JSON.parse(localStorage.getItem(RETURN_KEY) ?? '{}') as Record<string, string> }).slice(0, 30);
+    localStorage.setItem(RETURN_KEY, JSON.stringify(Object.fromEntries(all)));
+  } catch { /* storage unavailable */ }
+}
+export function gameReturn(gameId: string): string {
+  try { return (JSON.parse(localStorage.getItem(RETURN_KEY) ?? '{}') as Record<string, string>)[gameId] ?? ''; } catch { return ''; }
 }
