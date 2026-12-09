@@ -246,7 +246,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           <CardPreview k={hover} counts={{ 'main deck': work.main, sideboard: work.side }} />
           <div class="side-block">
             <h3>Basic lands</h3>
-            <div class="basics">
+            <div class="basic-lands">
               {COLORS.map((c) => {
                 const k = BASICS[c] as string;
                 const n = work.main.filter((x) => x === k).length;

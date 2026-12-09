@@ -199,6 +199,14 @@ export function skippableStep(s: GameState, p: PlayerId, b: Build): boolean {
   return !!spec && ((spec.max ?? 1) === 0 || ((spec.min ?? 1) === 0 && buildCandidates(s, p, b).length === 0));
 }
 
+/** The one legal choice for a step that needs exactly one target, when there is only one; else null. */
+export function loneTarget(s: GameState, p: PlayerId, b: Build): Target | null {
+  const spec = b.specs[b.step];
+  if (!spec || (spec.min ?? 1) !== 1 || (spec.max ?? 1) !== 1 || b.targets[b.step]?.length) return null;
+  const c = buildCandidates(s, p, b);
+  return c.length === 1 ? c[0] : null;
+}
+
 /**
  * What the dialog says while choosing targets: the spec's own wording ("Target creature an opponent
  * controls") with how many to pick, which step this is when there are several, and where to click.
@@ -390,7 +398,7 @@ const HARD = [
   /answer the question/, /not your decision/, /not your turn/, /sorcery speed/, /already played a land/, // not mana: you can still try, and tap lands while paying
   /can only play lands/, /only once each turn/, /summoning sickness/, /already tapped/, /can't activate/, /can't cast/,
   /needs a .* counter/, /not enough life/, /no .* cost/, /can't use/, /isn't yours/, /no abilities/, /can't be activated from there/,
-  /lands are played/, /mode/,
+  /lands are played/, /mode/, /only one loyalty ability/, /not enough loyalty/,
 ];
 
 /**

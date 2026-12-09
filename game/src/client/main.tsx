@@ -20,7 +20,7 @@ import { activatedOf, manaColorsOf } from '../engine/abilities';
 import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
+  menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
 import './portrait.css'; // phones held upright
@@ -841,6 +841,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
   // Once the tapped mana covers the cost, cast it: no separate Confirm click.
   useEffect(() => { if (paying && payReady) confirmPay(); }, [paying, payReady]);
+  // A trigger (or a redirect) that needs one target and has only one legal choice ("target opponent"): take it.
+  useEffect(() => {
+    const q = s.pending?.kind === 'question' && s.pending.player === viewer ? s.pending.question : null;
+    if (q?.kind === 'targets' && q.options.length === 1 && q.min === 1 && q.max === 1 && canAct(viewer)) act(viewer, { type: 'answer', value: [0] });
+  }, [s]);
 
   const advanceBuild = (b: Build) => {
     let next = b;
@@ -850,6 +855,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       return;
     }
     if (need === 'targets' && skippableStep(s, viewer, next)) return advanceBuild({ ...next, step: next.step + 1 });
+    // A single required target with only one legal choice ("target opponent"): take it.
+    const lone = need === 'targets' ? loneTarget(s, viewer, next) : null;
+    if (lone) return advanceBuild({ ...next, targets: next.targets.map((l, i) => (i === next.step ? [lone] : l)), step: next.step + 1 });
     setUi({ ...ui, build: next });
   };
 
