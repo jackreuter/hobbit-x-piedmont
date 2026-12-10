@@ -9,8 +9,11 @@ import type { GameState, ObjId, PlayerId } from './types';
  * - cards revealed to you by a pending question stay visible
  * - another player's pending question is replaced by a neutral "deciding" prompt
  * - RNG state, task bookkeeping (which holds a full earlier state) and hidden events are dropped
+ *
+ * `you` null is a spectator: no seat, so every question is hidden and no face-down card is shown. The
+ * hands in `hands` stay visible (default: your own; a spectator of a game between bots sees both).
  */
-export function redact(s: GameState, you: PlayerId): GameState {
+export function redact(s: GameState, you: PlayerId | null, hands: PlayerId[] = you === null ? [] : [you]): GameState {
   const r = clone(s);
   const keep = new Set<ObjId>();
   const pend = s.pending;
@@ -30,7 +33,7 @@ export function redact(s: GameState, you: PlayerId): GameState {
   });
   for (const p of r.players) {
     p.library = hide(p.library);
-    if (p.id !== you) p.hand = hide(p.hand);
+    if (!hands.includes(p.id)) p.hand = hide(p.hand);
   }
 
   if (pend?.kind === 'question' && pend.player !== you) {

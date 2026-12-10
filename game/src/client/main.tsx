@@ -13,7 +13,7 @@ import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf } from '../engine/abilities';
-import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
+import { cancelWaitingGame, createBotGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, skippableStep, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
@@ -30,7 +30,8 @@ const ART = `${import.meta.env.BASE_URL}art/`;
 const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
 // ---------------------------------------------------------------------------
-// Routing: #g=<game id>&s=<seat token> opens an online game; otherwise setup or the local game.
+// Routing: #g=<game id>&s=<seat token> opens an online game, #g=<game id>&w=<watch token> watches one
+// ('1' for anyone, or the director token of a game between bots); otherwise setup or the local game.
 
 interface SavedOnline { id: string; token: string; created: string }
 const ONLINE_KEY = 'hobbit-online-games';
@@ -41,12 +42,26 @@ function rememberOnline(g: SavedOnline): void {
   try { localStorage.setItem(ONLINE_KEY, JSON.stringify([g, ...savedOnline().filter((x) => x.id !== g.id)].slice(0, 30))); } catch { /* storage unavailable */ }
 }
 
-function parseHash(): { id: string; token: string } | null {
+function parseHash(): { id: string; token: string; watch: boolean } | null {
   const h = new URLSearchParams(location.hash.slice(1));
   const id = h.get('g');
-  const token = h.get('s');
-  return id && token && /^[0-9a-f]{64}$/.test(id) && /^[0-9a-f]{32}$/.test(token) ? { id, token } : null;
+  if (!id || !/^[0-9a-f]{64}$/.test(id)) return null;
+  const token = h.get('s'), w = h.get('w');
+  if (token && /^[0-9a-f]{32}$/.test(token)) return { id, token, watch: false };
+  if (w && (w === '1' || /^[0-9a-f]{32}$/.test(w))) return { id, token: w, watch: true };
+  return null;
 }
+
+/** Director tokens of games between bots made on this device, so Watch from the lobby keeps the controls. */
+const WATCH_KEY = 'hobbit-watch-tokens';
+function watchTokens(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(WATCH_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+function rememberWatch(id: string, token: string): void {
+  const all = Object.entries({ ...watchTokens(), [id]: token }).slice(-30);
+  try { localStorage.setItem(WATCH_KEY, JSON.stringify(Object.fromEntries(all))); } catch { /* storage unavailable */ }
+}
+const watchGame = (id: string) => { location.hash = `g=${id}&w=${watchTokens()[id] ?? '1'}`; };
 
 function App() {
   const [route, setRoute] = useState(parseHash);
@@ -59,12 +74,12 @@ function App() {
   // Dev server only: window.__mountGame(controller) shows any game (e.g. a test scenario) for checking the UI.
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mountGame: unknown }).__mountGame = setDevCtl; }, []);
   if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
-  if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
+  if (route) return <OnlineGame key={`${route.id}${route.watch ? ':w' : ''}`} id={route.id} token={route.token} watch={route.watch} />;
   return <Setup />;
 }
 
-function OnlineGame({ id, token }: { id: string; token: string }) {
-  const ctl = useMemo(() => new OnlineController(id, token), [id, token]);
+function OnlineGame({ id, token, watch }: { id: string; token: string; watch: boolean }) {
+  const ctl = useMemo(() => new OnlineController(id, token, watch), [id, token, watch]);
   useEffect(() => () => ctl.close(), [ctl]);
   return <GameShell ctl={ctl} onQuit={() => { location.hash = ''; }} />;
 }
@@ -96,6 +111,7 @@ const ME_KEY = 'hobbit-me';
 const DECK_KEY = 'hobbit-deck';
 const BOT_DECK_KEY = 'hobbit-bot-deck';
 const BOT_POLICY_KEY = 'hobbit-bot-policy';
+const OPP_MODE_KEY = 'hobbit-opponent';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -165,6 +181,8 @@ function Setup() {
   const [joinMe, setJoinMe] = useState(me);
   /** Who you'll play: null = another person (an open seat), else a bot with this deck. */
   const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && DECKS[store.get(BOT_DECK_KEY)!] ? store.get(BOT_DECK_KEY)! : null));
+  /** Watch two bots play instead (`deck` is then the first bot's deck, `botDeck` the second's). */
+  const [botsOnly, setBotsOnly] = useState(() => store.get(OPP_MODE_KEY) === 'bots');
   const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && BOT_CHOICES.some((b) => b.id === store.get(BOT_POLICY_KEY)) ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
 
   useEffect(() => {
@@ -192,6 +210,24 @@ function Setup() {
       store.set(BOT_POLICY_KEY, botPolicy);
       enter(id, seat, me.trim(), deck);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const createBots = async () => {
+    const second = botDeck ?? deck;
+    setBusy(true);
+    setErr(null);
+    try {
+      const spec = (k: DeckKey) => ({ deckKey: k, policy: botPolicy });
+      const { id, watch } = await createBotGame([spec(deck), spec(second)]);
+      store.set(DECK_KEY, deck);
+      store.set(BOT_DECK_KEY, second);
+      rememberWatch(id, watch);
+      location.hash = `g=${id}&w=${watch}`;
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const setOpponent = (v: string) => {
+    store.set(OPP_MODE_KEY, v);
+    setBotsOnly(v === 'bots');
+    setBotDeck(v === 'human' ? null : (botDeck ?? deck));
   };
   /** Join as a player who already sat down (on another device, or after leaving). */
   const joinAs = async (g: LobbyGame, seat: PlayerId) => {
@@ -235,15 +271,17 @@ function Setup() {
       <div class="setup-side new-game">
         <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="/">← Back to card list</a></div>
         <div class="lobby-play-form">
-          <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
-          <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
+          <label class="setup-field"><span>{botsOnly ? 'Bot 1 deck' : 'Deck'}</span><DeckSelect value={deck} onChange={setDeck} /></label>
+          {!botsOnly && <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>}
           <label class="setup-field"><span>Opponent</span>
-            <select value={botDeck ? 'bot' : 'human'} onChange={(e) => setBotDeck((e.target as HTMLSelectElement).value === 'bot' ? (botDeck ?? deck) : null)}>
+            <select value={botsOnly && botDeck ? 'bots' : botDeck ? 'bot' : 'human'} onChange={(e) => setOpponent((e.target as HTMLSelectElement).value)}>
               <option value="human">Another player</option>
               <option value="bot">Computer</option>
+              <option value="bots">Computer vs computer (watch)</option>
             </select>
           </label>
-          {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
+          {botDeck && <label class="setup-field"><span>{botsOnly ? 'Bot 2 deck' : 'Bot deck'}</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
+
           {botDeck && BOT_CHOICES.length > 1 && (
             <label class="setup-field"><span>Bot</span>
               <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
@@ -251,7 +289,7 @@ function Setup() {
               </select>
             </label>
           )}
-          <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create'}</button>
+          <button class="primary big" disabled={busy} onClick={botsOnly && botDeck ? createBots : create}>{busy && !joining ? 'Creating…' : botsOnly && botDeck ? 'Watch' : 'Create'}</button>
         </div>
       </div>
       {err && <p class="warn">{err}</p>}
@@ -278,7 +316,8 @@ function Setup() {
                 <span class="muted small">{new Date(g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 <span class="lobby-acts">
                   {g.status === 'open' && people === 0 && <button class="tiny" disabled={busy} onClick={() => cancelRoom(g.id)}>Cancel lobby</button>}
-                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && !g.bots && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.status !== 'open' && <button class="tiny" onClick={() => watchGame(g.id)}>Watch</button>}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
               </div>
@@ -310,7 +349,8 @@ function Setup() {
                 </span>
                 {/* Back into the finished game (the final board and log), from either side. */}
                 <span class="lobby-acts">
-                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && !g.bots && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  <button class="tiny" onClick={() => watchGame(g.id)}>Watch</button>
                 </span>
               </div>
             );
@@ -417,6 +457,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     try { localStorage.setItem('hobbit-panel', next ? 'open' : 'closed'); } catch { /* storage unavailable */ }
   };
   const isOnline = ctl.kind === 'online';
+  /** Only watching: look and leave (and run a game between bots, for its director). */
+  const watching = ctl.watching ?? null;
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
   // On a shared screen the view follows whoever decides, but not a player who is about to auto-pass:
   // otherwise the table flips back and forth for a moment on every pass.
@@ -425,7 +467,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? (passingThrough ? lastViewer.current : decider) : lock);
   lastViewer.current = viewer;
   const opp: PlayerId = viewer === 0 ? 1 : 0;
-  const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
+  const canAct = (p: PlayerId) => !watching && (ctl.seat === null || ctl.seat === p);
 
   useEffect(() => {
     ctl.onError = (m) => setError(friendlyError(m));
@@ -488,6 +530,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const override = (o: Override) => act(viewer, { type: 'override', override: o });
   // Ctrl/⌘+Z: undo your own mana tap instantly; anything bigger needs the other player's OK.
   const quickUndo = () => {
+    if (watching) return;
     const me = ctl.seat ?? decider;
     if (ctl.canFreeUndo(me)) { ctl.freeUndo(me); return; }
     if (ctl.seat === null && ctl.canFreeUndo(me === 0 ? 1 : 0)) { ctl.freeUndo(me === 0 ? 1 : 0); return; }
@@ -498,6 +541,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const undoRef = useRef(quickUndo);
   undoRef.current = quickUndo;
   const rewind = (to: number, label: string) => {
+    if (watching) return;
     if (isOnline && !confirm(`Ask ${s.players[opp].name} to go back to before:\n\n${label}`)) return;
     ctl.propose(to, label);
   };
@@ -768,6 +812,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // ----- clicks on cards -----
   const pend = s.pending;
   const clickCard = (id: ObjId, e: MouseEvent) => {
+    if (watching) return;
     if (build && clickTarget({ kind: 'object', id })) return;
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
     if (pend?.kind === 'attackers' && pend.options.includes(id)) {
@@ -826,6 +871,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
 
   const clickPlayer = (p: PlayerId) => {
+    if (watching) return;
     if (build) { if (!clickTarget({ kind: 'player', id: p })) notATarget({ player: p }); return; }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
       const i = pend.question.options.findIndex((t) => t.kind === 'player' && t.id === p);
@@ -932,8 +978,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
           {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
+          {watching && <WatchBar ctl={ctl as OnlineController} s={s} onQuit={onQuit} />}
         </div>
-        <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
+        <OppHand s={s} p={opp} show={peek || !!watching?.bots} cardProps={cardProps} />
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer}
           pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
@@ -949,6 +996,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onClick={(id, e) => {
+          if (watching) return;
           // A spell on the stack can be a target too: click its card.
           const it = s.stack.find((x) => x.id === id);
           if (it?.kind === 'spell') {
@@ -969,7 +1017,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
-          <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
+          <GameResult s={s} winner={s.pending.winner} you={watching ? null : ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} />
         )}
         {s.pending?.kind === 'gameOver' && resultClosed && (
           <div class="over-bar">
@@ -990,7 +1038,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <div class="game-scroll-frame scroll-frame"><aside class="side scroll-paper">
         <Preview def={hover} />
-        <div class="controls">
+        {watching ? <div class="controls"><div class="row tight"><button class="primary" onClick={onQuit}>Leave</button></div></div> : <div class="controls">
           <div class="row tight">
             {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}
             <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
@@ -1008,15 +1056,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           )}
           <label class="small" title="Show manual fixes (move cards, change life, counters…) for fixing mistakes"><input type="checkbox" checked={showManual} onChange={toggleManual} /> Show manual fixes</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
-        </div>
+        </div>}
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
           const at = s.logAt[i];
           const text = m ? m[2] : l;
           const bot = isOnline ? (ctl as OnlineController).bot : null;
-          const botMove = bot !== null && bot !== viewer && at !== undefined && text.startsWith(`${s.players[bot].name} `);
+          const botMove = !watching && bot !== null && bot !== viewer && at !== undefined && text.startsWith(`${s.players[bot].name} `);
           return (
-            <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''}`} title="Go back to before this"
+            <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''} ${watching ? 'still' : ''}`} title={watching ? undefined : 'Go back to before this'}
               onClick={() => at !== undefined && rewind(at, text)}>
               <span class="lt">T{m?.[1]}</span> <SymText text={text} />
               {botMove && (
@@ -1039,7 +1087,31 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
 
       {error && <div class="toast"><SymText text={error} /><button class="toast-x" aria-label="Close" onClick={() => setError(null)}>✕</button></div>}
-      {!error && notice && <div class="toast notice" key={notice}><SymText text={notice} /><button class="toast-x" aria-label="Close" onClick={() => setNotice(null)}>✕</button></div>}
+      {/* Watchers read these in the log: a toast would sit over the playback controls. */}
+      {!error && notice && !watching && <div class="toast notice" key={notice}><SymText text={notice} /><button class="toast-x" aria-label="Close" onClick={() => setNotice(null)}>✕</button></div>}
+    </div>
+  );
+}
+
+/**
+ * Shown while watching: who is playing, and for the director of a game between bots, the playback
+ * controls (run, hold, or play just the next move).
+ */
+function WatchBar({ ctl, s, onQuit }: { ctl: OnlineController; s: GameState; onQuit: () => void }) {
+  const w = ctl.watching!;
+  const off = ctl.status !== 'open' || s.over;
+  return (
+    <div class="banner watch-bar">
+      <span>Watching <b>{s.players[0].name}</b> vs <b>{s.players[1].name}</b>{w.bots && w.paused && !s.over ? ' · paused' : ''}</span>
+      {w.director && w.bots && (
+        <span class="watch-controls">
+          {w.paused
+            ? <button class="tiny primary" disabled={off} onClick={() => ctl.playback('play')} title="Let the bots play on">▶ Play</button>
+            : <button class="tiny" disabled={off} onClick={() => ctl.playback('pause')} title="Hold the game here">❚❚ Pause</button>}
+          <button class="tiny" disabled={off} onClick={() => ctl.playback('step')} title="Play the next move, then hold">Step ›</button>
+        </span>
+      )}
+      <button class="tiny" onClick={onQuit}>Leave</button>
     </div>
   );
 }

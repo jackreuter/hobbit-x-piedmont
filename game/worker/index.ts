@@ -42,7 +42,17 @@ interface Meta {
   ended?: string;
   /** A computer player in this seat, and the policy that decides its moves. */
   bot?: { seat: PlayerId; policy: string; seed: number };
+  /** A game between two bots, made to be watched: `bot` plays seat 1 and this one seat 0. */
+  bot0?: { policy: string; seed: number };
+  /** Bot games: the secret in the creator's watch link, which may pause, play and step the game. */
+  director?: string;
+  /** Bot games: held still by the director (Pause or Step). */
+  paused?: boolean;
 }
+
+type BotSeat = { seat: PlayerId; policy: string; seed: number };
+/** Every seat a bot plays: seat 1 in a game against a person, both in a game between bots. */
+const botSeats = (m: Meta | null | undefined): BotSeat[] => [...(m?.bot0 ? [{ seat: 0 as PlayerId, ...m.bot0 }] : []), ...(m?.bot ? [m.bot] : [])];
 
 /** What the lobby lists about a game. */
 export interface LobbyEntry {
@@ -54,6 +64,8 @@ export interface LobbyEntry {
   online?: [boolean, boolean];
   /** The seat a bot plays, if any. */
   bot?: PlayerId;
+  /** Both seats are bots: a game to watch. */
+  bots?: true;
   /** When it's over: the winner (null = draw) and final life totals. */
   result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
@@ -78,7 +90,9 @@ export type ClientMsg =
   /** "Am I up to date?" sent while waiting on the other side: `actions` is how many the client has seen. */
   | { t: 'sync'; actions: number }
   /** "This bot move looks wrong": `at` is the move's index in the game's actions. */
-  | { t: 'report'; at: number; note?: string };
+  | { t: 'report'; at: number; note?: string }
+  /** The director of a game between bots: run it, hold it, or play just the next move. */
+  | { t: 'playback'; cmd: 'play' | 'pause' | 'step' };
 
 export type ServerMsg =
   | {
@@ -86,6 +100,8 @@ export type ServerMsg =
     proposal: Proposal | null; rev: number; online: [boolean, boolean]; cancelBy: PlayerId | null;
     /** The seat a bot plays, if any (its moves can be reported). */
     bot: PlayerId | null;
+    /** Sent to spectators only (they have no seat; `seat` is just the side shown at the bottom). */
+    watching?: { director: boolean; paused: boolean; bots: boolean };
   }
   | { t: 'reported'; at: number }
   | ({ t: 'waiting' } & WaitingRoom)
@@ -131,6 +147,7 @@ const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyE
   players: (m.players ?? [null, null]).map((p, i) => (p ? { name: p.name, deckName: p.deckName } : m.opts ? { name: m.opts.names?.[i] ?? `Player ${i + 1}`, deckName: '' } : null)) as LobbyEntry['players'],
   status: m.over ? 'over' : m.opts ? 'playing' : 'open',
   ...(m.bot ? { bot: m.bot.seat } : {}),
+  ...(m.bot0 ? { bots: true as const } : {}),
 });
 
 /** A bot's seat: a preset deck (with its sideboard as pool), already confirmed. */
@@ -197,6 +214,8 @@ export class GameRoom extends DurableObject<Env> {
       // A new game: the creator takes seat 1; both players prepare before it starts.
       if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
       const body: unknown = await req.json().catch(() => null);
+      const watchReq = (body as { watch?: { bots?: unknown } } | null)?.watch;
+      if (watchReq) return this.initBotGame(watchReq.bots);
       const p = parseSeat(body);
       if ('error' in p) return json(p, 400);
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
@@ -232,7 +251,7 @@ export class GameRoom extends DurableObject<Env> {
       if (!(await this.load())) return json({ error: 'no such game' }, 404);
       const { seat } = (await req.json().catch(() => ({}))) as { seat?: unknown };
       if (seat !== 0 && seat !== 1) return json({ error: 'which seat?' }, 400);
-      if (this.meta!.bot?.seat === seat) return json({ error: 'the bot plays that seat' }, 409);
+      if (botSeats(this.meta).some((b) => b.seat === seat)) return json({ error: 'the bot plays that seat' }, 409);
       const taken = this.meta!.players ? this.meta!.players[seat] : this.meta!.opts;
       if (!taken) return json({ error: 'nobody has that seat yet' }, 409);
       if (this.connected()[seat]) return json({ error: 'that player is already in the game' }, 409);
@@ -253,8 +272,20 @@ export class GameRoom extends DurableObject<Env> {
 
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a websocket' }, 426);
     if (!(await this.load())) return json({ error: 'no such game' }, 404);
+    const watch = url.searchParams.get('watch');
+    if (watch !== null) {
+      // A spectator: sees the game (no hidden cards, except both hands in a game between bots) and can
+      // only leave. The creator of a game between bots also gets play, pause and step.
+      if (!this.sess) return json({ error: 'That game has not started yet.' }, 409);
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1], ['watch', ...(this.meta!.director && watch === this.meta!.director ? ['director'] : [])]);
+      this.sendWatch(pair[1]);
+      await this.scheduleBot(0, true); // a game between bots plays while someone watches
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     const seat = this.meta!.seats.indexOf(url.searchParams.get('seat') ?? '') as PlayerId | -1;
-    if (seat === -1 || seat === this.meta!.bot?.seat) return json({ error: 'bad seat link' }, 403);
+    if (seat === -1 || botSeats(this.meta).some((b) => b.seat === seat)) return json({ error: 'bad seat link' }, 403);
+
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
     this.sendState(pair[1], seat);
@@ -278,8 +309,38 @@ export class GameRoom extends DurableObject<Env> {
   /** Who is present, as players see it: a bot is always there. */
   private online(): [boolean, boolean] {
     const on = this.connected();
-    if (this.meta?.bot) on[this.meta.bot.seat] = true;
+    for (const b of botSeats(this.meta)) on[b.seat] = true;
     return on;
+  }
+
+  /** Spectators connected right now. */
+  private watchers(): WebSocket[] {
+    return this.ctx.getWebSockets('watch').filter((ws) => ws.readyState === WebSocket.OPEN);
+  }
+
+  /** A new game between two bots, started at once; the creator watches with the returned link. */
+  private async initBotGame(reqs: unknown): Promise<Response> {
+    if (!Array.isArray(reqs) || reqs.length !== 2) return json({ error: 'choose a deck for each bot' }, 400);
+    const seats = reqs.map((r) => botSeat(r));
+    for (const b of seats) if ('error' in b) return json(b, 400);
+    const [a, b] = seats as { seat: Seated; policy: string }[];
+    // Name each bot after its deck's pilot, so the log says whose deck is doing what.
+    const pilot = (r: unknown) => DECKS[(r as { deckKey: string }).deckKey]?.pilot ?? 'Bot';
+    a.seat.name = `${pilot(reqs[0])} (bot)`;
+    b.seat.name = `${pilot(reqs[1])} (bot)`;
+    if (a.seat.name === b.seat.name) { a.seat.name = a.seat.name.replace(' (bot)', ' (bot 1)'); b.seat.name = b.seat.name.replace(' (bot)', ' (bot 2)'); }
+    const rnd = crypto.getRandomValues(new Uint32Array(4));
+    const meta: Meta = {
+      seats: [token(), token()], created: new Date().toISOString(), players: [a.seat, b.seat],
+      bot0: { policy: a.policy, seed: rnd[2] }, bot: { seat: 1, policy: b.policy, seed: rnd[3] }, director: token(),
+      opts: { decks: [a.seat.deck, b.seat.deck], names: [a.seat.name, b.seat.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false, autoPayFor: [0, 1] },
+    };
+    this.meta = meta;
+    this.sess = new Session({ opts: meta.opts!, actions: [] });
+    await this.ctx.storage.put('meta', meta);
+    await this.saveState();
+    await this.tellLobby();
+    return json({ watch: meta.director });
   }
 
   /** Store actions from index `from` onward and the latest state snapshot. */
@@ -341,7 +402,8 @@ export class GameRoom extends DurableObject<Env> {
    */
   private async logGame(force = false): Promise<boolean> {
     const bucket = this.env.GAME_LOGS, s = this.sess, m = this.meta;
-    if (!bucket || !s || !m?.opts) return false;
+    // Games between bots aren't logged: the records are for learning from games against people.
+    if (!bucket || !s || !m?.opts || m.bot0) return false;
     const st = s.state;
     if (!force && this.logged && this.logged.turn === st.turn && this.logged.over === st.over) return false;
     try {
@@ -391,27 +453,40 @@ export class GameRoom extends DurableObject<Env> {
   }
   private reports?: number;
 
-  /** If the bot has a decision to make, wake up shortly to make it. */
+  /**
+   * If a bot has a decision to make, wake up shortly to make it. A game between bots plays only while
+   * someone watches, and not while its director has paused it.
+   */
   private async scheduleBot(delay = BOT_DELAY_MS, keepExisting = false): Promise<void> {
-    const bot = this.meta?.bot;
-    if (!bot || !this.sess || !botToAct(this.sess.state, bot.seat)) return;
+    const m = this.meta, s = this.sess;
+    if (!m || !s || !botSeats(m).some((b) => botToAct(s.state, b.seat))) return;
+    if (m.bot0 && (m.paused || !this.watchers().length)) return;
     if (keepExisting && (await this.ctx.storage.getAlarm()) !== null) return;
     await this.ctx.storage.setAlarm(Date.now() + delay);
   }
 
-  /**
-   * The bot's turn to act: it plays until it has made one visible move (passes are instant), with the
-   * human's auto-pass running in between, then waits again so the table can follow along.
-   */
   async alarm(): Promise<void> {
-    if (!(await this.load()) || !this.sess || !this.meta?.bot) return;
-    const s = this.sess;
-    const bot = this.meta.bot;
-    const policy = getPolicy(bot.policy);
+    if (!(await this.load()) || !this.sess || !this.meta) return;
+    if (this.meta.bot0 && this.meta.paused) return;
+    await this.botMove();
+  }
+
+  /**
+   * The bots' turn to act: play until one visible move is made (passes are instant), with a person's
+   * auto-pass running in between, then wait again so the table can follow along.
+   */
+  private async botMove(): Promise<void> {
+    const s = this.sess!;
+    const bots = botSeats(this.meta);
+    if (!bots.length) return;
     const from = s.data.actions.length;
     const t0 = Date.now();
+    let policy = getPolicy(bots[0].policy);
     try {
-    for (let i = 0; i < 300 && botToAct(s.state, bot.seat); i++) {
+    for (let i = 0; i < 300; i++) {
+      const bot = bots.find((b) => botToAct(s.state, b.seat));
+      if (!bot) break;
+      policy = getPolicy(bot.policy);
       const rnd = mulberry((bot.seed ^ Math.imul(s.data.actions.length + 1, 0x9e3779b1)) >>> 0);
       let choice;
       try {
@@ -456,16 +531,54 @@ export class GameRoom extends DurableObject<Env> {
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
 
+  /** A spectator's view: no seat, no hidden cards (but both hands in a game between bots). */
+  private sendWatch(ws: WebSocket): void {
+    const s = this.sess, m = this.meta!;
+    if (!s) return;
+    const msg: ServerMsg = {
+      t: 'state', seat: 0, state: redact(s.state, null, m.bot0 ? [0, 1] : []), actions: s.data.actions.length, undoTo: null, freeUndo: false,
+      proposal: null, rev: this.rev, online: this.online(), cancelBy: null, bot: m.bot?.seat ?? null,
+      watching: { director: this.ctx.getTags(ws).includes('director'), paused: !!m.paused, bots: !!m.bot0 },
+    };
+    try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
+  }
+
   private broadcast(): void {
     for (const ws of this.ctx.getWebSockets()) {
       const seat = this.seatOf(ws);
       if (seat !== null) this.sendState(ws, seat);
+      else if (this.ctx.getTags(ws).includes('watch')) this.sendWatch(ws);
+    }
+  }
+
+  /** From a spectator: keeping up to date, and (the director of a game between bots) playback. */
+  private async watcherMessage(ws: WebSocket, msg: ClientMsg): Promise<void> {
+    if (msg.t === 'sync') {
+      if (!this.sess || msg.actions !== this.sess.data.actions.length) this.sendWatch(ws);
+      else try { ws.send(JSON.stringify({ t: 'pong' } satisfies ServerMsg)); } catch { /* closing */ }
+      await this.scheduleBot(0, true);
+      return;
+    }
+    const m = this.meta!;
+    if (msg.t !== 'playback' || !m.bot0 || !this.sess || !this.ctx.getTags(ws).includes('director')) return;
+    if (msg.cmd === 'play') {
+      m.paused = false;
+      await this.ctx.storage.put('meta', m);
+      this.broadcast();
+      await this.scheduleBot(0);
+    } else {
+      // Pause holds the game; Step holds it too, after playing the next move.
+      m.paused = true;
+      await this.ctx.storage.put('meta', m);
+      await this.ctx.storage.deleteAlarm();
+      if (msg.cmd === 'step') await this.botMove();
+      else this.broadcast();
     }
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const seat = this.seatOf(ws);
-    if (seat === null || typeof raw !== 'string' || raw.length > 20000) return;
+    if (typeof raw !== 'string' || raw.length > 20000) return;
     if (!(await this.load())) return;
     let msg: ClientMsg;
     try {
@@ -474,6 +587,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    if (seat === null) return this.watcherMessage(ws, msg);
     if (msg.t === 'deck') {
       const fail = (error: string) => ws.send(JSON.stringify({ t: 'error', msg: error }));
       if (this.sess || this.meta?.opts) return fail('The game has already started.');
@@ -733,8 +847,9 @@ export default {
       const id = env.ROOMS.newUniqueId();
       const res = await env.ROOMS.get(id).fetch('https://room/init', { method: 'POST', body: await req.text() });
       if (!res.ok) return res;
-      const { seat } = (await res.json()) as { seat: string };
-      return json({ id: id.toString(), seat });
+      // A seat token for a player, or a watch token for the creator of a game between bots.
+      const out = (await res.json()) as { seat?: string; watch?: string };
+      return json({ id: id.toString(), ...out });
     }
     if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
