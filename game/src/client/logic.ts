@@ -15,7 +15,17 @@ export interface MenuItem {
   override?: Override;
   /** cast = puts the card into play (done by dragging from hand); ability = activated ability. */
   group: 'cast' | 'ability' | 'manual';
+  /**
+   * Numbers chosen before casting (X, multikicker / replicate / squad counts): the menu shows a number box for
+   * each and calls `make` with the values to get the real item. This item is the one with each field's minimum.
+   */
+  amounts?: { fields: AmountField[]; make: (values: Record<string, number>) => MenuItem };
+  /** One combination of a modal spell's modes (Mystic Confluence): the menu offers these through one mode picker. */
+  modes?: { key: string; picks: number[]; from: string[]; label: string };
 }
+
+/** One number to choose before casting: X, or how many times a multikicker-style cost is paid. */
+export interface AmountField { key: 'x' | 'kicked'; label: string; min: number; start: number }
 
 /** An action being assembled: color → sacrifice → targets (one spec at a time) → submit. */
 export interface Build {
@@ -85,18 +95,17 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
       const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : retrace ? 'retrace, discarding a land card' : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
-      const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec }[] = [];
-      const xs = xCount(d.cost) ? Array.from({ length: Math.min(9, manaSources(s, p) + 1) }, (_, i) => i).filter((x) => x > 0) : [undefined];
-      for (const x of xs) {
-        const xl = x !== undefined ? ` with X = ${x}` : '';
-        variants.push({ label: `Cast${how}${xl}`, extra: x !== undefined ? { x } : {}, sac: retrace ? RETRACE_DISCARD : d.additionalCost?.sacrifice });
-        if (d.kicker && fromGraveyard === undefined) {
-          const kicks = d.kicker.x ? Math.min(9, manaSources(s, p)) : d.kicker.multi ? 3 : 1;
-          for (let k = 1; k <= kicks; k++) {
-            const kl = d.kicker.x ? `Cast kicked with X = ${k}` : `Cast with ${(d.kicker.name ?? 'kicker').toLowerCase()} ${d.kicker.cost}${d.kicker.multi ? ` ×${k}` : ''}`;
-            variants.push({ label: `${kl}${xl}`, extra: { kicked: k, ...(x !== undefined ? { x } : {}) }, sac: d.additionalCost?.sacrifice });
-          }
-        }
+      const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec; amounts?: AmountField[] }[] = [];
+      // X and multikicker-style counts are numbers chosen in the menu (any amount), not one line per value.
+      const sources = manaSources(s, p);
+      const xField: AmountField[] = xCount(d.cost) ? [{ key: 'x', label: 'X', min: 1, start: Math.max(1, Math.min(sources, 20)) }] : [];
+      variants.push({ label: `Cast${how}`, extra: {}, sac: retrace ? RETRACE_DISCARD : d.additionalCost?.sacrifice, amounts: xField });
+      if (d.kicker && fromGraveyard === undefined) {
+        const name = (d.kicker.name ?? 'kicker').toLowerCase();
+        if (d.kicker.x || d.kicker.multi) {
+          const label = d.kicker.x ? 'Cast kicked' : `Cast with ${name} ${d.kicker.cost}`;
+          variants.push({ label, extra: {}, sac: d.additionalCost?.sacrifice, amounts: [...xField, { key: 'kicked', label: d.kicker.x ? 'X' : `Times (${name})`, min: 1, start: 1 }] });
+        } else variants.push({ label: `Cast with ${name} ${d.kicker.cost}`, extra: { kicked: 1 }, sac: d.additionalCost?.sacrifice, amounts: xField });
       }
       if (fromGraveyard === undefined) {
         for (const alt of d.altCosts ?? []) {
@@ -111,14 +120,21 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
         }
       }
       for (const v of variants) {
-        const base = { type: 'cast' as const, card: id, ...v.extra };
-        const mk = (label: string, mode: number | undefined, specs: TargetSpec[]) => {
-          const b = newBuild(`Cast ${d.name}`, { ...base, ...(mode !== undefined ? { mode } : {}) }, id, specs, v.returnSpec ?? v.sac);
-          if (v.returnSpec) b.returnInstead = true;
-          items.push({ group: 'cast', label, build: b });
+        const mk = (label: string, mode: number | undefined, specsFor: (extra: CastExtra) => TargetSpec[], modes?: MenuItem['modes']) => {
+          const item = (values: Record<string, number>): MenuItem => {
+            const extra = { ...v.extra, ...values };
+            const b = newBuild(`Cast ${d.name}`, { type: 'cast' as const, card: id, ...extra, ...(mode !== undefined ? { mode } : {}) }, id, specsFor(extra), v.returnSpec ?? v.sac);
+            if (v.returnSpec) b.returnInstead = true;
+            return { group: 'cast', label, build: b, ...(modes ? { modes } : {}) };
+          };
+          const fields = v.amounts ?? [];
+          if (!fields.length) { items.push(item({})); return; }
+          const make = (values: Record<string, number>) => ({ ...item(values), amounts: { fields, make } });
+          items.push(make(Object.fromEntries(fields.map((f) => [f.key, f.min]))));
         };
-        if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, m.targets ?? []));
-        else mk(v.label, undefined, d.spell?.targetsFor?.(v.extra) ?? d.spell?.targets ?? []);
+        if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, () => m.targets ?? [],
+          m.combo ? { key: `${id}:${v.label}`, picks: m.combo.picks, from: m.combo.from, label: v.label } : undefined));
+        else mk(v.label, undefined, (extra) => d.spell?.targetsFor?.(extra) ?? d.spell?.targets ?? []);
       }
       // A modal double-faced card's back face (from your hand): play it if it's a land, else cast it.
       if (d.modalBack && o.zone === 'hand') {

@@ -2,10 +2,10 @@
 // (engine/state.ts) adds one. Each emblem is a definition whose triggers and statics work from there for the rest of
 // the game (emit() and chars() read them). Its `text` is what the client shows.
 import type { CardDef } from '../../engine/def';
-import { changeController, firstObj } from '../../engine/effects';
+import { changeController, firstObj, firstPlayer, T } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
 import { chars, exists, log, moveObject, nameOf } from '../../engine/state';
-import { artifactYouControl, isCreatureObj, robotCounters } from '../lib';
+import { artifactYouControl, isCreatureObj, mill, robotCounters } from '../lib';
 
 const emblem = (key: string, name: string, text: string, more: Partial<CardDef>): CardDef => ({ key, name, text, emblem: true, token: true, types: [], ...more }); // token: kept out of card lists
 
@@ -38,6 +38,12 @@ export const EMBLEMS: CardDef[] = [
       on: (_s, e, self) => e.kind === 'step' && e.step === 'beginCombat' && e.active === self.controller,
       targets: [artifactYouControl()],
       resolve: (c) => robotCounters(c.s, firstObj(c)) }],
+  }),
+  emblem('emblem-jace-telepath', 'Jace, Telepath Unbound emblem', 'Whenever you cast a spell, target opponent mills five cards.', {
+    triggers: [{ text: 'Whenever you cast a spell, target opponent mills five cards.',
+      on: (_s, e, self) => e.kind === 'cast' && e.controller === self.controller,
+      targets: [T.opponent()],
+      resolve: (c) => { const p = firstPlayer(c); if (p !== undefined) mill(c.s, p, 5); } }],
   }),
   emblem('emblem-wrenn-and-six', 'Wrenn and Six emblem', 'Instant and sorcery cards in your graveyard have retrace. (You may cast them from your graveyard by discarding a land card in addition to paying their other costs.)', {
     grantsRetrace: (_s, _self, card) => getDef(card.def).types.some((t) => t === 'Instant' || t === 'Sorcery'),

@@ -163,7 +163,10 @@ function runTask(s: GameState): void {
     draft.actionNo = s.actionNo; // the task's base is older; log lines belong to the current action
     let i = 0;
     const ask: Ask = <T>(p: PlayerId, q: Question): T => {
-      if (i < task.answers.length) return task.answers[i++] as T;
+      if (i < task.answers.length) {
+        markSeen(draft, p, q);
+        return task.answers[i++] as T;
+      }
       throw new NeedAnswer(p, q);
     };
     try {
@@ -183,6 +186,18 @@ function runTask(s: GameState): void {
     replaceState(s, draft);
     s.task = draft.task;
     return;
+  }
+}
+
+/**
+ * Cards of another player's hand shown by a question (Thoughtseize, Gitaxian Probe, Elite Spellbinder) are
+ * now known to the asker: `memory.known`, kept on them while they stay in that hand (see moveObject).
+ */
+function markSeen(s: GameState, asker: PlayerId, q: Question): void {
+  if (q.kind !== 'objects') return;
+  for (const id of [...q.options, ...(q.reveal ?? [])]) {
+    const o = s.objects[id];
+    if (o?.zone === 'hand' && o.owner !== asker) o.memory = { ...(o.memory ?? {}), known: 1 };
   }
 }
 

@@ -467,6 +467,9 @@ export function moveObject(s: GameState, id: ObjId, to: ZoneName, opts: MoveOpts
   } });
   if (shuffledIn) shuffle(s, s.players[o.owner].library);
   if (newId !== null && to === 'battlefield') emitEntersWithCounters(s, s.objects[newId]);
+  // A card put from a hand into the library (Brainstorm, Time Spiral...): the opponent can't tell which, so
+  // none of that hand's cards stay known (see markSeen in engine.ts).
+  if (from === 'hand' && to === 'library') for (const id of s.players[o.owner].hand) if (s.objects[id]?.memory?.known) delete s.objects[id].memory!.known;
   return newId;
 }
 

@@ -4,7 +4,7 @@
 import type { CardDef, Ctx } from '../../engine/def';
 import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, stackItemFor, T, transform } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
-import { chars, exists, log, moveObject, nameOf, obj, opponent, snapshot } from '../../engine/state';
+import { chars, exists, giveEmblem, log, moveObject, nameOf, obj, opponent, snapshot } from '../../engine/state';
 import type { ManaType, ObjId, PlayerId } from '../../engine/types';
 import { card, etb, hasSubtype, hasType, investigate, isCreatureObj, loyalty, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
@@ -173,7 +173,6 @@ export const TRANSFORM: CardDef[] = [
   }),
   // Jace, Vryn's Prodigy's back face (the front is in creatures.ts).
   backFace('ori-60b', {
-    partial: 'The emblem is by hand.',
     activated: [
       loyalty(1, 'Up to one target creature gets -2/-0 until your next turn.', (c) => {
         const id = firstObj(c);
@@ -183,7 +182,7 @@ export const TRANSFORM: CardDef[] = [
         const id = firstObj(c);
         if (id !== undefined && exists(c.s, id, 'graveyard')) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, exileAfter: true });
       }, { targets: [TT.cardInGraveyard('Target instant or sorcery card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.some((t) => t === 'Instant' || t === 'Sorcery'))] }),
-      loyalty(-9, 'You get an emblem with "Whenever you cast a spell, target opponent mills five cards."', (c) => log(c.s, 'Emblem: "Whenever you cast a spell, target opponent mills five cards." (track it yourselves)')),
+      loyalty(-9, 'You get an emblem with "Whenever you cast a spell, target opponent mills five cards."', (c) => giveEmblem(c.s, c.controller, 'emblem-jace-telepath')),
     ],
   }),
   // Aang, Swift Savior // Aang and La, Ocean's Fury

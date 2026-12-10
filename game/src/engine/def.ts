@@ -185,6 +185,12 @@ export interface StaticDef {
 
 export interface ModeDef {
   text: string;
+  /**
+   * A combination of several modes ("choose three, you may choose the same mode more than once"): the base
+   * modes it's made of (indexes into `from`, ascending). The client offers the base modes to click instead
+   * of listing every combination (see chooseModes).
+   */
+  combo?: { picks: number[]; from: string[] };
   targets?: TargetSpec[];
   resolve: (ctx: Ctx) => void;
 }

@@ -34,6 +34,14 @@ describe('emblems', () => {
     expect(on(s, 1, FOREST)).toBe(land);
   });
 
+  it("Jace, Telepath Unbound's emblem: whenever you cast a spell, target opponent mills five", () => {
+    let s = scenario({ p0: { hand: [BOLT], battlefield: [MOUNTAIN] }, p1: { library: Array(8).fill(BOLT), battlefield: [BEAR] } });
+    giveEmblem(s, 0, 'emblem-jace-telepath');
+    s = settle(cast(s, 0, BOLT, { targets: [[tgt(on(s, 1, BEAR))]] }));
+    expect(s.players[1].library.length).toBe(3);
+    expect(s.players[1].graveyard.filter((id) => s.objects[id].def === BOLT).length).toBe(5);
+  });
+
   it("Teferi's emblem: whenever you draw a card, exile target permanent an opponent controls", () => {
     let s = scenario({ p0: { library: [BOLT, BOLT] }, p1: { battlefield: [BEAR] } });
     giveEmblem(s, 0, 'emblem-teferi');

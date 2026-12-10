@@ -201,7 +201,7 @@ export const SPELLS: CardDef[] = [
   vintageCard('c13-96', { // Toxic Deluge
     castingCost: (c) => {
       const max = c.s.players[c.controller].life;
-      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Toxic Deluge: pay X life', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
+      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Toxic Deluge: pay X life', options: Array.from({ length: max + 1 }, (_, i) => String(i)) });
       loseLife(c.s, c.controller, x);
       log(c.s, `${c.s.players[c.controller].name} pays ${x} life`);
       return { x };
@@ -267,7 +267,7 @@ export const SPELLS: CardDef[] = [
   vintageCard('mh3-399', { spell: { resolve: (c) => { draw(c.s, c.controller, 4); putBack(c, 2); } } }), // Brainsurge
   vintageCard('lrw-79', { spell: { resolve: (c) => { // Ponder
     const top = c.s.players[c.controller].library.slice(0, 3);
-    if (c.ask<number>(c.controller, { kind: 'option', prompt: 'Ponder: keep the top three in an order, or shuffle?', options: ['Put them back in any order', 'Shuffle your library'] }) === 1) shuffle(c.s, c.s.players[c.controller].library);
+    if (c.ask<number>(c.controller, { kind: 'option', prompt: 'Ponder: keep the top three in an order, or shuffle?', options: ['Put them back in any order', 'Shuffle your library'], reveal: top }) === 1) shuffle(c.s, c.s.players[c.controller].library);
     else if (top.length > 1) {
       const order = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Order the top cards (first = top)', options: top, min: top.length, max: top.length, reveal: top });
       const lib = c.s.players[c.controller].library;

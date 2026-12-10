@@ -1,6 +1,6 @@
 // Which cards the engine handles, and how well: the source of CARD_SUPPORT.md (npm run support).
 // A test checks the file is current, so update it in the same commit as card changes.
-import { allDefs } from '../engine/registry';
+import { allDefs, getDef, hasDef } from '../engine/registry';
 import type { CardDef } from '../engine/def';
 import hobbitData from './data.json';
 import { VINTAGE_KEYS, VINTAGE_NAME } from './vintage';
@@ -19,12 +19,21 @@ export function cubesOf(key: string): string[] {
   return [...(HOBBIT.has(key) ? ['Hobbit'] : []), ...(VINTAGE.has(key) ? ['Vintage'] : [])];
 }
 
+/** A card with its back face (transform, flip): the less automated face decides, and both faces' notes show. */
+const RANK: Record<Support, number> = { automated: 0, partial: 1, manual: 2 };
+function cardSupport(d: CardDef): { status: Support; note: string } {
+  const back = d.back && hasDef(d.back) ? getDef(d.back) : null;
+  const status = back && RANK[supportOf(back)] > RANK[supportOf(d)] ? supportOf(back) : supportOf(d);
+  const note = [d.partial, back?.partial && `Back face (${back.name}): ${back.partial}`].filter(Boolean).join(' ');
+  return { status, note };
+}
+
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 export function supportMarkdown(): string {
   const cards = allDefs().filter((d) => !d.token && !d.key.startsWith('basic-') && !d.frontFace) // back faces go with their card
     .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-  const count = (pred: (d: CardDef) => boolean, s: Support) => cards.filter((d) => pred(d) && supportOf(d) === s).length;
+  const count = (pred: (d: CardDef) => boolean, s: Support) => cards.filter((d) => pred(d) && cardSupport(d).status === s).length;
   const row = (label: string, pred: (d: CardDef) => boolean) =>
     `| ${label} | ${cards.filter(pred).length} | ${count(pred, 'automated')} | ${count(pred, 'partial')} | ${count(pred, 'manual')} |`;
   return [
@@ -46,7 +55,7 @@ export function supportMarkdown(): string {
     '',
     '| Card | Key | Status | Cubes | Note |',
     '|---|---|---|---|---|',
-    ...cards.map((d) => `| ${cell(d.name)} | \`${d.key}\` | ${supportOf(d)} | ${cubesOf(d.key).join(', ')} | ${cell(d.partial ?? '')} |`),
+    ...cards.map((d) => { const c = cardSupport(d); return `| ${cell(d.name)} | \`${d.key}\` | ${c.status} | ${cubesOf(d.key).join(', ')} | ${cell(c.note)} |`; }),
     '',
   ].join('\n');
 }

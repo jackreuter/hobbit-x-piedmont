@@ -73,7 +73,7 @@ export const BATCH3: CardDef[] = [
   vintageCard('sos-359', { // Vicious Rivalry
     castingCost: (c) => {
       const max = c.s.players[c.controller].life;
-      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Vicious Rivalry: pay X life', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
+      const x = c.ask<number>(c.controller, { kind: 'option', prompt: 'Vicious Rivalry: pay X life', options: Array.from({ length: max + 1 }, (_, i) => String(i)) });
       loseLife(c.s, c.controller, x);
       log(c.s, `${c.s.players[c.controller].name} pays ${x} life`);
       return { x };

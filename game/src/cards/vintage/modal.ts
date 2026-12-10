@@ -16,6 +16,7 @@ export function chooseModes(modes: ModeDef[], k: number, repeat = false): ModeDe
       const parts = chosen.map((i) => modes[i]);
       out.push({
         text: parts.map((m) => m.text).join(' + '),
+        combo: { picks: chosen, from: modes.map((m) => m.text) },
         targets: parts.flatMap((m) => m.targets ?? []),
         resolve: (c: Ctx) => {
           let at = 0;

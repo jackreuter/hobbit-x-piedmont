@@ -95,7 +95,7 @@ export const BATCH7: CardDef[] = [
       const max = c.s.players[c.controller].life;
       // X is the damage divided among the targets while casting; without a split (bots), it's asked.
       const x = c.divide ? Math.min(max, c.divide.reduce((n, d) => n + d, 0))
-        : c.ask<number>(c.controller, { kind: 'option', prompt: 'Fire Covenant: pay X life', options: Array.from({ length: Math.min(max, 20) + 1 }, (_, i) => String(i)) });
+        : c.ask<number>(c.controller, { kind: 'option', prompt: 'Fire Covenant: pay X life', options: Array.from({ length: max + 1 }, (_, i) => String(i)) });
       loseLife(c.s, c.controller, x);
       log(c.s, `${c.s.players[c.controller].name} pays ${x} life`);
       return { x };

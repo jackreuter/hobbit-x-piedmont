@@ -20,6 +20,7 @@ export function redact(s: GameState, you: PlayerId): GameState {
       q.options.forEach((id) => keep.add(id));
       q.reveal?.forEach((id) => keep.add(id));
     }
+    if (q.kind === 'option') q.reveal?.forEach((id) => keep.add(id));
   }
 
   // Bolas's Citadel: "You may look at the top card of your library any time."
@@ -34,7 +35,8 @@ export function redact(s: GameState, you: PlayerId): GameState {
   });
   for (const p of r.players) {
     p.library = hide(p.library);
-    if (p.id !== you) p.hand = hide(p.hand);
+    // An opponent's hand stays hidden, except cards you've seen there (Thoughtseize, Gitaxian Probe...).
+    if (p.id !== you) { for (const id of p.hand) if (s.objects[id]?.memory?.known) keep.add(id); p.hand = hide(p.hand); }
   }
 
   if (pend?.kind === 'question' && pend.player !== you) {

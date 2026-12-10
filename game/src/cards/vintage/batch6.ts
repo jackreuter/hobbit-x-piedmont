@@ -261,7 +261,12 @@ export const BATCH6: CardDef[] = [
       condition: (s, self) => self.memory?.hidden !== undefined && s.players.some((p) => p.library.length <= 20),
       resolve: (c) => {
         const id = Number(c.s.objects[c.sourceId]?.memory?.hidden);
-        if (exists(c.s, id, 'exile')) c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, free: true });
+        if (!exists(c.s, id, 'exile')) return;
+        c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, free: true });
+        // It's about to be played: turned face up (under the land, lit up as playable) so both players see it.
+        const m = { ...(c.s.objects[id].memory ?? {}) };
+        delete m.hiddenExile;
+        c.s.objects[id].memory = m;
       } }],
   }),
   vintageCard('dsk-6', { // Enduring Innocence

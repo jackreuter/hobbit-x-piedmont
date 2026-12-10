@@ -1004,7 +1004,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // it's cast once the mana is there). With several ways (alternative costs, two faces), the menu opens.
     if (clicked?.zone === 'hand' && clicked.owner === viewer && canAct(viewer) && !paying) {
       const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
-      if (casts.length === 1) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
+      if (casts.length === 1 && !casts[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
     }
     const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
     setUi({ ...ui, build: null, menu: { id, x: e.clientX, y: e.clientY, from: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined } });
@@ -1053,8 +1053,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const dragPlay = (id: ObjId, x: number, y: number) => {
     if (!canAct(viewer) || build) return;
     const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
-    if (casts.length === 1) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
-    if (casts.length > 1) { setUi({ ...ui, build: null, menu: { id, x, y } }); return; }
+    if (casts.length === 1 && !casts[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
+    if (casts.length) { setUi({ ...ui, build: null, menu: { id, x, y } }); return; }
     // Nothing to do with it now: it just goes back to the hand.
   };
 
@@ -1145,6 +1145,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   const showPlayable = !build && canAct(decider) && decider === viewer;
   const playable = useMemo(() => (showPlayable ? playableCards(s, viewer) : new Set<ObjId>()), [s, viewer, showPlayable]);
+  // A click on a pile of identical creatures: while choosing attackers, the next one that can attack (or, on a
+  // pile of attackers, the last one, to take it back); while choosing blockers, the next one not yet blocking.
+  const pileClick = (pile: ObjId[], clicked: ObjId): ObjId => {
+    if (pend?.kind === 'attackers') {
+      const out = pile.filter((id) => ui.attackers.includes(id));
+      if (out.length === pile.length) return out[out.length - 1];
+      return pile.find((id) => pend.options.includes(id) && !ui.attackers.includes(id)) ?? clicked;
+    }
+    if (pend?.kind === 'blockers' && ui.blocker === null) return pile.find((id) => pend.options.includes(id) && !ui.blocks.some((b) => b.blocker === id)) ?? clicked;
+    // A blocker chosen, then a pile of attackers clicked: an attacker nobody blocks yet, if any.
+    if (pend?.kind === 'blockers') return pile.find((id) => s.combat?.attackers.includes(id) && !ui.blocks.some((b) => b.attacker === id)) ?? clicked;
+    return clicked;
+  };
   // Hovering a spell or ability on the stack marks what it targets.
   const hovered = s.stack.find((x) => x.id === stackHover);
   const aimed = new Set<ObjId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'object' ? [t.id] : [])) ?? []);
@@ -1155,7 +1168,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (at !== undefined && s.objects[at]?.zone === 'battlefield') aimed.add(at);
     else aimedPlayers.add(s.objects[objHover].controller === 0 ? 1 : 0);
   }
-  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, onHoverObj: setObjHover, aimed, aimedPlayers };
+  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, onHoverObj: setObjHover, aimed, aimedPlayers, pileClick };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1319,6 +1332,8 @@ interface CardProps {
   aimedPlayers?: Set<PlayerId>;
   /** The permanent under the pointer (null when it leaves). */
   onHoverObj?: (id: ObjId | null) => void;
+  /** Which card of a pile of identical creatures a click on it means (the next one to attack, block...). */
+  pileClick?: (pile: ObjId[], clicked: ObjId) => ObjId;
   selected: Set<ObjId>;
   attacking: Set<ObjId>;
   /** Attackers going after a planeswalker, with its name. */
@@ -1449,14 +1464,14 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
   const blocks = s.combat?.blocks ?? [];
 
-  const perm = (id: ObjId, size: CardSize) => {
+  const perm = (id: ObjId, size: CardSize, props: CardProps = cardProps) => {
     const o = s.objects[id];
     const atk = cardProps.attacking.has(id);
     const blk = blocks.find((b) => b.blocker === id);
     return (
       <div class={`perm ${atk ? 'atk' : ''} ${blk ? 'blk' : ''}`} key={id} data-perm={id} style={{ '--att': attached(id).length + under(id).length } as Record<string, number>}>
         <div class="perm-cards" style={{ '--att': attached(id).length + under(id).length } as Record<string, number>}>
-          <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={cardProps} size={size} /></div>
+          <div class={`slot ${size} ${o.tapped ? 'tapped' : ''}`}><Card id={id} p={props} size={size} /></div>
           {attached(id).map((a, i) => <div class={`attached slot ${size} ${s.objects[a].tapped ? 'tapped' : ''}`} key={a} style={{ '--i': i + 1 } as Record<string, number>}><Card id={a} p={cardProps} size={size} /></div>)}
           {under(id).map((h, i) => <div class={`attached slot ${size} ${h === Number(o.memory?.hidden) ? 'hideaway' : 'held'}`} key={`h${h}`} title={h === Number(o.memory?.hidden) ? undefined : `Exiled by ${getDef(o.def).name}`} style={{ '--i': attached(id).length + i + 1 } as Record<string, number>}><Card id={h} p={cardProps} size={size} /></div>)}
         </div>
@@ -1464,6 +1479,9 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     );
   };
 
+  // How much of each extra card in a pile shows (in card widths): a strip, thinner as the pile grows, so even
+  // 40 tokens take about two card widths; the count badge says how many.
+  const strip = (n: number) => (n > 1 ? Math.min(0.3, 1 / (n - 1)) : 0.3);
   // Identical plain lands (same card, same tapped state, nothing on them) sit in one overlapping pile.
   const lands = roots.filter(isLand);
   const groups: ObjId[][] = [];
@@ -1489,22 +1507,25 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const maxAtt = (ids: ObjId[]) => Math.max(0, ...ids.map((id) => attached(id).length));
   const creatureIds = nonlands.filter(isCreature);
   // Identical creatures (tokens especially) share a pile with a count, like lands: same card, nothing on
-  // them, no damage, not in combat. While attackers or blockers are being chosen, each stands alone.
-  const choosingCombat = s.pending?.kind === 'attackers' || s.pending?.kind === 'blockers';
+  // them, no damage, not blocking. Attackers make their own pile, which steps forward; clicking a pile while
+  // choosing attackers or blockers takes the next creature in it (see pileClick).
   const plainCreature = (id: ObjId) => {
     const o = s.objects[id];
-    return !choosingCombat && !Object.keys(o.counters).length && !attached(id).length && !under(id).length && !o.damage
-      && !cardProps.attacking.has(id) && !blocks.some((b) => b.blocker === id);
+    return !Object.keys(o.counters).length && !attached(id).length && !under(id).length && !o.damage
+      && !blocks.some((b) => b.blocker === id) && !cardProps.blocking.has(id);
   };
+  const sameGroup = (a: ObjId, b: ObjId) => s.objects[a].def === s.objects[b].def && cardProps.attacking.has(a) === cardProps.attacking.has(b) && s.objects[a].tapped === s.objects[b].tapped;
   const creatureGroups: ObjId[][] = [];
   for (const id of creatureIds) {
-    const g = plainCreature(id) && creatureGroups.find((x) => plainCreature(x[0]) && s.objects[x[0]].def === s.objects[id].def);
+    const g = plainCreature(id) && creatureGroups.find((x) => plainCreature(x[0]) && sameGroup(x[0], id));
     if (g) g.push(id); else creatureGroups.push([id]);
   }
+  // A click on any card of a pile acts on the pile: the game decides which of them (pileClick).
+  const pileProps = (g: ObjId[]): CardProps => (g.length > 1 && cardProps.pileClick ? { ...cardProps, onClick: (id, e) => cardProps.onClick(cardProps.pileClick!(g, id), e) } : cardProps);
   const countBadge = (g: ObjId[]) => (g.length > 1 ? <span class="pile-count" title={`${g.length} × ${getDef(s.objects[g[0]].def).name}`}>×{g.length}</span> : null);
   // Fit: how wide each row is in card widths (a creature keeps room to lie on its side; each extra card in
   // a pile shows a strip), and the card width at which both rows fit on one line.
-  const pileUnits = (g: ObjId[], solo: number) => solo + 0.3 * (g.length - 1);
+  const pileUnits = (g: ObjId[], solo: number) => solo + strip(g.length) * (g.length - 1);
   const creatureUnits = creatureGroups.reduce((n, g) => n + pileUnits(g, 1.4), 0);
   const landUnits = [...otherGroups, ...groups].reduce((n, g) => n + pileUnits(g, g.some((id) => s.objects[id].tapped) ? 1.4 : 1), 0);
   const gapsPx = (n: number) => Math.max(0, n - 1) * 10;
@@ -1515,8 +1536,8 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   const creatures = (
     <div class="row-field creatures" style={{ '--maxatt': maxAtt(creatureIds) } as Record<string, number>}>
       {creatureGroups.map((g) => (g.length === 1 ? perm(g[0], 'bf') : (
-        <div class="land-pile creature-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
-          {g.map((id) => perm(id, 'bf'))}
+        <div class="land-pile creature-pile" key={g[0]} style={{ '--n': g.length, '--strip': strip(g.length) } as Record<string, number>}>
+          {g.map((id) => perm(id, 'bf', pileProps(g)))}
           {countBadge(g)}
         </div>
       )))}
@@ -1534,7 +1555,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
       {otherGroups.length > 0 && (
         <div class="bf-group others">
           {otherGroups.map((g) => (
-            <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>} title={g.length > 1 ? `${g.length} × ${getDef(s.objects[g[0]].def).name}` : undefined}>
+            <div class="land-pile" key={g[0]} style={{ '--n': g.length, '--strip': strip(g.length) } as Record<string, number>} title={g.length > 1 ? `${g.length} × ${getDef(s.objects[g[0]].def).name}` : undefined}>
               {g.map((id) => perm(id, 'land'))}
               {countBadge(g)}
             </div>
@@ -1544,7 +1565,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
       {groups.length > 0 && (
         <div class="bf-group lands-group">
           {groups.map((g) => (
-            <div class="land-pile" key={g[0]} style={{ '--n': g.length } as Record<string, number>}>
+            <div class="land-pile" key={g[0]} style={{ '--n': g.length, '--strip': strip(g.length) } as Record<string, number>}>
               {g.map((id) => perm(id, 'land'))}
               {countBadge(g)}
             </div>
@@ -1861,7 +1882,10 @@ function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: b
     <div class="opp-fan" data-pile={`${p}-hand`}>
       {ids.map((id, i) => (
         <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * spread}deg) translateY(${-(Math.abs(i - mid) ** 2) * 1.6}px)`, zIndex: i }}>
-          {show ? <Card id={id} p={cardProps} size="hand" /> : <div class="card back hand" data-hid={id} /* not data-id: never shown face up */ />}
+          {show ? <Card id={id} p={cardProps} size="hand" />
+            // Cards you've seen there (Thoughtseize, Gitaxian Probe...) stay face up until the hand is mixed with the library.
+            : s.objects[id]?.memory?.known ? <div class="known-card" title="Seen in their hand" onMouseEnter={() => cardProps.onHover?.(s.objects[id].def)}><Card id={id} p={{ ...cardProps, onClick: () => {} }} size="hand" /></div>
+            : <div class="card back hand" data-hid={id} /* not data-id: never shown face up */ />}
         </div>
       ))}
     </div>
@@ -2294,14 +2318,30 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   switch (q.kind) {
     case 'yesno':
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
-    case 'option':
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => {
+    case 'option': {
+      // A number from a long list ("pay X life", "Choose X"): a number box instead of a button for each.
+      if (q.options.length > 6 && q.options.every((o) => /^\d+$/.test(o))) return <NumberOption name={name} prompt={q.prompt} options={q.options} onAnswer={answer} />;
+      const buttons = q.options.map((o, i) => {
         const card = q.cards?.[i] && hasDef(q.cards[i]) ? getDef(q.cards[i]) : null;
         return <button key={i} class={card ? 'option-with-card' : ''} onClick={() => answer(i)}>
           {card && (card.image ? <img class="option-card" src={card.image} alt={card.name} title={card.name} /> : <b class="option-card-name">{card.name}</b>)}
           <span><SymText text={o} /></span>
         </button>;
-      })}</div></div>;
+      });
+      // Cards to look at while deciding (Ponder's top three): shown big in the middle of the table.
+      if (q.reveal?.length) {
+        return (
+          <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
+            <div class="prompt lib-window">
+              <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+              <div class="choices reveal-cards">{q.reveal.map((id) => <div key={id} class="choice"><Card id={id} p={noop} size="choice" /></div>)}</div>
+              <div class="row center">{buttons}</div>
+            </div>
+          </div>
+        );
+      }
+      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{buttons}</div></div>;
+    }
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
@@ -2399,7 +2439,10 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
         </div>
         {choosing ? null : (
           <div class="staging-actions">
-            {casts.map((m, i) => <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}><SymText text={playLabel(m)} /></button>)}
+            {casts.filter((m) => !m.modes).map((m, i) => (m.amounts
+              ? <AmountCast key={`c${i}`} item={m} label={playLabel(m)} onChoose={onChoose} />
+              : <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}><SymText text={playLabel(m)} /></button>))}
+            {[...new Set(casts.flatMap((m) => (m.modes ? [m.modes.key] : [])))].map((k) => <ModePicker key={k} items={casts.filter((m) => m.modes?.key === k)} onChoose={onChoose} />)}
             {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>)}
             {(d.partial || d.manual) && <div class="staging-note warn">⚠ <SymText text={d.partial ?? MANUAL_NOTE} /></div>}
             {manualOk && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
@@ -2408,6 +2451,93 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
         )}
       </div>
     </>
+  );
+}
+
+/** A question whose options are numbers: type or step to one of them. */
+function NumberOption({ name, prompt, options, onAnswer }: { name: string; prompt: string; options: string[]; onAnswer: (i: number) => void }) {
+  const nums = options.map(Number);
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  const [v, setV] = useState(nums[0]);
+  const set = (n: number) => setV(Math.max(lo, Math.min(hi, Math.floor(n) || 0)));
+  const ok = () => { const i = nums.indexOf(v); if (i >= 0) onAnswer(i); };
+  return (
+    <div class="prompt">
+      <div class="ptitle">{name}: <SymText text={prompt} /> <span class="muted small">({lo}–{hi})</span></div>
+      <div class="amount-field">
+        <button class="tiny" aria-label="Less" onClick={() => set(v - 1)}>−</button>
+        <input type="number" min={lo} max={hi} value={v} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} onKeyDown={(e) => { if (e.key === 'Enter') ok(); }} />
+        <button class="tiny" aria-label="More" onClick={() => set(v + 1)}>+</button>
+        <button class="primary" disabled={!nums.includes(v)} onClick={ok}>OK</button>
+      </div>
+    </div>
+  );
+}
+
+/** Casting with numbers to choose first (X, replicate/multikicker counts): a number box for each, then Play. */
+function AmountCast({ item, label, onChoose }: { item: MenuItem; label: string; onChoose: (m: MenuItem) => void }) {
+  const { fields, make } = item.amounts!;
+  const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(fields.map((f) => [f.key, f.start])));
+  const set = (k: string, v: number) => setVals({ ...vals, [k]: Math.max(fields.find((f) => f.key === k)!.min, Math.min(99, Math.floor(v) || 0)) });
+  return (
+    <div class="amount-cast">
+      {fields.map((f) => (
+        <label key={f.key} class="amount-field">
+          <span>{f.label}</span>
+          <button class="tiny" aria-label={`Less ${f.label}`} onClick={() => set(f.key, vals[f.key] - 1)}>−</button>
+          <input type="number" min={f.min} max={99} value={vals[f.key]} onInput={(e) => set(f.key, Number((e.target as HTMLInputElement).value))}
+            onKeyDown={(e) => { if (e.key === 'Enter') onChoose(make(vals)); }} />
+          <button class="tiny" aria-label={`More ${f.label}`} onClick={() => set(f.key, vals[f.key] + 1)}>+</button>
+        </label>
+      ))}
+      <button class="primary" onClick={() => onChoose(make(vals))}><SymText text={label} /></button>
+    </div>
+  );
+}
+
+/**
+ * A spell whose modes combine ("choose three; you may choose the same mode more than once", escalate,
+ * Commands): click the modes one at a time (again to repeat one), Z or ↶ takes the last back. Once the
+ * picks make a whole combination it's cast; for "one or more" a Cast button appears as soon as they do.
+ * Only combinations that could be cast right now (targets available...) are offered.
+ */
+function ModePicker({ items, onChoose }: { items: MenuItem[]; onChoose: (m: MenuItem) => void }) {
+  const [picks, setPicks] = useState<number[]>([]);
+  const { from, label } = items[0].modes!;
+  const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b).join(',');
+  const extends_ = (m: MenuItem, xs: number[]) => {
+    const rest = [...m.modes!.picks];
+    for (const x of xs) { const i = rest.indexOf(x); if (i < 0) return false; rest.splice(i, 1); }
+    return true;
+  };
+  const exact = items.find((m) => sorted(m.modes!.picks) === sorted(picks));
+  const longer = items.some((m) => m.modes!.picks.length > picks.length && extends_(m, picks));
+  const pick = (i: number) => {
+    const next = [...picks, i];
+    const done = items.find((m) => sorted(m.modes!.picks) === sorted(next));
+    const more = items.some((m) => m.modes!.picks.length > next.length && extends_(m, next));
+    if (done && !more) { onChoose(done); return; }
+    setPicks(next);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey && picks.length) { e.preventDefault(); e.stopImmediatePropagation(); setPicks(picks.slice(0, -1)); }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [picks]);
+  const need = Math.max(...items.map((m) => m.modes!.picks.length));
+  return (
+    <div class="mode-picker">
+      <div class="mode-picker-head"><SymText text={label === 'Cast' ? 'Choose modes' : `${label}: choose modes`} /> <span class="muted">({picks.length}/{need})</span>
+        {picks.length > 0 && <button class="tiny" title="Take the last one back (Z)" onClick={() => setPicks(picks.slice(0, -1))}>↶</button>}</div>
+      {from.map((t, i) => {
+        const n = picks.filter((x) => x === i).length;
+        const ok = items.some((m) => extends_(m, [...picks, i]));
+        return <button key={i} class={`mode-btn ${n ? 'chosen' : ''}`} disabled={!ok} onClick={() => pick(i)}>{n > 0 && <b class="mode-n">×{n}</b>}<SymText text={t} /></button>;
+      })}
+      {exact && longer && <button class="primary" onClick={() => onChoose(exact)}>Cast with {picks.length === 1 ? 'this mode' : 'these modes'}</button>}
+    </div>
   );
 }
 

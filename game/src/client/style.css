@@ -258,7 +258,7 @@ body:has(.setup) {
 /* Back row: other permanents in their own group beside the lands, with a faint divider between. */
 .bf-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: inherit; justify-content: center; }
 .bf-group.others + .bf-group, .bf-group.emblems + .bf-group { padding-left: 24px; border-left: 1px dashed rgba(247, 240, 221, .2); }
-.land-pile > .perm + .perm { margin-left: calc(var(--land-w) * -.7); }
+.land-pile > .perm + .perm { margin-left: calc(var(--land-w) * (var(--strip, .3) - 1)); }
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
@@ -719,6 +719,23 @@ button.mana { min-width: 34px; }
 .preview-pt b { font-size: 18px; margin-left: 4px; }
 
 /* Identical creatures piled up: each extra card shows a strip (its own room to tap is kept by the pile's last card). */
-.row-field.creatures .land-pile > .perm + .perm { margin-left: calc(var(--bf-w) * -1.1); }
+.row-field.creatures .land-pile > .perm + .perm { margin-left: calc(var(--bf-w) * (var(--strip, .3) - 1.4)); }
 /* The count sits on the top card's bottom-left corner: the one corner that stays put when a card taps. */
-.land-pile > .pile-count { right: auto; top: auto; left: calc(var(--land-w) * .3 * (var(--n) - 1) - 7px); bottom: -7px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; z-index: 6; }
+.land-pile > .pile-count { right: auto; top: auto; left: calc(var(--land-w) * var(--strip, .3) * (var(--n) - 1) - 7px); bottom: -7px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; z-index: 6; }
+.row-field.creatures .land-pile > .pile-count { left: calc(var(--bf-w) * var(--strip, .3) * (var(--n) - 1) - 7px); }
+/* Cards looked at while answering a question (Ponder's top three). */
+.reveal-cards { justify-content: center; margin: 12px 0; }
+/* A card seen in the opponent's hand, face up in their fan. */
+.known-card .card { box-shadow: 0 0 0 2px rgba(240, 220, 160, .8); }
+/* Picking a modal spell's modes one at a time (Mystic Confluence, Commands, escalate). */
+.mode-picker { display: flex; flex-direction: column; gap: 6px; background: var(--page); border-radius: 8px; padding: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+.mode-picker-head { font: 600 13px var(--label); display: flex; align-items: center; gap: 6px; }
+.mode-picker-head .tiny { margin-left: auto; }
+.mode-btn { text-align: left; font-size: 13px; line-height: 1.3; padding: 6px 8px; display: flex; gap: 6px; align-items: baseline; }
+.mode-btn.chosen { box-shadow: 0 0 0 2px var(--hl); }
+.mode-n { font: 700 12px var(--label); color: var(--red); }
+/* Choosing X or how many times to pay replicate/multikicker before casting. */
+.amount-cast { display: flex; flex-direction: column; gap: 6px; background: var(--page); border-radius: 8px; padding: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+.amount-field { display: flex; align-items: center; gap: 6px; font: 600 13px var(--label); }
+.amount-field span { flex: 1; }
+.amount-field input { width: 54px; text-align: center; font-size: 15px; }
