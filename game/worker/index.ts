@@ -2,8 +2,9 @@
 // The room is the only place that runs the real game; each player gets a redacted copy.
 import { DurableObject } from 'cloudflare:workers';
 import '../src/cards';
-import { DECKS, withBasics } from '../src/decks';
-import sideboards from '../src/sideboards.json';
+import { DECKS, unbuilt, withBasics } from '../src/decks';
+import { deckRevision, type DeckCatalog, type CatalogResponse } from '../src/deck-catalog';
+import { CatalogCache } from './catalog';
 import { bothReady, isBasic, validateDeck, type PreparedSeat, type WaitingRoom } from '../src/preparation';
 import type { Action } from '../src/engine/engine';
 import { getDef, hasDef } from '../src/engine/registry';
@@ -126,17 +127,19 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
 }
 
 /** Validate a player taking a seat: their name and their deck. */
-function parseSeat(body: unknown): { error: string } | Seated {
-  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown };
-  const preset = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? DECKS[b.deckKey] : null;
+function parseSeat(body: unknown, decks: DeckCatalog): { error: string } | Seated {
+  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown; deckRevision?: unknown };
+  const preset = typeof b?.deckKey === 'string' && Object.hasOwn(decks, b.deckKey) ? decks[b.deckKey] : null;
   if (b?.deckKey !== undefined && !preset) return { error: 'unknown deck' };
+  if (preset && b.deckRevision !== undefined && b.deckRevision !== deckRevision(preset)) return { error: 'This deck changed. Refresh the deck list and try again.' };
+  if (preset && unbuilt([...preset.cards, ...preset.sideboard]).length) return { error: 'That draft pool has cards the game cannot play yet.' };
   const d = preset ? withBasics(preset.cards) : b?.deck;
   if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
   for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
   const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
   if (!name) return { error: 'enter your name' };
-  const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck';
-  const pool = preset ? [...preset.cards, ...((sideboards as Record<string, string[]>)[b.deckKey as string] ?? [])] : d as string[];
+  const deckName = preset?.name ?? (typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck');
+  const pool = preset ? [...preset.cards, ...preset.sideboard] : d as string[];
   if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
   return { name, deckName, deck: d as string[], pool, ready: false };
 }
@@ -151,15 +154,17 @@ const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyE
 });
 
 /** A bot's seat: a preset deck (with its sideboard as pool), already confirmed. */
-function botSeat(body: unknown): { error: string } | { seat: Seated; policy: string } {
-  const b = body as { deckKey?: unknown; policy?: unknown } | null;
-  const key = typeof b?.deckKey === 'string' && Object.hasOwn(DECKS, b.deckKey) ? b.deckKey : null;
+function botSeat(body: unknown, decks: DeckCatalog): { error: string } | { seat: Seated; policy: string } {
+  const b = body as { deckKey?: unknown; deckRevision?: unknown; policy?: unknown } | null;
+  const key = typeof b?.deckKey === 'string' && Object.hasOwn(decks, b.deckKey) ? b.deckKey : null;
   if (!key) return { error: 'choose a deck for the bot' };
   // Only the bots on offer (BOT_CHOICES); anything else gets the default.
   const policy = typeof b?.policy === 'string' && BOT_CHOICES.some((c) => c.id === b.policy) ? b.policy : getPolicy(undefined).id;
-  const preset = DECKS[key];
+  const preset = decks[key];
+  if (b?.deckRevision !== undefined && b.deckRevision !== deckRevision(preset)) return { error: 'The bot deck changed. Refresh the deck list and try again.' };
+  if (unbuilt([...preset.cards, ...preset.sideboard]).length) return { error: 'That draft pool has cards the game cannot play yet.' };
   const deck = withBasics(preset.cards);
-  if (deck.some(k => !hasDef(k) || getDef(k).token)) return { error: 'that deck has cards the game cannot play yet' };
+  if (deck.length !== 40 || deck.some(k => !hasDef(k) || getDef(k).token)) return { error: 'that deck has cards the game cannot play yet' };
   return { policy, seat: { name: `${POLICIES[policy].label} bot`, deckName: preset.name, deck, pool: [...deck], ready: true } };
 }
 
@@ -187,7 +192,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!player || player.pool) continue;
         const spells = player.deck.filter(k => !isBasic(k)).sort().join(',');
         const preset = Object.entries(DECKS).find(([, d]) => `${d.name} (${d.pilot})` === player.deckName && [...d.cards].filter(k => !isBasic(k)).sort().join(',') === spells);
-        player.pool = [...player.deck, ...(preset ? (sideboards as Record<string, string[]>)[preset[0]] ?? [] : [])];
+        player.pool = [...player.deck, ...(preset?.[1].sideboard ?? [])];
         player.ready = false;
       }
       await this.ctx.storage.put('meta', meta);
@@ -214,14 +219,15 @@ export class GameRoom extends DurableObject<Env> {
       // A new game: the creator takes seat 1; both players prepare before it starts.
       if (await this.ctx.storage.get('meta')) return json({ error: 'room already exists' }, 409);
       const body: unknown = await req.json().catch(() => null);
+      const catalog = await currentCatalog(this.env);
       const watchReq = (body as { watch?: { bots?: unknown } } | null)?.watch;
-      if (watchReq) return this.initBotGame(watchReq.bots);
-      const p = parseSeat(body);
+      if (watchReq) return this.initBotGame(watchReq.bots, catalog.decks);
+      const p = parseSeat(body, catalog.decks);
       if ('error' in p) return json(p, 400);
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
       const botReq = (body as { bot?: unknown } | null)?.bot;
       if (botReq) {
-        const b = botSeat(botReq);
+        const b = botSeat(botReq, catalog.decks);
         if ('error' in b) return json(b, 400);
         meta.players = [p, b.seat];
         meta.bot = { seat: 1, policy: b.policy, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
@@ -261,7 +267,9 @@ export class GameRoom extends DurableObject<Env> {
       if (!(await this.load())) return json({ error: 'no such game' }, 404);
       const m = this.meta!;
       if (m.opts || !m.players || m.players[1]) return json({ error: 'that game is full' }, 409);
-      const p = parseSeat(await req.json().catch(() => null));
+      const p = parseSeat(await req.json().catch(() => null), (await currentCatalog(this.env)).decks);
+      // Another join may complete while the catalog request is in flight.
+      if (m.cancelled || m.opts || m.players[1]) return json({ error: 'that game is no longer open' }, 409);
       if ('error' in p) return json(p, 400);
       m.players = [m.players[0], p];
       await this.ctx.storage.put('meta', m);
@@ -285,7 +293,6 @@ export class GameRoom extends DurableObject<Env> {
     }
     const seat = this.meta!.seats.indexOf(url.searchParams.get('seat') ?? '') as PlayerId | -1;
     if (seat === -1 || botSeats(this.meta).some((b) => b.seat === seat)) return json({ error: 'bad seat link' }, 403);
-
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
     this.sendState(pair[1], seat);
@@ -319,13 +326,13 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** A new game between two bots, started at once; the creator watches with the returned link. */
-  private async initBotGame(reqs: unknown): Promise<Response> {
+  private async initBotGame(reqs: unknown, decks: DeckCatalog): Promise<Response> {
     if (!Array.isArray(reqs) || reqs.length !== 2) return json({ error: 'choose a deck for each bot' }, 400);
-    const seats = reqs.map((r) => botSeat(r));
+    const seats = reqs.map((r) => botSeat(r, decks));
     for (const b of seats) if ('error' in b) return json(b, 400);
     const [a, b] = seats as { seat: Seated; policy: string }[];
     // Name each bot after its deck's pilot, so the log says whose deck is doing what.
-    const pilot = (r: unknown) => DECKS[(r as { deckKey: string }).deckKey]?.pilot ?? 'Bot';
+    const pilot = (r: unknown) => decks[(r as { deckKey: string }).deckKey]?.pilot ?? 'Bot';
     a.seat.name = `${pilot(reqs[0])} (bot)`;
     b.seat.name = `${pilot(reqs[1])} (bot)`;
     if (a.seat.name === b.seat.name) { a.seat.name = a.seat.name.replace(' (bot)', ' (bot 1)'); b.seat.name = b.seat.name.replace(' (bot)', ' (bot 2)'); }
@@ -759,10 +766,22 @@ async function r2Allowed(env: Env): Promise<boolean> {
   } catch { return false; }
 }
 
-/** The list of games people can see and join (one instance, named "main"). */
+/** Use the same authoritative catalog for the menu and room creation. */
+async function currentCatalog(env: Env): Promise<CatalogResponse> {
+  const res = await env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/catalog');
+  if (!res.ok) throw new Error('Deck catalog unavailable');
+  return res.json<CatalogResponse>();
+}
+
+/** The list of games and shared deck cache (one instance, named "main"). */
 export class Lobby extends DurableObject<Env> {
+  private catalog = new CatalogCache({
+    read: () => this.ctx.storage.get('deck-catalog'),
+    write: value => this.ctx.storage.put('deck-catalog', value),
+  });
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/catalog' && req.method === 'GET') return json(await this.catalog.get());
     if (url.pathname === '/r2-write' && req.method === 'POST') {
       // Count one R2 write against this month's allowance; refuse once it's used up (see R2_WRITES_PER_MONTH).
       const k = `r2:${new Date().toISOString().slice(0, 7)}`;
@@ -843,6 +862,11 @@ const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/api/decks' && req.method === 'GET') {
+      const res = json(await currentCatalog(env));
+      res.headers.set('cache-control', 'no-store');
+      return res;
+    }
     if (url.pathname === '/api/games' && req.method === 'POST') {
       const id = env.ROOMS.newUniqueId();
       const res = await env.ROOMS.get(id).fetch('https://room/init', { method: 'POST', body: await req.text() });

@@ -161,7 +161,7 @@ export class LocalController extends Base implements Controller {
 
 /** Create an online game; returns its id and the two seat tokens. */
 /** A player taking a seat: who they are and the deck they bring. */
-export interface SeatRequest { name: string; deckName: string; deck: string[]; deckKey?: string }
+export interface SeatRequest { name: string; deckName: string; deck: string[]; deckKey?: string; deckRevision?: string }
 export interface LobbyGame {
   id: string;
   created: string;
@@ -183,9 +183,9 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 /** Create an online game, taking its first seat. It starts after both players confirm their decks. */
-export const createOnlineGame = (me: SeatRequest & { bot?: { deckKey: string; policy?: string } }) => post<{ id: string; seat: string }>('/api/games', me);
+export const createOnlineGame = (me: SeatRequest & { bot?: { deckKey: string; deckRevision?: string; policy?: string } }) => post<{ id: string; seat: string }>('/api/games', me);
 /** Start a game between two bots to watch; returns its id and the creator's watch token (for playback). */
-export const createBotGame = (bots: { deckKey: string; policy?: string }[]) => post<{ id: string; watch: string }>('/api/games', { watch: { bots } });
+export const createBotGame = (bots: { deckKey: string; deckRevision?: string; policy?: string }[]) => post<{ id: string; watch: string }>('/api/games', { watch: { bots } });
 /** Join an open game's second seat. */
 export const cancelWaitingGame = (id: string) => post<{ ok: boolean }>(`/api/games/${id}/cancel`, {});
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);

@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { BASICS } from '../src/cards';
 import { DECKS, withBasics } from '../src/decks';
-import sideboards from '../src/sideboards.json';
 import { hasDef } from '../src/engine/registry';
 import { bothReady, preparationStatus, remainingPool, validateDeck } from '../src/preparation';
 
 describe('deck preparation', () => {
   const main = DECKS['kmvuixtqu'].cards;
-  const side = sideboards.kmvuixtqu;
+  const side = DECKS.kmvuixtqu.sideboard;
   const pool = [...main, ...side];
   const deck = withBasics(main);
   it('imports playable sideboards for every saved deck', () => {
-    for (const key of Object.keys(DECKS)) for (const card of (sideboards as Record<string, string[]>)[key]) expect(hasDef(card), `${key}: ${card}`).toBe(true);
+    for (const key of Object.keys(DECKS)) for (const card of DECKS[key].sideboard) expect(hasDef(card), `${key}: ${card}`).toBe(true);
   });
   it('accepts forty cards, sideboard swaps, and different basic land choices', () => {
     expect(validateDeck(deck, pool)).toBeNull();

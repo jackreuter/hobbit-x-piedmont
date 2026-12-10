@@ -15,7 +15,8 @@
     "dev": "vite",
     "build": "vite build && node scripts/site.mjs",
     "worker": "npm run build && wrangler dev --port 8787",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "sync:catalog": "tsx scripts/sync-catalog.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",

@@ -4,7 +4,7 @@ import { render } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
-import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
+import { DECKS, setDeckCatalog, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { apply, canBlock, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
@@ -23,6 +23,7 @@ import './portrait.css'; // phones held upright
 import './lobby.css';
 import { applyLobbyParchment } from './lobby-parchment';
 import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
+import { parseDeckCatalog, deckRevision, type CatalogResponse } from '../deck-catalog';
 
 /** The game's own art (public/art), served under the game's path (/play/). */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -131,7 +132,7 @@ function rememberPlayer(name: string): void {
 /** A life total, with a real minus sign when it's below zero (a hyphen reads like a dash). */
 const lifeText = (n: number) => (n < 0 ? `\u2212${-n}` : String(n));
 /** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
-const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) });
+const seatFor = (deck: DeckKey, name: string) => ({ name, deckKey: deck, deckName: DECKS[deck].name, deckRevision: deckRevision(DECKS[deck]), deck: withBasics(DECKS[deck].cards) });
 
 function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey) => void }) {
   return (
@@ -139,8 +140,8 @@ function DeckSelect({ value, onChange }: { value: DeckKey; onChange: (k: DeckKey
       {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
         <optgroup key={date} label={`Draft of ${date}`}>
           {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
-            const n = unbuilt(d.cards).length;
-            return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
+            const n = unbuilt([...d.cards, ...d.sideboard]).length;
+            return <option key={k} value={k} disabled={n > 0 || d.cards.length > 40}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : d.cards.length > 40 ? ' (main deck exceeds 40 cards)' : ''}</option>;
           })}
         </optgroup>
       ))}
@@ -167,6 +168,8 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
   );
 }
 
+const playableDeck = (key: string) => Object.hasOwn(DECKS, key) && DECKS[key].cards.length <= 40 && !unbuilt([...DECKS[key].cards, ...DECKS[key].sideboard]).length;
+
 function Setup() {
   const parchment = useRef<HTMLDivElement>(null);
   useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
@@ -184,6 +187,40 @@ function Setup() {
   /** Watch two bots play instead (`deck` is then the first bot's deck, `botDeck` the second's). */
   const [botsOnly, setBotsOnly] = useState(() => store.get(OPP_MODE_KEY) === 'bots');
   const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && BOT_CHOICES.some((b) => b.id === store.get(BOT_POLICY_KEY)) ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
+
+  const [, setCatalogVersion] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogNote, setCatalogNote] = useState('Loading decks…');
+  useEffect(() => {
+    let live = true, pending = false;
+    const load = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const res = await fetch('/api/decks', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Deck list unavailable');
+        const data = await res.json() as CatalogResponse;
+        const decks = parseDeckCatalog(data);
+        if (!live) return;
+        setDeckCatalog(decks);
+        setCatalogVersion(v => v + 1);
+        const first = Object.keys(decks).find(playableDeck) ?? '';
+        setDeck(k => playableDeck(k) ? k : first);
+        setJoinDeck(k => playableDeck(k) ? k : first);
+        setBotDeck(k => k === null ? null : playableDeck(k) ? k : first || null);
+        setCatalogNote(data.stale ? 'Showing saved decks; the latest deck list is temporarily unavailable.' : '');
+      } catch {
+        if (live) setCatalogNote('Showing saved decks; the latest deck list is temporarily unavailable.');
+      } finally {
+        pending = false;
+        if (live) setCatalogLoading(false);
+      }
+    };
+    void load();
+    const timer = setInterval(load, 60_000);
+    addEventListener('focus', load);
+    return () => { live = false; clearInterval(timer); removeEventListener('focus', load); };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -205,7 +242,7 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(botDeck ? { bot: { deckKey: botDeck, policy: botPolicy } } : {}) });
+      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(botDeck ? { bot: { deckKey: botDeck, deckRevision: deckRevision(DECKS[botDeck]), policy: botPolicy } } : {}) });
       store.set(BOT_DECK_KEY, botDeck ?? 'none');
       store.set(BOT_POLICY_KEY, botPolicy);
       enter(id, seat, me.trim(), deck);
@@ -216,7 +253,7 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const spec = (k: DeckKey) => ({ deckKey: k, policy: botPolicy });
+      const spec = (k: DeckKey) => ({ deckKey: k, deckRevision: deckRevision(DECKS[k]), policy: botPolicy });
       const { id, watch } = await createBotGame([spec(deck), spec(second)]);
       store.set(DECK_KEY, deck);
       store.set(BOT_DECK_KEY, second);
@@ -281,7 +318,6 @@ function Setup() {
             </select>
           </label>
           {botDeck && <label class="setup-field"><span>{botsOnly ? 'Bot 2 deck' : 'Bot deck'}</span><DeckSelect value={botDeck} onChange={setBotDeck} /></label>}
-
           {botDeck && BOT_CHOICES.length > 1 && (
             <label class="setup-field"><span>Bot</span>
               <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
@@ -289,9 +325,10 @@ function Setup() {
               </select>
             </label>
           )}
-          <button class="primary big" disabled={busy} onClick={botsOnly && botDeck ? createBots : create}>{busy && !joining ? 'Creating…' : botsOnly && botDeck ? 'Watch' : 'Create'}</button>
+          <button class="primary big" disabled={busy || catalogLoading || !playableDeck(deck) || !!botDeck && !playableDeck(botDeck)} onClick={botsOnly && botDeck ? createBots : create}>{busy && !joining ? 'Creating…' : botsOnly && botDeck ? 'Watch' : 'Create'}</button>
         </div>
       </div>
+      {catalogNote && <p class="muted">{catalogNote}</p>}
       {err && <p class="warn">{err}</p>}
 
       <div class="setup-side lobby">
@@ -325,7 +362,7 @@ function Setup() {
                 <div class="join-form">
                   <label class="setup-field"><span>Your deck</span><DeckSelect value={joinDeck} onChange={setJoinDeck} /></label>
                   <label class="setup-field"><span>You are</span><PlayerSelect value={joinMe} onChange={setJoinMe} /></label>
-                  <button class="primary" disabled={busy} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
+                  <button class="primary" disabled={busy || catalogLoading || !playableDeck(joinDeck)} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
                 </div>
               )}
             </div>

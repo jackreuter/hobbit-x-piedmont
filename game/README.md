@@ -42,7 +42,7 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
   power/toughness, keywords and text come from `src/cards/data.json`, generated from Scryfall by
   `python3 scripts/card_data.py` (ids listed in `scripts/card-ids.txt`). Card code only adds
   behaviour, built from the helpers in `src/engine/effects.ts`. Never type stats by hand.
-- `src/decks.ts` holds the v1 decks; `withBasics()` fills a deck to 40 with basics by color.
+- `src/deck-catalog.json` holds the offline deck snapshot; `withBasics()` in `src/decks.ts` fills a deck to 40 with basics by color.
 
 ## Layout
 
@@ -57,7 +57,7 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
 | `src/engine/view.ts` | per-player redacted view |
 | `src/cards/` | data-backed card definitions grouped into batches; `index.ts` registers them |
 | `src/cards/data.json` | generated Scryfall data |
-| `src/decks.ts` | v1 deck lists, basic land fill |
+| `src/decks.ts` | deck catalog access, basic land fill |
 | `src/engine/manual.ts` | manual overrides (move, tap, counters, life, tokens, control, remove from stack) |
 | `src/engine/session.ts` | a game as options + action log; replay, undo (skips auto-passes), save/load |
 | `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`), local/online controllers (`controller.ts`) |
@@ -207,8 +207,18 @@ A confirmed player can choose Edit deck until the other player confirms. Ongoing
 `src/client/deck-editor.tsx` and its CSS contain this screen; `src/preparation.ts` contains shared
 validation and protocol types. Unconfirmed arrangements are saved per room/seat in local storage;
 confirmed decks and readiness are saved in the Durable Object and survive reconnects.
-`src/sideboards.json` is a snapshot of the existing cube Google Sheet, read November 25, 2026,
-keyed to `DECKS` (like main decks, it is not live-synced). Opponents never receive your pool.
+Main decks and sideboards come from the same Google Sheets catalog. The lobby loads `/api/decks`
+on opening, on window focus, and once a minute while open. The existing Lobby Durable Object caches
+one validated copy for five minutes; it retains the last good copy on failure and falls back to
+`src/deck-catalog.json` on first-run failure. Failed refreshes also back off for five minutes. There
+are no scheduled fetches or R2 writes for this catalog. The UI indicates when it is using a saved copy.
+New seats are resolved against this server catalog, including sideboards. A changed deck revision is
+rejected rather than silently substituting a different pool. Seated players keep their saved pool,
+and ongoing games keep their original deck lists. Decks containing unavailable cards remain visible
+but disabled. Opponents never receive your prepared private pool.
+
+`npm run sync:catalog` updates the checked-in snapshot from Sheets (or `-- --input=<file>` from a
+saved response). Arena, self-play and training read the local snapshot and never fetch Sheets.
 
 Run `npx vitest run test/preparation.test.ts` for validation tests. For two-client protocol coverage,
 start `npx wrangler dev --port 8788 --persist-to /tmp/hobbit-editor-test` after building, then run

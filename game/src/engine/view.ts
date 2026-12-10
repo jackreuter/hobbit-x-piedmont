@@ -55,7 +55,10 @@ export function redact(s: GameState, you: PlayerId | null, hands: PlayerId[] = y
   r.task = null;
   r.triggerQueue = [];
   // Keep only public events (used for "this turn" checks like Highspire Bell-Ringer).
-  r.turnLog = r.turnLog.filter((e) => e.kind === 'cast' || e.kind === 'damage' || e.kind === 'attacks' || e.kind === 'attackersDeclared' || e.kind === 'lifeGain' || e.kind === 'lifeLoss');
+  r.turnLog = r.turnLog.filter((e) => e.kind === 'cast' || e.kind === 'damage' || e.kind === 'attacks' || e.kind === 'attackersDeclared' || e.kind === 'lifeGain' || e.kind === 'lifeLoss' ||
+    // Entry snapshots are taken after entry characteristics are established.
+    // hideSnapshots above masks face-down identities before these public events are retained.
+    (e.kind === 'zoneChange' && (e.from === 'battlefield' || e.to === 'battlefield')));
   r.stack = r.stack.map(({ event: _event, ...rest }) => rest);
   return r;
 }
