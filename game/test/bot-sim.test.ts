@@ -53,7 +53,7 @@ describe('bot lookahead', () => {
   });
 
   it('a creature that can\'t attack or block is worth only its body, so the bot equips the other one', async () => {
-    // Two Facet Readers (1/3); theirs has put Pacifism on one of mine. Well-Worn Spatula: equip {1}.
+    // Two Facet Readers (1/2); theirs has put Pacifism on one of mine. Well-Worn Spatula: equip {1}.
     const s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains', 'iko-50', 'iko-50', 'hob-180'] }, p1: { battlefield: ['msc-575'] } });
     const [stuck, free] = Object.values(s.objects).filter((o) => o.zone === 'battlefield' && o.def === 'iko-50').map((o) => o.id);
     s.objects[find(s, 1, 'battlefield', 'msc-575')].attachedTo = stuck;

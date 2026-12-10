@@ -12,6 +12,7 @@ import { mulberry } from '../driver';
 import { evaluate } from '../evaluate';
 import { Budget, continueSim, determinize, simulate, UNKNOWN, type OpponentModel } from '../sim';
 import type { BotContext, BotPolicy } from '../types';
+import { chooseAnswer } from '../answers';
 import { answerQuestion, chooseAttackers, chooseBlocks } from './basic';
 
 /** A move must beat passing by this much to be worth making (avoids churning on noise). */
@@ -155,7 +156,7 @@ export function searchPolicy(id: string, label: string, score: Scorer, margin = 
     const budget = new Budget(STEP_BUDGET);
     switch (s.pending?.kind) {
       case 'question':
-        return answerQuestion(ctx);
+        return chooseAnswer(ctx, score) ?? answerQuestion(ctx);
       case 'attackers': {
         const best = bestBySimulation(ctx, attackOptions(s, seat).filter(ctx.isLegal), minimizingBlocker(seat, seed, budget, combatScore, blocks), seed, budget, combatScore);
         return best?.action ?? { type: 'attack', attackers: [] };
