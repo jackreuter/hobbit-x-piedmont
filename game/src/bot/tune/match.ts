@@ -8,7 +8,7 @@
 // Run: npx tsx src/bot/tune/match.ts <A> <B> [--delta=0.04] [--max=1000] [--workers=9] [--seed=N]
 //   A and B: smart, basic, learned, deep, deep-blind, deep-instants, learned:<model.json>, deep:<model.json> (deep scoring with a distilled model), deep-guided:<model.json> (deep whose rollouts cast by the model),
 //   distilled:<model.json> (smart's search scoring with a model distilled from deep), or weights:<file.json> (the smart bot with
-//   those evaluation weights, e.g. logs/tune/<run>/result.json).
+//   those evaluation weights, e.g. logs/tune/<run>/result.json; deep-weights:<file.json> is the same for deep).
 import { readFileSync } from 'node:fs';
 import { Pool } from './pool';
 import type { PairResult, Spec } from './worker';
@@ -69,9 +69,9 @@ export async function match(pool: Pool, a: Spec, b: Spec, o: MatchOpts = {}): Pr
 /** "smart", "learned:<file>", "weights:<file>" (a weights object, or a tuning result with `.weights`). */
 export function parseSpec(s: string): Spec {
   const [kind, file] = [s.split(':')[0], s.split(':').slice(1).join(':')];
-  if (kind === 'weights') {
+  if (kind === 'weights' || kind === 'deep-weights') {
     const j = JSON.parse(readFileSync(file, 'utf8'));
-    return { weights: j.weights ?? j };
+    return { weights: j.weights ?? j, ...(kind === 'deep-weights' ? { deep: true as const } : {}) };
   }
   return file ? { policy: kind, model: file } : { policy: kind };
 }

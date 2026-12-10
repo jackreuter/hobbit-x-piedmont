@@ -25,6 +25,11 @@ export const WEIGHTS = {
   hexproof: 1,
   menace: 0.4,
   cantBlock: -0.8,      // defender etc. would be negative attack value; tapped is neutral
+  /** Can't attack because of an effect (not defender): like defender. */
+  cantAttack: -0.8,
+  /** Share of its combat value (power, toughness, combat keywords) a creature keeps when it can't attack
+   * or block, or stays tapped: 0, so pumping or equipping it gains nothing. */
+  offCombat: 0,
   /** Each activated (non-mana) or triggered ability a creature still has; losing all abilities costs this. */
   ability: 0.5,
   /** Noncreature, nonland permanents (artifacts, enchantments, equipment...): base plus a share of mana value. */
@@ -32,7 +37,7 @@ export const WEIGHTS = {
   permanentPerMana: 0.5,
   land: 1,
   landsWanted: 7,
-  extraLand: 0.25,
+  extraLand: 0.35,     // more than landInHand: past landsWanted, a land still belongs on the battlefield (landfall, big spells)
   /** Cards in hand: spells, lands (worth less in hand than on the battlefield), and cards we can't see. */
   card: 1,
   landInHand: 0.3,
@@ -47,7 +52,11 @@ export function creatureValue(s: GameState, o: GameObject, w: Weights = WEIGHTS)
   const c = chars(s, o);
   const p = Math.max(0, c.power), t = Math.max(0, c.toughness - o.damage);
   const kw = c.keywords as Set<string>;
-  let v = w.creatureBase + w.power * p + w.toughness * t;
+  const abilities = !c.noAbilities && o.def !== UNKNOWN
+    ? w.ability * ((getDef(o.def).activated ?? []).filter((a) => !a.mana).length + (getDef(o.def).triggers ?? []).length) : 0;
+  const out = (c.cantAttack && c.cantBlock) || (c.noUntap && o.tapped);
+  if (out && !w.offCombat) return w.creatureBase + abilities;
+  let v = w.power * p + w.toughness * t;
   if (has(kw, 'flying')) v += w.flying * p;
   if (has(kw, 'deathtouch')) v += w.deathtouch;
   if (has(kw, 'lifelink')) v += w.lifelink * p;
@@ -57,12 +66,11 @@ export function creatureValue(s: GameState, o: GameObject, w: Weights = WEIGHTS)
   if (has(kw, 'indestructible')) v += w.indestructible;
   if (has(kw, 'hexproof')) v += w.hexproof;
   if (has(kw, 'menace')) v += w.menace;
+  // Can't attack (defender, or an effect like "can't attack"): only good for blocking.
   if (has(kw, 'defender')) v += w.cantBlock;
-  if (!c.noAbilities && o.def !== UNKNOWN) {
-    const d = getDef(o.def);
-    v += w.ability * ((d.activated ?? []).filter((a) => !a.mana).length + (d.triggers ?? []).length);
-  }
-  return v;
+  else if (c.cantAttack) v += w.cantAttack;
+  // Out of combat for good (can't attack or block, or stuck tapped): its combat value counts for little.
+  return w.creatureBase + (out ? w.offCombat * v : v) + abilities;
 }
 
 /** The value of one side of the board for `p` (positive numbers). */

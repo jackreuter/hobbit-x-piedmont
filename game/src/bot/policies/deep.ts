@@ -266,6 +266,16 @@ function record(view: GameState, me: PlayerId, actions: Action[], values: (numbe
   });
 }
 
+/**
+ * Whether the rollouts tell the options apart. When every one ends the same way (all lost, or all won,
+ * within the horizon) they don't, and picking the first would mean passing: a losing bot would stop
+ * playing lands and spells. Then the one-move search decides, which still makes the best of the position.
+ */
+function separates(scores: (number | null)[]): boolean {
+  const v = scores.filter((x): x is number => x !== null);
+  return v.length > 1 && Math.max(...v) - Math.min(...v) > 1e-6;
+}
+
 function pick(actions: Action[], scores: (number | null)[]): Action | null {
   let best: Action | null = null, bestScore = -Infinity;
   scores.forEach((v, i) => { if (v !== null && v > bestScore) { best = actions[i]; bestScore = v; } });
@@ -292,6 +302,7 @@ export function deepPolicy(id: string, label: string, score: Scorer = evaluate, 
         if (options.length < 2) return smart.decide(ctx);
         const values = rollAll(s, seat, ctx.ownDeck, options, seed, o, score);
         record(s, seat, options, values, seed);
+        if (!separates(values)) return smart.decide(ctx);
         return pick(options, values) ?? smart.decide(ctx);
       }
 
@@ -315,6 +326,7 @@ export function deepPolicy(id: string, label: string, score: Scorer = evaluate, 
       const values = rollAll(s, seat, ctx.ownDeck, short, seed, o, score);
       record(s, seat, short, values, seed);
       if (values[0] === null) { deepStats.fallbacks++; return smart.decide(ctx); } // no baseline to compare with
+      if (!separates(values)) return smart.decide(ctx);
       let best = 0;
       for (let i = 1; i < short.length; i++) if (values[i] !== null && values[i]! > values[best]!) best = i;
       return best > 0 && values[best]! > values[0] + o.margin ? short[best] : pass;

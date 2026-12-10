@@ -9,7 +9,7 @@ import { apply, newGame } from '../src/engine/engine';
 import { getDef } from '../src/engine/registry';
 import type { GameState } from '../src/engine/types';
 import { redact } from '../src/engine/view';
-import { find, passBoth, scenario } from './helpers';
+import { act, find, passBoth, scenario } from './helpers';
 
 /** Play basic vs basic until seat 0 is in its first main phase with a land in hand. */
 async function toMain(): Promise<GameState> {
@@ -50,6 +50,35 @@ describe('bot lookahead', () => {
     const c = await chooseAction(s, 0, getPolicy('smart'), mulberry(5));
     expect(c.fallback).toBeUndefined();
     expect(c.action.type === 'playLand' || c.action.type === 'cast').toBe(true);
+  });
+
+  it('a creature that can\'t attack or block is worth only its body, so the bot equips the other one', async () => {
+    // Two Facet Readers (1/3); theirs has put Pacifism on one of mine. Well-Worn Spatula: equip {1}.
+    const s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains', 'iko-50', 'iko-50', 'hob-180'] }, p1: { battlefield: ['msc-575'] } });
+    const [stuck, free] = Object.values(s.objects).filter((o) => o.zone === 'battlefield' && o.def === 'iko-50').map((o) => o.id);
+    s.objects[find(s, 1, 'battlefield', 'msc-575')].attachedTo = stuck;
+    const spatula = find(s, 0, 'battlefield', 'hob-180');
+    const equipTo = (id: number) => passBoth(apply(s, 0, { type: 'activate', source: spatula, ability: 0, targets: [[{ kind: 'object', id }]] }).state);
+    expect(evaluate(equipTo(stuck), 0)).toBeCloseTo(evaluate(s, 0), 5);
+    expect(evaluate(equipTo(free), 0)).toBeGreaterThan(evaluate(s, 0));
+    for (const bot of ['smart', 'deep']) {
+      const c = await chooseAction(s, 0, getPolicy(bot), mulberry(2));
+      if (c.action.type === 'activate' && c.action.source === spatula) expect(c.action.targets, bot).toEqual([[{ kind: 'object', id: free }]]);
+    }
+  });
+
+  it('with seven lands out, an eighth is still worth more played than held', () => {
+    const s = scenario({ p0: { battlefield: Array(7).fill('basic-plains'), hand: ['basic-plains'] } });
+    const played = act(s, 0, { type: 'playLand', card: find(s, 0, 'hand', 'basic-plains') });
+    expect(evaluate(played, 0)).toBeGreaterThan(evaluate(s, 0));
+  });
+
+  it('when every line loses, deep still plays its land instead of passing', async () => {
+    // At 1 life against a board of Facet Readers with nothing to block: every rollout is a loss.
+    const s = scenario({ p0: { battlefield: ['basic-plains', 'basic-plains'], hand: ['basic-plains'] }, p1: { battlefield: ['iko-50', 'iko-50', 'iko-50'] } });
+    s.players[0].life = 1;
+    const c = await chooseAction(s, 0, getPolicy('deep'), mulberry(1));
+    expect(c.action.type).toBe('playLand');
   });
 
   it('a harmful Aura on my own creature scores as a loss, so the bot aims it at theirs', async () => {

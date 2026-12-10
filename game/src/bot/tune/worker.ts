@@ -15,7 +15,7 @@ import { searchPolicy } from '../policies/smart';
 import type { BotPolicy } from '../types';
 
 /** A player: the smart bot with its evaluation weights changed, or any registered bot (optionally a model file for "learned"). */
-export type Spec = { weights: Partial<Weights> } | { policy: string; model?: string };
+export type Spec = { weights: Partial<Weights>; deep?: true } | { policy: string; model?: string };
 export interface PairJob {
   a: Spec; b: Spec; seed: number;
   /** A directory to save every judgement the deep bot makes in this pair, for distillation (<seed>.bin). */
@@ -44,7 +44,10 @@ async function policyOf(spec: Spec): Promise<BotPolicy> {
     } else p = searchPolicy('distilled', 'Distilled', score);
   } else if ('weights' in spec) {
     const w: Weights = { ...WEIGHTS, ...spec.weights };
-    p = searchPolicy('tuned', 'Tuned', (s, me) => evaluate(s, me, w));
+    if (spec.deep) {
+      const { deepPolicy } = await import('../policies/deep');
+      p = deepPolicy('deep-tuned', 'Deep, tuned', (s, me) => evaluate(s, me, w));
+    } else p = searchPolicy('tuned', 'Tuned', (s, me) => evaluate(s, me, w));
   } else {
     if (spec.model) {
       const { ValueModel } = await import('../learn/model');
