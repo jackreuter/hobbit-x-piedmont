@@ -93,7 +93,7 @@ export type ClientMsg =
   /** "This bot move looks wrong": `at` is the move's index in the game's actions. */
   | { t: 'report'; at: number; note?: string }
   /** The director of a game between bots: run it, hold it, or play just the next move. */
-  | { t: 'playback'; cmd: 'play' | 'pause' | 'step' };
+  | { t: 'playback'; cmd: 'play' | 'pause' | 'step' | 'back' };
 
 export type ServerMsg =
   | {
@@ -435,23 +435,26 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** Save a player's report of a bad-looking bot move (with the whole game so far) for training. */
-  private async report(seat: PlayerId, at: number, note: string): Promise<string | undefined> {
+  /** A player's (or a spectator's, `seat` null) report that a bot move looked wrong. */
+  private async report(seat: PlayerId | null, at: number, note: string): Promise<string | undefined> {
     const s = this.sess, m = this.meta, bucket = this.env.GAME_LOGS;
-    if (!s || !m?.opts || !m.bot || seat === m.bot.seat) return 'Only bot moves can be reported.';
+    const bots = botSeats(m);
+    if (!s || !m?.opts || !bots.length) return 'Only bot moves can be reported.';
     if (!bucket) return 'Reports are not set up on this server.';
-    if (!Number.isInteger(at) || at < 0 || at >= s.data.actions.length || s.data.actions[at].player !== m.bot.seat) return "That wasn't one of the bot's moves.";
+    const bot = Number.isInteger(at) && at >= 0 && at < s.data.actions.length ? bots.find((b) => b.seat === s.data.actions[at].player && b.seat !== seat) : undefined;
+    if (!bot) return "That wasn't one of the bot's moves.";
     if ((this.reports = (this.reports ?? 0) + 1) > 50) return 'That is enough reports for one game.';
     const id = this.ctx.id.toString(), reported = new Date().toISOString();
     const players = m.players ?? [null, null];
     const rep: BotReport = {
       game: id, at, note: note.slice(0, 1000), reported,
       record: toRecord(id, m.created, m.opts, s.data.actions, s.state, {
-        ended: m.ended, deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''], bot: { seat: m.bot.seat, policy: m.bot.policy },
+        ended: m.ended, deckNames: [players[0]?.deckName ?? '', players[1]?.deckName ?? ''], bot: { seat: bot.seat, policy: bot.policy },
       }),
     };
     if (!(await r2Allowed(this.env))) return 'Reports are paused until next month (storage limit).';
     try {
-      await bucket.put(reportKey(id, at, reported), await gzip(JSON.stringify(rep)), { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { policy: m.bot.policy } });
+      await bucket.put(reportKey(id, at, reported), await gzip(JSON.stringify(rep)), { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { policy: bot.policy } });
     } catch (e) {
       console.error(`report failed: ${(e as Error).message}`);
       return 'Could not save the report; try again.';
@@ -567,7 +570,25 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     const m = this.meta!;
+    if (msg.t === 'report' && this.sess) {
+      const err = await this.report(null, Number(msg.at), String(msg.note ?? ''));
+      try { ws.send(JSON.stringify(err ? { t: 'error', msg: err } : { t: 'reported', at: Number(msg.at) } satisfies ServerMsg)); } catch { /* closing */ }
+      return;
+    }
     if (msg.t !== 'playback' || !m.bot0 || !this.sess || !this.ctx.getTags(ws).includes('director')) return;
+    if (msg.cmd === 'back') {
+      // Hold the game and go back to just before the last move that wasn't a pass. The bots' choices are
+      // seeded by the move number, so stepping forward again replays the same move.
+      m.paused = true;
+      await this.ctx.storage.put('meta', m);
+      await this.ctx.storage.deleteAlarm();
+      const acts = this.sess.data.actions;
+      let to = acts.length - 1;
+      while (to >= 0 && acts[to].action.type === 'pass') to--;
+      if (to >= 0) await this.rewind(to);
+      this.broadcast();
+      return;
+    }
     if (msg.cmd === 'play') {
       m.paused = false;
       await this.ctx.storage.put('meta', m);

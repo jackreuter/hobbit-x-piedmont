@@ -216,7 +216,7 @@ export class OnlineController extends Base implements Controller {
   bot: PlayerId | null = null;
   watching: Watching | null = null;
   /** The director of a game between bots: run it, hold it, or play just the next move. */
-  playback(cmd: 'play' | 'pause' | 'step'): void { this.send({ t: 'playback', cmd }); }
+  playback(cmd: 'play' | 'pause' | 'step' | 'back'): void { this.send({ t: 'playback', cmd }); }
   /** Called when the room has saved a report of a bot move. */
   onReported?: (at: number) => void;
   /** Report the bot's move number `at` (an index into the game's actions) as looking wrong. */

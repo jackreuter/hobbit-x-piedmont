@@ -109,6 +109,8 @@ body:has(.setup) {
 .banner.ask { border-width: 2px; box-shadow: 0 0 0 2px var(--gold), 0 4px 14px rgba(43,36,24,.25); }
 .banner.watch-bar { border-color: var(--ink-soft); }
 .watch-bar .watch-controls { display: inline-flex; gap: 6px; }
+.watch-show { align-self: flex-start; opacity: 0.75; }
+.watch-show:hover { opacity: 1; }
 
 /* The table is a page of the Red Book: parchment, red binding, a gold rule, faint ink drawings. */
 .table {

@@ -1099,7 +1099,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           const at = s.logAt[i];
           const text = m ? m[2] : l;
           const bot = isOnline ? (ctl as OnlineController).bot : null;
-          const botMove = !watching && bot !== null && bot !== viewer && at !== undefined && text.startsWith(`${s.players[bot].name} `);
+          // Bot moves can be flagged: by the bot's opponent, or by anyone watching (both seats, between bots).
+          const bots = watching?.bots ? [0, 1] : bot !== null && (watching || bot !== viewer) ? [bot] : [];
+          const botMove = at !== undefined && bots.some((p) => text.startsWith(`${s.players[p].name} `));
           return (
             <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''} ${watching ? 'still' : ''}`} title={watching ? undefined : 'Go back to before this'}
               onClick={() => at !== undefined && rewind(at, text)}>
@@ -1130,24 +1132,52 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   );
 }
 
+const WATCH_HIDE_KEY = 'hobbit-watch-bar-hidden';
+
 /**
  * Shown while watching: who is playing, and for the director of a game between bots, the playback
- * controls (run, hold, or play just the next move).
+ * controls: run or hold (Space), play just the next move (→), or go back one move (←). The bar can be
+ * tucked away; the keys still work.
  */
 function WatchBar({ ctl, s, onQuit }: { ctl: OnlineController; s: GameState; onQuit: () => void }) {
   const w = ctl.watching!;
   const off = ctl.status !== 'open' || s.over;
+  const controls = w.director && w.bots;
+  const [hidden, setHidden] = useState(() => store.get(WATCH_HIDE_KEY) === '1');
+  const hide = (v: boolean) => { setHidden(v); store.set(WATCH_HIDE_KEY, v ? '1' : '0'); };
+  const latest = useRef({ w, off });
+  latest.current = { w, off };
+  useEffect(() => {
+    if (!controls) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const { w: now, off: disabled } = latest.current;
+      const cmd = e.key === ' ' ? (now.paused ? 'play' : 'pause') : e.key === 'ArrowRight' ? 'step' : e.key === 'ArrowLeft' ? 'back' : null;
+      if (!cmd) return;
+      e.preventDefault(); // also keeps Space from clicking a focused button
+      e.stopImmediatePropagation();
+      if (!disabled) ctl.playback(cmd);
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, [ctl, controls]);
+  if (hidden) {
+    return <button class="tiny watch-show" onClick={() => hide(false)} title="Show the watching controls">▾ {w.bots && w.paused && !s.over ? 'Paused' : 'Watching'}</button>;
+  }
   return (
     <div class="banner watch-bar">
       <span>Watching <b>{s.players[0].name}</b> vs <b>{s.players[1].name}</b>{w.bots && w.paused && !s.over ? ' · paused' : ''}</span>
-      {w.director && w.bots && (
+      {controls && (
         <span class="watch-controls">
+          <button class="tiny" disabled={off} onClick={() => ctl.playback('back')} title="Go back one move (←)">‹ Back</button>
           {w.paused
-            ? <button class="tiny primary" disabled={off} onClick={() => ctl.playback('play')} title="Let the bots play on">▶ Play</button>
-            : <button class="tiny" disabled={off} onClick={() => ctl.playback('pause')} title="Hold the game here">❚❚ Pause</button>}
-          <button class="tiny" disabled={off} onClick={() => ctl.playback('step')} title="Play the next move, then hold">Step ›</button>
+            ? <button class="tiny primary" disabled={off} onClick={() => ctl.playback('play')} title="Let the bots play on (Space)">▶ Play</button>
+            : <button class="tiny" disabled={off} onClick={() => ctl.playback('pause')} title="Hold the game here (Space)">❚❚ Pause</button>}
+          <button class="tiny" disabled={off} onClick={() => ctl.playback('step')} title="Play the next move, then hold (→)">Step ›</button>
         </span>
       )}
+      <button class="tiny" onClick={() => hide(true)} title="Tuck the bar away (the keys still work)">Hide</button>
       <button class="tiny" onClick={onQuit}>Leave</button>
     </div>
   );
