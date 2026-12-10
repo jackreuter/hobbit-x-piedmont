@@ -7,6 +7,7 @@ import '../src/cards';
 import {
   addGame, createFds, fdsView, gameSeat, liveGame, needsGame, pickShowdown, recordGame, runFdsBot, setDecks, setReady, submitSteal, unusedCards, voidGame,
   type FdsState, type SealedClientMsg, type SealedLobbyEntry, type SealedServerMsg, type Seat,
+  nextGameFirst,
 } from '../src/fds';
 import { newDeckId, type SavedDeck } from '../src/saved-decks';
 import { isBasic } from '../src/preparation';
@@ -157,7 +158,8 @@ export class SealedRoom extends DurableObject<Env> {
     const event = this.ctx.id.toString();
     const a = gameSeat(st, 0), b = gameSeat(st, 1);
     const bot = m.bot ? { deck: b.deck, deckName: b.deckName, policy: getPolicy(undefined).id } : undefined;
-    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...a, event, ...(bot ? { bot } : {}) }) });
+    const first = nextGameFirst(st);
+    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...a, event, ...(first !== null ? { first } : {}), ...(bot ? { bot } : {}) }) });
     if (!res.ok) { console.warn(`sealed: game init failed ${await res.text()}`); return; }
     const t0 = ((await res.json()) as { seat: string }).seat;
     let t1: string | null = null;

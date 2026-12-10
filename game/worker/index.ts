@@ -64,6 +64,8 @@ interface Meta {
    * has it: a first game starts with the decks as brought. Rooms made before this flag kept their table.
    */
   sideboarding?: boolean;
+  /** Who plays first (a match's later games: the loser of the one before). Random when unset. */
+  first?: PlayerId;
   /** The rematch made from this game, if any: its id and each seat's link (null for a bot). */
   next?: { id: string; seats: [string | null, string | null] };
 }
@@ -257,6 +259,8 @@ export class GameRoom extends DurableObject<Env> {
       if (typeof event === 'string' && /^[0-9a-f]{64}$/.test(event)) meta.event = event;
       // A rematch ("Next game", makeNextGame) sideboards first; every other game starts with the decks as brought.
       if ((body as { sideboard?: unknown } | null)?.sideboard === true) meta.sideboarding = true;
+      const first = (body as { first?: unknown } | null)?.first;
+      if (first === 0 || first === 1) meta.first = first;
       p.ready = !meta.sideboarding;
       const botReq = (body as { bot?: unknown } | null)?.bot;
       if (botReq) {
@@ -693,7 +697,7 @@ export class GameRoom extends DurableObject<Env> {
     const [a, b] = m.players as [Seated, Seated];
     const rnd = crypto.getRandomValues(new Uint32Array(2));
     m.opts = {
-      decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false,
+      decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: m.first ?? ((rnd[1] & 1) as PlayerId), autoPay: false,
       ...(m.bot ? { autoPayFor: [m.bot.seat] } : {}),
     };
     this.sess = new Session({ opts: m.opts, actions: [] });
@@ -713,7 +717,10 @@ export class GameRoom extends DurableObject<Env> {
     const botSeat = m.bot?.seat ?? null;
     if (botSeat === 0) return; // bots only ever take seat 1
     const bot = m.bot ? { deck: m.opts.decks[1], deckName: players[1].deckName, policy: m.bot.policy } : undefined;
-    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...seat(0), sideboard: true, ...(bot ? { bot } : {}) }) });
+    // The loser of this game plays first in the next (after a draw, it's random).
+    const end = this.sess?.state.pending;
+    const first = end?.kind === 'gameOver' && (end.winner === 0 || end.winner === 1) ? (1 - end.winner) as PlayerId : undefined;
+    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...seat(0), sideboard: true, ...(first !== undefined ? { first } : {}), ...(bot ? { bot } : {}) }) });
     if (!res.ok) { console.warn(`next game init failed: ${await res.text()}`); return; }
     const t0 = ((await res.json()) as { seat: string }).seat;
     let t1: string | null = null;

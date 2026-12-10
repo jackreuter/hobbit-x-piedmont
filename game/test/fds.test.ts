@@ -188,3 +188,18 @@ describe('Four Deck Sealed', () => {
     expect(JSON.stringify(m.theirDecks)).not.toContain(st.decks[1][0].main.find((k) => !isBasic(k))!);
   });
 });
+
+describe('who plays first in a match', () => {
+  it('the loser of the last decided game; random (null) before any', async () => {
+    const { nextGameFirst } = await import('../src/fds');
+    const st = { phase: 'matches', current: 0, matches: [{ decks: [0, 0], bestOf: 3, winner: null, games: [] as { id: string; winner?: 0 | 1 | null; void?: boolean }[] }] } as unknown as Parameters<typeof nextGameFirst>[0];
+    const games = (st as unknown as { matches: { games: { id: string; winner?: 0 | 1 | null; void?: boolean }[] }[] }).matches[0].games;
+    expect(nextGameFirst(st)).toBe(null);
+    games.push({ id: 'a', winner: 0 });
+    expect(nextGameFirst(st)).toBe(1);
+    games.push({ id: 'b', winner: 1, void: true });
+    expect(nextGameFirst(st)).toBe(1);
+    games.push({ id: 'c', winner: null });
+    expect(nextGameFirst(st)).toBe(1); // a draw doesn't change it
+  });
+});

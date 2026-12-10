@@ -280,6 +280,13 @@ export function recordGame(st: FdsState, id: string, winner: Seat | null): strin
   return null;
 }
 
+/** Who plays first in the current match's next game: the loser of its last decided game (null: random). */
+export function nextGameFirst(st: FdsState): Seat | null {
+  const m = currentMatch(st);
+  const last = [...(m?.games ?? [])].reverse().find((g) => !g.void && (g.winner === 0 || g.winner === 1));
+  return last ? ((1 - last.winner!) as Seat) : null;
+}
+
 /** The game being played won't count (it was cancelled or restarted): another one is needed. */
 export function voidGame(st: FdsState, id: string): boolean {
   const g = liveGame(st);
