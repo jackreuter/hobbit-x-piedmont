@@ -184,8 +184,8 @@ export function CardPreview({ k, placeholder = 'Hover a card to see it here', co
   );
 }
 
-/** The site's main navigation (game lobby, drafts, decks). */
-export function SiteNav({ here }: { here: 'play' | 'drafts' | 'decks' | 'build' }) {
+/** The site's main navigation. The Hobbit cube's page (src/page.html) has the same tabs: keep them in step. */
+export function SiteNav({ here }: { here: 'home' | 'play' | 'drafts' | 'decks' | 'build' | 'cards' }) {
   // Every page with this navigation is a parchment sheet, like the Hobbit site (not the builder or draft table's header).
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -198,11 +198,25 @@ export function SiteNav({ here }: { here: 'play' | 'drafts' | 'decks' | 'build' 
   const link = (id: typeof here, href: string, label: string) => <a class={here === id ? 'here' : ''} href={href}>{label}</a>;
   return (
     <nav class="site-nav" ref={nav}>
-      {link('play', '#', 'Play')}
-      {link('drafts', '#drafts', 'Draft')}
+      {link('home', '#', 'Home')}
+      {link('play', '#play', 'Play')}
+      {link('drafts', '#draft', 'Draft')}
       {link('decks', '#decks', 'Decks')}
       {link('build', '#build', 'Build a deck')}
-      <a href="/">Card list</a>
+      {link('cards', '#cards', 'Card list')}
+    </nav>
+  );
+}
+
+/** Links between the pages of a long list: `#decks`, `#decks=2`, ... Nothing for a single page. */
+export function Pager({ hash, page, pages }: { hash: string; page: number; pages: number }) {
+  if (pages < 2) return null;
+  const to = (n: number) => `#${hash}${n > 1 ? `=${n}` : ''}`;
+  return (
+    <nav class="pager" aria-label="Pages">
+      {page > 1 ? <a class="button-link" href={to(page - 1)}>← Previous</a> : <span />}
+      <span class="muted">{page} of {pages}</span>
+      {page < pages ? <a class="button-link" href={to(page + 1)}>Next →</a> : <span />}
     </nav>
   );
 }

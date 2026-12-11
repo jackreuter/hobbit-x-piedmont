@@ -1,4 +1,4 @@
-"""Build index.html (GitHub Pages) from src/page.html.
+"""Build hobbit.html (the Hobbit cube's page) from src/page.html.
 Usage: python build.py
 Embeds the cube and the catalog of older cards (with Scryfall image URLs) and wraps the page in a document.
 Also writes cards.json (the cards the deck form can match, with mana costs from data/mana-costs.json).
@@ -22,7 +22,7 @@ reset = 'html,body{margin:0}body{font-family:system-ui,sans-serif;font-size:14px
 doc = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
        '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
        '<style>' + reset + '</style>\n</head>\n<body>\n' + t + '\n</body>\n</html>\n')
-open(P('index.html'), 'w').write(doc)
+open(P('hobbit.html'), 'w').write(doc)
 
 # cards.json for the deck form: every card it can match, with the front face's mana cost
 costs = json.load(open(P('data', 'mana-costs.json')))

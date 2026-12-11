@@ -1,7 +1,7 @@
 // The companion slot every deck builder shares: a box labelled Companion that you drag a card into.
 // A drag anywhere (the arranged columns, a pool of cards) ends by handing the card to the box under the
 // pointer through a `companion-drop` event; the box checks it is a companion and tells its page.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { CardImg } from './card-views';
 
@@ -70,7 +70,6 @@ export function CompanionBox({ k, problem, locked = false, onSet, onClear, onHov
   onHover?: (k: string | null) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [err, setErr] = useState<string | null>(null);
   const set = useRef(onSet);
   set.current = onSet;
   useEffect(() => {
@@ -79,8 +78,11 @@ export function CompanionBox({ k, problem, locked = false, onSet, onClear, onHov
     const f = (e: Event) => {
       const key = (e as CustomEvent<string>).detail;
       if (locked) return;
-      if (!getDef(key).companion) { setErr(`${getDef(key).name} isn't a companion.`); return; }
-      setErr(null);
+      if (!getDef(key).companion) {
+        // Not a companion: the box blushes and fades back.
+        el.animate([{ borderColor: '#b0261a', backgroundColor: 'rgba(176, 38, 26, .3)' }, {}], { duration: 600, easing: 'ease-out' });
+        return;
+      }
       set.current(key);
     };
     el.addEventListener('companion-drop', f);
@@ -90,11 +92,10 @@ export function CompanionBox({ k, problem, locked = false, onSet, onClear, onHov
     <div class={`companion-box ${k ? 'set' : ''}`} data-companion-drop ref={ref}>
       <div class="companion-head">
         <span>Companion</span>
-        {k && !locked && <button type="button" class="tiny" onClick={() => { setErr(null); onClear(); }} title="Take the companion out">✕</button>}
+        {k && !locked && <button type="button" class="tiny" onClick={onClear} title="Take the companion out">✕</button>}
       </div>
       {k ? <CardImg k={k} onHover={onHover} /> : <p class="companion-empty small">Drag a companion here</p>}
       {problem && <p class="warn small">{problem}</p>}
-      {err && <p class="warn small">{err}</p>}
     </div>
   );
 }

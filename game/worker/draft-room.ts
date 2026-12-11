@@ -13,7 +13,7 @@ import {
   createWinston, runWinstonBots, WINSTON_DEFAULT_POOL, WINSTON_MAX_SEATS, WINSTON_MIN_POOL, WINSTON_MIN_SEATS, winstonPass, winstonTake, winstonView,
   type WinstonState,
 } from '../src/winston';
-import { VINTAGE_KEYS } from '../src/cards/vintage';
+import { CUBES, cubeOf, isCubeId, type CubeId } from '../src/cubes';
 import type { Env } from './index';
 
 const json = (data: unknown, status = 200) =>
@@ -33,6 +33,8 @@ interface Meta {
   joined: (string | null)[];
   /** Missing on tables made before Winston: booster. */
   format?: DraftFormat;
+  /** Missing on tables made before there was a choice: vintage. */
+  cube?: CubeId;
   /** Winston: the pool's size. */
   poolSize?: number;
   /** A booster draft once started. */
@@ -63,21 +65,23 @@ export class DraftRoom extends DurableObject<Env> {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
       if (await this.ctx.storage.get('meta')) return json({ error: 'table already exists' }, 409);
-      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; seats?: unknown; timer?: unknown; format?: unknown; poolSize?: unknown };
+      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; seats?: unknown; timer?: unknown; format?: unknown; poolSize?: unknown; cube?: unknown };
       const host = cleanName(b.host);
       if (!host) return json({ error: 'enter your name' }, 400);
       const format: DraftFormat = b.format === 'winston' ? 'winston' : 'booster';
+      if (b.cube !== undefined && !isCubeId(b.cube)) return json({ error: 'no such cube' }, 400);
+      const cube = cubeOf(b.cube), cards = CUBES[cube].keys.length;
       const [lo, hi] = format === 'winston' ? [WINSTON_MIN_SEATS, WINSTON_MAX_SEATS] : [MIN_SEATS, MAX_SEATS];
       const seats = Number(b.seats);
       if (!Number.isInteger(seats) || seats < lo || seats > hi) return json({ error: `a table has ${lo}–${hi} seats` }, 400);
       const poolSize = b.poolSize === undefined ? WINSTON_DEFAULT_POOL : Number(b.poolSize);
-      if (format === 'winston' && (!Number.isInteger(poolSize) || poolSize < WINSTON_MIN_POOL || poolSize > VINTAGE_KEYS.length)) {
-        return json({ error: `the pool has ${WINSTON_MIN_POOL}–${VINTAGE_KEYS.length} cards` }, 400);
+      if (format === 'winston' && (!Number.isInteger(poolSize) || poolSize < WINSTON_MIN_POOL || poolSize > cards)) {
+        return json({ error: `the pool has ${WINSTON_MIN_POOL}–${cards} cards` }, 400);
       }
       const timer = format === 'booster' && TIMERS.includes(Number(b.timer)) ? Number(b.timer) : 0;
       const created = new Date().toISOString();
       this.meta = {
-        ...(format === 'winston' ? { format, poolSize } : {}),
+        ...(format === 'winston' ? { format, poolSize } : {}), cube,
         name: cleanName(b.name, 60) || `${format === 'winston' ? 'Winston' : 'Draft'} ${created.slice(0, 10)}`, created, seats, timer,
         tokens: Array.from({ length: seats }, token), joined: [host, ...Array(seats - 1).fill(null)],
       };
@@ -137,11 +141,12 @@ export class DraftRoom extends DurableObject<Env> {
       if (game(m)) return;
       const seats = m.joined.map((name, i) => (name ? { name, bot: false } : { name: `Bot ${i + 1}`, bot: true }));
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      const cards = CUBES[cubeOf(m.cube)].keys;
       if (m.format === 'winston') {
-        m.winston = createWinston(seats, seed, m.poolSize ?? WINSTON_DEFAULT_POOL);
+        m.winston = createWinston(seats, seed, m.poolSize ?? WINSTON_DEFAULT_POOL, cards);
         runWinstonBots(m.winston);
       } else {
-        m.state = createDraft(seats, seed, now);
+        m.state = createDraft(seats, seed, now, cards);
         runBots(m.state, now);
       }
     } else if (msg.t === 'winston') {
@@ -216,7 +221,7 @@ export class DraftRoom extends DurableObject<Env> {
       const l = x.bot ? null : arrange(m.layouts?.[i], st.picks[i]);
       const built = l ? { main: l.cols.flat(), side: l.companion ? [...l.side, l.companion] : l.side, layout: l.cols, companion: l.companion ?? null } : { ...suggestDeck(st.picks[i]), companion: null };
       return {
-        id: newDeckId(), name: x.bot ? `${m.name}: ${x.name}` : m.name, owner: x.bot ? 'Bot' : x.name, source: 'draft',
+        id: newDeckId(), name: x.bot ? `${m.name}: ${x.name}` : m.name, owner: x.bot ? 'Bot' : x.name, source: 'draft', cube: cubeOf(m.cube),
         draft: draft(i), ...built, notes: '', ...(x.bot ? { bot: true } : {}), created: now, updated: now,
       };
     });
@@ -248,7 +253,7 @@ export class DraftRoom extends DurableObject<Env> {
       const view = m.state ? draftView(m.state, seat) : null;
       const g = game(m);
       this.send(ws, {
-        t: 'table', id: this.ctx.id.toString(), name: m.name, format: m.format ?? 'booster', you: seat, seats: m.seats, timer: m.timer,
+        t: 'table', id: this.ctx.id.toString(), name: m.name, format: m.format ?? 'booster', cube: cubeOf(m.cube), you: seat, seats: m.seats, timer: m.timer,
         joined: g ? g.seats.map((x) => x.name) : m.joined, online, view,
         winston: m.winston ? winstonView(m.winston, seat) : null,
         deadline: m.timer && view?.since != null ? view.since + m.timer * 1000 : null,
@@ -261,7 +266,7 @@ export class DraftRoom extends DurableObject<Env> {
   private entry(): DraftLobbyEntry {
     const m = this.meta!, g = game(m);
     return {
-      id: this.ctx.id.toString(), name: m.name, created: m.created, seats: m.seats, timer: m.timer,
+      id: this.ctx.id.toString(), name: m.name, created: m.created, seats: m.seats, timer: m.timer, cube: cubeOf(m.cube),
       ...(m.format === 'winston' ? { format: m.format, poolSize: m.poolSize } : {}),
       humans: (g ? g.seats.filter((x) => !x.bot).map((x) => x.name) : m.joined.filter((x): x is string => !!x)),
       status: g?.done ? 'done' : g ? 'drafting' : 'open',

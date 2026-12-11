@@ -1,4 +1,4 @@
-/* Draft tables, saved decks and the deck builder (vintage cube). Same Red Book look as the lobby:
+/* Draft tables, saved decks and the deck builder. Same Red Book look as the lobby:
    parchment pages for lists, green felt for cards on a table. */
 
 .site-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; font: 400 17px var(--display); margin: 0 0 8px; }
@@ -26,7 +26,7 @@ body:has(.site-page) { background: linear-gradient(#24492f, #1b3623) fixed; }
 .site-page h3 { font: 400 19px var(--display); margin: 14px 0 6px; }
 .panel { margin-top: 22px; }
 .panel h2 { border-bottom: 1px solid var(--rule); padding-bottom: 6px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1.4fr auto auto auto; gap: 10px; align-items: end; }
+.form-grid { display: grid; grid-template-columns: 1fr 1.2fr auto auto auto auto; gap: 10px; align-items: end; }
 .form-grid label { display: grid; gap: 4px; font: 600 12px var(--label); color: var(--ink-soft); }
 .form-grid label { min-width: 0; }
 .form-grid input, .form-grid select { height: 34px; width: 100%; min-width: 0; }
@@ -59,6 +59,11 @@ button.chip.on { background: color-mix(in srgb, var(--gold) 30%, var(--page)); b
 .deck-row-acts { display: flex; gap: 6px; }
 .color-pips { display: inline-flex; gap: 2px; }
 @media (max-width: 640px) { .deck-row { grid-template-columns: auto minmax(0, 1fr); } .deck-row .color-pips, .deck-row-acts { grid-column: 2; } }
+
+/* Page links, the count centred */
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-top: 24px; }
+.pager > :first-child { justify-self: start; }
+.pager > :last-child { justify-self: end; }
 
 /* One deck */
 .deck-page-head { display: flex; align-items: center; justify-content: center; gap: 18px; }

@@ -47,7 +47,7 @@ The partial ones are Booster Tutor and The Mightstone and Weakstone (both accept
 ## Running it locally
 
 `npm run worker` (builds, then wrangler on port 8787) and `npm run dev` (vite, port 5173, proxies `/api`); open
-http://localhost:5173/play/. Local drafts, decks and games live in `.wrangler/state` (test data from play-testing
+http://localhost:5173/. Local drafts, decks and games live in `.wrangler/state` (test data from play-testing
 is in there: tables "Arrange test" and "Pile test"). In development any code edit reloads the page rather than
 hot-swapping modules (`main.tsx`, `vite:beforeUpdate`): re-running the card modules registers cards twice and can
 leave a second table on screen. If a draft page hangs on "Joining the table…", the vite websocket proxy is wedged:
@@ -111,8 +111,19 @@ face-down card, the lone-target auto pick, the quieter banners.
 `src/client/vintage.css`, on through `<html data-theme="vintage">` in `index.html`. Joe's decision: closely match the
 Hobbit design (parchment, type, red titles) without its storybook pictures, and add no decoration of our own (he turned
 down a version with a lotus crest, gems, a nav bar and a different font). The game table keeps its look, except that
-Time Walk and Black Lotus outlines replace the wizard and dragon. Planned next: an index landing page at the root, with
-Jack's current landing page behind a "Hobbit cube" link, and the Hobbit cube selectable on the draft page if available.
+Time Walk and Black Lotus outlines replace the wizard and dragon.
+
+## One site for both cubes (added 2026-12-11)
+
+Joe's decision: the tabs are shared, and the cube is a choice inside Draft, Build a deck and Card list. README § "Two
+cubes, one site" has the map. This replaces the earlier "vintage cube only" decision. Not yet: decks drafted here with
+the Hobbit cube are under Decks, not on Jack's page (its decks live in the Google Sheet), and the Hobbit list in the
+game is a snapshot that has to be refreshed by hand.
+
+Joe wants as little helper text as possible: no subheadings under page titles, no "click a card to..." lines. Show
+feedback instead of writing it (a wrong card dropped on the companion slot flashes it red). Long lists are paged through
+the hash (`#past=2`, `#decks=2`; `Pager` in `card-views.tsx`); the Decks page keeps a draft's decks on one page
+(`src/paginate.ts`).
 
 ## Next steps
 

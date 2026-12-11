@@ -6,7 +6,7 @@
 .format-card h2 { margin: 0; }
 .format-card p { margin: 0; flex: 1; text-align: left; }
 .format-card .button-link { align-self: flex-start; display: inline-block; font: 600 13px var(--label); letter-spacing: .03em; border-radius: 999px; padding: 5px 12px; background: var(--red); color: var(--page); }
-.sealed-form { grid-template-columns: 1fr 1.4fr auto auto; }
+.sealed-form { grid-template-columns: 1fr 1.4fr auto auto auto; }
 @media (max-width: 760px) { .sealed-form { grid-template-columns: 1fr 1fr; } }
 
 /* Header: the event's steps */

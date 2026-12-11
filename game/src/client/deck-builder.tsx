@@ -1,8 +1,9 @@
-// Build or edit a saved deck (vintage cube): pick cards from the sideboard (a draft pool) or from the
+// Build or edit a saved deck: pick cards from the sideboard (a draft pool) or from the
 // whole cube, add basic lands, and save. #build = a new deck, #build=<id> = edit that deck.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
-import { VINTAGE_KEYS } from '../cards/vintage';
+import { CUBES, cubeOf, type CubeId } from '../cubes';
+import { CubeSelect, useCubeChoice } from './cube-choice';
 import { importDeck } from '../deck-import';
 import { suggestDeck } from '../draft';
 import { getDef } from '../engine/registry';
@@ -21,10 +22,11 @@ import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layo
 import './site.css';
 
 type Source = 'side' | 'cube';
-interface Work { name: string; owner: string; main: string[]; side: string[]; companion: string | null; notes: string; /** The main deck arranged by hand (columns). */ layout?: string[][] | null }
+interface Work { cube: CubeId; name: string; owner: string; main: string[]; side: string[]; companion: string | null; notes: string; /** The main deck arranged by hand (columns). */ layout?: string[][] | null }
 
 const ME_KEY = 'hobbit-me';
-const DRAFT_KEY = 'vintage-build-unsaved';
+/** Each cube keeps its own unsaved new deck on this device, so switching cubes loses nothing. */
+const unsavedKey = (cube: CubeId) => `${cube}-build-unsaved`;
 const me = () => { try { return localStorage.getItem(ME_KEY) ?? ''; } catch { return ''; } };
 const BASIC_KEYS = Object.values(BASICS) as string[];
 
@@ -57,6 +59,7 @@ export function matches(k: string, f: Filter): boolean {
 }
 
 export function DeckBuilder({ id }: { id: string | null }) {
+  const [newCube, setNewCube] = useCubeChoice();
   const [work, setWork] = useState<Work | null>(null);
   const [saved, setSaved] = useState<SavedDeck | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -74,23 +77,23 @@ export function DeckBuilder({ id }: { id: string | null }) {
   useEffect(() => {
     setErr(null);
     if (!id) {
-      let w: Work = { name: '', owner: me(), main: [], side: [], companion: null, notes: '' };
-      try { const x = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null'); if (x && Array.isArray(x.main)) w = { ...w, ...x }; } catch { /* none */ }
+      let w: Work = { cube: newCube, name: '', owner: me(), main: [], side: [], companion: null, notes: '' };
+      try { const x = JSON.parse(localStorage.getItem(unsavedKey(newCube)) ?? 'null'); if (x && Array.isArray(x.main)) w = { ...w, ...x, cube: newCube }; } catch { /* none */ }
       setWork(w); setSaved(null); setDirty(false); setSource(w.side.length ? 'side' : 'cube');
       return;
     }
     getDeck(id).then((d) => {
       setSaved(d);
-      setWork({ name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion ?? null, notes: d.notes ?? '', layout: d.layout ?? null });
+      setWork({ cube: cubeOf(d.cube), name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion ?? null, notes: d.notes ?? '', layout: d.layout ?? null });
       setDirty(false);
       // A drafted deck builds from its draft pool only (main deck + sideboard), never the whole cube.
       setSource(d.side.length || d.source === 'draft' ? 'side' : 'cube');
     }).catch((e) => setErr((e as Error).message));
-  }, [id]);
+  }, [id, id ? null : newCube]);
 
   // A new deck is kept on this device until it's saved.
   useEffect(() => {
-    if (!id && work) try { localStorage.setItem(DRAFT_KEY, JSON.stringify(work)); } catch { /* private mode */ }
+    if (!id && work) try { localStorage.setItem(unsavedKey(work.cube), JSON.stringify(work)); } catch { /* private mode */ }
   }, [id, work]);
 
   // Leaving with unsaved changes asks first.
@@ -107,7 +110,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const poolKeys = useMemo(() => {
     if (!work) return [];
     // The companion sits in its own box (it's kept in the sideboard), so the pool leaves one copy of it out.
-    const keys = source === 'side' || saved?.source === 'draft' ? (work.companion ? removeOne(work.side, work.companion) : work.side) : VINTAGE_KEYS.filter((k) => !used.has(k));
+    const keys = source === 'side' || saved?.source === 'draft' ? (work.companion ? removeOne(work.side, work.companion) : work.side) : CUBES[work.cube].keys.filter((k) => !used.has(k));
     return keys.filter((k) => matches(k, filter));
   }, [work, source, filter, used, saved]);
 
@@ -144,10 +147,11 @@ export function DeckBuilder({ id }: { id: string | null }) {
     update((w) => ({ ...w, main: [], side: [...w.side, ...w.main.filter((k) => !isBasic(k))] }));
   };
   const doImport = () => {
-    const r = importDeck(importing ?? '', VINTAGE_KEYS);
-    const bad = [...r.main, ...r.side].filter((k) => !isBasic(k) && !VINTAGE_KEYS.includes(k));
+    const { keys, name } = CUBES[work.cube];
+    const r = importDeck(importing ?? '', keys);
+    const bad = [...r.main, ...r.side].filter((k) => !isBasic(k) && !keys.includes(k));
     if (r.unknown.length || bad.length) {
-      setErr(`Not found in the vintage cube: ${[...r.unknown.map((u) => u.name), ...bad.map((k) => getDef(k).name)].join(', ')}`);
+      setErr(`Not in the ${name}: ${[...r.unknown.map((u) => u.name), ...bad.map((k) => getDef(k).name)].join(', ')}`);
       return;
     }
     update((w) => ({ ...w, main: r.main, side: r.side.filter((k) => !isBasic(k)), companion: null }));
@@ -161,10 +165,10 @@ export function DeckBuilder({ id }: { id: string | null }) {
     if (!work.owner.trim()) { setErr('Say whose deck it is.'); return; }
     setBusy(true);
     try {
-      const d = await saveDeck({ name: work.name, owner: work.owner, main: work.main, side: work.side, companion: work.companion, notes: work.notes, layout: arranged.cols }, saved?.id);
+      const d = await saveDeck({ name: work.name, owner: work.owner, main: work.main, side: work.side, companion: work.companion, notes: work.notes, layout: arranged.cols, cube: work.cube }, saved?.id);
       setSaved(d); setDirty(false);
       try { localStorage.setItem(ME_KEY, work.owner.trim()); } catch { /* private */ }
-      if (!saved) { try { localStorage.removeItem(DRAFT_KEY); } catch { /* private */ } location.hash = `build=${d.id}`; }
+      if (!saved) { try { localStorage.removeItem(unsavedKey(work.cube)); } catch { /* private */ } location.hash = `build=${d.id}`; }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -178,6 +182,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
       <header class="builder-head">
         <SiteNav here="build" />
         <div class="builder-title">
+          {id ? <span class="muted">{CUBES[work.cube].name}</span> : <CubeSelect value={newCube} onChange={setNewCube} />}
           <input class="deck-name" type="text" maxLength={60} placeholder="Deck name" value={work.name} onInput={(e) => update((w) => ({ ...w, name: (e.target as HTMLInputElement).value }))} />
           <input class="deck-owner" type="text" maxLength={24} placeholder="Whose deck" value={work.owner} onInput={(e) => update((w) => ({ ...w, owner: (e.target as HTMLInputElement).value }))} />
           {fromDraft && saved?.draft && <span class="muted small">Drafted at {saved.draft.name}, {saved.draft.date}</span>}
@@ -193,7 +198,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
         <section class="builder-pool felt" data-drop-out>
           <div class="pool-bar">
             <div class="tabs">
-              <button class={source === 'side' ? 'on' : ''} onClick={() => setSource('side')}>{fromDraft ? 'Draft pool' : 'Sideboard'} ({work.side.length})</button>
+              <button class={source === 'side' ? 'on' : ''} title={fromDraft ? undefined : 'Shift-click a card here to remove it from the deck entirely'} onClick={() => setSource('side')}>{fromDraft ? 'Draft pool' : 'Sideboard'} ({work.side.length})</button>
               {!fromDraft && <button class={source === 'cube' ? 'on' : ''} onClick={() => setSource('cube')}>Whole cube</button>}
             </div>
             <input type="search" placeholder="Search name, type, text" value={filter.text} onInput={(e) => setFilter({ ...filter, text: (e.target as HTMLInputElement).value })} />
@@ -217,14 +222,9 @@ export function DeckBuilder({ id }: { id: string | null }) {
               <option value="color">by color</option><option value="mv">by mana value</option><option value="type">by type</option><option value="none">none</option>
             </select></label>
             <label class="small">Sort <select value={poolSort} onChange={(e) => setPoolSort((e.target as HTMLSelectElement).value as SortBy)}>
-              <option value="mv">mana value</option><option value="name">name</option><option value="rating">CubeCobra rating</option><option value="color">color</option>
+              <option value="mv">mana value</option><option value="name">name</option><option value="rating">rating</option><option value="color">color</option>
             </select></label>
           </div>
-          <p class="hint small">
-            {source === 'side' ? 'Click a card to put it in the main deck.' : 'Click a cube card to add it to the main deck.'}
-            {source === 'side' && work.side.length > 0 && !fromDraft && ' Shift-click removes it from the deck entirely.'}
-            {' '}{poolKeys.length} shown.
-          </p>
           {poolKeys.length === 0
             ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : fromDraft ? 'Every card you drafted is in the main deck. Click a main-deck card to move it here.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
             : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false} onCardDown={dragToCompanion}
@@ -242,7 +242,6 @@ export function DeckBuilder({ id }: { id: string | null }) {
               <option value="custom">as you arranged it</option><option value="mv">by mana value</option><option value="color">by color</option><option value="type">by type</option>
             </select></label>
           </div>
-          <p class="hint small">Click a card to move it to the sideboard.{deckGroup === 'custom' ? ' Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.' : ''}</p>
           <div class="picks-with-companion">
             {work.main.length === 0
               ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
@@ -291,7 +290,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
             </div>
             {importing !== null && (
               <div class="paste-box">
-                <textarea rows={8} spellcheck={false} placeholder={'1 Black Lotus\n1 Ancestral Recall\n…\n\nSideboard\n1 Mox Pearl'} value={importing} onInput={(e) => setImporting((e.target as HTMLTextAreaElement).value)} />
+                <textarea rows={8} spellcheck={false} placeholder={`1 ${getDef(CUBES[work.cube].keys[0]).name}\n1 ${getDef(CUBES[work.cube].keys[1]).name}\n…\n\nSideboard\n1 ${getDef(CUBES[work.cube].keys[2]).name}`} value={importing} onInput={(e) => setImporting((e.target as HTMLTextAreaElement).value)} />
                 <button class="tiny primary" disabled={!importing.trim()} onClick={doImport}>Replace deck with this list</button>
               </div>
             )}

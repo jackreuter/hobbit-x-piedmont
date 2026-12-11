@@ -1,8 +1,9 @@
-// Saved decks (vintage cube), one store for the whole site: a Durable Object named "main".
+// Saved decks and each cube's Best / Worst cards, one store for the whole site: a Durable Object named "main".
 // Friends trust each other, like the game lobby: anyone can add, edit or delete a deck.
 // Deleted decks go to a trash (kept 30 days), so a slip can be undone by hand.
 import { DurableObject } from 'cloudflare:workers';
 import '../src/cards';
+import { CUBES, isCubeId, type CubeTiers } from '../src/cubes';
 import { cleanDeck, type DeckSummary, type SavedDeck } from '../src/saved-decks';
 import type { Env } from './index';
 
@@ -70,6 +71,20 @@ export class DeckStore extends DurableObject<Env> {
         await this.ctx.storage.put(Object.fromEntries(decks.slice(i, i + 100).map((d) => [`deck:${d.id}`, d])));
       }
       return json({ ok: true });
+    }
+    if (url.pathname === '/tiers') {
+      // A cube page's Best / Worst cards: GET reads them, POST { id, tier: 'top' | 'bottom' | null } moves one card.
+      const cube = url.searchParams.get('cube');
+      if (!isCubeId(cube)) return json({ error: 'no such cube' }, 404);
+      const tiers = (await this.ctx.storage.get<CubeTiers>(`tiers:${cube}`)) ?? { top: [], bottom: [] };
+      if (req.method !== 'POST') return json(tiers);
+      const { id, tier } = ((await req.json().catch(() => null)) ?? {}) as { id?: unknown; tier?: unknown };
+      if (typeof id !== 'string' || !CUBES[cube].keys.includes(id)) return json({ error: `not a ${CUBES[cube].name} card` }, 400);
+      if (tier !== 'top' && tier !== 'bottom' && tier !== null) return json({ error: 'top, bottom or null' }, 400);
+      const next: CubeTiers = { top: tiers.top.filter((k) => k !== id), bottom: tiers.bottom.filter((k) => k !== id) };
+      if (tier) next[tier].push(id);
+      await this.ctx.storage.put(`tiers:${cube}`, next);
+      return json(next);
     }
     return json({ error: 'not found' }, 404);
   }

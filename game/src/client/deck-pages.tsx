@@ -1,15 +1,17 @@
 // Saved decks: #decks lists them (search, filters, grouped by draft); #deck=<id> shows one.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { eloOf } from '../draft';
 import { getDef } from '../engine/registry';
 import { isBasic } from '../preparation';
 import { deckText, type DeckSummary, type SavedDeck } from '../saved-decks';
 import type { Color } from '../engine/types';
 import {
-  CardColumns, CardImg, CardPreview, ColorPips, columnsOf, COLOR_NAME, COLORS, deckBreakdown, deckColors, ManaCurve, poolColors, SiteNav, Sym,
+  CardColumns, CardImg, CardPreview, ColorPips, columnsOf, COLOR_NAME, COLORS, deckBreakdown, deckColors, ManaCurve, Pager, poolColors, SiteNav, Sym,
   type GroupBy,
 } from './card-views';
-import { deleteDeck, getDeck, listDecks, restoreDeck, saveDeck } from './site-api';
+import { CUBE_IDS, CUBES, cubeOf } from '../cubes';
+import { deleteDeck, getDeck, listDecks, restoreDeck, saveDeck, setRecord } from './site-api';
+import { pageGroups } from '../paginate';
 import { arrange } from '../pile-layout';
 import './site.css';
 
@@ -27,15 +29,18 @@ const faceCards = (d: Pick<DeckSummary, 'main' | 'side'>, n = 4) =>
 /** "Play this deck": the lobby preselects it (main.tsx reads this key). */
 export function playDeck(id: string): void {
   try { localStorage.setItem('hobbit-deck', `saved:${id}`); } catch { /* private */ }
-  location.hash = '';
+  location.hash = 'play';
 }
 
-export function DecksPage() {
+const DECKS_PER_PAGE = 20;
+
+export function DecksPage({ page }: { page: number }) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [owner, setOwner] = useState('');
   const [source, setSource] = useState('');
+  const [cube, setCube] = useState('');
   const [colors, setColors] = useState<Color[]>([]);
   const [bots, setBots] = useState(false);
   const [groupDrafts, setGroupDrafts] = useState(true);
@@ -47,6 +52,7 @@ export function DecksPage() {
     if (d.bot && !bots) return false;
     if (owner && d.owner !== owner) return false;
     if (source && d.source !== source) return false;
+    if (cube && cubeOf(d.cube) !== cube) return false;
     const cs = colorsForDeck(d);
     if (colors.length && !colors.every((c) => cs.includes(c))) return false;
     if (q.trim()) {
@@ -55,31 +61,42 @@ export function DecksPage() {
       if (!d.name.toLowerCase().includes(s) && !d.owner.toLowerCase().includes(s) && !(d.draft?.name.toLowerCase().includes(s)) && !inCards) return false;
     }
     return true;
-  }), [decks, q, owner, source, colors, bots]);
+  }), [decks, q, owner, source, cube, colors, bots]);
 
   const groups = useMemo(() => {
-    if (!groupDrafts) return [{ key: 'all', title: '', decks: shown }];
-    const out: { key: string; title: string; decks: DeckSummary[] }[] = [];
+    if (!groupDrafts) return [{ key: 'all', title: '', items: shown }];
+    const out: { key: string; title: string; items: DeckSummary[] }[] = [];
     for (const d of shown) {
       const key = d.draft ? `draft:${d.draft.id}` : 'other';
       let g = out.find((x) => x.key === key);
-      if (!g) { g = { key, title: d.draft ? `${d.draft.name} · ${d.draft.date}` : 'Built and pasted decks', decks: [] }; out.push(g); }
-      g.decks.push(d);
+      if (!g) { g = { key, title: d.draft ? `${d.draft.name} · ${d.draft.date}` : 'Built and pasted decks', items: [] }; out.push(g); }
+      g.items.push(d);
     }
-    for (const g of out) if (g.key !== 'other') g.decks.sort((a, b) => (a.draft?.seat ?? 0) - (b.draft?.seat ?? 0));
+    for (const g of out) if (g.key !== 'other') g.items.sort((a, b) => (a.draft?.seat ?? 0) - (b.draft?.seat ?? 0));
     return out;
   }, [shown, groupDrafts]);
+  const pages = useMemo(() => pageGroups<DeckSummary, (typeof groups)[number]>(groups, DECKS_PER_PAGE), [groups]);
+  const at = Math.min(page, Math.max(1, pages.length));
+  // A changed filter starts again from the first page.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else if (page > 1) location.replace('#decks');
+  }, [q, owner, source, cube, colors, bots, groupDrafts]);
 
   return (
     <div class="site-page">
       <SiteNav here="decks" />
       <h1>Decks</h1>
-      <p class="muted">Every deck saved on the site: drafted here, built by hand or pasted in. {decks && `${decks.filter((d) => !d.bot).length} decks.`}</p>
       <div class="deck-filters">
         <input type="search" placeholder="Search decks, players or cards" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <select value={owner} onChange={(e) => setOwner((e.target as HTMLSelectElement).value)}>
           <option value="">Everyone</option>
           {owners.map((o) => <option key={o}>{o}</option>)}
+        </select>
+        <select value={cube} onChange={(e) => setCube((e.target as HTMLSelectElement).value)}>
+          <option value="">Either cube</option>
+          {CUBE_IDS.map((c) => <option key={c} value={c}>{CUBES[c].name}</option>)}
         </select>
         <select value={source} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
           <option value="">Drafted, built and pasted</option>
@@ -95,12 +112,13 @@ export function DecksPage() {
       {err && <p class="warn">{err}</p>}
       {!decks && !err && <p class="muted">Loading…</p>}
       {decks && shown.length === 0 && <p class="muted">No decks{decks.length ? ' match' : ' yet. Draft one, or build one'}.</p>}
-      {groups.map((g) => (
+      {pages[at - 1]?.map((g) => (
         <section key={g.key} class="deck-group">
           {g.title && <h2>{g.title}</h2>}
-          {g.decks.map((d) => <DeckRow key={d.id} d={d} />)}
+          {g.items.map((d) => <DeckRow key={d.id} d={d} />)}
         </section>
       ))}
+      <Pager hash="decks" page={at} pages={pages.length} />
     </div>
   );
 }
@@ -115,7 +133,7 @@ function DeckRow({ d }: { d: DeckSummary }) {
       <div class="deck-row-info">
         <a class="deck-row-name" href={`#deck=${d.id}`}>{d.name}</a>
         <span class="muted small">
-          {d.owner} · {SOURCE_LABEL[d.source]} · {d.main.length ? `${d.main.length} cards` : 'not built yet'}{d.side.length ? `, ${d.side.length} in sideboard` : ''}
+          {d.owner} · {CUBES[cubeOf(d.cube)].name} · {SOURCE_LABEL[d.source]} · {d.main.length ? `${d.main.length} cards` : 'not built yet'}{d.side.length ? `, ${d.side.length} in sideboard` : ''}
           {d.record && ` · ${d.record.w}–${d.record.l}`} · updated {when(d.updated)}
         </span>
       </div>
@@ -157,15 +175,12 @@ export function DeckPage({ id }: { id: string }) {
   }
 
   const b = deckBreakdown(d.main);
-  const record = async (w: number, l: number) => {
-    const next = await saveDeck({ name: d.name, owner: d.owner, main: d.main, side: d.side, companion: d.companion, notes: d.notes, record: { w: Math.max(0, w), l: Math.max(0, l) } }, d.id);
-    setD(next);
-  };
+  const record = async (w: number, l: number) => setD(await setRecord(d, w, l));
   const copy = async () => {
     try { await navigator.clipboard.writeText(deckText(d)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setErr('Copying needs clipboard permission.'); }
   };
   const duplicate = async () => {
-    const copyDeck = await saveDeck({ name: `${d.name} (copy)`, owner: d.owner, main: d.main, side: d.side, companion: d.companion, notes: d.notes });
+    const copyDeck = await saveDeck({ name: `${d.name} (copy)`, owner: d.owner, main: d.main, side: d.side, companion: d.companion, notes: d.notes, layout: d.layout, cube: cubeOf(d.cube) });
     location.hash = `build=${copyDeck.id}`;
   };
   const remove = async () => {
@@ -182,7 +197,7 @@ export function DeckPage({ id }: { id: string }) {
         <div>
           <h1>{d.name}</h1>
           <p class="muted">
-            {d.owner} · {SOURCE_LABEL[d.source]}{d.draft && <> at <a href={`#decks`}>{d.draft.name}</a> ({d.draft.date}, seat {d.draft.seat + 1})</>} · updated {when(d.updated)}
+            {d.owner} · {CUBES[cubeOf(d.cube)].name} · {SOURCE_LABEL[d.source]}{d.draft && <> at <a href={`#decks`}>{d.draft.name}</a> ({d.draft.date}, seat {d.draft.seat + 1})</>} · updated {when(d.updated)}
           </p>
         </div>
         <ColorPips colors={colorsForDeck(d)} />

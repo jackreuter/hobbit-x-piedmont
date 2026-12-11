@@ -108,9 +108,22 @@ Drafting happens on CubeCobra; players paste the exported deck into the lobby.
 - Not yet: conspiracies are manual (Advantageous Proclamation), and so is Painter's Servant.
 - Status, conventions and next steps for this work: [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
 
-### Drafts, saved decks and the deck builder (vintage cube)
+### Two cubes, one site
 
-The game client has pages beside the lobby (links at the top of each): **Draft** (`#drafts`), **Decks**
+`src/cubes/index.ts` lists the cubes (`vintage`, `hobbit`). Draft tables, sealed events and saved decks each record
+theirs; ones from before the choice have none and are vintage (`cubeOf`). Draft and Build a deck ask which cube
+(`src/client/cube-choice.tsx`).
+
+- **Landing page and card lists** (`src/client/cube-pages.tsx`): no hash = the landing page, `#play` = the lobby, `#past` = every past game,
+  `#cards` = choose a cube, `#cards=vintage` = its page (decks, best and worst cards, every card). Best and worst are
+  kept in the `DeckStore` (`GET/POST /api/tiers/<cube>`). The Hobbit cube's page is still the static `hobbit.html`
+  with its data in the Google Sheet; its tabs are a copy of `SiteNav`.
+- **Hobbit list**: `python3 scripts/hobbit_cube.py` snapshots the sheet's newest cube version into
+  `src/cubes/hobbit.json`, with estimated ratings for the bots (`hobbit-ratings.json`). Rerun it when the cube changes.
+
+### Drafts, saved decks and the deck builder
+
+The game client has pages beside the lobby (links at the top of each): **Draft** (`#draft`), **Decks**
 (`#decks`) and **Build a deck** (`#build`).
 
 - **Draft tables** (`worker/draft-room.ts`, one `DraftRoom` Durable Object each; logic in `src/draft.ts`).
@@ -128,10 +141,10 @@ The game client has pages beside the lobby (links at the top of each): **Draft**
   a list), sharing `card-views.tsx`, `site-api.ts` and `site.css`.
 - In the game lobby, saved decks appear in the deck pickers (`saved:<id>`), for you and for the computer.
 
-### Four Deck Sealed (vintage cube)
+### Four Deck Sealed
 
-Draft (`#drafts`) asks for a format: **Booster draft** (`#booster`, the tables above) or **Four Deck Sealed**
-(`#sealed`). FDS is two players (a friend, or a bot): the cube is split into two piles of 270; each player builds
+Draft (`#draft`) asks for a format: **Booster draft** (`#booster`, the tables above) or **Four Deck Sealed**
+(`#sealed`). FDS is two players (a friend, or a bot): the cube is split into two halves; each player builds
 four decks (basics free; under 40 is allowed with a warning, down to 30, the game's minimum) and locks in. A die
 is rolled; each player takes that many of the other's unused cards (both choose at once), everyone reworks and
 locks in again (in rework only the cards in your locked decks and the ones you stole can be used: the
@@ -150,10 +163,10 @@ order, with no sideboarding at all. 2–2 → each secretly picks a deck for a o
   “Back to lobby” in a match game returns to its event (`setGameReturn`/`gameReturn` in `site-api.ts`).
 - Two-client check: start a local worker, then `npx tsx scripts/test-sealed.mts <port>`.
 
-### Winston drafts (vintage cube)
+### Winston drafts
 
 Draft → **Winston** (`#winston`): 2–4 players (default 2; bots fill open seats) share a pool (default 100
-cards, 30–540, set by the host). Three face-down piles of one card; on your turn you turn over pile 1: take it
+cards, from 30 up to the whole cube, set by the host). Three face-down piles of one card; on your turn you turn over pile 1: take it
 (a new card from the deck replaces it) or pass (it grows by one card from the deck) and look at the next. Passing
 pile 3 draws the top card of the deck blind (it shows face up on the deck for a moment, then joins your picks). Empty piles are skipped once the deck runs out; with the deck empty
 you must take the last pile you have left. Picks are arranged like a booster draft's and saved as decks to build

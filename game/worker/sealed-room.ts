@@ -10,6 +10,7 @@ import {
   nextGameFirst,
 } from '../src/fds';
 import { newDeckId, type SavedDeck } from '../src/saved-decks';
+import { CUBES, cubeOf, isCubeId, type CubeId } from '../src/cubes';
 import { isBasic } from '../src/preparation';
 import { getPolicy } from '../src/bot';
 import type { Env } from './index';
@@ -21,6 +22,8 @@ const cleanName = (x: unknown, max = 24) => (typeof x === 'string' ? x.trim().sl
 
 interface Meta {
   name: string;
+  /** Missing on events made before there was a choice: vintage. */
+  cube?: CubeId;
   created: string;
   tokens: [string, string];
   joined: [string, string | null];
@@ -45,12 +48,13 @@ export class SealedRoom extends DurableObject<Env> {
     const url = new URL(req.url);
     if (url.pathname === '/init' && req.method === 'POST') {
       if (await this.ctx.storage.get('meta')) return json({ error: 'event already exists' }, 409);
-      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; bot?: unknown };
+      const b = (await req.json().catch(() => ({}))) as { name?: unknown; host?: unknown; bot?: unknown; cube?: unknown };
       const host = cleanName(b.host);
       if (!host) return json({ error: 'enter your name' }, 400);
+      if (b.cube !== undefined && !isCubeId(b.cube)) return json({ error: 'no such cube' }, 400);
       const created = new Date().toISOString();
       this.meta = {
-        name: cleanName(b.name, 60) || `Four Deck Sealed ${created.slice(0, 10)}`, created,
+        name: cleanName(b.name, 60) || `Four Deck Sealed ${created.slice(0, 10)}`, created, cube: cubeOf(b.cube),
         tokens: [token(), token()], joined: [host, b.bot ? 'Bot' : null], bot: !!b.bot, games: {},
       };
       if (this.meta.bot) this.begin();
@@ -104,7 +108,7 @@ export class SealedRoom extends DurableObject<Env> {
   private begin(): void {
     const m = this.meta!;
     if (m.state || !m.joined[1]) return;
-    m.state = createFds([{ name: m.joined[0], bot: false }, { name: m.joined[1], bot: m.bot }], crypto.getRandomValues(new Uint32Array(1))[0]);
+    m.state = createFds([{ name: m.joined[0], bot: false }, { name: m.joined[1], bot: m.bot }], crypto.getRandomValues(new Uint32Array(1))[0], CUBES[cubeOf(m.cube)].keys);
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -189,7 +193,7 @@ export class SealedRoom extends DurableObject<Env> {
         const record = { w: 0, l: 0 };
         for (const x of st.matches) if (x.decks[p] === i && x.winner !== null) record[x.winner === p ? 'w' : 'l']++;
         decks.push({
-          id: newDeckId() + p + i, name: `${d.name}`, owner: m.bot && p === 1 ? 'Bot' : st.players[p].name, source: 'draft',
+          id: newDeckId() + p + i, name: `${d.name}`, owner: m.bot && p === 1 ? 'Bot' : st.players[p].name, source: 'draft', cube: cubeOf(m.cube),
           draft: { id: this.ctx.id.toString(), name: `${m.name} (Four Deck Sealed)`, seat: p, date: m.created.slice(0, 10) },
           main: d.main, side: [...(d.companion ? [d.companion] : []), ...unused.filter((k) => !isBasic(k))], ...(d.layout ? { layout: d.layout } : {}), companion: d.companion ?? null, notes: '', record,
           ...(m.bot && p === 1 ? { bot: true } : {}), created: now, updated: now,
@@ -225,7 +229,7 @@ export class SealedRoom extends DurableObject<Env> {
       if (seat === null) continue;
       const tok = live ? m.games[live.id]?.[seat] : null;
       this.send(ws, {
-        t: 'table', id: this.ctx.id.toString(), name: m.name, you: seat, joined: [...m.joined], bot: m.bot, online,
+        t: 'table', id: this.ctx.id.toString(), name: m.name, cube: cubeOf(m.cube), you: seat, joined: [...m.joined], bot: m.bot, online,
         view: m.state ? fdsView(m.state, seat) : null,
         game: live && tok ? { id: live.id, token: tok } : null,
       });
@@ -235,7 +239,7 @@ export class SealedRoom extends DurableObject<Env> {
   private entry(): SealedLobbyEntry {
     const m = this.meta!;
     return {
-      id: this.ctx.id.toString(), name: m.name, created: m.created,
+      id: this.ctx.id.toString(), name: m.name, created: m.created, cube: cubeOf(m.cube),
       humans: m.joined.filter((x, i): x is string => !!x && !(i === 1 && m.bot)), bot: m.bot,
       status: m.state ? m.state.phase : 'open',
       ...(m.state && m.state.matches.length ? { score: fdsView(m.state, 0).score } : {}),

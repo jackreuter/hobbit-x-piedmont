@@ -1,6 +1,6 @@
-// Decks saved on the site (vintage cube): drafted at a draft table, built by hand, or pasted in.
+// Decks saved on the site: drafted at a draft table, built by hand, or pasted in.
 // The Worker's DeckStore keeps them; anyone in the group can browse, edit and play them.
-import { VINTAGE_KEYS } from './cards/vintage';
+import { CUBE_IDS, CUBES, cubeOf, type CubeId } from './cubes';
 import { withBasics } from './decks';
 import { hasDef, getDef } from './engine/registry';
 import { arrange } from './pile-layout';
@@ -15,6 +15,8 @@ export interface SavedDeck {
   /** Who made or drafted it. */
   owner: string;
   source: DeckSource;
+  /** The cube it's built from. Missing: vintage. Fixed once saved. */
+  cube?: CubeId;
   /** For a drafted deck: the draft it came from and the seat it had. */
   draft?: { id: string; name: string; seat: number; date: string };
   /** Main deck, basics included (card keys; repeats allowed for basics). */
@@ -37,11 +39,11 @@ export interface SavedDeck {
 /** A deck as the list endpoint returns it: everything but notes. */
 export type DeckSummary = Omit<SavedDeck, 'notes'>;
 
-const VINTAGE = new Set(VINTAGE_KEYS);
+const IN_CUBE = Object.fromEntries(CUBE_IDS.map((c) => [c, new Set(CUBES[c].keys)])) as Record<CubeId, Set<string>>;
 export const MAX_SIDE = 600;
 
-/** Can this card go in a saved deck? (Vintage cube cards and basic lands.) */
-export const deckCardOk = (k: unknown): k is string => typeof k === 'string' && (VINTAGE.has(k) || isBasic(k)) && hasDef(k) && !getDef(k).token;
+/** Can this card go in a saved deck of this cube? (The cube's cards and basic lands.) */
+export const deckCardOk = (k: unknown, cube: CubeId): k is string => typeof k === 'string' && (IN_CUBE[cube].has(k) || isBasic(k)) && hasDef(k) && !getDef(k).token;
 
 export const newDeckId = () => `v${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, '0')}`;
 
@@ -54,7 +56,10 @@ export function cleanDeck(body: unknown, prev?: SavedDeck): SavedDeck | { error:
   if (!owner) return { error: 'say whose deck it is' };
   if (!Array.isArray(b.main) || b.main.length > MAX_DECK_SIZE) return { error: `a deck has at most ${MAX_DECK_SIZE} cards` };
   if (!Array.isArray(b.side) || b.side.length > MAX_SIDE) return { error: `a sideboard has at most ${MAX_SIDE} cards` };
-  for (const k of [...b.main, ...b.side]) if (!deckCardOk(k)) return { error: `not a vintage cube card: ${String(k).slice(0, 40)}` };
+  const cube = cubeOf(prev ? prev.cube : b.cube);
+  // A card that has left the cube since stays in the decks that have it.
+  const had = new Set(prev ? [...prev.main, ...prev.side] : []);
+  for (const k of [...b.main, ...b.side]) if (!deckCardOk(k, cube) && !had.has(k)) return { error: `not a ${CUBES[cube].name} card: ${String(k).slice(0, 40)}` };
   const companion = typeof b.companion === 'string' && b.side.includes(b.companion) && getDef(b.companion).companion ? b.companion : null;
   const source: DeckSource = prev?.source ?? (b.source === 'import' ? 'import' : 'built');
   const rec = b.record && Number.isInteger(b.record.w) && Number.isInteger(b.record.l) && b.record.w >= 0 && b.record.l >= 0 && b.record.w < 1000 && b.record.l < 1000
@@ -62,7 +67,7 @@ export function cleanDeck(body: unknown, prev?: SavedDeck): SavedDeck | { error:
   const now = new Date().toISOString();
   return {
     id: prev?.id ?? newDeckId(),
-    name, owner, source,
+    name, owner, source, cube,
     ...(prev?.draft ? { draft: prev.draft } : {}),
     ...(prev?.bot ? { bot: true } : {}),
     main: b.main as string[], side: b.side as string[], companion,

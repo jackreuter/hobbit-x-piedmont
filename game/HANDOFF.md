@@ -10,7 +10,7 @@ about where things stand, how the owner likes to work, and the traps.
 - A deterministic Magic rules engine for the cards in the Hobbit Cube, plus a Preact client and a Cloudflare
   Worker for two-player online games.
 - Lives in `game/` on the local branch **`rules-engine`** (never pushed to GitHub; ~160 commits).
-- The rest of the repo is the cube site (`src/page.html` → `index.html` via `build.py`, `cube.html`,
+- The rest of the repo is the cube site (`src/page.html` → `hobbit.html` via `build.py`, `cube.html`,
   `draft.html`), served by GitHub Pages from `main`.
 - Live site + game: https://hobbit.reuter.casa (also https://hobbit-cube-game.jack-collins-reuter.workers.dev; Worker `hobbit-cube-game` on the
   owner's personal Cloudflare account; wrangler is logged in on this Mac).
@@ -28,9 +28,9 @@ about where things stand, how the owner likes to work, and the traps.
 
 ## Site layout and deploys
 
-- One Worker serves everything: the cube site at `/` (repo-root `index.html`, `cube.html`, `draft.html`,
-  `cards.json`, `art/`, `data/`, copied in by `scripts/site.mjs`), the game at `/play/` (Vite `base`), and
-  the API at `/api/*`. GitHub Pages is no longer the host.
+- One Worker serves everything: the app (landing page, lobby, drafts, decks, card lists) at `/`, with its files under
+  `/play/` (Vite `base`; old `/play/` links still work), the Hobbit cube's pages beside it (repo-root `hobbit.html`,
+  `cube.html`, `draft.html`, `cards.json`, `art/`, `data/`, copied in by `scripts/site.mjs`), and the API at `/api/*`. GitHub Pages is no longer the host.
 - Cloudflare Workers Builds is connected to the GitHub repo: **every push to `main` deploys** (root
   directory `game`, build `npm run build`, deploy `npx wrangler deploy`). So a push to `main` is a release:
   ask before pushing.

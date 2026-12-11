@@ -86,10 +86,11 @@ const BASIC_NAMES: Record<string, string> = {
   snowcoveredplains: BASICS.W, snowcoveredisland: BASICS.U, snowcoveredswamp: BASICS.B, snowcoveredmountain: BASICS.R, snowcoveredforest: BASICS.G,
 };
 
-let index: Map<string, string> | null = null;
-/** Name -> engine key, built once. `prefer` keys win when two cards share a name (e.g. the cube's printing). */
+const indexes = new WeakMap<readonly string[], Map<string, string>>();
+/** Name -> engine key, built once per `prefer` list. `prefer` keys win when two cards share a name (e.g. the cube's printing). */
 function nameIndex(prefer: readonly string[]): Map<string, string> {
-  if (index) return index;
+  const done = indexes.get(prefer);
+  if (done) return done;
   const m = new Map<string, string>(Object.entries(BASIC_NAMES));
   const add = (name: string, key: string) => { const k = normName(name); if (!m.has(k)) m.set(k, key); };
   const preferred = new Set(prefer);
@@ -98,12 +99,13 @@ function nameIndex(prefer: readonly string[]): Map<string, string> {
     add(d.name, d.key);
     if (d.name.includes(' // ')) add(d.name.split(' // ')[0], d.key);
   }
-  index = m;
+  indexes.set(prefer, m);
   return m;
 }
 
 /** Match a parsed list to engine cards. `prefer`: keys to choose first when a name is ambiguous. */
-export function resolveDeck(parsed: ParsedDeck, prefer: readonly string[] = []): ImportedDeck {
+const NO_KEYS: readonly string[] = [];
+export function resolveDeck(parsed: ParsedDeck, prefer: readonly string[] = NO_KEYS): ImportedDeck {
   const idx = nameIndex(prefer);
   const out: ImportedDeck = { main: [], side: [], unknown: [] };
   const take = (lines: DeckLine[], into: string[]) => {
@@ -118,4 +120,4 @@ export function resolveDeck(parsed: ParsedDeck, prefer: readonly string[] = []):
   return out;
 }
 
-export const importDeck = (text: string, prefer: readonly string[] = []) => resolveDeck(parseDeckList(text), prefer);
+export const importDeck = (text: string, prefer: readonly string[] = NO_KEYS) => resolveDeck(parseDeckList(text), prefer);

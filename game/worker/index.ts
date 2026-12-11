@@ -774,6 +774,10 @@ async function r2Allowed(env: Env): Promise<boolean> {
   } catch { return false; }
 }
 
+/** Finished games: how many the lobby shows, and how many a page of the full list has. */
+const PAST_IN_LOBBY = 5;
+const PAST_PER_PAGE = 20;
+
 /** The list of games people can see and join (one instance, named "main"). */
 export class Lobby extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
@@ -855,8 +859,14 @@ export class Lobby extends DurableObject<Env> {
     if (stale.length) await this.ctx.storage.delete(stale.map((e) => `g:${e.id}`).slice(0, 128));
     const keep = all.filter((e) => !stale.includes(e));
     const live = keep.filter((e) => e.status !== 'over').sort((a, b) => b.created.localeCompare(a.created));
-    const past = keep.filter((e) => e.status === 'over').sort((a, b) => (b.result?.ended ?? b.created).localeCompare(a.result?.ended ?? a.created)).slice(0, 25);
-    return json({ games: live, past });
+    const past = keep.filter((e) => e.status === 'over').sort((a, b) => (b.result?.ended ?? b.created).localeCompare(a.result?.ended ?? a.created));
+    // The lobby shows the last few; /past has them all, a page at a time.
+    if (url.pathname === '/past') {
+      const pages = Math.max(1, Math.ceil(past.length / PAST_PER_PAGE));
+      const page = Math.min(pages, Math.max(1, Math.floor(Number(url.searchParams.get('page'))) || 1));
+      return json({ games: past.slice((page - 1) * PAST_PER_PAGE, page * PAST_PER_PAGE), page, pages });
+    }
+    return json({ games: live, past: past.slice(0, PAST_IN_LOBBY), morePast: past.length > PAST_IN_LOBBY });
   }
 }
 
@@ -909,6 +919,13 @@ async function decksApi(req: Request, env: Env, url: URL): Promise<Response> {
     return store.fetch(`https://decks/${parts[1]}`, { method: 'POST', body: JSON.stringify({ id }) });
   }
   return json({ error: 'not found' }, 404);
+}
+
+/** A cube page's Best / Worst cards: GET or POST /api/tiers/<cube>. */
+async function tiersApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const cube = url.pathname.slice('/api/tiers/'.length);
+  const to = `https://decks/tiers?cube=${encodeURIComponent(cube)}`;
+  return env.DECKS.get(env.DECKS.idFromName('main')).fetch(to, req.method === 'POST' ? { method: 'POST', body: await req.text() } : undefined);
 }
 
 /** Draft tables: POST /api/drafts (new), GET /api/drafts (list), POST /api/drafts/<id>/(join|seat|cancel), /ws. */
@@ -969,10 +986,14 @@ export default {
     }
     if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
     if (url.pathname.startsWith('/api/decks')) return decksApi(req, env, url);
+    if (url.pathname.startsWith('/api/tiers/')) return tiersApi(req, env, url);
     if (url.pathname.startsWith('/api/drafts')) return draftsApi(req, env, url);
     if (url.pathname.startsWith('/api/sealed')) return sealedApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
+    }
+    if (url.pathname === '/api/past' && req.method === 'GET') {
+      return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/past${url.search}`);
     }
     const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/(join|seat|cancel)$/);
     if (j && req.method === 'POST') {

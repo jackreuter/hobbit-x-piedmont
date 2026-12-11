@@ -1,0 +1,1958 @@
+{
+ "name": "Hobbit Cube",
+ "version": "2026-11-01",
+ "cards": [
+  {
+   "name": "An Unexpected Party",
+   "key": "hob-29"
+  },
+  {
+   "name": "Ancestral Blade",
+   "key": "cmm-12"
+  },
+  {
+   "name": "Bagel and Schmear",
+   "key": "spm-161"
+  },
+  {
+   "name": "Belladonna Took",
+   "key": "hob-4"
+  },
+  {
+   "name": "Bofur, Reliable Guardian",
+   "key": "hob-6"
+  },
+  {
+   "name": "Celebrate the Mountain-king",
+   "key": "hob-7"
+  },
+  {
+   "name": "Dawnstrike Vanguard",
+   "key": "eoe-10"
+  },
+  {
+   "name": "Daysquad Marshal",
+   "key": "iko-8"
+  },
+  {
+   "name": "Divine Arrow",
+   "key": "jmp-100"
+  },
+  {
+   "name": "Dragonback Lancer",
+   "key": "tdm-9"
+  },
+  {
+   "name": "Dwarven Provisioner",
+   "key": "hob-9"
+  },
+  {
+   "name": "Dwarven Shortsword",
+   "key": "hob-10"
+  },
+  {
+   "name": "Dáin, Lord of the Iron Hills",
+   "key": "hob-8"
+  },
+  {
+   "name": "Eagle of the Great Shelf",
+   "key": "hob-11"
+  },
+  {
+   "name": "Esgaroth Garrison",
+   "key": "hob-13"
+  },
+  {
+   "name": "Flicker of Fate",
+   "key": "thb-16"
+  },
+  {
+   "name": "Fíli the Pathfinder",
+   "key": "hob-14"
+  },
+  {
+   "name": "Garrison Cat",
+   "key": "iko-14"
+  },
+  {
+   "name": "Gleaming Splendor",
+   "key": "hob-15"
+  },
+  {
+   "name": "Iron Hills Blacksmith",
+   "key": "hob-16"
+  },
+  {
+   "name": "Kíli the Resourceful",
+   "key": "hob-17"
+  },
+  {
+   "name": "Lake-town Lookout",
+   "key": "hob-18"
+  },
+  {
+   "name": "Lake-town Toymaker",
+   "key": "hob-19"
+  },
+  {
+   "name": "Magnificent End",
+   "key": "hob-20"
+  },
+  {
+   "name": "Moment of Glory",
+   "key": "hob-21"
+  },
+  {
+   "name": "Omen of the Sun",
+   "key": "cmm-831"
+  },
+  {
+   "name": "Ori, Keeper of Songs",
+   "key": "hob-23"
+  },
+  {
+   "name": "Pacifism",
+   "key": "msc-575"
+  },
+  {
+   "name": "Phantom General",
+   "key": "ddk-14"
+  },
+  {
+   "name": "Settle the Wreckage",
+   "key": "hob-26"
+  },
+  {
+   "name": "Silver Sable, Mercenary Leader",
+   "key": "spm-13"
+  },
+  {
+   "name": "Skywhaler's Shot",
+   "key": "cmr-46"
+  },
+  {
+   "name": "Spider-Man, Web-Slinger",
+   "key": "msc-776"
+  },
+  {
+   "name": "Spider-UK",
+   "key": "msc-777"
+  },
+  {
+   "name": "Squire's Lightblade",
+   "key": "eoe-36"
+  },
+  {
+   "name": "Starry-Eyed Skyrider",
+   "key": "tdm-25"
+  },
+  {
+   "name": "Stone by Sunlight",
+   "key": "hob-27"
+  },
+  {
+   "name": "Strength of Arms",
+   "key": "inr-42"
+  },
+  {
+   "name": "The Eagles Are Coming!",
+   "key": "hob-12"
+  },
+  {
+   "name": "The Mountain-king's Return",
+   "key": "hob-22"
+  },
+  {
+   "name": "Thorin's Last Stand",
+   "key": "hob-28"
+  },
+  {
+   "name": "Thraben Inspector",
+   "key": "inr-45"
+  },
+  {
+   "name": "Unruly Mob",
+   "key": "mid-40"
+  },
+  {
+   "name": "Velvetwing Butterflies",
+   "key": "hob-30"
+  },
+  {
+   "name": "Vow to Erebor",
+   "key": "hob-31"
+  },
+  {
+   "name": "Web Up",
+   "key": "msh-41"
+  },
+  {
+   "name": "Aetherize",
+   "key": "fdn-151"
+  },
+  {
+   "name": "Assassin Gauntlet",
+   "key": "acr-12"
+  },
+  {
+   "name": "Ballad of the Black Flag",
+   "key": "acr-13"
+  },
+  {
+   "name": "Bilbo Baggins, Burglar",
+   "key": "hob-34"
+  },
+  {
+   "name": "Bilbo, Luckwearer",
+   "key": "hob-32"
+  },
+  {
+   "name": "Bilbo, Thief in the Night",
+   "key": "hob-33"
+  },
+  {
+   "name": "Capture Sphere",
+   "key": "2x2-42"
+  },
+  {
+   "name": "Confusticate and Bebother",
+   "key": "hob-35"
+  },
+  {
+   "name": "Convolute",
+   "key": "iko-45"
+  },
+  {
+   "name": "Doc Ock, Sinister Scientist",
+   "key": "msc-783"
+  },
+  {
+   "name": "Dream Fracture",
+   "key": "clb-66"
+  },
+  {
+   "name": "Elrond, Moon-Reader",
+   "key": "hob-36"
+  },
+  {
+   "name": "Elven Raft-Steerer",
+   "key": "hob-37"
+  },
+  {
+   "name": "Elvenking's Harper",
+   "key": "hob-38"
+  },
+  {
+   "name": "Enchanted River's Grasp",
+   "key": "hob-39"
+  },
+  {
+   "name": "Essence Scatter",
+   "key": "sos-47"
+  },
+  {
+   "name": "Facet Reader",
+   "key": "iko-50"
+  },
+  {
+   "name": "Fateful Discovery",
+   "key": "hob-40"
+  },
+  {
+   "name": "Fresh Start",
+   "key": "tdm-46"
+  },
+  {
+   "name": "Frogify",
+   "key": "2xm-52"
+  },
+  {
+   "name": "Gandalf, Wandering Wizard",
+   "key": "hob-41"
+  },
+  {
+   "name": "Great Gilded Boat",
+   "key": "hob-42"
+  },
+  {
+   "name": "Highspire Bell-Ringer",
+   "key": "tdm-47"
+  },
+  {
+   "name": "Inaction Injunction",
+   "key": "rtr-41"
+  },
+  {
+   "name": "Inspiration",
+   "key": "w17-10"
+  },
+  {
+   "name": "Jhessian Thief",
+   "key": "ima-61"
+  },
+  {
+   "name": "Keep Safe",
+   "key": "iko-56"
+  },
+  {
+   "name": "Lake-town Mariners",
+   "key": "hob-44"
+  },
+  {
+   "name": "Lakeshore Apothecary",
+   "key": "hob-43"
+  },
+  {
+   "name": "Long Lake Nuisance",
+   "key": "hob-45"
+  },
+  {
+   "name": "Master's Councillors",
+   "key": "hob-47"
+  },
+  {
+   "name": "Mirkwood Meditator",
+   "key": "hob-48"
+  },
+  {
+   "name": "Most Decrepit Old Bird",
+   "key": "hob-49"
+  },
+  {
+   "name": "Old Fat Spider Can't See Me",
+   "key": "hob-50"
+  },
+  {
+   "name": "Plunder the Trollshaws",
+   "key": "hob-51"
+  },
+  {
+   "name": "Ravenhill Flock",
+   "key": "hob-52"
+  },
+  {
+   "name": "Riddles in the Dark",
+   "key": "hob-53"
+  },
+  {
+   "name": "Roll-Roll-Roll-Roll",
+   "key": "hob-54"
+  },
+  {
+   "name": "Runewing",
+   "key": "rtr-48"
+  },
+  {
+   "name": "Seeker of Insight",
+   "key": "akh-69"
+  },
+  {
+   "name": "Serpentine Curve",
+   "key": "stx-52"
+  },
+  {
+   "name": "Sound the Trumpets",
+   "key": "hob-55"
+  },
+  {
+   "name": "Spider-Byte, Web Warden",
+   "key": "spm-44"
+  },
+  {
+   "name": "The Lord of the Eagles",
+   "key": "hob-46"
+  },
+  {
+   "name": "Thieving Otter",
+   "key": "blb-390"
+  },
+  {
+   "name": "Thranduil's Decree",
+   "key": "hob-56"
+  },
+  {
+   "name": "Twist Reality",
+   "key": "dsk-77"
+  },
+  {
+   "name": "Uncover the Moon-Letters",
+   "key": "hob-57"
+  },
+  {
+   "name": "Uneasy Partings",
+   "key": "hob-58"
+  },
+  {
+   "name": "Vizier of Tumbling Sands",
+   "key": "cmm-131"
+  },
+  {
+   "name": "Along the Crooked Way",
+   "key": "hob-60"
+  },
+  {
+   "name": "Azog, Moria's Ruin",
+   "key": "hob-61"
+  },
+  {
+   "name": "Bilbo's Deadly Slice",
+   "key": "hob-62"
+  },
+  {
+   "name": "Bone Picker",
+   "key": "2xm-78"
+  },
+  {
+   "name": "Bushmeat Poacher",
+   "key": "iko-77"
+  },
+  {
+   "name": "Cast Down",
+   "key": "clb-119"
+  },
+  {
+   "name": "Common Crook",
+   "key": "msc-792"
+  },
+  {
+   "name": "Crude Bent Blade",
+   "key": "hob-63"
+  },
+  {
+   "name": "Dark Bargain",
+   "key": "iko-82"
+  },
+  {
+   "name": "Desolation Prowler",
+   "key": "hob-64"
+  },
+  {
+   "name": "Doomed Dissenter",
+   "key": "vow-106"
+  },
+  {
+   "name": "Down, Down to Goblin-town",
+   "key": "hob-65"
+  },
+  {
+   "name": "Dreaded Bat-Cloud",
+   "key": "hob-66"
+  },
+  {
+   "name": "Duskfang Mentor",
+   "key": "iko-86"
+  },
+  {
+   "name": "Eternal Thirst",
+   "key": "jmp-229"
+  },
+  {
+   "name": "Final Vengeance",
+   "key": "dsk-99"
+  },
+  {
+   "name": "Front Porch Sentries",
+   "key": "hob-67"
+  },
+  {
+   "name": "Gathering of Darkness",
+   "key": "hob-68"
+  },
+  {
+   "name": "Gnashing of Teeth",
+   "key": "hob-69"
+  },
+  {
+   "name": "Gollum the Abandoned",
+   "key": "hob-72"
+  },
+  {
+   "name": "Gollum, Riddle Master",
+   "key": "hob-70"
+  },
+  {
+   "name": "Gollum, Silent Slinker",
+   "key": "hob-71"
+  },
+  {
+   "name": "Great Fierce Bee",
+   "key": "hob-73"
+  },
+  {
+   "name": "Great Ugly-Looking Goblin",
+   "key": "hob-74"
+  },
+  {
+   "name": "Head of the Hunt",
+   "key": "hob-75"
+  },
+  {
+   "name": "Maalfeld Twins",
+   "key": "fdn-523"
+  },
+  {
+   "name": "Marauding Blight-Priest",
+   "key": "fdn-178"
+  },
+  {
+   "name": "Midnight Snack",
+   "key": "fdn-65"
+  },
+  {
+   "name": "Murder",
+   "key": "dsk-110"
+  },
+  {
+   "name": "My Precious",
+   "key": "hob-176"
+  },
+  {
+   "name": "Nightblade Brigade",
+   "key": "tdm-85"
+  },
+  {
+   "name": "Nighthowl Pursuer",
+   "key": "hob-78"
+  },
+  {
+   "name": "Novice Dissector",
+   "key": "stx-79"
+  },
+  {
+   "name": "Pilfer",
+   "key": "fdn-181"
+  },
+  {
+   "name": "Rage into the Valley",
+   "key": "hob-79"
+  },
+  {
+   "name": "Ravening Warg",
+   "key": "hob-80"
+  },
+  {
+   "name": "Restart Sequence",
+   "key": "acr-30"
+  },
+  {
+   "name": "Reverent Howl",
+   "key": "hob-81"
+  },
+  {
+   "name": "Risky Research",
+   "key": "spm-62"
+  },
+  {
+   "name": "Scorpion's Sting",
+   "key": "spm-65"
+  },
+  {
+   "name": "Scorpion, Seething Striker",
+   "key": "spm-64"
+  },
+  {
+   "name": "Silumgar Scavenger",
+   "key": "2xm-105"
+  },
+  {
+   "name": "Spider-Man Noir",
+   "key": "spm-67"
+  },
+  {
+   "name": "Stir Up Trouble",
+   "key": "hob-84"
+  },
+  {
+   "name": "Stony-Voiced Goblins",
+   "key": "hob-85"
+  },
+  {
+   "name": "Supper for Spiders",
+   "key": "hob-86"
+  },
+  {
+   "name": "The Master of Lake-town",
+   "key": "hob-77"
+  },
+  {
+   "name": "The Sackville-Bagginses",
+   "key": "hob-83"
+  },
+  {
+   "name": "Unexpected Fangs",
+   "key": "iko-102"
+  },
+  {
+   "name": "Balin, Loremaster",
+   "key": "hob-87"
+  },
+  {
+   "name": "Bombard",
+   "key": "eoe-129"
+  },
+  {
+   "name": "Bombur, Gentle Dreamer",
+   "key": "hob-88"
+  },
+  {
+   "name": "Bothersome Noisemaker",
+   "key": "hob-89"
+  },
+  {
+   "name": "Burn, Burn, Tree and Fern",
+   "key": "hob-90"
+  },
+  {
+   "name": "Desert Were-Worm",
+   "key": "hob-92"
+  },
+  {
+   "name": "Dori, Bearer of Friends",
+   "key": "hob-94"
+  },
+  {
+   "name": "Dwarven Mauler",
+   "key": "hob-95"
+  },
+  {
+   "name": "Dáin Ironfoot",
+   "key": "hob-91"
+  },
+  {
+   "name": "Electro's Bolt",
+   "key": "spm-77"
+  },
+  {
+   "name": "Empty the Warrens",
+   "key": "plst-dmr-118"
+  },
+  {
+   "name": "Fateful End",
+   "key": "thb-133"
+  },
+  {
+   "name": "Flame Slash",
+   "key": "cn2-157"
+  },
+  {
+   "name": "Frillscare Mentor",
+   "key": "iko-121"
+  },
+  {
+   "name": "Gandalf, Spark Starter",
+   "key": "hob-97"
+  },
+  {
+   "name": "Getaway Barrel",
+   "key": "hob-98"
+  },
+  {
+   "name": "Glóin the Mighty",
+   "key": "hob-99"
+  },
+  {
+   "name": "Goblin Rally",
+   "key": "jmp-329"
+  },
+  {
+   "name": "Goblin-town Flunkies",
+   "key": "hob-100"
+  },
+  {
+   "name": "Gundabad Opportunist",
+   "key": "hob-101"
+  },
+  {
+   "name": "Iron Hills Stalwart",
+   "key": "hob-102"
+  },
+  {
+   "name": "Last Light of Durin's Day",
+   "key": "hob-103"
+  },
+  {
+   "name": "Misty Mountains Raider",
+   "key": "hob-105"
+  },
+  {
+   "name": "Molten Man, Inferno Incarnate",
+   "key": "spm-84"
+  },
+  {
+   "name": "Origin of the Hidden Ones",
+   "key": "acr-36"
+  },
+  {
+   "name": "Quest for the Goblin Lord",
+   "key": "wwk-86"
+  },
+  {
+   "name": "Ragged Short Spear",
+   "key": "hob-108"
+  },
+  {
+   "name": "Rapacious Dragon",
+   "key": "tdc-229"
+  },
+  {
+   "name": "Rumbling Rockslide",
+   "key": "lci-163"
+  },
+  {
+   "name": "Shocker, Unshakable",
+   "key": "spm-89"
+  },
+  {
+   "name": "Shredded Sails",
+   "key": "iko-136"
+  },
+  {
+   "name": "Skitter of Lizards",
+   "key": "cns-151"
+  },
+  {
+   "name": "Smash to Smithereens",
+   "key": "ori-163"
+  },
+  {
+   "name": "Smaug's Fury",
+   "key": "hob-111"
+  },
+  {
+   "name": "Smaug, the Great Calamity",
+   "key": "hob-109"
+  },
+  {
+   "name": "Snowslope Hunter",
+   "key": "hob-112"
+  },
+  {
+   "name": "Spelleater Wolverine",
+   "key": "iko-137"
+  },
+  {
+   "name": "Stone-Giant of High Pass",
+   "key": "hob-113"
+  },
+  {
+   "name": "The Misty Mountains Cold",
+   "key": "hob-104"
+  },
+  {
+   "name": "Thorin, Mountain-king",
+   "key": "hob-114"
+  },
+  {
+   "name": "Tidings of War",
+   "key": "hob-115"
+  },
+  {
+   "name": "Tome Shredder",
+   "key": "stx-117"
+  },
+  {
+   "name": "Óin the Brave",
+   "key": "hob-106"
+  },
+  {
+   "name": "Adventurous Impulse",
+   "key": "iko-142"
+  },
+  {
+   "name": "Almighty Brushwagg",
+   "key": "iko-143"
+  },
+  {
+   "name": "Attercop",
+   "key": "hob-116"
+  },
+  {
+   "name": "Beorn's Hospitality",
+   "key": "hob-120"
+  },
+  {
+   "name": "Beorn, Reluctant Host",
+   "key": "hob-118"
+  },
+  {
+   "name": "Boughside Wanderers",
+   "key": "hob-121"
+  },
+  {
+   "name": "Cantankerous Keepers",
+   "key": "hob-122"
+  },
+  {
+   "name": "Chatter of the Squirrel",
+   "key": "2xm-157"
+  },
+  {
+   "name": "Crushing Vines",
+   "key": "cmr-221"
+  },
+  {
+   "name": "Dancing from Dark to Dawn",
+   "key": "hob-123"
+  },
+  {
+   "name": "Down in the Valley",
+   "key": "hob-124"
+  },
+  {
+   "name": "Drix Fatemaker",
+   "key": "eoe-178"
+  },
+  {
+   "name": "Fertilid",
+   "key": "moc-296"
+  },
+  {
+   "name": "Galion, Elvenking's Butler",
+   "key": "hob-125"
+  },
+  {
+   "name": "Gigantic Big Bear",
+   "key": "hob-126"
+  },
+  {
+   "name": "Guardian of the Halls",
+   "key": "hob-127"
+  },
+  {
+   "name": "Guy in the Chair",
+   "key": "spm-102"
+  },
+  {
+   "name": "House Cartographer",
+   "key": "dsk-185"
+  },
+  {
+   "name": "Humble Naturalist",
+   "key": "iko-160"
+  },
+  {
+   "name": "Kami of Whispered Hopes",
+   "key": "soc-273"
+  },
+  {
+   "name": "Knockout Maneuver",
+   "key": "tdm-147"
+  },
+  {
+   "name": "Leyline Invocation",
+   "key": "stx-136"
+  },
+  {
+   "name": "Little Bear",
+   "key": "hob-128"
+  },
+  {
+   "name": "Llanowar Elves",
+   "key": "fdn-227"
+  },
+  {
+   "name": "Mirkwood Pathmaker",
+   "key": "hob-129"
+  },
+  {
+   "name": "Monstrous Emergence",
+   "key": "dsk-191"
+  },
+  {
+   "name": "Nasty Little Rabbit",
+   "key": "hob-130"
+  },
+  {
+   "name": "Old Fat Spider",
+   "key": "hob-132"
+  },
+  {
+   "name": "Omen of the Hunt",
+   "key": "cmm-906"
+  },
+  {
+   "name": "Ordinary Bear",
+   "key": "hob-133"
+  },
+  {
+   "name": "Part in Friendship",
+   "key": "hob-134"
+  },
+  {
+   "name": "Quarrel",
+   "key": "hob-135"
+  },
+  {
+   "name": "Return to Nature",
+   "key": "moc-309"
+  },
+  {
+   "name": "Scrounging Bandar",
+   "key": "cmr-252"
+  },
+  {
+   "name": "Spider-Man, Brooklyn Visionary",
+   "key": "spm-115"
+  },
+  {
+   "name": "The Notary Hobbits",
+   "key": "hob-131"
+  },
+  {
+   "name": "Through the Forest Gate",
+   "key": "hob-137"
+  },
+  {
+   "name": "Thwart the Enemy",
+   "key": "iko-173"
+  },
+  {
+   "name": "Track Down",
+   "key": "m21-211"
+  },
+  {
+   "name": "Troll Negotiations",
+   "key": "hob-138"
+  },
+  {
+   "name": "Wall of Roots",
+   "key": "tdc-278"
+  },
+  {
+   "name": "Warg Tactics",
+   "key": "hob-139"
+  },
+  {
+   "name": "Wargling",
+   "key": "hob-140"
+  },
+  {
+   "name": "Wilderland Scrounger",
+   "key": "hob-141"
+  },
+  {
+   "name": "Wilt",
+   "key": "iko-176"
+  },
+  {
+   "name": "Wood Elves",
+   "key": "hob-142"
+  },
+  {
+   "name": "Woodland Weavemaster",
+   "key": "hob-143"
+  },
+  {
+   "name": "Bard the Bowman",
+   "key": "hob-145"
+  },
+  {
+   "name": "Bard's Company",
+   "key": "hob-146"
+  },
+  {
+   "name": "Bard, King of Dale",
+   "key": "hob-144"
+  },
+  {
+   "name": "Bifur, Melodic Rider",
+   "key": "hob-147"
+  },
+  {
+   "name": "Blast of Genius",
+   "key": "uma-197"
+  },
+  {
+   "name": "Bolg of the North",
+   "key": "hob-148"
+  },
+  {
+   "name": "Bolg's Company",
+   "key": "hob-149"
+  },
+  {
+   "name": "Bred for the Hunt",
+   "key": "cm2-151"
+  },
+  {
+   "name": "Channeled Force",
+   "key": "iko-180"
+  },
+  {
+   "name": "Chief Warg's Company",
+   "key": "hob-151"
+  },
+  {
+   "name": "Chronicler of Heroes",
+   "key": "2x2-193"
+  },
+  {
+   "name": "Cliffhaven Vampire",
+   "key": "ogw-153"
+  },
+  {
+   "name": "Common Bond",
+   "key": "rtr-151"
+  },
+  {
+   "name": "Drana's Emissary",
+   "key": "bfz-210"
+  },
+  {
+   "name": "Duskwatch Hunter",
+   "key": "hob-153"
+  },
+  {
+   "name": "Dwalin, Weaponmaster",
+   "key": "hob-154"
+  },
+  {
+   "name": "Dáin's Company",
+   "key": "hob-152"
+  },
+  {
+   "name": "Eagle's Rescue",
+   "key": "hob-155"
+  },
+  {
+   "name": "Fearsome Goblin Pair",
+   "key": "hob-156"
+  },
+  {
+   "name": "Fracture",
+   "key": "soc-310"
+  },
+  {
+   "name": "Gallant Citizen",
+   "key": "msc-820"
+  },
+  {
+   "name": "Goblin Electromancer",
+   "key": "tdc-99"
+  },
+  {
+   "name": "Goblin Plate Mail",
+   "key": "hob-157"
+  },
+  {
+   "name": "Hardened Tactician",
+   "key": "tdm-191"
+  },
+  {
+   "name": "Haunter of Nightveil",
+   "key": "dgm-76"
+  },
+  {
+   "name": "Heroes' Reunion",
+   "key": "rtr-168"
+  },
+  {
+   "name": "Host of the Hereafter",
+   "key": "tdm-193"
+  },
+  {
+   "name": "Invigorating Hot Spring",
+   "key": "neo-223"
+  },
+  {
+   "name": "Izzet Charm",
+   "key": "rvr-190"
+  },
+  {
+   "name": "Jori En, Ruin Diver",
+   "key": "dds-23"
+  },
+  {
+   "name": "Khenra Charioteer",
+   "key": "akh-201"
+  },
+  {
+   "name": "Kotose, the Silent Spider",
+   "key": "neo-228"
+  },
+  {
+   "name": "Kraven, Proud Predator",
+   "key": "spm-132"
+  },
+  {
+   "name": "Large Bear",
+   "key": "hob-159"
+  },
+  {
+   "name": "Migratory Route",
+   "key": "moc-336"
+  },
+  {
+   "name": "Mirkwood Nurturer",
+   "key": "hob-160"
+  },
+  {
+   "name": "Mob Lookout",
+   "key": "msc-821"
+  },
+  {
+   "name": "Morbius the Living Vampire",
+   "key": "spm-137"
+  },
+  {
+   "name": "Mortify",
+   "key": "fdn-662"
+  },
+  {
+   "name": "Naomi, Pillar of Order",
+   "key": "neo-229"
+  },
+  {
+   "name": "Nori, Teller of Tales",
+   "key": "hob-161"
+  },
+  {
+   "name": "Patient Instructor",
+   "key": "hob-162"
+  },
+  {
+   "name": "Radha, Heir to Keld",
+   "key": "dmr-196"
+  },
+  {
+   "name": "Rhino, Barreling Brute",
+   "key": "spm-140"
+  },
+  {
+   "name": "Silvan Reveler",
+   "key": "hob-163"
+  },
+  {
+   "name": "Spellheart Chimera",
+   "key": "dds-25"
+  },
+  {
+   "name": "Sphinx Summoner",
+   "key": "2xm-220"
+  },
+  {
+   "name": "Spider Manifestation",
+   "key": "spm-148"
+  },
+  {
+   "name": "Spider-Girl, Legacy Hero",
+   "key": "spm-149"
+  },
+  {
+   "name": "Spider-Man India",
+   "key": "spm-151"
+  },
+  {
+   "name": "The Chief Warg",
+   "key": "hob-150"
+  },
+  {
+   "name": "The Great Goblin",
+   "key": "hob-158"
+  },
+  {
+   "name": "Thorin Oakenshield",
+   "key": "hob-165"
+  },
+  {
+   "name": "Thranduil's Company",
+   "key": "hob-168"
+  },
+  {
+   "name": "Thranduil, Sindarin Liege",
+   "key": "hob-166"
+  },
+  {
+   "name": "Thranduil, the Elvenking",
+   "key": "hob-167"
+  },
+  {
+   "name": "Tom, Bert, and William",
+   "key": "hob-169"
+  },
+  {
+   "name": "Warped Physique",
+   "key": "dgm-117"
+  },
+  {
+   "name": "Whirlwing Stormbrood",
+   "key": "tdm-234"
+  },
+  {
+   "name": "Armory Automaton",
+   "key": "c16-51"
+  },
+  {
+   "name": "Armory of Iroas",
+   "key": "cmr-299"
+  },
+  {
+   "name": "Bonehoard",
+   "key": "nec-147"
+  },
+  {
+   "name": "Boulderborn Dragon",
+   "key": "tdm-239"
+  },
+  {
+   "name": "Cathar's Shield",
+   "key": "emn-192"
+  },
+  {
+   "name": "Cathodion",
+   "key": "2xm-237"
+  },
+  {
+   "name": "Coat of Arms",
+   "key": "dds-58"
+  },
+  {
+   "name": "Containment Construct",
+   "key": "soc-344"
+  },
+  {
+   "name": "Darksteel Axe",
+   "key": "2xm-247"
+  },
+  {
+   "name": "Dwarven Mattock",
+   "key": "hob-172"
+  },
+  {
+   "name": "Everflowing Chalice",
+   "key": "eoc-137"
+  },
+  {
+   "name": "Giant's Boulder",
+   "key": "hob-173"
+  },
+  {
+   "name": "Goldvein Pick",
+   "key": "fdn-253"
+  },
+  {
+   "name": "Hot Dog Cart",
+   "key": "spm-164"
+  },
+  {
+   "name": "Ichor Wellspring",
+   "key": "c21-245"
+  },
+  {
+   "name": "Living Brain, Mechanical Marvel",
+   "key": "spm-167"
+  },
+  {
+   "name": "Long-Bodied Grey Dog",
+   "key": "hob-1"
+  },
+  {
+   "name": "Loxodon Warhammer",
+   "key": "c21-249"
+  },
+  {
+   "name": "Myr Retriever",
+   "key": "2xm-277"
+  },
+  {
+   "name": "Old Thrush",
+   "key": "hob-2"
+  },
+  {
+   "name": "Orcrist, Goblin-cleaver",
+   "key": "hob-177"
+  },
+  {
+   "name": "Prophetic Prism",
+   "key": "woe-249"
+  },
+  {
+   "name": "Sting, Bilbo's Sword",
+   "key": "hob-178"
+  },
+  {
+   "name": "Swiftfoot Boots",
+   "key": "mbc-77"
+  },
+  {
+   "name": "The Black Arrow",
+   "key": "hob-171"
+  },
+  {
+   "name": "Thrór's Map",
+   "key": "hob-179"
+  },
+  {
+   "name": "Towashi Guide-Bot",
+   "key": "neo-262"
+  },
+  {
+   "name": "Trading Post",
+   "key": "msc-224"
+  },
+  {
+   "name": "Troop of Ponies",
+   "key": "hob-3"
+  },
+  {
+   "name": "Well-Worn Spatula",
+   "key": "hob-180"
+  },
+  {
+   "name": "Daily Bugle Building",
+   "key": "spm-179"
+  },
+  {
+   "name": "Dimir Aqueduct",
+   "key": "dsc-270"
+  },
+  {
+   "name": "Elven Passage",
+   "key": "hob-181"
+  },
+  {
+   "name": "Elvenking's Halls",
+   "key": "hob-182"
+  },
+  {
+   "name": "Etched Cornfield",
+   "key": "dsk-258"
+  },
+  {
+   "name": "Evolving Wilds",
+   "key": "msc-240"
+  },
+  {
+   "name": "Goblin-town",
+   "key": "hob-183"
+  },
+  {
+   "name": "Hobbit Hole",
+   "key": "hob-184"
+  },
+  {
+   "name": "Iron Hills",
+   "key": "hob-185"
+  },
+  {
+   "name": "Izzet Guildgate",
+   "key": "fdn-691"
+  },
+  {
+   "name": "Lake-town",
+   "key": "hob-186"
+  },
+  {
+   "name": "Lakeside Shack",
+   "key": "dsk-262"
+  },
+  {
+   "name": "Mirkwood",
+   "key": "hob-188"
+  },
+  {
+   "name": "Murky Sewer",
+   "key": "dsk-263"
+  },
+  {
+   "name": "Neglected Manor",
+   "key": "dsk-264"
+  },
+  {
+   "name": "Nomad Outpost",
+   "key": "tdm-263"
+  },
+  {
+   "name": "Peculiar Lighthouse",
+   "key": "dsk-265"
+  },
+  {
+   "name": "Raucous Carnival",
+   "key": "dsk-266"
+  },
+  {
+   "name": "Razortrap Gorge",
+   "key": "dsk-267"
+  },
+  {
+   "name": "Rugged Highlands",
+   "key": "tdm-265"
+  },
+  {
+   "name": "Savage Mansion",
+   "key": "spm-183"
+  },
+  {
+   "name": "Selesnya Guildgate",
+   "key": "fdn-694"
+  },
+  {
+   "name": "Strangled Cemetery",
+   "key": "dsk-268"
+  },
+  {
+   "name": "The Lonely Mountain",
+   "key": "hob-187"
+  },
+  {
+   "name": "Transguild Promenade",
+   "key": "cmr-499"
+  },
+  {
+   "name": "University Campus",
+   "key": "spm-186"
+  },
+  {
+   "name": "Vibrant Cityscape",
+   "key": "tmc-82"
+  },
+  {
+   "name": "Vivid Creek",
+   "key": "ncc-444"
+  },
+  {
+   "name": "Vivid Grove",
+   "key": "ncc-445"
+  },
+  {
+   "name": "Witch's Cottage",
+   "key": "eld-249"
+  },
+  {
+   "name": "Minas Morgul, Dark Fortress",
+   "key": "ltc-514"
+  },
+  {
+   "name": "Galadriel's Dismissal",
+   "key": "ltc-500"
+  },
+  {
+   "name": "Great Hall of the Citadel",
+   "key": "ltr-254"
+  },
+  {
+   "name": "Desert",
+   "key": "afc-233"
+  },
+  {
+   "name": "Unsummon",
+   "key": "fra-46"
+  },
+  {
+   "name": "Rosie Cotton of South Lane",
+   "key": "ltr-27"
+  },
+  {
+   "name": "Donatello, Gadget Master",
+   "key": "tmt-35"
+  },
+  {
+   "name": "Call Forth the Tempest",
+   "key": "ltc-509"
+  },
+  {
+   "name": "Gimli's Reckless Might",
+   "key": "ltc-494"
+  },
+  {
+   "name": "Legolas's Quick Reflexes",
+   "key": "ltc-493"
+  },
+  {
+   "name": "Gorbag of Minas Morgul",
+   "key": "ltr-86"
+  },
+  {
+   "name": "Quickbeam, Upstart Ent",
+   "key": "ltr-183"
+  },
+  {
+   "name": "Oath of the Grey Host",
+   "key": "ltr-101"
+  },
+  {
+   "name": "Blossom Prancer",
+   "key": "neo-175"
+  },
+  {
+   "name": "Fell Beast of Mordor",
+   "key": "ltc-513"
+  },
+  {
+   "name": "The Battle of Bywater",
+   "key": "ltr-2"
+  },
+  {
+   "name": "Knights of Dol Amroth",
+   "key": "hoc-178"
+  },
+  {
+   "name": "Oliphaunt",
+   "key": "hoc-199"
+  },
+  {
+   "name": "Reprieve",
+   "key": "ltr-26"
+  },
+  {
+   "name": "Treason of Isengard",
+   "key": "ltr-74"
+  },
+  {
+   "name": "Rammas Echor, Ancient Shield",
+   "key": "ltc-505"
+  },
+  {
+   "name": "Deceive the Messenger",
+   "key": "ltr-47"
+  },
+  {
+   "name": "Wose Pathfinder",
+   "key": "ltr-190"
+  },
+  {
+   "name": "Mirkwood Bats",
+   "key": "ltr-95"
+  },
+  {
+   "name": "Erkenbrand, Lord of Westfold",
+   "key": "ltr-123"
+  },
+  {
+   "name": "Galadhrim Bow",
+   "key": "ltr-167"
+  },
+  {
+   "name": "Gothmog, Morgul Lieutenant",
+   "key": "ltr-87"
+  },
+  {
+   "name": "Errand-Rider of Gondor",
+   "key": "hoc-165"
+  },
+  {
+   "name": "Éomer of the Riddermark",
+   "key": "ltr-121"
+  },
+  {
+   "name": "Storm of Saruman",
+   "key": "ltr-72"
+  },
+  {
+   "name": "Shower of Arrows",
+   "key": "ltr-188"
+  },
+  {
+   "name": "Troll of Khazad-dûm",
+   "key": "hoc-191"
+  },
+  {
+   "name": "Isengard Unleashed",
+   "key": "ltc-495"
+  },
+  {
+   "name": "Revive the Shire",
+   "key": "ltr-185"
+  },
+  {
+   "name": "Fog on the Barrow-Downs",
+   "key": "hoc-168"
+  },
+  {
+   "name": "Sorcerous Squall",
+   "key": "ltc-504"
+  },
+  {
+   "name": "Dunland Crebain",
+   "key": "ltr-82"
+  },
+  {
+   "name": "Gimli, Counter of Kills",
+   "key": "ltr-129"
+  },
+  {
+   "name": "Ent's Fury",
+   "key": "ltr-164"
+  },
+  {
+   "name": "Andúril, Narsil Reforged",
+   "key": "ltc-491"
+  },
+  {
+   "name": "Horn of Gondor",
+   "key": "ltr-240"
+  },
+  {
+   "name": "Nazgûl Battle-Mace",
+   "key": "ltc-510"
+  },
+  {
+   "name": "Shire Scarecrow",
+   "key": "ltr-249"
+  },
+  {
+   "name": "Ent-Draught Basin",
+   "key": "ltr-238"
+  },
+  {
+   "name": "H.E.R.B.I.E. Scout Unit",
+   "key": "msh-247"
+  },
+  {
+   "name": "Weather Maker",
+   "key": "tmt-182"
+  },
+  {
+   "name": "Eagles of the North",
+   "key": "hoc-164"
+  },
+  {
+   "name": "Escape from Orthanc",
+   "key": "ltr-12"
+  },
+  {
+   "name": "Mists of Lórien",
+   "key": "ltc-501"
+  },
+  {
+   "name": "The Cave of Two Lovers",
+   "key": "tla-126"
+  },
+  {
+   "name": "March from the Black Gate",
+   "key": "ltr-94"
+  },
+  {
+   "name": "Gift of Strands",
+   "key": "hoc-208"
+  },
+  {
+   "name": "Borne Upon a Wind",
+   "key": "ltr-44"
+  },
+  {
+   "name": "Rising of the Day",
+   "key": "ltr-145"
+  },
+  {
+   "name": "Anchovy & Banana Pizza",
+   "key": "tmt-57"
+  },
+  {
+   "name": "Stew the Coneys",
+   "key": "ltr-189"
+  },
+  {
+   "name": "Courageous Resolve",
+   "key": "ltc-506"
+  },
+  {
+   "name": "Saruman's Trickery",
+   "key": "ltr-68"
+  },
+  {
+   "name": "Soldier of the Grey Host",
+   "key": "hoc-171"
+  },
+  {
+   "name": "Display of Power",
+   "key": "ltr-119"
+  },
+  {
+   "name": "Battle-Scarred Goblin",
+   "key": "hoc-192"
+  },
+  {
+   "name": "Isolation at Orthanc",
+   "key": "ltr-57"
+  },
+  {
+   "name": "Shire Shirriff",
+   "key": "ltr-30"
+  },
+  {
+   "name": "Bill the Pony",
+   "key": "ltr-3"
+  },
+  {
+   "name": "Smite the Deathless",
+   "key": "hoc-202"
+  },
+  {
+   "name": "Bill Ferny, Bree Swindler",
+   "key": "ltr-42"
+  },
+  {
+   "name": "Foray of Orcs",
+   "key": "ltr-128"
+  },
+  {
+   "name": "Protector of Gondor",
+   "key": "ltr-25"
+  },
+  {
+   "name": "Donatello, Way with Machines",
+   "key": "tmt-38"
+  },
+  {
+   "name": "Haradrim Spearmaster",
+   "key": "ltr-135"
+  },
+  {
+   "name": "Warbeast of Gorgoroth",
+   "key": "ltr-152"
+  },
+  {
+   "name": "Koth of the Homestead",
+   "key": "fra-199"
+  },
+  {
+   "name": "Planetarium of Wan Shi Tong",
+   "key": "tla-259"
+  },
+  {
+   "name": "Leonardo, Leader in Blue",
+   "key": "tmt-16"
+  },
+  {
+   "name": "Barrow-Blade",
+   "key": "ltr-237"
+  },
+  {
+   "name": "Gimli's Axe",
+   "key": "ltr-130"
+  },
+  {
+   "name": "Gimli's Fury",
+   "key": "ltr-131"
+  },
+  {
+   "name": "Slumbering Walker",
+   "key": "ecl-35"
+  },
+  {
+   "name": "Swarming of Moria",
+   "key": "ltr-150"
+  },
+  {
+   "name": "Cast into the Fire",
+   "key": "ltr-118"
+  },
+  {
+   "name": "Fire of Orthanc",
+   "key": "hoc-193"
+  },
+  {
+   "name": "Galadhrim Brigade",
+   "key": "ltc-502"
+  },
+  {
+   "name": "Graveshifter",
+   "key": "ecl-104"
+  },
+  {
+   "name": "Shredder, Unrelenting",
+   "key": "tmt-74"
+  },
+  {
+   "name": "The Earth King",
+   "key": "tla-172"
+  },
+  {
+   "name": "Arboreal Alliance",
+   "key": "ltc-497"
+  },
+  {
+   "name": "Frog Butler",
+   "key": "tmt-114"
+  },
+  {
+   "name": "Jiang Yanggu, Never Alone",
+   "key": "fra-261"
+  },
+  {
+   "name": "Michelangelo, Mutant BFF",
+   "key": "tmt-120"
+  },
+  {
+   "name": "Morgul-Knife Wound",
+   "key": "ltr-98"
+  },
+  {
+   "name": "Shadow of the Enemy",
+   "key": "hoc-190"
+  },
+  {
+   "name": "Lash of the Balrog",
+   "key": "ltr-92"
+  },
+  {
+   "name": "Nasty End",
+   "key": "ltr-99"
+  },
+  {
+   "name": "Orcish Medicine",
+   "key": "ltr-104"
+  },
+  {
+   "name": "Shelob, Child of Ungoliant",
+   "key": "ltr-230"
+  },
+  {
+   "name": "Olórin's Searing Light",
+   "key": "ltc-503"
+  },
+  {
+   "name": "Fell Beast's Shriek",
+   "key": "ltc-508"
+  },
+  {
+   "name": "Rohirrim Chargers",
+   "key": "ltc-496"
+  },
+  {
+   "name": "Eclipsed Elf",
+   "key": "ecl-218"
+  },
+  {
+   "name": "Shadowfax, Lord of Horses",
+   "key": "ltr-227"
+  },
+  {
+   "name": "Théoden, King of Rohan",
+   "key": "ltr-233"
+  },
+  {
+   "name": "Rally the Galadhrim",
+   "key": "ltc-499"
+  },
+  {
+   "name": "Sandbender Scavengers",
+   "key": "tla-239"
+  },
+  {
+   "name": "Legolas, Counter of Kills",
+   "key": "ltr-212"
+  },
+  {
+   "name": "Don & Raph, Hard Science",
+   "key": "tmt-144"
+  },
+  {
+   "name": "Karai, Future of the Foot",
+   "key": "tmt-151"
+  },
+  {
+   "name": "Primal Witchstalker",
+   "key": "fra-144"
+  },
+  {
+   "name": "Venus, Torn Between Worlds",
+   "key": "tmt-136"
+  },
+  {
+   "name": "Baxter Stockman",
+   "key": "tmt-139"
+  },
+  {
+   "name": "Edgar, Ancient Bloodlord",
+   "key": "fra-270"
+  },
+  {
+   "name": "Galadriel, Light of Valinor",
+   "key": "ltc-498"
+  },
+  {
+   "name": "Aragorn, Hornburg Hero",
+   "key": "ltc-492"
+  },
+  {
+   "name": "Tom Bombadil",
+   "key": "ltr-234"
+  },
+  {
+   "name": "Prince Imrahil the Fair",
+   "key": "ltr-219"
+  },
+  {
+   "name": "Witch-king, Sky Scourge",
+   "key": "ltc-511"
+  },
+  {
+   "name": "Strider, Ranger of the North",
+   "key": "ltr-232"
+  },
+  {
+   "name": "The Mouth of Sauron",
+   "key": "ltr-216"
+  },
+  {
+   "name": "Baleful Strix",
+   "key": "otc-215"
+  },
+  {
+   "name": "Friendly Rivalry",
+   "key": "ltr-204"
+  },
+  {
+   "name": "Mordor on the March",
+   "key": "ltc-512"
+  },
+  {
+   "name": "Mauhúr, Uruk-hai Captain",
+   "key": "ltr-214"
+  },
+  {
+   "name": "Recursive Recruitment",
+   "key": "fra-147"
+  },
+  {
+   "name": "Uglúk of the White Hand",
+   "key": "ltr-235"
+  },
+  {
+   "name": "Gangly Stompling",
+   "key": "ecl-226"
+  },
+  {
+   "name": "Coursers' Accord",
+   "key": "rtr-154"
+  },
+  {
+   "name": "Proctor of Potential",
+   "key": "fra-145"
+  },
+  {
+   "name": "Sundering Growth",
+   "key": "c19-203"
+  },
+  {
+   "name": "Shorikai, Genesis Engine",
+   "key": "nec-4"
+  },
+  {
+   "name": "Emrakul, the Exigent Doom",
+   "key": "fra-1"
+  },
+  {
+   "name": "Brigid, Clachan's Heart",
+   "key": "ecl-7"
+  },
+  {
+   "name": "Foot Headquarters",
+   "key": "tmt-185"
+  },
+  {
+   "name": "Arcane Sanctum",
+   "key": "trc-513"
+  },
+  {
+   "name": "Crumbling Necropolis",
+   "key": "msc-237"
+  },
+  {
+   "name": "Mystic Monastery",
+   "key": "trc-543"
+  }
+ ]
+}

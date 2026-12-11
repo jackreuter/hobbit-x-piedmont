@@ -13,6 +13,7 @@
 //
 // Pure and deterministic: the Worker's SealedRoom stores an FdsState and calls these functions.
 import { VINTAGE_KEYS } from './cards/vintage';
+import type { CubeId } from './cubes';
 import { eloOf, rng, suggestDeck, colorsOf } from './draft';
 import { getDef, hasDef } from './engine/registry';
 import type { Color } from './engine/types';
@@ -461,6 +462,8 @@ export function deckColorsOf(main: readonly string[]): Color[] {
 export interface SealedLobbyEntry {
   id: string;
   name: string;
+  /** Missing: vintage. */
+  cube?: CubeId;
   created: string;
   /** Who has sat down (the host first). */
   humans: string[];
@@ -483,6 +486,7 @@ export interface SealedTableMsg {
   t: 'table';
   id: string;
   name: string;
+  cube: CubeId;
   you: Seat;
   /** Who has sat down in each seat. */
   joined: [string, string | null];

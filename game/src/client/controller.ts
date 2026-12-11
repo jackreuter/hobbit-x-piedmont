@@ -186,11 +186,17 @@ export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: stri
 /** Rejoin a game as a player who already has a seat. */
 export const joinAsSeat = (id: string, seat: PlayerId) => post<{ seat: string }>(`/api/games/${id}/seat`, { seat });
 /** Games that are open or being played, and recently finished ones. */
-export async function fetchLobby(): Promise<{ games: LobbyGame[]; past: LobbyGame[] }> {
+export async function fetchLobby(): Promise<{ games: LobbyGame[]; past: LobbyGame[]; morePast: boolean }> {
   const res = await fetch('/api/lobby');
   if (!res.ok) throw new Error(`server error ${res.status}`);
-  const body = (await res.json()) as { games: LobbyGame[]; past?: LobbyGame[] };
-  return { games: body.games, past: body.past ?? [] };
+  const body = (await res.json()) as { games: LobbyGame[]; past?: LobbyGame[]; morePast?: boolean };
+  return { games: body.games, past: body.past ?? [], morePast: !!body.morePast };
+}
+/** One page of every finished game, most recent first (they're kept a month). */
+export async function fetchPast(page: number): Promise<{ games: LobbyGame[]; page: number; pages: number }> {
+  const res = await fetch(`/api/past?page=${page}`);
+  if (!res.ok) throw new Error(`server error ${res.status}`);
+  return (await res.json()) as { games: LobbyGame[]; page: number; pages: number };
 }
 
 export class OnlineController extends Base implements Controller {
@@ -286,7 +292,7 @@ export class OnlineController extends Base implements Controller {
       }
       if (msg.t === 'cancelled') {
         this.close();
-        location.hash = '';
+        location.hash = 'play';
         return;
       }
       if (msg.t === 'waiting') {

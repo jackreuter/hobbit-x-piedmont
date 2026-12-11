@@ -113,7 +113,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
 </head>
 <body>
 <main>
-  <a href="./" class="label" id="back">← The Hobbit Cube</a>
+  <a href="hobbit.html" class="label" id="back">← The Hobbit Cube</a>
   <h1 id="title">Add a Deck</h1>
   <p class="status" id="load-status">Loading…</p>
 
@@ -173,7 +173,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
 
     <div class="actions"><div class="inner">
       <button class="primary" id="save" type="submit" disabled>Save deck</button>
-      <a class="btn" href="./" id="cancel">Cancel</a>
+      <a class="btn" href="hobbit.html" id="cancel">Cancel</a>
       <span class="grow" id="save-status"></span>
       <button class="danger" id="delete" type="button" hidden>Delete</button>
     </div></div>
@@ -487,7 +487,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
       (deck.sideboard || []).forEach(id => { if (!piles.m.picked.has(id)) piles.s.picked.set(id, { card: cardFor(id), sure: true, read: "" }); });
       renderDrafts(deck.date);
       $("delete").hidden = false;
-      $("back").href = $("cancel").href = "./?draft=" + deck.date + "#decks";
+      $("back").href = $("cancel").href = "hobbit.html?draft=" + deck.date + "#decks";
     } else {
       renderDrafts(params.get("date") || "");
       $("back").href = $("cancel").href = "./" + (params.get("date") ? "?draft=" + params.get("date") : "") + "#decks";
@@ -511,14 +511,14 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
     $("save").disabled = true; say("Saving…");
     const d = await post({ type: "deck", key, name, pilot, date, w, l, colors, splash, cards: [...piles.m.picked.keys()], sideboard: [...piles.s.picked.keys()] });
     if (!d || d.error) { $("save").disabled = false; say("Couldn't save. Check your connection and try again.", true); return; }
-    dirty = false; location.href = "./?draft=" + date + "#decks";
+    dirty = false; location.href = "hobbit.html?draft=" + date + "#decks";
   });
   $("delete").addEventListener("click", async () => {
     if (!deck || !confirm(`Delete “${deck.name || "this deck"}” (${deck.pilot})? This can't be undone.`)) return;
     $("delete").disabled = $("save").disabled = true; say("Deleting…");
     const d = await post({ type: "deleteDeck", key: editKey });
     if (!d || d.error) { $("delete").disabled = $("save").disabled = false; say("Couldn't delete. Try again.", true); return; }
-    dirty = false; location.href = "./?draft=" + deck.date + "#decks";
+    dirty = false; location.href = "hobbit.html?draft=" + deck.date + "#decks";
   });
   addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 })();

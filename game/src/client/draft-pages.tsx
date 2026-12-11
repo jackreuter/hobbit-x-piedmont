@@ -1,8 +1,9 @@
-// Booster drafts of the vintage cube: #booster lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
+// Booster drafts and Winston tables: #booster lists tables and makes new ones; #draft=<id>&s=<seat token> is a seat.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DraftFormat, DraftLobbyEntry } from '../draft';
 import { WINSTON_DEFAULT_POOL, WINSTON_MAX_SEATS, WINSTON_MIN_POOL, WINSTON_MIN_SEATS } from '../winston';
-import { VINTAGE_KEYS } from '../cards/vintage';
+import { CUBES, cubeOf } from '../cubes';
+import { CubeSelect, useCubeChoice } from './cube-choice';
 import { WinstonBoard } from './winston-pages';
 import { MAX_SEATS, MIN_SEATS } from '../draft';
 import { getDef } from '../engine/registry';
@@ -34,6 +35,8 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
   const [poolSize, setPoolSize] = useState(WINSTON_DEFAULT_POOL);
   const [lo, hi] = winston ? [WINSTON_MIN_SEATS, WINSTON_MAX_SEATS] : [MIN_SEATS, MAX_SEATS];
   const seatChoices = Array.from({ length: hi - lo + 1 }, (_, i) => i + lo);
+  const [cube, setCube] = useCubeChoice();
+  const cubeSize = CUBES[cube].keys.length;
   const [timer, setTimer] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -54,8 +57,8 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
   const create = () => run(async () => {
     if (!name.trim()) throw new Error('Enter your name first.');
     setMe(name.trim());
-    if (winston && !(poolSize >= WINSTON_MIN_POOL && poolSize <= VINTAGE_KEYS.length)) throw new Error(`The pool has ${WINSTON_MIN_POOL}–${VINTAGE_KEYS.length} cards.`);
-    const { id, seat } = await createDraftTable({ name: title.trim(), host: name.trim(), seats, timer: winston ? 0 : timer, ...(winston ? { format, poolSize } : {}) });
+    if (winston && !(poolSize >= WINSTON_MIN_POOL && poolSize <= cubeSize)) throw new Error(`The pool has ${WINSTON_MIN_POOL}–${cubeSize} cards.`);
+    const { id, seat } = await createDraftTable({ name: title.trim(), host: name.trim(), cube, seats, timer: winston ? 0 : timer, ...(winston ? { format, poolSize } : {}) });
     go(id, seat);
   });
   const join = (d: DraftLobbyEntry) => run(async () => {
@@ -76,7 +79,7 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
     <div class="site-page">
       <SiteNav here="drafts" />
       <h1>{winston ? 'Winston draft' : 'Booster draft'}</h1>
-      <p class="muted"><a href="#drafts">Other formats</a> · {winston
+      <p class="muted"><a href="#draft">Other formats</a> · {winston
         ? 'Take turns looking at three face-down piles: take one, or pass it (it grows by a card) and look at the next. Pass all three and you draw blind from the deck.'
         : 'Three packs of fifteen.'} Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
 
@@ -85,11 +88,12 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
         <div class="form-grid">
           <label>Your name<input type="text" maxLength={24} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Who are you?" /></label>
           <label>Table name<input type="text" maxLength={60} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} placeholder={`Draft ${new Date().toISOString().slice(0, 10)}`} /></label>
+          <label>Cube<CubeSelect value={cube} onChange={setCube} /></label>
           <label>Seats<select value={seats} onChange={(e) => setSeats(Number((e.target as HTMLSelectElement).value))}>
             {seatChoices.map((n) => <option key={n} value={n}>{n} seats</option>)}
           </select></label>
           {winston
-            ? <label>Pool size<input type="number" min={WINSTON_MIN_POOL} max={VINTAGE_KEYS.length} step={1} value={poolSize} onInput={(e) => setPoolSize(Number((e.target as HTMLInputElement).value))} /></label>
+            ? <label>Pool size<input type="number" min={WINSTON_MIN_POOL} max={cubeSize} step={1} value={poolSize} onInput={(e) => setPoolSize(Number((e.target as HTMLInputElement).value))} /></label>
             : <label>Pick timer<select value={timer} onChange={(e) => setTimer(Number((e.target as HTMLSelectElement).value))}>
               {TIMERS.map((t) => <option key={t} value={t}>{t ? `${t} seconds` : 'No timer'}</option>)}
             </select></label>}
@@ -106,7 +110,7 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
         {live.map((d) => (
           <div class="table-row" key={d.id}>
             <div>
-              <b>{d.name}</b> <span class="muted small">· {STATUS[d.status]}{d.poolSize ? ` · ${d.poolSize}-card pool` : ''}{d.status === 'drafting' && d.round !== undefined ? `, pack ${d.round + 1}` : ''} · {d.humans.length} of {d.seats} seats taken{d.timer ? ` · ${d.timer}s picks` : ''}</span>
+              <b>{d.name}</b> <span class="muted small">· {CUBES[cubeOf(d.cube)].name} · {STATUS[d.status]}{d.poolSize ? ` · ${d.poolSize}-card pool` : ''}{d.status === 'drafting' && d.round !== undefined ? `, pack ${d.round + 1}` : ''} · {d.humans.length} of {d.seats} seats taken{d.timer ? ` · ${d.timer}s picks` : ''}</span>
               <div class="small">{d.humans.join(', ')}</div>
             </div>
             <span class="row-acts">
@@ -124,7 +128,7 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
           <h2>Finished drafts</h2>
           {done.map((d) => (
             <div class="table-row" key={d.id}>
-              <div><b>{d.name}</b> <span class="muted small">· {new Date(d.created).toLocaleDateString()} · {d.humans.join(', ')}</span></div>
+              <div><b>{d.name}</b> <span class="muted small">· {CUBES[cubeOf(d.cube)].name} · {new Date(d.created).toLocaleDateString()} · {d.humans.join(', ')}</span></div>
               <span class="row-acts">
                 {mine[d.id] && <button class="tiny" onClick={() => go(d.id, mine[d.id])}>Your picks</button>}
                 <a class="button-link tiny" href="#decks">Decks</a>
@@ -140,7 +144,11 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
 function useConnection(id: string, token: string): DraftConnection {
   const conn = useMemo(() => new DraftConnection(id, token), [id, token]);
   const [, tick] = useState(0);
-  useEffect(() => { const off = conn.subscribe(() => tick((t) => t + 1)); return () => { off(); conn.close(); }; }, [conn]);
+  useEffect(() => {
+    const off = conn.subscribe(() => tick((t) => t + 1));
+    tick((t) => t + 1); // the first message may have arrived before we started listening
+    return () => { off(); conn.close(); };
+  }, [conn]);
   return conn;
 }
 
@@ -179,7 +187,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   useEffect(() => { if (conn.error) setSent(null); }, [conn.error]);
 
   if (!t) {
-    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#drafts">All tables</a></div>;
+    return <div class="site-page"><SiteNav here="drafts" /><p class="muted">{conn.error ?? (conn.status === 'closed' ? 'Connection lost, retrying…' : 'Joining the table…')}</p><a href="#draft">All tables</a></div>;
   }
 
   const pick = (k: string) => { if (sent) return; setSent(k); conn.send({ t: 'pick', card: k }); };
@@ -201,7 +209,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
       <div class="site-page">
         <SiteNav here="drafts" />
         <h1>{t.name}</h1>
-        <p class="muted">{t.format === 'winston' ? 'Winston draft · ' : ''}{t.seats} seats{t.format === 'winston' ? '' : t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href={t.format === 'winston' ? '#winston' : '#booster'}>Draft → {t.format === 'winston' ? 'Winston' : 'Booster draft'}</a> page.</p>
+        <p class="muted">{CUBES[cubeOf(t.cube)].name} · {t.format === 'winston' ? 'Winston draft · ' : ''}{t.seats} seats{t.format === 'winston' ? '' : t.timer ? ` · ${t.timer} seconds a pick` : ' · no pick timer'}. Friends join from the <a href={t.format === 'winston' ? '#winston' : '#booster'}>Draft → {t.format === 'winston' ? 'Winston' : 'Booster draft'}</a> page.</p>
         <ol class="seat-list">
           {t.joined.map((n, i) => (
             <li key={i}>{n ? <><span class={`dot ${t.online[i] ? 'on' : ''}`} /> <b>{n}</b>{i === 0 && ' (host)'}{i === t.you && ' — you'}</> : <span class="muted">open (a bot, if nobody sits down)</span>}</li>

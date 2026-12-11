@@ -7,7 +7,6 @@ import { useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState
 import { BASICS } from '../cards';
 import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
-import { VINTAGE_KEYS } from '../cards/vintage';
 import { isBasic } from '../preparation';
 import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
@@ -17,7 +16,7 @@ import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, poolPaysExactly, MANA_TYPES, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf, manaColorsOf } from '../engine/abilities';
-import { cancelWaitingGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
+import { cancelWaitingGame, createOnlineGame, fetchLobby, fetchPast, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, castPT, divideStatus, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
@@ -32,7 +31,9 @@ import { DeckPage, DecksPage } from './deck-pages';
 import { DraftsPage, DraftTable } from './draft-pages';
 import { DraftFormats, SealedEvent, SealedLobby } from './sealed-pages';
 import { gameReturn } from './site-api';
-import { SiteNav } from './card-views';
+import { Pager, SiteNav } from './card-views';
+import { CardLists, CubePage, HOBBIT_PAGE, Home } from './cube-pages';
+import { CUBE_IDS, CUBES, cubeOf, isCubeId, type CubeId } from '../cubes';
 import { cachedDecks, listDecks } from './site-api';
 import { seatDeck, type DeckSummary } from '../saved-decks';
 
@@ -42,7 +43,7 @@ const ART = `${import.meta.env.BASE_URL}art/`;
 const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
 // ---------------------------------------------------------------------------
-// Routing: #g=<game id>&s=<seat token> opens an online game; otherwise setup or the local game.
+// Routing: #g=<game id>&s=<seat token> opens an online game; the site's pages have their own hashes (parseSite).
 
 interface SavedOnline { id: string; token: string; created: string }
 const ONLINE_KEY = 'hobbit-online-games';
@@ -60,18 +61,23 @@ function parseHash(): { id: string; token: string } | null {
   return id && token && /^[0-9a-f]{64}$/.test(id) && /^[0-9a-f]{32}$/.test(token) ? { id, token } : null;
 }
 
-/** The vintage cube pages: drafts, saved decks and the deck builder. */
-type SitePage = { page: 'drafts' } | { page: 'booster' } | { page: 'winston' } | { page: 'sealed' } | { page: 'event'; id: string; token: string } | { page: 'draft'; id: string; token: string } | { page: 'decks' } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
+/** The site's pages. No (or an unknown) hash is the landing page. */
+type SitePage = { page: 'play' } | { page: 'past'; n: number } | { page: 'cards' } | { page: 'cube'; cube: CubeId } | { page: 'drafts' } | { page: 'booster' } | { page: 'winston' } | { page: 'sealed' } | { page: 'event'; id: string; token: string } | { page: 'draft'; id: string; token: string } | { page: 'decks'; n: number } | { page: 'deck'; id: string } | { page: 'build'; id: string | null };
 function parseSite(): SitePage | null {
   const raw = location.hash.slice(1);
   const h = new URLSearchParams(raw);
-  if (raw === 'drafts') return { page: 'drafts' };
+  if (raw === 'play') return { page: 'play' };
+  const list = /^(past|decks)(?:=(\d{1,4}))?$/.exec(raw); // long lists: #decks, #decks=2, ...
+  if (list) return { page: list[1] as 'past' | 'decks', n: Math.max(1, Number(list[2] ?? 1)) };
+  if (raw === 'cards') return { page: 'cards' };
+  const cube = h.get('cards');
+  if (isCubeId(cube)) return { page: 'cube', cube };
+  if (raw === 'draft' || raw === 'drafts') return { page: 'drafts' }; // #drafts: its old name
   if (raw === 'booster') return { page: 'booster' };
   if (raw === 'winston') return { page: 'winston' };
   if (raw === 'sealed') return { page: 'sealed' };
   const ev = h.get('sealed');
   if (ev && h.get('s') && /^[0-9a-f]{64}$/.test(ev) && /^[0-9a-f]{32}$/.test(h.get('s')!)) return { page: 'event', id: ev, token: h.get('s')! };
-  if (raw === 'decks') return { page: 'decks' };
   if (raw === 'build') return { page: 'build', id: null };
   const draft = h.get('draft'), seat = h.get('s');
   if (draft && seat && /^[0-9a-f]{64}$/.test(draft) && /^[0-9a-f]{32}$/.test(seat)) return { page: 'draft', id: draft, token: seat };
@@ -101,10 +107,14 @@ function App() {
   if (site?.page === 'sealed') return <SealedLobby />;
   if (site?.page === 'event') return <SealedEvent key={site.id + site.token} id={site.id} token={site.token} />;
   if (site?.page === 'draft') return <DraftTable key={site.id + site.token} id={site.id} token={site.token} />;
-  if (site?.page === 'decks') return <DecksPage />;
+  if (site?.page === 'decks') return <DecksPage page={site.n} />;
   if (site?.page === 'deck') return <DeckPage key={site.id} id={site.id} />;
   if (site?.page === 'build') return <DeckBuilder key={site.id ?? 'new'} id={site.id} />;
-  return <Setup />;
+  if (site?.page === 'play') return <Setup />;
+  if (site?.page === 'past') return <PastGames page={site.n} />;
+  if (site?.page === 'cards') return <CardLists />;
+  if (site?.page === 'cube') return <CubePage key={site.cube} cube={site.cube} />;
+  return <Home />;
 }
 
 function OnlineGame({ id, token }: { id: string; token: string }) {
@@ -185,7 +195,8 @@ interface SavedImport { name: string; text: string }
 function savedImport(): SavedImport {
   try { return { name: '', text: '', ...JSON.parse(store.get(IMPORT_KEY) ?? '{}') as Partial<SavedImport> }; } catch { return { name: '', text: '' }; }
 }
-const readImport = (text: string): ImportedDeck => importDeck(text, VINTAGE_KEYS);
+const ALL_CUBES = CUBE_IDS.flatMap((c) => CUBES[c].keys);
+const readImport = (text: string): ImportedDeck => importDeck(text, ALL_CUBES);
 
 /** Starting deck: its draft cards plus suggested basics, editable before confirmation. */
 /** A deck saved on the site, chosen in the lobby as `saved:<id>`. */
@@ -239,15 +250,20 @@ function ImportBox() {
 
 function DeckSelect({ value, onChange, allowImport = true }: { value: DeckKey; onChange: (k: DeckKey) => void; allowImport?: boolean }) {
   const saved = useSavedDecks();
-  const people = saved.filter((d) => !d.bot), bots = saved.filter((d) => d.bot);
   return (
     <select class="deck-pick" value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
       {value.startsWith(SAVED) && !saved.some((d) => SAVED + d.id === value) && <option value={value}>Saved deck (loading…)</option>}
-      {people.length > 0 && <optgroup label="Vintage cube: saved decks">{people.map((d) => <option key={d.id} value={SAVED + d.id}>{d.owner}: {d.name}</option>)}</optgroup>}
-      {bots.length > 0 && <optgroup label="Vintage cube: bots' draft decks">{bots.map((d) => <option key={d.id} value={SAVED + d.id}>{d.name}</option>)}</optgroup>}
+      {CUBE_IDS.flatMap((c) => [false, true].map((bot) => {
+        const decks = saved.filter((d) => cubeOf(d.cube) === c && !!d.bot === bot);
+        return decks.length > 0 && (
+          <optgroup key={`${c}${bot}`} label={`${CUBES[c].name}: ${bot ? 'bots’ draft decks' : 'saved decks'}`}>
+            {decks.map((d) => <option key={d.id} value={SAVED + d.id}>{bot ? d.name : `${d.owner}: ${d.name}`}</option>)}
+          </optgroup>
+        );
+      }))}
       {allowImport && <optgroup label="Drafted elsewhere"><option value={IMPORT}>Paste a deck list (CubeCobra)…</option></optgroup>}
       {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
-        <optgroup key={date} label={`Draft of ${date}`}>
+        <optgroup key={date} label={`Hobbit Cube: draft of ${date}`}>
           {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
             const n = unbuilt(d.cards).length;
             return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
@@ -290,6 +306,7 @@ function Setup() {
   const [err, setErr] = useState<string | null>(null);
   const [games, setGames] = useState<LobbyGame[] | null>(null);
   const [past, setPast] = useState<LobbyGame[]>([]);
+  const [morePast, setMorePast] = useState(false);
   const [joining, setJoining] = useState<string | null>(null);
   const [joinDeck, setJoinDeck] = useState<DeckKey>(deck);
   const [joinMe, setJoinMe] = useState(me);
@@ -299,7 +316,7 @@ function Setup() {
 
   useEffect(() => {
     let live = true;
-    const load = () => fetchLobby().then((l) => { if (live) { setGames(l.games); setPast(l.past); } }).catch(() => { if (live) setGames((x) => x ?? []); });
+    const load = () => fetchLobby().then((l) => { if (live) { setGames(l.games); setPast(l.past); setMorePast(l.morePast); } }).catch(() => { if (live) setGames((x) => x ?? []); });
     load();
     const t = setInterval(load, 4000);
     return () => { live = false; clearInterval(t); };
@@ -331,9 +348,7 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      const { seat: token } = await joinAsSeat(g.id, seat);
-      rememberOnline({ id: g.id, token, created: new Date().toISOString() });
-      location.hash = `g=${g.id}&s=${token}`;
+      await rejoin(g, seat);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const cancelRoom = async (id: string) => {
@@ -360,10 +375,10 @@ function Setup() {
   return (
     <div class="setup lobby-setup">
       <SiteNav here="play" />
-      <h1>Vintage Cube</h1>
+      <h1>Lobby</h1>
 
       <div class="setup-side new-game">
-        <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="/">← Back to card list</a></div>
+        <h2>New game</h2>
         <div class="lobby-play-form">
           <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
           {deck === IMPORT && <ImportBox />}
@@ -429,26 +444,64 @@ function Setup() {
       {past.length > 0 && (
         <div class="setup-side lobby past">
           <h2>Past games</h2>
-          {past.map((g) => {
-            const r = g.result;
-            const names = g.players.map((p, i) => p?.name ?? `Player ${i + 1}`);
-            return (
-              <div class="lobby-row past-row" key={g.id}>
-                <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
-                <span class="muted small past-when">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                <span class="muted small past-info">
-                  {g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}
-                  {r && <span class="past-life" title="Final life">Final life: {names[0]} {lifeText(r.life[0])}, {names[1]} {lifeText(r.life[1])}</span>}
-                </span>
-                {/* Back into the finished game (the final board and log), from either side. */}
-                <span class="lobby-acts">
-                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
-                </span>
-              </div>
-            );
-          })}
+          {past.map((g) => <PastRow key={g.id} g={g} busy={busy} onJoin={joinAs} />)}
+          {morePast && <p class="past-more"><a class="button-link" href="#past">More</a></p>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Sit back down in a game as a player who's already in it. */
+async function rejoin(g: LobbyGame, seat: PlayerId): Promise<void> {
+  const { seat: token } = await joinAsSeat(g.id, seat);
+  rememberOnline({ id: g.id, token, created: new Date().toISOString() });
+  location.hash = `g=${g.id}&s=${token}`;
+}
+
+/** A finished game: who won, with what, and the way back to its final board. */
+function PastRow({ g, busy, onJoin }: { g: LobbyGame; busy: boolean; onJoin: (g: LobbyGame, seat: PlayerId) => void }) {
+  const r = g.result;
+  const names = g.players.map((p, i) => p?.name ?? `Player ${i + 1}`);
+  return (
+    <div class="lobby-row past-row">
+      <span class="who">{r?.winner === null || r?.winner === undefined ? <b>Draw</b> : <><b>{names[r.winner]}</b> beat {names[1 - r.winner]}</>}</span>
+      <span class="muted small past-when">{new Date(r?.ended ?? g.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+      <span class="muted small past-info">
+        {g.players.map((p) => p?.deckName ? deckDisplayName(p.deckName) : '').filter(Boolean).join(' vs ')}
+        {r && <span class="past-life" title="Final life">Final life: {names[0]} {lifeText(r.life[0])}, {names[1]} {lifeText(r.life[1])}</span>}
+      </span>
+      {/* Back into the finished game (the final board and log), from either side. */}
+      <span class="lobby-acts">
+        {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => onJoin(g, i as PlayerId)}>Join as {p.name}</button>)}
+      </span>
+    </div>
+  );
+}
+
+/** Every finished game, a page at a time (#past, #past=2, ...). */
+function PastGames({ page }: { page: number }) {
+  const [list, setList] = useState<Awaited<ReturnType<typeof fetchPast>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchPast(page).then((l) => { if (live) { setList(l); setErr(null); } }).catch((e) => { if (live) setErr((e as Error).message); });
+    return () => { live = false; };
+  }, [page]);
+  const join = async (g: LobbyGame, seat: PlayerId) => {
+    setBusy(true);
+    try { await rejoin(g, seat); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div class="site-page">
+      <SiteNav here="play" />
+      <h1>Past games</h1>
+      {err && <p class="warn">{err}</p>}
+      {!list && !err && <p class="muted">Loading…</p>}
+      {list?.games.length === 0 && <p class="muted">No games yet.</p>}
+      {list?.games.map((g) => <PastRow key={g.id} g={g} busy={busy} onJoin={join} />)}
+      {list && <Pager hash="past" page={list.page} pages={list.pages} />}
     </div>
   );
 }
@@ -2651,7 +2704,9 @@ function StackFace({ s, it }: { s: GameState; it: StackItem }) {
   );
 }
 
-render(<App />, document.getElementById('app')!);
+// Links from before the landing page (/?draft=2026-10-12#decks) meant the Hobbit cube's page.
+if (new URLSearchParams(location.search).has('draft')) location.replace(HOBBIT_PAGE + location.search + location.hash);
+else render(<App />, document.getElementById('app')!);
 // In development, any code edit reloads the page rather than swapping modules in place: running the
 // card modules again registered every card twice, and could leave a second copy of the table on screen.
 // (Games and drafts live on the server, so a reload loses nothing.)

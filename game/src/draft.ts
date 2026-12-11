@@ -4,7 +4,9 @@
 //
 // Picks are asynchronous, like CubeCobra: each seat has a queue of packs passed to it, and picks
 // from the first one whenever it likes. A round ends when every pack of that round is empty.
-import ratings from './cubes/vintage-ratings.json';
+import type { CubeId } from './cubes';
+import hobbitRatings from './cubes/hobbit-ratings.json';
+import vintageRatings from './cubes/vintage-ratings.json';
 import { VINTAGE_KEYS } from './cards/vintage';
 import { withBasics } from './decks';
 import { getDef } from './engine/registry';
@@ -136,13 +138,13 @@ export function runBots(st: DraftState, now = 0): number {
 }
 
 // ---------------------------------------------------------------------------
-// Bots: CubeCobra's Elo for each card, plus a growing preference for the colors already picked.
+// Bots: a rating for each card (CubeCobra's Elo; estimates for the Hobbit cube, scripts/hobbit_cube.py), plus a growing preference for the colors already picked.
 
-const RATING = ratings as Record<string, { elo: number; ci: string }>;
+const RATING: Record<string, { elo: number; ci: string }> = { ...hobbitRatings, ...vintageRatings };
 const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 
 export const eloOf = (key: string): number => RATING[key]?.elo ?? 1200;
-/** Color identity as CubeCobra lists it (lands included, e.g. Badlands is "BR"). */
+/** Color identity as the cube lists it (lands included, e.g. Badlands is "BR"). */
 export function colorsOf(key: string): Color[] {
   const r = RATING[key];
   if (r) return [...r.ci].filter((c): c is Color => (COLORS as string[]).includes(c));
@@ -254,6 +256,8 @@ export interface DraftLobbyEntry {
   id: string;
   /** Missing on tables made before Winston: booster. */
   format?: DraftFormat;
+  /** Missing: vintage. */
+  cube?: CubeId;
   /** Winston: how many cards the pool has. */
   poolSize?: number;
   name: string;
@@ -280,6 +284,7 @@ export interface DraftTableMsg {
   id: string;
   name: string;
   format: DraftFormat;
+  cube: CubeId;
   /** Your seat (0-based). The host is seat 0. */
   you: number;
   seats: number;

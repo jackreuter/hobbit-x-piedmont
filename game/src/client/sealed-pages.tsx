@@ -1,5 +1,5 @@
 // Draft formats and Four Deck Sealed (src/fds.ts has the rules).
-//   #drafts             choose a format
+//   #draft              choose a format
 //   #sealed             Four Deck Sealed events: make one, sit down, rejoin
 //   #sealed=<id>&s=<t>  one seat at an event: build four decks, steal, rework, play the matches
 import type { ComponentChildren } from 'preact';
@@ -25,6 +25,8 @@ import {
   cancelSealed, createSealed, joinSealed, listSealed, rememberSealedSeat, savedSealedSeats, SealedConnection, sealedSeatLink, setGameReturn,
 } from './site-api';
 import './site.css';
+import { CUBES, cubeOf } from '../cubes';
+import { CubePicker, CubeSelect, useCubeChoice } from './cube-choice';
 import './sealed.css';
 
 const ME_KEY = 'hobbit-me';
@@ -36,11 +38,12 @@ const goSealed = (id: string, token: string) => { rememberSealedSeat(id, token);
 // Choosing a draft format.
 
 export function DraftFormats() {
+  const [cube, setCube] = useCubeChoice();
   return (
     <div class="site-page">
       <SiteNav here="drafts" />
-      <h1>Draft the vintage cube</h1>
-      <p class="muted">Pick a format.</p>
+      <h1>Draft</h1>
+      <CubePicker value={cube} onChange={setCube} />
       <div class="format-cards">
         <a class="format-card" href="#booster">
           <h2>Booster draft</h2>
@@ -74,6 +77,7 @@ export function SealedLobby() {
   const [events, setEvents] = useState<SealedLobbyEntry[] | null>(null);
   const [name, setName] = useState(me);
   const [title, setTitle] = useState('');
+  const [cube, setCube] = useCubeChoice();
   const [bot, setBot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -94,7 +98,7 @@ export function SealedLobby() {
   const needName = () => { if (!name.trim()) throw new Error('Enter your name first.'); setMe(name.trim()); };
   const create = () => run(async () => {
     needName();
-    const { id, seat } = await createSealed({ name: title.trim(), host: name.trim(), bot });
+    const { id, seat } = await createSealed({ name: title.trim(), host: name.trim(), bot, cube });
     goSealed(id, seat);
   });
   const join = (e: SealedLobbyEntry) => run(async () => { needName(); goSealed(e.id, (await joinSealed(e.id, name.trim())).seat); });
@@ -108,13 +112,14 @@ export function SealedLobby() {
     <div class="site-page">
       <SiteNav here="drafts" />
       <h1>Four Deck Sealed</h1>
-      <p class="muted">Two players split the cube, build four decks each, steal a few cards, and play four matches. <a href="#drafts">Other formats</a></p>
+      <p class="muted">Two players split the cube, build four decks each, steal a few cards, and play four matches. <a href="#draft">Other formats</a></p>
 
       <section class="panel">
         <h2>New event</h2>
         <div class="form-grid sealed-form">
           <label>Your name<input type="text" maxLength={24} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Who are you?" /></label>
           <label>Event name<input type="text" maxLength={60} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} placeholder={`Four Deck Sealed ${new Date().toISOString().slice(0, 10)}`} /></label>
+          <label>Cube<CubeSelect value={cube} onChange={setCube} /></label>
           <label>Opponent<select value={bot ? 'bot' : 'friend'} onChange={(e) => setBot((e.target as HTMLSelectElement).value === 'bot')}>
             <option value="friend">A friend</option><option value="bot">The computer</option>
           </select></label>
@@ -131,7 +136,7 @@ export function SealedLobby() {
         {live.map((e) => (
           <div class="table-row" key={e.id}>
             <div>
-              <b>{e.name}</b> <span class="muted small">· {PHASE[e.status]}{e.score ? ` (${e.score[0]}–${e.score[1]})` : ''}</span>
+              <b>{e.name}</b> <span class="muted small">· {CUBES[cubeOf(e.cube)].name} · {PHASE[e.status]}{e.score ? ` (${e.score[0]}–${e.score[1]})` : ''}</span>
               <div class="small">{who(e)}</div>
             </div>
             <span class="row-acts">
@@ -149,7 +154,7 @@ export function SealedLobby() {
           <h2>Finished events</h2>
           {done.map((e) => (
             <div class="table-row" key={e.id}>
-              <div><b>{e.name}</b> <span class="muted small">· {new Date(e.created).toLocaleDateString()} · {who(e)}{e.score ? ` · ${e.score[0]}–${e.score[1]}` : ''}</span></div>
+              <div><b>{e.name}</b> <span class="muted small">· {CUBES[cubeOf(e.cube)].name} · {new Date(e.created).toLocaleDateString()} · {who(e)}{e.score ? ` · ${e.score[0]}–${e.score[1]}` : ''}</span></div>
               <span class="row-acts">
                 {mine[e.id] && <button class="tiny" onClick={() => goSealed(e.id, mine[e.id])}>Results</button>}
                 <a class="button-link tiny" href="#decks">Decks</a>
@@ -168,7 +173,11 @@ export function SealedLobby() {
 function useConnection(id: string, token: string): SealedConnection {
   const conn = useMemo(() => new SealedConnection(id, token), [id, token]);
   const [, tick] = useState(0);
-  useEffect(() => { const off = conn.subscribe(() => tick((t) => t + 1)); return () => { off(); conn.close(); }; }, [conn]);
+  useEffect(() => {
+    const off = conn.subscribe(() => tick((t) => t + 1));
+    tick((t) => t + 1); // the first message may have arrived before we started listening
+    return () => { off(); conn.close(); };
+  }, [conn]);
   return conn;
 }
 
@@ -405,7 +414,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             </div>
           </PoolBar>
           <p class="hint small">
-            {locked ? 'Your decks are locked. Unlock to change them.' : <>Click a card to put it in <b>{deck.name}</b>. Keys <kbd>1</kbd>–<kbd>4</kbd> send the card under the pointer to that deck, <kbd>0</kbd> back to unused.</>}
+            {locked ? 'Your decks are locked. Unlock to change them.' : <>Keys <kbd>1</kbd>–<kbd>4</kbd> send the card under the pointer to that deck, <kbd>0</kbd> back to unused.</>}
             {' '}{poolKeys.length} shown.
           </p>
           {poolKeys.length === 0
@@ -428,7 +437,6 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
                 <span class="spacer" />
                 <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((ds) => ds.map((d, i) => (i === active ? { ...d, layout: withColumnCount(arranged, n).cols } : d)))} />
               </div>
-              <p class="hint small">Click a card to send it back to your unused cards. Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.</p>
               <div class="picks-with-companion">
                 {deck.main.length === 0
                   ? <p class="empty-note">Empty. Click cards above to add them, or try “Suggest four decks”.</p>
@@ -475,7 +483,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             <div class="row-buttons">
               <button class="tiny" disabled={locked} onClick={suggest}>Suggest four decks</button>
             </div>
-            <p class="small muted">Suggestions use CubeCobra's ratings. A deck under {DECK_SIZE} cards is allowed (you'll be asked), down to {FDS_MIN_DECK}.</p>
+            <p class="small muted">Suggestions use each card's rating. A deck under {DECK_SIZE} cards is allowed (you'll be asked), down to {FDS_MIN_DECK}.</p>
           </div>
         </aside>
       </div>
