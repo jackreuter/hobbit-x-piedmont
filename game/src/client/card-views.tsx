@@ -1,24 +1,28 @@
 // Shared pieces for the deck and draft pages: card images in columns, a mana curve, color counts,
 // a large preview of the hovered card, and sorting/grouping helpers.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
 import { colorsOf, eloOf } from '../draft';
 import { isBasic } from '../preparation';
 import type { Color } from '../engine/types';
-import { applyLobbyParchment } from './lobby-parchment';
+import { CardPicture, thumbUrl } from './card-image';
 
 export const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 export const COLOR_NAME: Record<Color, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 
 export const isLandKey = (k: string) => getDef(k).types.includes('Land');
-export const mvOf = (k: string) => manaValue(getDef(k).cost);
+/** Something worked out from a card's definition, once per card (sorting a cube asks thousands of times). */
+function perCard<T>(f: (k: string) => T): (k: string) => T {
+  const known = new Map<string, T>();
+  return (k) => { let v = known.get(k); if (v === undefined) known.set(k, v = f(k)); return v; };
+}
+export const mvOf = perCard((k) => manaValue(getDef(k).cost));
 /** A card's colors from its mana cost (lands: none). */
-export function costColors(k: string): Color[] {
+export const costColors = perCard((k): Color[] => {
   const cost = getDef(k).cost ?? '';
   return COLORS.filter((c) => new RegExp(`\\{[^}]*${c}[^}]*\\}`).test(cost));
-}
+});
 
 export type GroupBy = 'mv' | 'color' | 'type' | 'none';
 export type SortBy = 'mv' | 'name' | 'rating' | 'color';
@@ -36,9 +40,9 @@ export function colorGroup(k: string): string {
   return cs.length > 1 ? 'Multicolor' : COLOR_NAME[cs[0]];
 }
 
+const colorIx = perCard((k) => ['White', 'Blue', 'Black', 'Red', 'Green', 'Multicolor', 'Colorless', 'Land'].indexOf(colorGroup(k)));
 export function sortKeys(keys: readonly string[], by: SortBy): string[] {
   const name = (k: string) => getDef(k).name;
-  const colorIx = (k: string) => ['White', 'Blue', 'Black', 'Red', 'Green', 'Multicolor', 'Colorless', 'Land'].indexOf(colorGroup(k));
   return [...keys].sort((a, b) => {
     if (by === 'name') return name(a).localeCompare(name(b));
     if (by === 'rating') return eloOf(b) - eloOf(a) || name(a).localeCompare(name(b));
@@ -65,14 +69,14 @@ export function columnsOf(keys: readonly string[], by: GroupBy, sort: SortBy = '
 }
 
 /** One card image (or its name, if there's no image). */
-export function CardImg({ k, onClick, onHover, onPointerDown, title, class: cls = '', children }: {
-  k: string; onClick?: (e: MouseEvent) => void; onHover?: (k: string | null) => void; onPointerDown?: (e: PointerEvent) => void; title?: string; class?: string; children?: ComponentChildren;
+export function CardImg({ k, onClick, onHover, onPointerDown, title, class: cls = '', small = false, children }: {
+  k: string; /** Shown at thumbnail size. */ small?: boolean; onClick?: (e: MouseEvent) => void; onHover?: (k: string | null) => void; onPointerDown?: (e: PointerEvent) => void; title?: string; class?: string; children?: ComponentChildren;
 }) {
   const d = getDef(k);
   return (
     <button type="button" class={`card-img ${cls}`} title={title ?? d.name} onClick={onClick} onPointerDown={onPointerDown}
       onPointerEnter={() => onHover?.(k)} onFocus={() => onHover?.(k)}>
-      {d.image ? <img src={d.image} alt={d.name} loading="lazy" draggable={false} /> : <span class="card-img-name">{d.name}</span>}
+      {d.image ? <CardPicture src={small ? thumbUrl(d.image) : d.image} alt={d.name} /> : <span class="card-img-name">{d.name}</span>}
       {children}
     </button>
   );
@@ -88,6 +92,7 @@ export function CardColumns({ columns, onCard, onHover, onCardDown, stackBasics 
     <div class="card-columns">
       {columns.map((col, ci) => {
         const shown: { k: string; n: number }[] = [];
+        const copies = new Map<string, number>(); // a card's key is its name and which copy it is, so one leaving moves the rest
         for (const k of col.keys) {
           const prev = stackBasics && isBasic(k) ? shown.find((x) => x.k === k) : undefined;
           if (prev) prev.n++; else shown.push({ k, n: 1 });
@@ -96,8 +101,8 @@ export function CardColumns({ columns, onCard, onHover, onCardDown, stackBasics 
           <div class="card-column" key={`${col.label}:${ci}`}>
             <div class="card-column-head"><span>{col.label}</span><b>{col.keys.length}</b></div>
             <div class="card-column-cards">
-              {shown.map(({ k, n }, i) => (
-                <CardImg key={`${k}:${i}`} k={k} onHover={onHover} class={cardClass?.(k) ?? ''} onClick={onCard ? (e) => onCard(k, e) : undefined} onPointerDown={onCardDown?.(k)}>
+              {shown.map(({ k, n }) => (
+                <CardImg key={`${k}:${copies.set(k, (copies.get(k) ?? 0) + 1).get(k)}`} k={k} onHover={onHover} class={cardClass?.(k) ?? ''} onClick={onCard ? (e) => onCard(k, e) : undefined} onPointerDown={onCardDown?.(k)}>
                   {n > 1 && <span class="card-count">×{n}</span>}
                 </CardImg>
               ))}
@@ -186,18 +191,9 @@ export function CardPreview({ k, placeholder = 'Hover a card to see it here', co
 
 /** The site's main navigation. The Hobbit cube's page (src/page.html) has the same tabs: keep them in step. */
 export function SiteNav({ here }: { here: 'home' | 'play' | 'drafts' | 'decks' | 'build' | 'cards' }) {
-  // Every page with this navigation is a parchment sheet, like the Hobbit site (not the builder or draft table's header).
-  const nav = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const sheet = nav.current?.closest<HTMLElement>('.site-page, .lobby-setup');
-    if (!sheet) return;
-    const stop = applyLobbyParchment(sheet);
-    // The same element can become the builder or draft table once loaded: don't leave the paper on it.
-    return () => { stop(); sheet.style.backgroundImage = ''; };
-  }, []);
   const link = (id: typeof here, href: string, label: string) => <a class={here === id ? 'here' : ''} href={href}>{label}</a>;
   return (
-    <nav class="site-nav" ref={nav}>
+    <nav class="site-nav">
       {link('home', '#', 'Home')}
       {link('play', '#play', 'Play')}
       {link('drafts', '#draft', 'Draft')}

@@ -6,6 +6,7 @@ import type { DraftTableMsg } from '../draft';
 import type { WinstonEvent, WinstonView } from '../winston';
 import { getDef } from '../engine/registry';
 import { CardImg, CardPreview, SiteNav } from './card-views';
+import { Hovered, useHover } from './hover';
 import type { DraftConnection } from './site-api';
 import './winston.css';
 
@@ -41,7 +42,7 @@ export function WinstonBoard({ conn, t, w, picks }: {
   /** Your arranged picks, given the cards to show (a card being drawn joins them after its reveal). */
   picks: (shown: string[]) => ComponentChildren;
 }) {
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const [revealedAt, setRevealedAt] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const mine = !w.done && w.turn === t.you;
@@ -103,7 +104,7 @@ export function WinstonBoard({ conn, t, w, picks }: {
                 <div class="w-deck">
                   <div class="w-deck-top">
                     <Stack n={w.deck} max={9} />
-                    {drawn && <div class="w-drawn" key={drawn}><CardImg k={drawn} onHover={setHover} /></div>}
+                    {drawn && <div class="w-drawn" key={drawn}><CardImg k={drawn} onHover={hover.set} /></div>}
                   </div>
                   <span class="w-label">Deck <b>{w.deck}</b></span>
                 </div>
@@ -124,7 +125,7 @@ export function WinstonBoard({ conn, t, w, picks }: {
                 {mine && revealed && w.looking && (
                   <>
                     <div class="w-reveal">
-                      {w.looking.map((k, i) => <CardImg key={`${k}:${i}`} k={k} onHover={setHover} />)}
+                      {w.looking.map((k, i) => <CardImg key={`${k}:${i}`} k={k} onHover={hover.set} />)}
                     </div>
                     <div class="w-buttons">
                       <button class="primary big" disabled={sent} onClick={() => move('take')}>Take {w.looking.length === 1 ? 'it' : `all ${w.looking.length}`}</button>
@@ -146,12 +147,12 @@ export function WinstonBoard({ conn, t, w, picks }: {
         </section>
 
         <aside class="draft-side paper">
-          <CardPreview k={hover} />
+          <Hovered hover={hover}>{(k) => <CardPreview k={k} />}</Hovered>
           {w.seen.some((s) => s.length) && (
             <div class="side-block">
               <h3>Cards you've seen</h3>
               {w.seen.map((s, i) => s.length > 0 && (
-                <p key={i} class="small"><b>Pile {i + 1}:</b> {s.map((k, j) => <span key={j} class="comma w-seen-card" onPointerEnter={() => setHover(k)}>{getDef(k).name}</span>)}</p>
+                <p key={i} class="small"><b>Pile {i + 1}:</b> {s.map((k, j) => <span key={j} class="comma w-seen-card" onPointerEnter={() => hover.set(k)}>{getDef(k).name}</span>)}</p>
               ))}
               <p class="small muted">Cards added after you looked stay hidden.</p>
             </div>

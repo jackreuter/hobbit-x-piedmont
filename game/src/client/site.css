@@ -81,6 +81,9 @@ button.chip.on { background: color-mix(in srgb, var(--gold) 30%, var(--page)); b
 .siblings { padding-left: 18px; line-height: 1.8; }
 @media (max-width: 860px) { .deck-page-body { grid-template-columns: minmax(0, 1fr); } .deck-page-side { position: static; } }
 
+/* What scrolls ignores the pointer until it stops (scrolling.ts). */
+html.scrolling :is(.site-page, .lobby-setup), .scrolling :is(.card-columns, .pack-grid) { pointer-events: none; }
+
 /* ---- Cards on felt */
 .felt { background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%), repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px), #24492f; color: #f7f0dd; border: 6px solid #5f1811; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(166,124,30,.55); padding: 10px 12px; }
 .felt .muted, .felt .hint { color: #cfc2a0; }

@@ -10,13 +10,16 @@ import {
   type GroupBy,
 } from './card-views';
 import { CUBE_IDS, CUBES, cubeOf } from '../cubes';
-import { deleteDeck, getDeck, listDecks, restoreDeck, saveDeck, setRecord } from './site-api';
+import { cachedDecks, deleteDeck, getDeck, listDecks, restoreDeck, saveDeck, setRecord } from './site-api';
+import { thumbUrl } from './card-image';
+import { Hovered, useHover } from './hover';
 import { pageGroups } from '../paginate';
 import { arrange } from '../pile-layout';
 import './site.css';
 
 const SOURCE_LABEL = { draft: 'Drafted', built: 'Built', import: 'Pasted' } as const;
-const when = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+const DATE = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', year: 'numeric' }); // one formatter: making one is slow
+const when = (iso: string) => DATE.format(new Date(iso));
 
 /** The colors a deck shows: its main deck's, or (nothing built yet) its pool's. */
 export const colorsForDeck = (d: Pick<DeckSummary, 'main' | 'side'>): Color[] =>
@@ -35,7 +38,7 @@ export function playDeck(id: string): void {
 const DECKS_PER_PAGE = 20;
 
 export function DecksPage({ page }: { page: number }) {
-  const [decks, setDecks] = useState<DeckSummary[] | null>(null);
+  const [decks, setDecks] = useState<DeckSummary[] | null>(cachedDecks); // the last list at once, then the current one
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [owner, setOwner] = useState('');
@@ -128,7 +131,7 @@ function DeckRow({ d }: { d: DeckSummary }) {
   return (
     <div class="deck-row">
       <a class="deck-row-face" href={`#deck=${d.id}`}>
-        {faceCards(d).map((k) => <img key={k} src={getDef(k).image} alt={getDef(k).name} title={getDef(k).name} loading="lazy" />)}
+        {faceCards(d).map((k) => <img key={k} src={thumbUrl(getDef(k).image ?? '')} alt={getDef(k).name} title={getDef(k).name} loading="lazy" decoding="async" />)}
       </a>
       <div class="deck-row-info">
         <a class="deck-row-name" href={`#deck=${d.id}`}>{d.name}</a>
@@ -149,7 +152,7 @@ function DeckRow({ d }: { d: DeckSummary }) {
 export function DeckPage({ id }: { id: string }) {
   const [d, setD] = useState<SavedDeck | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const [group, setGroup] = useState<GroupBy | 'custom'>('custom');
   const [copied, setCopied] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -223,16 +226,16 @@ export function DeckPage({ id }: { id: string }) {
             </select></label>
           </div>
           <div class="felt">
-            {d.main.length ? <CardColumns columns={group === 'custom' ? arrange({ cols: d.layout }, d.main, { sideAllowed: false }).cols.map((keys) => ({ label: '', keys })).filter((c) => c.keys.length) : columnsOf(d.main, group)} onHover={setHover} /> : <p class="empty-note">Not built yet. <a href={`#build=${d.id}`}>Build it</a> from the {d.side.length} cards in its pool.</p>}
+            {d.main.length ? <CardColumns columns={group === 'custom' ? arrange({ cols: d.layout }, d.main, { sideAllowed: false }).cols.map((keys) => ({ label: '', keys })).filter((c) => c.keys.length) : columnsOf(d.main, group)} onHover={hover.set} /> : <p class="empty-note">Not built yet. <a href={`#build=${d.id}`}>Build it</a> from the {d.side.length} cards in its pool.</p>}
           </div>
           {d.side.length > 0 && <>
             <div class="section-head"><h2>Sideboard <span class="muted">({d.side.length})</span></h2></div>
-            <div class="felt"><CardColumns columns={columnsOf(d.side, group === 'custom' ? 'mv' : group)} onHover={setHover} /></div>
+            <div class="felt"><CardColumns columns={columnsOf(d.side, group === 'custom' ? 'mv' : group)} onHover={hover.set} /></div>
           </>}
           {d.notes && <><h2>Notes</h2><p class="notes">{d.notes}</p></>}
         </div>
         <aside class="deck-page-side">
-          <CardPreview k={hover} counts={{ 'main deck': d.main, sideboard: d.side }} />
+          <Hovered hover={hover}>{(k) => <CardPreview k={k} counts={{ 'main deck': d.main, sideboard: d.side }} />}</Hovered>
           {d.main.length > 0 && <>
             <h3>Curve</h3>
             <ManaCurve keys={d.main} />
@@ -245,7 +248,7 @@ export function DeckPage({ id }: { id: string }) {
             {d.companion && <p class="small">Companion: <b>{getDef(d.companion).name}</b></p>}
           </>}
           <h3>Best cards</h3>
-          <div class="face-grid">{faceCards(d, 6).map((k) => <CardImg key={k} k={k} onHover={setHover} />)}</div>
+          <div class="face-grid">{faceCards(d, 6).map((k) => <CardImg key={k} k={k} onHover={hover.set} small />)}</div>
           {siblings.length > 0 && <>
             <h3>The rest of the table</h3>
             <ul class="siblings">{siblings.map((s) => <li key={s.id}><a href={`#deck=${s.id}`}>{s.owner}{s.bot ? ` (${s.name.split(': ').pop()})` : ''}</a> <ColorPips colors={colorsForDeck(s)} /></li>)}</ul>

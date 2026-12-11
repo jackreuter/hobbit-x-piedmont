@@ -2,7 +2,7 @@
 // worst cards, and every card in it. Modelled on the Hobbit cube's page (src/page.html at the repo root), which stays
 // its own page because its data lives in the group's Google Sheet.
 import { Fragment } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CUBES, cubeOf, type CubeId, type CubeTiers } from '../cubes';
 import { normName } from '../deck-import';
 import { colorsOf } from '../draft';
@@ -10,6 +10,8 @@ import { getDef } from '../engine/registry';
 import type { Color } from '../engine/types';
 import { isBasic } from '../preparation';
 import type { DeckSummary } from '../saved-decks';
+import { CardPicture, thumbUrl } from './card-image';
+import { Hovered, useHover } from './hover';
 import { ColorPips, COLOR_NAME, COLORS, isLandKey, SiteNav, Sym } from './card-views';
 import { colorsForDeck } from './deck-pages';
 import { getTiers, listDecks, setRecord, setTier } from './site-api';
@@ -40,7 +42,6 @@ export function CardLists() {
     <div class="site-page">
       <SiteNav here="cards" />
       <h1>Card list</h1>
-      <p class="muted">Pick a cube.</p>
       <div class="format-cards two">
         <a class="format-card" href="#cards=vintage"><h2>Vintage Cube</h2><p>{CUBES.vintage.keys.length} cards, from CubeCobra’s Vintage 6 Man Cube.</p></a>
         <a class="format-card" href={HOBBIT_PAGE}><h2>Hobbit Cube</h2><p>{CUBES.hobbit.keys.length} cards from The Hobbit and other sets.</p></a>
@@ -76,13 +77,13 @@ export function CubePage({ cube }: { cube: CubeId }) {
   const { name, keys } = CUBES[cube];
   const [tiers, setTiers] = useState<CubeTiers | null>(null);
   const [status, setStatus] = useState('');
-  const [peek, setPeek] = useState<{ k: string; at: DOMRect } | null>(null);
+  const peek = useHover<{ k: string; at: DOMRect }>();
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => { getTiers(cube).then(setTiers).catch(() => setStatus('Couldn’t load the best and worst cards. Try refreshing.')); }, [cube]);
   useEffect(() => {
-    const hide = () => setPeek(null);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPeek(null); setOpen(null); } };
+    const hide = () => peek.set(null);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { peek.set(null); setOpen(null); } };
     addEventListener('scroll', hide, { passive: true });
     addEventListener('keydown', key);
     return () => { removeEventListener('scroll', hide); removeEventListener('keydown', key); };
@@ -92,14 +93,17 @@ export function CubePage({ cube }: { cube: CubeId }) {
     setOpen(null); setStatus('Saving…');
     try { setTiers(await setTier(cube, k, tier)); setStatus('Saved for everyone.'); } catch { setStatus('Couldn’t save. Check your connection and try again.'); }
   };
-  const thumb = (k: string) => (
+  // Kept until the best and worst cards change, so the grid below isn't redrawn for anything else.
+  const thumb = useCallback((k: string) => (
     <button key={k} aria-label={getDef(k).name}
       class={`cube-thumb ${tiers?.top.includes(k) ? 'top' : tiers?.bottom.includes(k) ? 'bottom' : ''}`}
-      onMouseEnter={(e) => setPeek({ k, at: e.currentTarget.getBoundingClientRect() })} onMouseLeave={() => setPeek(null)}
-      onClick={() => { setPeek(null); setOpen(k); }}>
-      {getDef(k).image ? <img src={getDef(k).image} alt="" loading="lazy" /> : getDef(k).name}
+      onMouseEnter={(e) => peek.set({ k, at: e.currentTarget.getBoundingClientRect() })} onMouseLeave={() => peek.set(null)}
+      onClick={() => { peek.set(null); setOpen(k); }}>
+      {getDef(k).image ? <CardPicture src={thumbUrl(getDef(k).image!)} alt="" /> : getDef(k).name}
     </button>
-  );
+  ), [tiers]);
+  const cards = useMemo(() => <CubeCards keys={keys} thumb={thumb} />, [keys, thumb]);
+  const decks = useMemo(() => <CubeDecks cube={cube} thumb={thumb} />, [cube, thumb]);
   const tierList = (list: string[] | undefined) => (!list ? <p class="muted">{status || 'Loading…'}</p>
     : list.length ? <div class="cube-thumbs">{list.filter((k) => keys.includes(k)).map(thumb)}</div> : <p class="muted">No cards here yet.</p>);
 
@@ -107,7 +111,7 @@ export function CubePage({ cube }: { cube: CubeId }) {
     <div class="site-page">
       <SiteNav here="cards" />
       <h1>{name}</h1>
-      <CubeDecks cube={cube} thumb={thumb} />
+      {decks}
 
       <section class="panel">
         <h2>Power rankings</h2>
@@ -115,12 +119,12 @@ export function CubePage({ cube }: { cube: CubeId }) {
           <div><h3>Best</h3>{tierList(tiers?.top)}</div>
           <div><h3>Worst</h3>{tierList(tiers?.bottom)}</div>
         </div>
-        <p class="small muted">Click any card to mark it best or worst. {tiers && status}</p>
+        {tiers && status && <p class="small muted">{status}</p>}
       </section>
 
-      <CubeCards keys={keys} thumb={thumb} />
+      {cards}
 
-      {peek && !open && <Peek {...peek} />}
+      <Hovered hover={peek}>{(x) => x && !open && <Peek {...x} />}</Hovered>
       {open && (
         <div class="cube-sheet" role="dialog" aria-modal="true" aria-label={getDef(open).name} onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}>
           <div>

@@ -15,6 +15,7 @@ import { withBasics } from '../decks';
 import { isBasic, DECK_SIZE } from '../preparation';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import { ArrangedColumns, ColumnCount } from './arrange';
+import { Hovered, useHover } from './hover';
 import { CompanionBox, dragToCompanion } from './companion-box';
 import { companionProblem } from '../preparation';
 import {
@@ -112,7 +113,7 @@ export function SealedLobby() {
     <div class="site-page">
       <SiteNav here="drafts" />
       <h1>Four Deck Sealed</h1>
-      <p class="muted">Two players split the cube, build four decks each, steal a few cards, and play four matches. <a href="#draft">Other formats</a></p>
+      <p><a href="#draft">Other formats</a></p>
 
       <section class="panel">
         <h2>New event</h2>
@@ -275,7 +276,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [group, setGroup] = useState<GroupBy>('color');
   const [sort, setSort] = useState<SortBy>('mv');
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const pointer = useRef<string | null>(null); // the card under the pointer right now (for the number keys)
   const sendTimer = useRef<number | undefined>(undefined);
   const locked = v.ready[v.you];
@@ -344,7 +345,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
   });
-  const hov = (k: string | null) => { pointer.current = k; if (k) setHover(k); };
+  const hov = (k: string | null) => { pointer.current = k; if (k) hover.set(k); };
 
   const deck = decks[active];
   const arranged = arrange({ cols: deck.layout }, deck.main, { sideAllowed: false });
@@ -450,8 +451,10 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
         </section>
 
         <aside class="builder-side paper">
-          <CardPreview k={hover} />
-          {hover && !isBasic(hover) && <p class="small fds-where">{where.has(hover) ? <>In <b>{decks[where.get(hover)!].name}</b></> : pile.includes(hover) ? 'Unused' : ''}{took.has(hover) ? ' · ★ taken from ' + v.players[o].name : ''}</p>}
+          <Hovered hover={hover}>{(k) => <>
+            <CardPreview k={k} />
+            {k && !isBasic(k) && <p class="small fds-where">{where.has(k) ? <>In <b>{decks[where.get(k)!].name}</b></> : pile.includes(k) ? 'Unused' : ''}{took.has(k) ? ' · ★ taken from ' + v.players[o].name : ''}</p>}
+          </>}</Hovered>
           <div class="side-block">
             <h3>{deck.name}: basic lands</h3>
             <div class="basic-lands">
@@ -529,7 +532,7 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [group, setGroup] = useState<GroupBy>('color');
   const [sort, setSort] = useState<SortBy>('rating');
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const o = opp(v);
   const pool = v.stealFrom ?? [];
   const n = v.stealCount;
@@ -554,7 +557,7 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
             : <p>Take <b>{n}</b> card{n === 1 ? '' : 's'} from the {pool.length} cards {v.players[o].name} isn't using. At the same time, they take {v.die} from yours. Then everyone reworks their decks.</p>}
         </div>
         <div class="fds-chosen">
-          {chosen.map((k) => <button key={k} class="tiny" disabled={done} onClick={() => toggle(k)} onPointerEnter={() => setHover(k)}>{getDef(k).name} ×</button>)}
+          {chosen.map((k) => <button key={k} class="tiny" disabled={done} onClick={() => toggle(k)} onPointerEnter={() => hover.set(k)}>{getDef(k).name} ×</button>)}
           {Array.from({ length: Math.max(0, n - chosen.length) }, (_, i) => <span key={i} class="fds-slot">?</span>)}
           {!done && <button class="primary" disabled={chosen.length !== n} onClick={() => conn.send({ t: 'steal', cards: chosen })}>Take {chosen.length === n ? 'these' : n} card{n === 1 ? '' : 's'}</button>}
         </div>
@@ -565,9 +568,9 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
             <h2>{v.players[o].name}'s unused cards</h2>
           </PoolBar>
           <p class="hint small">Click cards to choose them ({chosen.length} of {n}). {keys.length} shown.</p>
-          <CardColumns columns={columns} onHover={setHover} stackBasics={false} cardClass={(k) => (chosen.includes(k) ? 'chosen' : '')} onCard={(k, e) => { if (e.detail < 2) toggle(k); }} />
+          <CardColumns columns={columns} onHover={hover.set} stackBasics={false} cardClass={(k) => (chosen.includes(k) ? 'chosen' : '')} onCard={(k, e) => { if (e.detail < 2) toggle(k); }} />
         </section>
-        <aside class="builder-side paper"><CardPreview k={hover} /></aside>
+        <aside class="builder-side paper"><Hovered hover={hover}>{(k) => <CardPreview k={k} />}</Hovered></aside>
       </div>
     </div>
   );

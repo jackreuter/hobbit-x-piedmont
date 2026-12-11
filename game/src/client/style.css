@@ -540,6 +540,7 @@ button.mana { min-width: 34px; }
 .lib-item.can::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--lw) * 88 / 63 * .16 * var(--reach, 1)); }
 .lib-item.picked::after { content: '✓'; position: absolute; z-index: 45; right: 4px; top: -3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
 .fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
+.library-top { --fw: var(--land-w); } /* a face-up top card is the size of the pile */
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
 .fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }

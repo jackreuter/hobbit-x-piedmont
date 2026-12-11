@@ -12,16 +12,20 @@ import { CardImg } from './card-views';
 import { dropOnCompanion, overCompanion } from './companion-box';
 
 type Where = number | 'side';
-interface Entry { k: string; n: number; at: number }
+interface Entry { k: string; n: number; at: number; /** Which copy of the card in its column this is: with the name, a key that outlives moves around it. */ copy: number }
 /** A shown entry: its place (column or pile) and index there. */
 const idOf = (w: Where, at: number) => `${w}|${at}`;
 
 /** A column's cards as shown: copies of a basic land in one column stack into one entry (×n). */
 function entriesOf(keys: string[], stack: boolean): Entry[] {
   const out: Entry[] = [];
+  const copies = new Map<string, number>();
   keys.forEach((k, at) => {
     const same = stack && isBasic(k) ? out.find((e) => e.k === k) : undefined;
-    if (same) same.n++; else out.push({ k, n: 1, at });
+    if (same) { same.n++; return; }
+    const copy = (copies.get(k) ?? 0) + 1;
+    copies.set(k, copy);
+    out.push({ k, n: 1, at, copy });
   });
   return out;
 }
@@ -211,7 +215,7 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
   };
 
   const card = (w: Where, e: Entry) => (
-    <div key={`${e.k}:${e.at}`} class={`arr-card ${ghost && dragging.current?.items.some((m) => m.w === w && m.e.at === e.at) ? 'lifted' : ''} ${selected.has(idOf(w, e.at)) ? 'picked' : ''}`}
+    <div key={`${e.k}:${e.copy}`} class={`arr-card ${ghost && dragging.current?.items.some((m) => m.w === w && m.e.at === e.at) ? 'lifted' : ''} ${selected.has(idOf(w, e.at)) ? 'picked' : ''}`}
       data-entry={e.at} data-n={e.n} data-where={w} onPointerDown={down(w, e)}>
       <CardImg k={e.k} onHover={onHover} onClick={(ev) => click(w, e, ev)}>
         {e.n > 1 && <span class="card-count">×{e.n}</span>}

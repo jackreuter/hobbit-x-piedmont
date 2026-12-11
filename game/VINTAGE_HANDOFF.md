@@ -125,6 +125,18 @@ feedback instead of writing it (a wrong card dropped on the companion slot flash
 the hash (`#past=2`, `#decks=2`; `Pager` in `card-views.tsx`); the Decks page keeps a draft's decks on one page
 (`src/paginate.ts`).
 
+## Keeping the pages fast (added 2026-12-11)
+
+Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the
+rules that came out of it:
+- **Nothing large repaints on scroll.** No `background-attachment: fixed` (the felt is a fixed layer, `vintage.css`); no
+  hover effects while scrolling (`scrolling.ts`). A page should scroll with no Paint events in a performance trace.
+- **The parchment is a picture** (`public/art/parchment.webp`), not drawn by script: that took 300 ms on every page.
+- **Pointing at a card redraws only its preview** (`hover.tsx`: `useHover`, `<Hovered>`), never a page's own state.
+- **Card pictures** go through `CardPicture` (`card-image.tsx`), which loads only what's near the screen; `thumbUrl` for
+  anything shown under about 105 px wide.
+- **List keys** are the card and which copy it is, not its position, so removing one card leaves the rest alone.
+
 ## Next steps
 
 1. **Play-test in a browser.** Everything below is covered by tests but has never been clicked through:

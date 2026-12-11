@@ -8,6 +8,7 @@ import { WinstonBoard } from './winston-pages';
 import { MAX_SEATS, MIN_SEATS } from '../draft';
 import { getDef } from '../engine/registry';
 import { CardImg, CardPreview, ColorPips, poolColors, SiteNav } from './card-views';
+import { Hovered, useHover } from './hover';
 import { ArrangedColumns, ColumnCount } from './arrange';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount, withCompanion, type PileLayout } from '../pile-layout';
 import { companionProblem } from '../preparation';
@@ -79,9 +80,7 @@ export function DraftsPage({ format = 'booster' }: { format?: DraftFormat }) {
     <div class="site-page">
       <SiteNav here="drafts" />
       <h1>{winston ? 'Winston draft' : 'Booster draft'}</h1>
-      <p class="muted"><a href="#draft">Other formats</a> · {winston
-        ? 'Take turns looking at three face-down piles: take one, or pass it (it grows by a card) and look at the next. Pass all three and you draw blind from the deck.'
-        : 'Three packs of fifteen.'} Friends sit down from this page before the host starts; bots take the empty seats. When it ends, everyone's picks are saved as decks to build.</p>
+      <p><a href="#draft">Other formats</a></p>
 
       <section class="panel">
         <h2>New table</h2>
@@ -161,7 +160,7 @@ function Countdown({ deadline }: { deadline: number }) {
 
 export function DraftTable({ id, token }: { id: string; token: string }) {
   const conn = useConnection(id, token);
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const [chosen, setChosen] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   // Your arrangement of your picks: kept on the server (so the deck you build gets it) and on this device.
@@ -194,8 +193,8 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   /** Your picks in columns, with the companion slot beside them. */
   const picksArea = (l: PileLayout) => (
     <div class="picks-with-companion">
-      <ArrangedColumns layout={l} onChange={setLayout} onHover={setHover} withSide />
-      <CompanionBox k={l.companion ?? null} problem={l.companion ? companionProblem(l.companion, l.cols.flat()) : null} onHover={setHover}
+      <ArrangedColumns layout={l} onChange={setLayout} onHover={hover.set} withSide />
+      <CompanionBox k={l.companion ?? null} problem={l.companion ? companionProblem(l.companion, l.cols.flat()) : null} onHover={hover.set}
         onSet={(k) => setLayout(withCompanion(l, k))} onClear={() => setLayout(withCompanion(l, null))} />
     </div>
   );
@@ -230,7 +229,6 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
         <section class="draft-picks felt">
           <div class="pack-head">
             <h2>Your picks <span class="muted">({mainCount(arrangedW)}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''}{arrangedW.companion ? ' + companion' : ''})</span></h2>
-            <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
             <ColumnCount n={arrangedW.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arrangedW, n))} />
           </div>
           {picksArea(arrangedW)}
@@ -287,7 +285,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
               </div>
               <div class="pack-grid">
                 {v.pack.cards.map((k) => (
-                  <CardImg key={k} k={k} onHover={setHover} class={`${chosen === k ? 'chosen' : ''} ${sent === k ? 'sent' : ''}`}
+                  <CardImg key={k} k={k} onHover={hover.set} class={`${chosen === k ? 'chosen' : ''} ${sent === k ? 'sent' : ''}`}
                     onClick={(e) => { if (e.detail >= 2) pick(k); else setChosen(k); }} />
                 ))}
               </div>
@@ -301,7 +299,7 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
         </section>
 
         <aside class="draft-side paper">
-          <CardPreview k={hover} />
+          <Hovered hover={hover}>{(k) => <CardPreview k={k} />}</Hovered>
           <div class="side-block">
             <h3>Your colors so far</h3>
             <ColorPips colors={poolColors(v.picks).slice(0, 3)} />
@@ -312,7 +310,6 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
       <section class="draft-picks felt">
         <div class="pack-head">
           <h2>Your picks <span class="muted">({mainCount(arranged)}{arranged.side.length ? ` + ${arranged.side.length} sideboard` : ''}{arranged.companion ? ' + companion' : ''})</span></h2>
-          <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
           <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arranged, n))} />
         </div>
         {picksArea(arranged)}

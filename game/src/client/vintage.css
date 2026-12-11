@@ -1,17 +1,21 @@
 /* The vintage cube's pages (<html data-theme="vintage">): the Hobbit site's parchment, type and colours, without its
    storybook pictures. Only the differences from the other stylesheets are here. */
 
-/* Draft and deck pages sit on the same felt and parchment as the lobby. */
-[data-theme=vintage] body:has(.site-page) {
+/* The felt behind every page is its own layer that stays put: as a fixed background it was redrawn for every step of
+   a scroll, which is slow on a large screen. */
+html[data-theme=vintage]:has(.site-page, .setup) { background: #1b3623; }
+[data-theme=vintage] body:has(.site-page, .setup) { background: none; padding-inline: 16px; }
+[data-theme=vintage] body:has(.site-page, .setup)::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; will-change: transform;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.07), transparent 65%),
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.28)),
     repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 2px, transparent 2px 4px),
     #24492f;
-  background-attachment: fixed;
-  padding-inline: 16px;
 }
-[data-theme=vintage] .site-page { margin-top: 40px; outline-offset: 6px; background-color: color-mix(in srgb, var(--page) 45%, var(--bg)); background-repeat: repeat-y; background-size: 100% auto; }
+/* The parchment: the texture the Hobbit site's script draws (src/page.html), saved once as a picture. */
+[data-theme=vintage] :is(.site-page, .lobby-setup) { background: color-mix(in srgb, var(--page) 45%, var(--bg)) url(/art/parchment.webp) 0 0 / 100% auto repeat-y; }
+[data-theme=vintage] .site-page { margin-top: 40px; outline-offset: 6px; }
 [data-theme=vintage] :is(.site-page, .lobby-setup) h1 { font: 400 clamp(36px, 6vw, 56px)/1.05 var(--display); color: var(--red); margin: 18px 0 8px; }
 [data-theme=vintage] .panel { margin-top: 36px; }
 [data-theme=vintage] .panel h2 { font-size: 28px; }

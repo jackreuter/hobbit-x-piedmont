@@ -21,6 +21,7 @@ import {
   buildCandidates, buildNeed, castPT, divideStatus, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
   menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
+import './scrolling';
 import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
@@ -32,6 +33,7 @@ import { DraftsPage, DraftTable } from './draft-pages';
 import { DraftFormats, SealedEvent, SealedLobby } from './sealed-pages';
 import { gameReturn } from './site-api';
 import { Pager, SiteNav } from './card-views';
+import { Hovered, useHover } from './hover';
 import { CardLists, CubePage, HOBBIT_PAGE, Home } from './cube-pages';
 import { CUBE_IDS, CUBES, cubeOf, isCubeId, type CubeId } from '../cubes';
 import { cachedDecks, listDecks } from './site-api';
@@ -555,13 +557,15 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [skipBy, setSkipBy] = useState<PlayerId | null>(null); // who asked to skip to their next turn
   const [seenRev, setSeenRev] = useState(ctl.rev);
   const [paused, setPaused] = useState(false);
-  const [hover, setHover] = useState<string | null>(null);
+  // What's under the pointer: only the preview follows it, not the whole table.
+  const hover = useHover();
+  const hoverObj = useHover<ObjId>();
   // A triggered ability with no legal target never goes on the stack (it just does nothing): say so.
   const [notice, setNotice] = useState<string | null>(null);
   /** The stack item under the pointer: what it targets is marked on the table. */
   const [stackHover, setStackHover] = useState<number | null>(null);
   /** The permanent under the pointer: an attacker marks what it's attacking. */
-  const [objHover, setObjHover] = useState<ObjId | null>(null);
+  const [, setAttackerHover] = useState<ObjId | null>(null); // pointing at an attacker does redraw the table (see `aimed`)
   /** Bot moves (action indexes) reported as mistakes in this session. */
   const [reported, setReported] = useState<Set<number>>(() => new Set());
   // A notice (e.g. "reported") goes away by itself after a few seconds.
@@ -1208,12 +1212,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const aimed = new Set<ObjId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'object' ? [t.id] : [])) ?? []);
   const aimedPlayers = new Set<PlayerId>(hovered?.targets.flat().flatMap((t) => (t.kind === 'player' ? [t.id] : [])) ?? []);
   // Hovering an attacker marks the planeswalker or player it's attacking.
+  const objHover = hoverObj.get();
   if (objHover !== null && attacking.has(objHover) && s.objects[objHover]?.zone === 'battlefield') {
     const at = (pend?.kind === 'attackers' ? ui.attackAt : s.combat?.at ?? {})[objHover];
     if (at !== undefined && s.objects[at]?.zone === 'battlefield') aimed.add(at);
     else aimedPlayers.add(s.objects[objHover].controller === 0 ? 1 : 0);
   }
-  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: setHover, onHoverObj: setObjHover, aimed, aimedPlayers, pileClick };
+  const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: hover.set,
+    onHoverObj: (id) => { hoverObj.set(id); setAttackerHover(id !== null && attacking.has(id) ? id : null); }, aimed, aimedPlayers, pileClick };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1241,7 +1247,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           </div>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
-        <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={setHover} onHoverItem={setStackHover} hoverId={stackHover} onClick={(id, e) => {
+        <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={hover.set} onHoverItem={setStackHover} hoverId={stackHover} onClick={(id, e) => {
           // A spell or ability on the stack can be a target too: click it (an ability by its stand-in object).
           const it = s.stack.find((x) => x.id === id);
           const tid = it?.kind === 'spell' ? it.obj : it?.abilityObj;
@@ -1285,7 +1291,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       </div>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <div class="game-scroll-frame scroll-frame"><aside class="side scroll-paper">
-        <Preview def={hover} pt={objHover !== null && s.objects[objHover]?.def === hover ? castPT(s, objHover) : null} />
+        <Hovered hover={hover}>{(def) => <Hovered hover={hoverObj}>{(id) => <Preview def={def} pt={id !== null && s.objects[id]?.def === def ? castPT(s, id) : null} />}</Hovered>}</Hovered>
         <div class="controls">
           <div class="row tight">
             {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}

@@ -1,6 +1,6 @@
 // Build or edit a saved deck: pick cards from the sideboard (a draft pool) or from the
 // whole cube, add basic lands, and save. #build = a new deck, #build=<id> = edit that deck.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
 import { CUBES, cubeOf, type CubeId } from '../cubes';
 import { CubeSelect, useCubeChoice } from './cube-choice';
@@ -15,6 +15,7 @@ import {
   CardColumns, CardPreview, columnsOf, COLOR_NAME, COLORS, costColors, deckBreakdown, isLandKey, mainType, ManaCurve, mvOf, SiteNav, Sym,
   type GroupBy, type SortBy,
 } from './card-views';
+import { Hovered, useHover } from './hover';
 import { getDeck, saveDeck } from './site-api';
 import { ArrangedColumns, ColumnCount } from './arrange';
 import { CompanionBox, dragToCompanion } from './companion-box';
@@ -65,7 +66,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [hover, setHover] = useState<string | null>(null);
+  const hover = useHover();
   const [source, setSource] = useState<Source>('side');
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [poolGroup, setPoolGroup] = useState<GroupBy>('color');
@@ -106,13 +107,18 @@ export function DeckBuilder({ id }: { id: string | null }) {
 
   const update = (f: (w: Work) => Work) => { setWork((w) => (w ? f(w) : w)); setDirty(true); };
 
-  const used = useMemo(() => new Set([...(work?.main ?? []), ...(work?.side ?? [])]), [work]);
+  const used = useMemo(() => new Set([...(work?.main ?? []), ...(work?.side ?? [])]), [work?.main, work?.side]);
   const poolKeys = useMemo(() => {
     if (!work) return [];
     // The companion sits in its own box (it's kept in the sideboard), so the pool leaves one copy of it out.
     const keys = source === 'side' || saved?.source === 'draft' ? (work.companion ? removeOne(work.side, work.companion) : work.side) : CUBES[work.cube].keys.filter((k) => !used.has(k));
     return keys.filter((k) => matches(k, filter));
-  }, [work, source, filter, used, saved]);
+  }, [work?.cube, work?.side, work?.companion, source, filter, used, saved]);
+  // The pool can be the whole cube, so it's redrawn only when its cards change (not while you type the deck's name).
+  const onPoolCard = useRef<(k: string, e: MouseEvent) => void>(() => {});
+  const poolCards = useMemo(() => (
+    <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={hover.set} stackBasics={false} onCardDown={dragToCompanion} onCard={(k, e) => onPoolCard.current(k, e)} />
+  ), [poolKeys, poolGroup, poolSort]);
 
   if (err && !work) return <div class="site-page"><SiteNav here="build" /><p class="warn">{err}</p><a href="#decks">Back to decks</a></div>;
   if (!work) return <div class="site-page"><SiteNav here="build" /><p class="muted">Loading…</p></div>;
@@ -172,6 +178,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
+  onPoolCard.current = (k, e) => { if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); };
   const companionIssue = work.companion ? companionProblem(work.companion, work.main) : null;
   const b = deckBreakdown(work.main);
   const arranged = arrange({ cols: work.layout ?? undefined }, work.main, { sideAllowed: false });
@@ -227,8 +234,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           </div>
           {poolKeys.length === 0
             ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : fromDraft ? 'Every card you drafted is in the main deck. Click a main-deck card to move it here.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
-            : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false} onCardDown={dragToCompanion}
-              onCard={(k, e) => { if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
+            : poolCards}
         </section>
 
         <section class="builder-main felt">
@@ -246,14 +252,14 @@ export function DeckBuilder({ id }: { id: string | null }) {
             {work.main.length === 0
               ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
               : deckGroup === 'custom'
-                ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
-                : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} onCardDown={dragToCompanion} />}
-            <CompanionBox k={work.companion} problem={companionIssue} onHover={setHover} onSet={setCompanion} onClear={() => update((w) => ({ ...w, companion: null }))} />
+                ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={hover.set} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
+                : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={hover.set} onCard={(k) => toSide(k)} onCardDown={dragToCompanion} />}
+            <CompanionBox k={work.companion} problem={companionIssue} onHover={hover.set} onSet={setCompanion} onClear={() => update((w) => ({ ...w, companion: null }))} />
           </div>
         </section>
 
         <aside class="builder-side paper">
-          <CardPreview k={hover} counts={{ 'main deck': work.main, sideboard: work.side }} />
+          <Hovered hover={hover}>{(k) => <CardPreview k={k} counts={{ 'main deck': work.main, sideboard: work.side }} />}</Hovered>
           <div class="side-block">
             <h3>Basic lands</h3>
             <div class="basic-lands">
