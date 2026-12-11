@@ -9,11 +9,14 @@ import { getDef } from '../engine/registry';
 import type { Color } from '../engine/types';
 import {
   botDecks, deckColorsOf, FDS_DECKS, FDS_MIN_DECK, gameScore, minus, type FdsDeck, type FdsMatch, type FdsView, type SealedLobbyEntry, type SealedTableMsg, type Seat,
+  deckCards,
 } from '../fds';
 import { withBasics } from '../decks';
 import { isBasic, DECK_SIZE } from '../preparation';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import { ArrangedColumns, ColumnCount } from './arrange';
+import { CompanionBox, dragToCompanion } from './companion-box';
+import { companionProblem } from '../preparation';
 import {
   CardColumns, CardPreview, columnsOf, COLOR_NAME, COLORS, ColorPips, deckBreakdown, ManaCurve, mvOf, SiteNav, sortKeys, Sym, type GroupBy, type SortBy,
 } from './card-views';
@@ -283,11 +286,11 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   /** Which deck each card in your pile is in (cards are single copies in this cube). */
   const where = useMemo(() => {
     const m = new Map<string, number>();
-    decks.forEach((d, i) => d.main.forEach((k) => { if (!isBasic(k)) m.set(k, i); }));
+    decks.forEach((d, i) => { d.main.forEach((k) => { if (!isBasic(k)) m.set(k, i); }); if (d.companion) m.set(d.companion, i); });
     return m;
   }, [decks]);
   const pile = v.buildPool;
-  const unused = useMemo(() => minus(pile, decks.flatMap((d) => d.main.filter((k) => !isBasic(k)))), [pile, decks]);
+  const unused = useMemo(() => minus(pile, decks.flatMap(deckCards)), [pile, decks]);
   const took = useMemo(() => new Set(v.took ?? []), [v.took]);
   const poolKeys = useMemo(() => (show === 'unused' ? unused : pile).filter((k) => matches(k, filter)), [show, unused, pile, filter]);
   const columns = useMemo(() => columnsOf(poolKeys, group, sort), [poolKeys, group, sort]);
@@ -298,12 +301,25 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
     const next = ds.map((d) => ({ ...d, main: [...d.main] }));
     if (at !== undefined) {
       const i = next[at].main.lastIndexOf(k);
-      if (i >= 0) next[at].main.splice(i, 1);
+      if (next[at].companion === k) delete next[at].companion; // the companion goes too
+      else if (i >= 0) next[at].main.splice(i, 1);
       else if (to === null) return ds;
     } else if (to === null) return ds;
     if (to !== null) next[to].main.push(k);
     return next;
   });
+  /** Make k the active deck's companion, taking it from wherever it is (the old one goes back to unused). */
+  const setCompanion = (k: string) => update((ds) => {
+    const next = ds.map((d) => ({ ...d, main: [...d.main] }));
+    const at = where.get(k);
+    if (at !== undefined) {
+      if (next[at].companion === k) delete next[at].companion;
+      else next[at].main.splice(next[at].main.lastIndexOf(k), 1);
+    } else if (!unused.includes(k)) return ds;
+    next[active].companion = k;
+    return next;
+  });
+  const clearCompanion = () => update((ds) => ds.map((d, i) => { if (i !== active) return d; const { companion: _, ...rest } = d; return rest; }));
 
   // Number keys: 1–4 send the card under the pointer to that deck, 0 sends it back to the unused cards.
   // With no card under the pointer, 1–4 switch decks.
@@ -394,7 +410,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
           </p>
           {poolKeys.length === 0
             ? <p class="empty-note">{show === 'unused' && !unused.length ? (rework ? 'Every stolen card is in a deck. Cards you take out of a deck come back here.' : 'Every card is in a deck.') : 'No cards match.'}</p>
-            : <CardColumns columns={columns} onHover={hov} stackBasics={false}
+            : <CardColumns columns={columns} onHover={hov} stackBasics={false} onCardDown={locked ? undefined : dragToCompanion}
               cardClass={(k) => `${took.has(k) ? 'stolen' : ''} ${show === 'all' && where.has(k) ? `in-deck in-${where.get(k)}` : ''}`}
               onCard={(k) => { const w = where.get(k); if (w === active) moveTo(k, null); else moveTo(k, active); }} />}
         </section>
@@ -413,10 +429,14 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
                 <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((ds) => ds.map((d, i) => (i === active ? { ...d, layout: withColumnCount(arranged, n).cols } : d)))} />
               </div>
               <p class="hint small">Click a card to send it back to your unused cards. Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.</p>
-              {deck.main.length === 0
-                ? <p class="empty-note">Empty. Click cards above to add them, or try “Suggest four decks”.</p>
-                : <ArrangedColumns layout={arranged} onHover={hov} onCard={(k) => moveTo(k, null)} onDropOut={(keys) => keys.forEach((k) => moveTo(k, null))}
-                  onChange={(l) => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: l.cols.flat(), layout: l.cols } : d)))} />}
+              <div class="picks-with-companion">
+                {deck.main.length === 0
+                  ? <p class="empty-note">Empty. Click cards above to add them, or try “Suggest four decks”.</p>
+                  : <ArrangedColumns layout={arranged} onHover={hov} onCard={(k) => moveTo(k, null)} onDropOut={(keys) => keys.forEach((k) => moveTo(k, null))}
+                    onChange={(l) => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: l.cols.flat(), layout: l.cols } : d)))} />}
+                <CompanionBox k={deck.companion ?? null} locked={locked} onHover={hov} onSet={setCompanion} onClear={clearCompanion}
+                  problem={deck.companion ? companionProblem(deck.companion, deck.main) : null} />
+              </div>
             </>
           )}
         </section>

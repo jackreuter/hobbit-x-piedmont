@@ -16,6 +16,7 @@ import {
 } from './card-views';
 import { getDeck, saveDeck } from './site-api';
 import { ArrangedColumns, ColumnCount } from './arrange';
+import { CompanionBox, dragToCompanion } from './companion-box';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import './site.css';
 
@@ -105,7 +106,8 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const used = useMemo(() => new Set([...(work?.main ?? []), ...(work?.side ?? [])]), [work]);
   const poolKeys = useMemo(() => {
     if (!work) return [];
-    const keys = source === 'side' || saved?.source === 'draft' ? work.side : VINTAGE_KEYS.filter((k) => !used.has(k));
+    // The companion sits in its own box (it's kept in the sideboard), so the pool leaves one copy of it out.
+    const keys = source === 'side' || saved?.source === 'draft' ? (work.companion ? removeOne(work.side, work.companion) : work.side) : VINTAGE_KEYS.filter((k) => !used.has(k));
     return keys.filter((k) => matches(k, filter));
   }, [work, source, filter, used, saved]);
 
@@ -119,6 +121,12 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const toSide = (k: string) => update((w) => ({
     ...w, main: removeOne(w.main, k), side: isBasic(k) ? w.side : [...w.side, k],
   }));
+  /** Make k the companion: from the main deck or the cube it joins the sideboard first (it's kept there). */
+  const setCompanion = (k: string) => update((w) => {
+    if (w.side.includes(k)) return { ...w, companion: k };
+    if (w.main.includes(k)) return { ...w, main: removeOne(w.main, k), side: [...w.side, k], companion: k };
+    return fromDraft ? w : { ...w, side: [...w.side, k], companion: k };
+  });
   const dropFromSide = (k: string) => update((w) => ({ ...w, side: removeOne(w.side, k), companion: w.companion === k ? null : w.companion }));
   const addBasic = (k: string) => update((w) => ({ ...w, main: [...w.main, k] }));
   const removeBasic = (k: string) => update((w) => ({ ...w, main: removeOne(w.main, k) }));
@@ -160,7 +168,6 @@ export function DeckBuilder({ id }: { id: string | null }) {
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
-  const companions = [...new Set(work.side.filter((k) => getDef(k).companion))];
   const companionIssue = work.companion ? companionProblem(work.companion, work.main) : null;
   const b = deckBreakdown(work.main);
   const arranged = arrange({ cols: work.layout ?? undefined }, work.main, { sideAllowed: false });
@@ -220,7 +227,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
           </p>
           {poolKeys.length === 0
             ? <p class="empty-note">{source === 'side' ? (work.side.length ? 'No sideboard cards match.' : fromDraft ? 'Every card you drafted is in the main deck. Click a main-deck card to move it here.' : 'The sideboard is empty. Add cards from the whole cube.') : 'No cube cards match.'}</p>
-            : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false}
+            : <CardColumns columns={columnsOf(poolKeys, poolGroup, poolSort)} onHover={setHover} stackBasics={false} onCardDown={dragToCompanion}
               onCard={(k, e) => { if (source === 'side' && e.shiftKey && !fromDraft) dropFromSide(k); else toMain(k, source); }} />}
         </section>
 
@@ -236,11 +243,14 @@ export function DeckBuilder({ id }: { id: string | null }) {
             </select></label>
           </div>
           <p class="hint small">Click a card to move it to the sideboard.{deckGroup === 'custom' ? ' Drag cards to rearrange them; drag a box around several to move them together, or drop them on the pool above.' : ''}</p>
-          {work.main.length === 0
-            ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
-            : deckGroup === 'custom'
-              ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
-              : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} />}
+          <div class="picks-with-companion">
+            {work.main.length === 0
+              ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
+              : deckGroup === 'custom'
+                ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={setHover} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
+                : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={setHover} onCard={(k) => toSide(k)} onCardDown={dragToCompanion} />}
+            <CompanionBox k={work.companion} problem={companionIssue} onHover={setHover} onSet={setCompanion} onClear={() => update((w) => ({ ...w, companion: null }))} />
+          </div>
         </section>
 
         <aside class="builder-side paper">
@@ -272,16 +282,6 @@ export function DeckBuilder({ id }: { id: string | null }) {
             <p class="small muted">{b.spells} spells · {b.lands} lands · average mana value {b.avgMv.toFixed(2)}</p>
             <p class="small muted">{Object.entries(b.types).filter(([t]) => t !== 'Land').map(([t, n]) => `${n} ${t.toLowerCase()}${n > 1 && !t.endsWith('y') ? 's' : ''}`).join(' · ')}</p>
           </div>
-          {companions.length > 0 && (
-            <div class="side-block">
-              <h3>Companion</h3>
-              <select value={work.companion ?? ''} onChange={(e) => update((w) => ({ ...w, companion: (e.target as HTMLSelectElement).value || null }))}>
-                <option value="">None</option>
-                {companions.map((k) => <option key={k} value={k}>{getDef(k).name}</option>)}
-              </select>
-              {companionIssue && <p class="warn small">{companionIssue}</p>}
-            </div>
-          )}
           <div class="side-block">
             <h3>Tools</h3>
             <div class="row-buttons">

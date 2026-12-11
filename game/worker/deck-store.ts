@@ -55,11 +55,12 @@ export class DeckStore extends DurableObject<Env> {
     if (url.pathname === '/draft-layout' && req.method === 'POST') {
       // From a draft room: a player arranged their picks after the deck was saved (the last pick).
       // Only a drafted deck nobody has edited yet takes it.
-      const { id, layout } = ((await req.json().catch(() => ({}))) ?? {}) as { id?: string; layout?: { cols: string[][]; side: string[] } };
+      const { id, layout } = ((await req.json().catch(() => ({}))) ?? {}) as { id?: string; layout?: { cols: string[][]; side: string[]; companion?: string } };
       const d = typeof id === 'string' && ID.test(id) ? await this.ctx.storage.get<SavedDeck>(`deck:${id}`) : undefined;
       if (!d || d.source !== 'draft' || d.updated !== d.created || !layout) return json({ ok: false });
       const main = layout.cols.flat();
-      await this.ctx.storage.put(`deck:${d.id}`, { ...d, main, side: layout.side, layout: layout.cols });
+      const companion = typeof layout.companion === 'string' ? layout.companion : null;
+      await this.ctx.storage.put(`deck:${d.id}`, { ...d, main, side: companion ? [...layout.side, companion] : layout.side, layout: layout.cols, companion });
       return json({ ok: true });
     }
     if (url.pathname === '/save-many' && req.method === 'POST') {

@@ -220,3 +220,14 @@ button.card-img img { width: 100%; height: 100%; display: block; object-fit: cov
 .arr-ghost .card-count { position: absolute; right: 6px; top: 6px; }
 .arr-ghost { position: fixed; }
 body:has(.arranged.dropping-out) [data-drop-out] { box-shadow: inset 0 0 0 3px #f3d68b, inset 0 0 0 1px rgba(166,124,30,.55); }
+/* The companion slot (every deck builder): drag a companion into it. */
+.companion-box { border: 2px dashed rgba(120, 100, 60, .45); border-radius: 8px; padding: 6px 8px 8px; min-width: 130px; max-width: 170px; background: rgba(255, 250, 235, .06); }
+.companion-box.set { border-style: solid; border-color: #b8943a; }
+.dragging-card .companion-box:hover { border-color: #e0b84a; background: rgba(224, 184, 74, .18); }
+.companion-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 12px var(--label, inherit); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.companion-empty { margin: 0; padding: 18px 4px; text-align: center; opacity: .7; }
+.companion-box .card-img { width: 100%; }
+.companion-box .card-img img { width: 100%; display: block; border-radius: 5px; }
+.picks-with-companion { display: flex; gap: 14px; align-items: flex-start; }
+.picks-with-companion > .arranged { flex: 1; min-width: 0; }
+.picks-with-companion > .card-columns, .picks-with-companion > .empty-note { flex: 1; min-width: 0; }

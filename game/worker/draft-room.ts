@@ -214,10 +214,10 @@ export class DraftRoom extends DurableObject<Env> {
     const decks: SavedDeck[] = st.seats.map((x, i) => {
       // A person's deck: their picks as they arranged them (main deck columns, sideboard pile).
       const l = x.bot ? null : arrange(m.layouts?.[i], st.picks[i]);
-      const built = l ? { main: l.cols.flat(), side: l.side, layout: l.cols } : suggestDeck(st.picks[i]);
+      const built = l ? { main: l.cols.flat(), side: l.companion ? [...l.side, l.companion] : l.side, layout: l.cols, companion: l.companion ?? null } : { ...suggestDeck(st.picks[i]), companion: null };
       return {
         id: newDeckId(), name: x.bot ? `${m.name}: ${x.name}` : m.name, owner: x.bot ? 'Bot' : x.name, source: 'draft',
-        draft: draft(i), ...built, companion: null, notes: '', ...(x.bot ? { bot: true } : {}), created: now, updated: now,
+        draft: draft(i), ...built, notes: '', ...(x.bot ? { bot: true } : {}), created: now, updated: now,
       };
     });
     await this.env.DECKS.get(this.env.DECKS.idFromName('main')).fetch('https://decks/save-many', { method: 'POST', body: JSON.stringify({ decks }) });

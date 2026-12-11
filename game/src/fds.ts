@@ -17,6 +17,7 @@ import { eloOf, rng, suggestDeck, colorsOf } from './draft';
 import { getDef, hasDef } from './engine/registry';
 import type { Color } from './engine/types';
 import { arrange } from './pile-layout';
+import { COMPANION_PREFIX } from './engine/engine';
 import { isBasic, MAX_DECK_SIZE } from './preparation';
 
 export const FDS_DECKS = 4;
@@ -37,7 +38,12 @@ export interface FdsDeck {
   main: string[];
   /** The main deck as arranged by hand (columns of the same cards). */
   layout?: string[][];
+  /** A companion from the pile: it starts the game outside it (not part of the main deck's count). */
+  companion?: string;
 }
+
+/** The cards of your pile a deck uses: its nonbasic main-deck cards and its companion. */
+export const deckCards = (d: FdsDeck): string[] => [...d.main.filter((k) => !isBasic(k)), ...(d.companion ? [d.companion] : [])];
 
 export interface FdsGame {
   /** The GameRoom's id. */
@@ -123,7 +129,7 @@ export function minus(from: readonly string[], take: readonly string[]): string[
 
 /** A player's cards that are in none of their decks. */
 export function unusedCards(st: FdsState, p: Seat): string[] {
-  return minus(st.piles[p], st.decks[p].flatMap((d) => d.main.filter((k) => !isBasic(k))));
+  return minus(st.piles[p], st.decks[p].flatMap(deckCards));
 }
 
 /** Check four decks built from `pile`. Returns the cleaned decks, or an error. */
@@ -143,7 +149,16 @@ export function checkDecks(decks: unknown, pile: readonly string[]): FdsDeck[] |
     }
     const name = typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 40) : `Deck ${i + 1}`;
     const main = d.main as string[];
-    out.push({ name, main, ...(Array.isArray(d.layout) ? { layout: arrange({ cols: d.layout }, main, { sideAllowed: false }).cols } : {}) });
+    let companion: string | undefined;
+    if (d.companion !== undefined && d.companion !== null) {
+      const k = d.companion;
+      if (typeof k !== 'string' || !hasDef(k) || !getDef(k).companion) return { error: `deck ${i + 1}'s companion isn't a companion` };
+      const at = left.indexOf(k);
+      if (at < 0) return { error: `${getDef(k).name} isn't in your pile (or is in two decks)` };
+      left = [...left.slice(0, at), ...left.slice(at + 1)];
+      companion = k;
+    }
+    out.push({ name, main, ...(Array.isArray(d.layout) ? { layout: arrange({ cols: d.layout }, main, { sideAllowed: false }).cols } : {}), ...(companion ? { companion } : {}) });
   }
   return out;
 }
@@ -206,7 +221,7 @@ export function submitSteal(st: FdsState, p: Seat, cards: unknown): string | nul
   }
   st.steals[p] = [...cards as string[]];
   if (!st.steals[0] || !st.steals[1]) return null;
-  st.reworkPools = [0, 1].map((q) => [...st.decks[q].flatMap((d) => d.main.filter((k) => !isBasic(k))), ...st.steals[q]!]) as [string[], string[]];
+  st.reworkPools = [0, 1].map((q) => [...st.decks[q].flatMap(deckCards), ...st.steals[q]!]) as [string[], string[]];
   for (const q of [0, 1] as const) {
     st.piles[q] = [...st.piles[q], ...st.steals[q]!];
     st.piles[other(q)] = minus(st.piles[other(q)], st.steals[q]!);
@@ -318,7 +333,7 @@ export function gameSeat(st: FdsState, p: Seat): { name: string; deckName: strin
   return {
     name: st.players[p].name,
     deckName: d.name,
-    deck: [...d.main],
+    deck: d.companion ? [...d.main, COMPANION_PREFIX + d.companion] : [...d.main],
     pool: d.main.filter((k) => !isBasic(k)),
   };
 }

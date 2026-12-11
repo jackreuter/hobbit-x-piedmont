@@ -191,7 +191,7 @@ export class SealedRoom extends DurableObject<Env> {
         decks.push({
           id: newDeckId() + p + i, name: `${d.name}`, owner: m.bot && p === 1 ? 'Bot' : st.players[p].name, source: 'draft',
           draft: { id: this.ctx.id.toString(), name: `${m.name} (Four Deck Sealed)`, seat: p, date: m.created.slice(0, 10) },
-          main: d.main, side: unused.filter((k) => !isBasic(k)), ...(d.layout ? { layout: d.layout } : {}), companion: null, notes: '', record,
+          main: d.main, side: [...(d.companion ? [d.companion] : []), ...unused.filter((k) => !isBasic(k))], ...(d.layout ? { layout: d.layout } : {}), companion: d.companion ?? null, notes: '', record,
           ...(m.bot && p === 1 ? { bot: true } : {}), created: now, updated: now,
         });
       });

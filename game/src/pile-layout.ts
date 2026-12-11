@@ -8,7 +8,7 @@ export const MIN_COLUMNS = 4;
 export const MAX_COLUMNS = 14;
 export const DEFAULT_COLUMNS = 9;
 
-export interface PileLayout { cols: string[][]; side: string[] }
+export interface PileLayout { cols: string[][]; side: string[]; /** A companion set aside from the picks (it starts outside the game). */ companion?: string }
 
 /** Where a card goes by default: 'L' for lands, else its mana value (6 = 6 or more). */
 export function bucketOf(k: string): string {
@@ -40,6 +40,8 @@ export function arrange(prev: Partial<PileLayout> | null | undefined, cards: rea
     left.set(k, n - 1);
     return true;
   };
+  // The companion first, so the card isn't also placed in a column (only a real companion card).
+  const companion = typeof prev?.companion === 'string' && hasDef(prev.companion) && getDef(prev.companion).companion && take(prev.companion) ? prev.companion : undefined;
   const prevCols = Array.isArray(prev?.cols) ? prev!.cols.filter(Array.isArray).slice(0, MAX_COLUMNS) : [];
   const n = Math.max(MIN_COLUMNS, Math.min(MAX_COLUMNS, opts.columns ?? (prevCols.length || DEFAULT_COLUMNS)));
   const cols: string[][] = Array.from({ length: n }, (_, i) => (prevCols[i] ?? []).filter(take));
@@ -57,7 +59,28 @@ export function arrange(prev: Partial<PileLayout> | null | undefined, cards: rea
     });
     cols[best >= 0 ? best : defaultColumn(k, n)].push(k);
   }
-  return { cols, side };
+  return { cols, side, ...(companion ? { companion } : {}) };
+}
+
+/**
+ * Make `k` the companion (null: none). The card comes out of the sideboard pile or a column (it must be in one);
+ * the old companion goes to the sideboard pile.
+ */
+export function withCompanion(l: PileLayout, k: string | null): PileLayout {
+  if (k === (l.companion ?? null)) return l;
+  const cols = l.cols.map((c) => [...c]);
+  const side = [...l.side];
+  if (k) {
+    const s = side.indexOf(k);
+    if (s >= 0) side.splice(s, 1);
+    else {
+      const col = cols.find((c) => c.includes(k));
+      if (!col) return l;
+      col.splice(col.indexOf(k), 1);
+    }
+  }
+  if (l.companion) side.push(l.companion);
+  return { cols, side, ...(k ? { companion: k } : {}) };
 }
 
 /** Change the number of columns: a new one is empty, a removed one's cards join the column before it. */

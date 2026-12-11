@@ -63,12 +63,12 @@ export function columnsOf(keys: readonly string[], by: GroupBy, sort: SortBy = '
 }
 
 /** One card image (or its name, if there's no image). */
-export function CardImg({ k, onClick, onHover, title, class: cls = '', children }: {
-  k: string; onClick?: (e: MouseEvent) => void; onHover?: (k: string | null) => void; title?: string; class?: string; children?: ComponentChildren;
+export function CardImg({ k, onClick, onHover, onPointerDown, title, class: cls = '', children }: {
+  k: string; onClick?: (e: MouseEvent) => void; onHover?: (k: string | null) => void; onPointerDown?: (e: PointerEvent) => void; title?: string; class?: string; children?: ComponentChildren;
 }) {
   const d = getDef(k);
   return (
-    <button type="button" class={`card-img ${cls}`} title={title ?? d.name} onClick={onClick}
+    <button type="button" class={`card-img ${cls}`} title={title ?? d.name} onClick={onClick} onPointerDown={onPointerDown}
       onPointerEnter={() => onHover?.(k)} onFocus={() => onHover?.(k)}>
       {d.image ? <img src={d.image} alt={d.name} loading="lazy" draggable={false} /> : <span class="card-img-name">{d.name}</span>}
       {children}
@@ -77,8 +77,10 @@ export function CardImg({ k, onClick, onHover, title, class: cls = '', children 
 }
 
 /** Columns of overlapping cards, like a deck laid out on a table. Repeated basics show as one with a count. */
-export function CardColumns({ columns, onCard, onHover, stackBasics = true, cardClass }: {
+export function CardColumns({ columns, onCard, onHover, onCardDown, stackBasics = true, cardClass }: {
   columns: Column[]; onCard?: (k: string, e: MouseEvent) => void; onHover?: (k: string | null) => void; stackBasics?: boolean; cardClass?: (k: string) => string;
+  /** Pointer-down on a card (to start a drag: see dragToCompanion). */
+  onCardDown?: (k: string) => (e: PointerEvent) => void;
 }) {
   return (
     <div class="card-columns">
@@ -93,7 +95,7 @@ export function CardColumns({ columns, onCard, onHover, stackBasics = true, card
             <div class="card-column-head"><span>{col.label}</span><b>{col.keys.length}</b></div>
             <div class="card-column-cards">
               {shown.map(({ k, n }, i) => (
-                <CardImg key={`${k}:${i}`} k={k} onHover={onHover} class={cardClass?.(k) ?? ''} onClick={onCard ? (e) => onCard(k, e) : undefined}>
+                <CardImg key={`${k}:${i}`} k={k} onHover={onHover} class={cardClass?.(k) ?? ''} onClick={onCard ? (e) => onCard(k, e) : undefined} onPointerDown={onCardDown?.(k)}>
                   {n > 1 && <span class="card-count">×{n}</span>}
                 </CardImg>
               ))}

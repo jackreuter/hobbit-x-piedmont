@@ -9,6 +9,7 @@ import { getDef } from '../engine/registry';
 import { isBasic } from '../preparation';
 import { bucketOf, defaultColumn, type PileLayout } from '../pile-layout';
 import { CardImg } from './card-views';
+import { dropOnCompanion, overCompanion } from './companion-box';
 
 type Where = number | 'side';
 interface Entry { k: string; n: number; at: number }
@@ -122,6 +123,7 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
       if (!moved && Math.hypot(m.clientX - start.x, m.clientY - start.y) < 6) return;
       if (!moved) getSelection()?.removeAllRanges();
       moved = true;
+      document.body.classList.add('dragging-card');
       setGhost({ k: e.k, x: m.clientX, y: m.clientY, w, n });
       const t = dropAt(m.clientX, m.clientY);
       setOver(t && 'out' in t ? 'out' : t?.to ?? null);
@@ -131,9 +133,12 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
       setGhost(null); setOver(null);
+      document.body.classList.remove('dragging-card');
       if (moved && u.type === 'pointerup') {
         swallow.current = true;
         setTimeout(() => { swallow.current = false; }, 0);
+        // Onto a companion box: the card it started from (a companion is one card).
+        if (overCompanion(u.clientX, u.clientY)) { dropOnCompanion(u.clientX, u.clientY, e.k); dragging.current = null; return; }
         const t = dropAt(u.clientX, u.clientY);
         if (t && 'out' in t) onDropOut?.(items.flatMap((m) => keysOf(m.w, m.e)));
         else if (t) move(items, t.to, t.index);

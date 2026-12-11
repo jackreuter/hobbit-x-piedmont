@@ -8,7 +8,9 @@ import { MAX_SEATS, MIN_SEATS } from '../draft';
 import { getDef } from '../engine/registry';
 import { CardImg, CardPreview, ColorPips, poolColors, SiteNav } from './card-views';
 import { ArrangedColumns, ColumnCount } from './arrange';
-import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount, type PileLayout } from '../pile-layout';
+import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount, withCompanion, type PileLayout } from '../pile-layout';
+import { companionProblem } from '../preparation';
+import { CompanionBox } from './companion-box';
 import {
   cancelDraftTable, createDraftTable, DraftConnection, draftSeatLink, joinDraftTable, listDrafts, rememberDraftSeat, savedDraftSeats,
 } from './site-api';
@@ -181,6 +183,15 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
   }
 
   const pick = (k: string) => { if (sent) return; setSent(k); conn.send({ t: 'pick', card: k }); };
+  /** Your picks in columns, with the companion slot beside them. */
+  const picksArea = (l: PileLayout) => (
+    <div class="picks-with-companion">
+      <ArrangedColumns layout={l} onChange={setLayout} onHover={setHover} withSide />
+      <CompanionBox k={l.companion ?? null} problem={l.companion ? companionProblem(l.companion, l.cols.flat()) : null} onHover={setHover}
+        onSet={(k) => setLayout(withCompanion(l, k))} onClear={() => setLayout(withCompanion(l, null))} />
+    </div>
+  );
+  const mainCount = (l: PileLayout) => l.cols.reduce((n, c) => n + c.length, 0);
   const copyInvite = async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#booster`); } catch { /* ignore */ } };
 
   // Before the start: who's here, and the host's Start button.
@@ -210,11 +221,11 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
       <WinstonBoard conn={conn} t={t} w={w} picks={(shown) => { const arrangedW = arrange(layout, shown); return (
         <section class="draft-picks felt">
           <div class="pack-head">
-            <h2>Your picks <span class="muted">({shown.length - arrangedW.side.length}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''})</span></h2>
+            <h2>Your picks <span class="muted">({mainCount(arrangedW)}{arrangedW.side.length ? ` + ${arrangedW.side.length} sideboard` : ''}{arrangedW.companion ? ' + companion' : ''})</span></h2>
             <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
             <ColumnCount n={arrangedW.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arrangedW, n))} />
           </div>
-          <ArrangedColumns layout={arrangedW} onChange={setLayout} onHover={setHover} withSide />
+          {picksArea(arrangedW)}
         </section>
       ); }} />
     );
@@ -292,11 +303,11 @@ export function DraftTable({ id, token }: { id: string; token: string }) {
 
       <section class="draft-picks felt">
         <div class="pack-head">
-          <h2>Your picks <span class="muted">({v.picks.length - arranged.side.length}{arranged.side.length ? ` + ${arranged.side.length} sideboard` : ''})</span></h2>
+          <h2>Your picks <span class="muted">({mainCount(arranged)}{arranged.side.length ? ` + ${arranged.side.length} sideboard` : ''}{arranged.companion ? ' + companion' : ''})</span></h2>
           <span class="small muted">Drag cards to arrange them, or double-click one to send it to (or back from) the sideboard. The deck you build starts this way.</span>
           <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => setLayout(withColumnCount(arranged, n))} />
         </div>
-        <ArrangedColumns layout={arranged} onChange={setLayout} onHover={setHover} withSide />
+        {picksArea(arranged)}
       </section>
     </div>
   );
