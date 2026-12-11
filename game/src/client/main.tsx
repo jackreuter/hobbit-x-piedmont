@@ -2417,9 +2417,10 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
   const items = menuFor(s, viewer, id).filter((m) => menuItemOk(s, viewer, m)); // only what you could do right now
   const casts = items.filter((i) => i.group === 'cast');
   // Hide abilities that would do nothing useful here: anything needing {T} on a tapped card, and the
-  // single mana ability of a plain land (clicking the land on the table taps it).
+  // single free mana ability of a land or Treasure (clicking it on the table uses it: see quickMana). One that
+  // costs mana (Chromatic Star's {1}) is only reachable from here, so it stays.
   const defAbilities = activatedOf(s, o).map((x) => x.ab);
-  const onlyMana = defAbilities.length === 1 && !!defAbilities[0].mana;
+  const onlyMana = defAbilities.length === 1 && !!defAbilities[0].mana && !defAbilities[0].cost.mana;
   const abilities = items.filter((i) => {
     if (i.group !== 'ability' || i.build?.action.type !== 'activate') return false;
     const ab = defAbilities[i.build.action.ability];
