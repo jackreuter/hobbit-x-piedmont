@@ -1,11 +1,13 @@
 // Shared pieces for the deck and draft pages: card images in columns, a mana curve, color counts,
 // a large preview of the hovered card, and sorting/grouping helpers.
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { manaValue } from '../engine/mana';
 import { colorsOf, eloOf } from '../draft';
 import { isBasic } from '../preparation';
 import type { Color } from '../engine/types';
+import { applyLobbyParchment } from './lobby-parchment';
 
 export const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 export const COLOR_NAME: Record<Color, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
@@ -184,9 +186,18 @@ export function CardPreview({ k, placeholder = 'Hover a card to see it here', co
 
 /** The site's main navigation (game lobby, drafts, decks). */
 export function SiteNav({ here }: { here: 'play' | 'drafts' | 'decks' | 'build' }) {
+  // Every page with this navigation is a parchment sheet, like the Hobbit site (not the builder or draft table's header).
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const sheet = nav.current?.closest<HTMLElement>('.site-page, .lobby-setup');
+    if (!sheet) return;
+    const stop = applyLobbyParchment(sheet);
+    // The same element can become the builder or draft table once loaded: don't leave the paper on it.
+    return () => { stop(); sheet.style.backgroundImage = ''; };
+  }, []);
   const link = (id: typeof here, href: string, label: string) => <a class={here === id ? 'here' : ''} href={href}>{label}</a>;
   return (
-    <nav class="site-nav">
+    <nav class="site-nav" ref={nav}>
       {link('play', '#', 'Play')}
       {link('drafts', '#drafts', 'Draft')}
       {link('decks', '#decks', 'Decks')}

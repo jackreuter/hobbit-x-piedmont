@@ -106,6 +106,14 @@ now, so nothing gets rebuilt:
 Not yet seen in a live game (unit-tested or checked with a mounted scenario only): the rewind fix, Shelldock's
 face-down card, the lone-target auto pick, the quieter banners.
 
+## The vintage theme (added 2026-12-11)
+
+`src/client/vintage.css`, on through `<html data-theme="vintage">` in `index.html`. Joe's decision: closely match the
+Hobbit design (parchment, type, red titles) without its storybook pictures, and add no decoration of our own (he turned
+down a version with a lotus crest, gems, a nav bar and a different font). The game table keeps its look, except that
+Time Walk and Black Lotus outlines replace the wizard and dragon. Planned next: an index landing page at the root, with
+Jack's current landing page behind a "Hobbit cube" link, and the Hobbit cube selectable on the draft page if available.
+
 ## Next steps
 
 1. **Play-test in a browser.** Everything below is covered by tests but has never been clicked through:

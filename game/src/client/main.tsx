@@ -25,7 +25,7 @@ import {
 import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
-import { applyLobbyParchment } from './lobby-parchment';
+import './vintage.css'; // last: the vintage cube's changes to the Hobbit look
 import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
 import { DeckBuilder } from './deck-builder';
 import { DeckPage, DecksPage } from './deck-pages';
@@ -284,8 +284,6 @@ function okSize(deck: readonly string[]): boolean {
 }
 
 function Setup() {
-  const parchment = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (parchment.current) return applyLobbyParchment(parchment.current); }, []);
   const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && (DECKS[store.get(DECK_KEY)!] || store.get(DECK_KEY) === IMPORT || store.get(DECK_KEY)!.startsWith(SAVED)) ? store.get(DECK_KEY)! : 'd1-tim'));
   const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
@@ -360,15 +358,9 @@ function Setup() {
   };
 
   return (
-    <div class="setup lobby-setup" ref={parchment}>
-      {['tl', 'tr', 'bl', 'br'].map(corner => <span key={corner} class={`lobby-corner ${corner}`} aria-hidden="true" />)}
+    <div class="setup lobby-setup">
       <SiteNav here="play" />
-      <figure class="lobby-plate">
-        <div class="setup-art lobby-gully-art"><div class="lobby-gully-crop"><img src={`${ART}rackham-gully.jpg`} alt="Travelers climbing a wooded ravine, by Arthur Rackham" /></div></div>
-        <figcaption>“They clambered up a narrow gully”</figcaption>
-      </figure>
-      <h1>Lobby</h1>
-      <img class="setup-band" src={`${ART}site-band.png`} alt="" />
+      <h1>Vintage Cube</h1>
 
       <div class="setup-side new-game">
         <div class="lobby-new-heading"><h2>New game</h2><a class="lobby-back" href="/">← Back to card list</a></div>
