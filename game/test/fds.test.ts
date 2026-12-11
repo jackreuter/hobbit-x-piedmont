@@ -5,7 +5,8 @@ import {
   addGame, botDecks, createFds, currentMatch, fdsView, gameSeat, liveGame, matchScore, minus, needsGame, pickShowdown, recordGame,
   runFdsBot, setDecks, setReady, stealCount, submitSteal, unusedCards, voidGame, type FdsState, type Seat,
 } from '../src/fds';
-import { isBasic } from '../src/preparation';
+import { getDef } from '../src/engine/registry';
+import { isBasic, validateDeck } from '../src/preparation';
 import { BASICS } from '../src/cards';
 
 const people = (): [{ name: string; bot: boolean }, { name: string; bot: boolean }] => [{ name: 'Ann', bot: false }, { name: 'Bob', bot: false }];
@@ -201,5 +202,32 @@ describe('who plays first in a match', () => {
     expect(nextGameFirst(st)).toBe(1);
     games.push({ id: 'c', winner: null });
     expect(nextGameFirst(st)).toBe(1); // a draw doesn't change it
+  });
+
+  describe('companions', () => {
+    const ZIRDA = 'iko-233', SERVANT = VINTAGE_KEYS.find((k) => getDef(k).name === "Painter's Servant")!;
+    const ballista = VINTAGE_KEYS.find((k) => getDef(k).name === 'Walking Ballista')!; // has an activated ability, as Zirda asks
+    const plains = BASICS.W as string;
+    /** An event at its matches, with player 0's first deck made of `card`, Plains and Zirda as its companion. */
+    const withZirda = (card: string) => {
+      const st = createFds(people(), 3);
+      toMatches(st);
+      Object.assign(st.decks[0][currentMatch(st)!.decks[0]], { main: [card, ...Array(34).fill(plains)], companion: ZIRDA });
+      return st;
+    };
+    it("the seat's pool has the companion too, so the game room takes the deck", () => {
+      const seat = gameSeat(withZirda(ballista), 0);
+      expect(seat.deck).toContain(`companion:${ZIRDA}`);
+      expect(validateDeck(seat.deck, seat.pool)).toBeNull();
+    });
+    it("a companion the deck doesn't allow is only warned about: it can be locked in and played", () => {
+      const st = createFds(people(), 2);
+      setDecks(st, 0, botDecks(st.piles[0]));
+      Object.assign(st.decks[0][0], { main: [SERVANT, ...Array(39).fill(plains)], companion: ZIRDA });
+      expect(setReady(st, 0, true)).toBeNull();
+      const seat = gameSeat(withZirda(SERVANT), 0);
+      expect(seat.deck).toContain(`companion:${ZIRDA}`);
+      expect(validateDeck(seat.deck, seat.pool)).toBeNull();
+    });
   });
 });

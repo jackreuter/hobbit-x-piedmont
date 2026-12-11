@@ -8,7 +8,7 @@ import { importDeck } from '../deck-import';
 import { suggestDeck } from '../draft';
 import { getDef } from '../engine/registry';
 import { withBasics } from '../decks';
-import { companionProblem, deckSizeWarning, isBasic } from '../preparation';
+import { companionProblem, deckSizeFor, deckSizeWarning, isBasic } from '../preparation';
 import type { SavedDeck } from '../saved-decks';
 import type { Color } from '../engine/types';
 import {
@@ -140,7 +140,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const addBasic = (k: string) => update((w) => ({ ...w, main: [...w.main, k] }));
   const removeBasic = (k: string) => update((w) => ({ ...w, main: removeOne(w.main, k) }));
   const nonBasicMain = work.main.filter((k) => !isBasic(k));
-  const autoBasics = () => update((w) => ({ ...w, main: withBasics(w.main.filter((k) => !isBasic(k)), 40) }));
+  const autoBasics = () => update((w) => ({ ...w, main: withBasics(w.main.filter((k) => !isBasic(k)), deckSizeFor(w.side)) }));
   const suggest = () => {
     if (!confirm('Replace the main deck with a suggested build from all your cards (best two colors, 17 lands)?')) return;
     update((w) => {
@@ -182,7 +182,8 @@ export function DeckBuilder({ id }: { id: string | null }) {
   const companionIssue = work.companion ? companionProblem(work.companion, work.main) : null;
   const b = deckBreakdown(work.main);
   const arranged = arrange({ cols: work.layout ?? undefined }, work.main, { sideAllowed: false });
-  const sizeWarn = deckSizeWarning(work.main.length);
+  const deckSize = deckSizeFor(work.side);
+  const sizeWarn = deckSizeWarning(work.main.length, work.side);
 
   return (
     <div class="builder">
@@ -240,7 +241,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
         <section class="builder-main felt">
           <div class="pool-bar">
             <h2>Main deck</h2>
-            <strong class={`deck-total ${work.main.length === 40 ? 'ok' : ''}`}>{work.main.length} / 40</strong>
+            <strong class={`deck-total ${sizeWarn ? '' : 'ok'}`}>{work.main.length} / {deckSize}</strong>
             {sizeWarn && <span class="small warn-light">{sizeWarn}</span>}
             <span class="spacer" />
             {deckGroup === 'custom' && <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((w) => ({ ...w, layout: withColumnCount(arranged, n).cols }))} />}
@@ -277,7 +278,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
               })}
             </div>
             <div class="row-buttons">
-              <button class="tiny" disabled={!nonBasicMain.length} onClick={autoBasics} title="Replace the basic lands with a split by colored symbols, up to 40 cards">Fill to 40 with basics</button>
+              <button class="tiny" disabled={!nonBasicMain.length} onClick={autoBasics} title={`Replace the basic lands with a split by colored symbols, up to ${deckSize} cards`}>Fill to {deckSize} with basics</button>
               <button class="tiny" disabled={!work.main.some((k) => BASIC_KEYS.includes(k))} onClick={() => update((w) => ({ ...w, main: w.main.filter((k) => !isBasic(k)) }))}>Remove basics</button>
             </div>
           </div>

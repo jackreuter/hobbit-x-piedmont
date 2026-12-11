@@ -2,7 +2,7 @@
 // plain names, "1 Name" (MTGO text), Arena ("Deck" / "Sideboard", "1 Name (SET) 123"), XMage ("SB: 1 [SET:1] Name"),
 // Forge ("[Main]" / "[Sideboard]", "1 Name|SET"), MTGO .dek and Cockatrice .cod XML.
 import { BASICS } from './cards';
-import { allDefs } from './engine/registry';
+import { allDefs, getDef } from './engine/registry';
 
 export interface DeckLine { name: string; count: number }
 export interface ParsedDeck { main: DeckLine[]; side: DeckLine[] }
@@ -111,7 +111,8 @@ export function resolveDeck(parsed: ParsedDeck, prefer: readonly string[] = NO_K
   const take = (lines: DeckLine[], into: string[]) => {
     for (const l of lines) {
       const key = idx.get(normName(l.name)) ?? idx.get(normName(l.name.split(' // ')[0]));
-      if (key) for (let i = 0; i < l.count; i++) into.push(key);
+      // A conspiracy (Advantageous Proclamation) is never in the deck itself: it works from the sideboard.
+      if (key) for (let i = 0; i < l.count; i++) (getDef(key).types.length ? into : out.side).push(key);
       else out.unknown.push(l);
     }
   };

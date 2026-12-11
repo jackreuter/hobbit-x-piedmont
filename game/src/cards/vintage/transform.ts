@@ -2,7 +2,7 @@
 // data-vintage.json); transform() in effects.ts swaps a permanent to its other face, and
 // moveObject(..., { transformed: true }) returns a card to the battlefield as its back face.
 import type { CardDef, Ctx } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, discard, draw, firstObj, makeTokens, mayPlayFromExile, sacrifice, stackItemFor, T, transform } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, copyPermanent, dealDamage, discard, draw, firstObj, makeTokens, mayPlayFromExile, pump, sacrifice, stackItemFor, T, transform } from '../../engine/effects';
 import { getDef, register } from '../../engine/registry';
 import { chars, exists, giveEmblem, log, moveObject, nameOf, obj, opponent, snapshot } from '../../engine/state';
 import type { ManaType, ObjId, PlayerId } from '../../engine/types';
@@ -155,9 +155,14 @@ export const TRANSFORM: CardDef[] = [
     ],
   }),
   backFace('mh3-242b', {
-    partial: 'The +2 (-1/-0 to attackers until your next turn) and the emblem are by hand.',
+    // The +2's delayed trigger: a 'watch' on it lasts until your next turn, even if Tamiyo leaves.
+    triggers: [{ text: 'Whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.', delayedOnly: true,
+      on: (s, e, self) => e.kind === 'attacks' && e.controller !== self.controller && (e.at === undefined || s.objects[e.at]?.controller === self.controller),
+      resolve: (c) => { if (c.event?.kind === 'attacks' && exists(c.s, c.event.attacker, 'battlefield')) pump(c.s, [c.event.attacker], -1, 0); } }],
     activated: [
-      loyalty(2, 'Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.', (c) => log(c.s, 'Tamiyo: attackers get -1/-0 until her controller’s next turn (apply by hand)')),
+      loyalty(2, 'Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.', (c) => {
+        c.s.effects.push({ id: c.s.nextId++, kind: 'watch', source: srcSnap(c), def: 'mh3-242b', ability: 0, until: `next:${c.controller}`, timestamp: c.s.timestamp++ });
+      }),
       loyalty(-3, 'Return target instant or sorcery card from your graveyard to your hand. If it’s a green card, add one mana of any color.', (c) => {
         const id = firstObj(c);
         if (id === undefined || !exists(c.s, id, 'graveyard')) return;
@@ -167,7 +172,7 @@ export const TRANSFORM: CardDef[] = [
       }, { targets: [TT.cardInGraveyard('Target instant or sorcery card in your graveyard', (_s, o, p) => o.owner === p && getDef(o.def).types.some((t) => t === 'Instant' || t === 'Sorcery'))] }),
       loyalty(-7, 'Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with "You have no maximum hand size."', (c) => {
         draw(c.s, c.controller, Math.ceil(c.s.players[c.controller].library.length / 2));
-        log(c.s, 'Emblem: "You have no maximum hand size" (track it yourselves)');
+        giveEmblem(c.s, c.controller, 'emblem-tamiyo-scholar');
       }),
     ],
   }),

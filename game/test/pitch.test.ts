@@ -29,6 +29,16 @@ describe('pitch spells', () => {
     expect(inZone(s, 1, 'exile', BRAINSTORM)).toBe(true);
     expect(inZone(s, 1, 'graveyard', FOW)).toBe(true);
   });
+  it('with several cards that could pay, you pick one in your hand (nothing to reveal, so no window)', () => {
+    let s = scenario({ p0: { battlefield: [BADLANDS], hand: [RAGAVAN] }, p1: { hand: [FOW, BRAINSTORM, BOLT, DAZE] } });
+    s = priorityTo(cast(s, 0, RAGAVAN), 1);
+    s = act(s, 1, { type: 'cast', card: handCard(s, 1, FOW), alt: 'Force of Will', targets: [[tgt(s.stack[0].obj)]] });
+    const q = (s.pending as { question: Question }).question;
+    expect(q).toMatchObject({ kind: 'objects', options: [handCard(s, 1, BRAINSTORM), handCard(s, 1, DAZE)], min: 1, max: 1 });
+    expect(q).not.toHaveProperty('reveal');
+    s = settle(act(s, 1, { type: 'answer', value: [handCard(s, 1, DAZE)] }));
+    expect([inZone(s, 1, 'exile', DAZE), inZone(s, 1, 'hand', BRAINSTORM), inZone(s, 0, 'graveyard', RAGAVAN)]).toEqual([true, true, true]);
+  });
   it('Force of Will needs another blue card to pitch', () => {
     let s = scenario({ p0: { battlefield: [BADLANDS], hand: [RAGAVAN] }, p1: { hand: [FOW, BOLT] } });
     s = cast(s, 0, RAGAVAN);

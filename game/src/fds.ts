@@ -335,7 +335,7 @@ export function gameSeat(st: FdsState, p: Seat): { name: string; deckName: strin
     name: st.players[p].name,
     deckName: d.name,
     deck: d.companion ? [...d.main, COMPANION_PREFIX + d.companion] : [...d.main],
-    pool: d.main.filter((k) => !isBasic(k)),
+    pool: deckCards(d).filter((k) => !isBasic(k)), // the companion too: the room checks the whole deck against its pool
   };
 }
 
@@ -477,6 +477,8 @@ export type SealedClientMsg =
   | { t: 'decks'; decks: FdsDeck[] }
   | { t: 'ready'; ready: boolean }
   | { t: 'steal'; cards: string[] }
+  /** Setting up the next game failed (`problem`): try once more. */
+  | { t: 'retryGame' }
   | { t: 'showdown'; deck: number }
   /** By hand, for the game being played: who won (null = a draw), or play it again from the start. */
   | { t: 'result'; game: string; winner: Seat | null }
@@ -493,6 +495,8 @@ export interface SealedTableMsg {
   bot: boolean;
   online: [boolean, boolean];
   view: FdsView | null;
+  /** Why the next game couldn't be set up, if it couldn't. */
+  problem: string | null;
   /** Your seat's link for the game being played, if there is one. */
   game: { id: string; token: string } | null;
 }

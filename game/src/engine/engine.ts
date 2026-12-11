@@ -680,7 +680,7 @@ function queueDelayed(s: GameState, at: 'main', active: PlayerId): void {
 function cleanupTask(s: GameState, ask: Ask): void {
   const p = s.active;
   const hand = s.players[p].hand;
-  if (hand.length > 7) {
+  if (hand.length > 7 && !(s.players[p].emblems ?? []).some((em) => getDef(em.def).noMaxHandSize)) {
     const k = hand.length - 7;
     const ids = ask<ObjId[]>(p, { kind: 'objects', prompt: `Discard down to 7 (discard ${k})`, options: [...hand], min: k, max: k });
     for (const id of ids) discard(s, id);
@@ -1046,7 +1046,7 @@ function castTask(s: GameState, ask: Ask, task: Task): void {
   const pitch = action.alt ? d.altCosts?.find((x) => x.name === action.alt)?.exileFromHand : undefined;
   if (pitch) {
     const options = pitchOptions(s, p, o.id, pitch);
-    const pick = options.length === pitch.count ? options : ask<ObjId[]>(p, { kind: 'objects', prompt: pitch.prompt, options, min: pitch.count, max: pitch.count, reveal: options });
+    const pick = options.length === pitch.count ? options : ask<ObjId[]>(p, { kind: 'objects', prompt: pitch.prompt, options, min: pitch.count, max: pitch.count }); // picked by clicking them in your hand
     for (const id of pick) { log(s, `${s.players[p].name} exiles ${getDef(s.objects[id].def).name} from their hand`); moveObject(s, id, 'exile'); }
     paid.pitched = pick.length;
   }

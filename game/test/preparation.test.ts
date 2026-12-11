@@ -23,6 +23,10 @@ describe('deck preparation', () => {
     expect(validateDeck([...deck, BASICS.W], pool)).toBeNull();
     expect(deckSizeWarning(35)).toMatch(/35 cards/);
     expect(deckSizeWarning(40)).toBeNull();
+    // Advantageous Proclamation in the sideboard: 35 is right, 40 still fine.
+    expect(deckSizeWarning(35, ['cns-1'])).toBeNull();
+    expect(deckSizeWarning(40, ['cns-1'])).toBeNull();
+    expect(deckSizeWarning(34, ['cns-1'])).toMatch(/34 cards, not 35/);
   });
   it('rejects empty decks, unknown cards, tokens, and extra drafted copies', () => {
     for (const cards of [[], ['not-a-card', ...deck.slice(1)], ['token-treasure', ...deck.slice(1)], Array(40).fill(main[0])]) expect(validateDeck(cards, pool)).not.toBeNull();

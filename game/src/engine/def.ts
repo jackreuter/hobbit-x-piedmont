@@ -238,6 +238,8 @@ export interface CardDef {
   text?: string;
   image?: string;
   token?: boolean;
+  /** As an emblem: its owner has no maximum hand size. */
+  noMaxHandSize?: boolean;
   /** An emblem's definition (see PlayerState.emblems and giveEmblem()): only its triggers and statics are used. */
   emblem?: boolean;
   frontFace?: string;

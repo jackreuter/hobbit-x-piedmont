@@ -41,8 +41,8 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 
 ## Status (2026-12-09)
 
-`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **536 automated, 2 partial, 2 manual** of 540.
-The partial ones are Booster Tutor and The Mightstone and Weakstone (both accepted, see above). 970 fast tests pass.
+`npm run support` regenerates `CARD_SUPPORT.md`. Vintage: **537 automated, 1 partial, 2 manual** of 540.
+The partial one is Booster Tutor (accepted, see above). 1024 fast tests pass.
 
 ## Running it locally
 
@@ -125,6 +125,20 @@ feedback instead of writing it (a wrong card dropped on the companion slot flash
 the hash (`#past=2`, `#decks=2`; `Pager` in `card-views.tsx`); the Decks page keeps a draft's decks on one page
 (`src/paginate.ts`).
 
+## Play-test round (2026-12-11)
+
+- **Targeting a player:** clicking the opponent's hand counts as clicking their name (`OppHand`). Not your own hand: a
+  slip there would aim your own spell at you.
+- **Known cards in the opponent's hand** are drawn upside down, so the half that shows is the name and picture.
+- **Pitch costs** (Force of Will...) ask in the hand itself: the question has no `reveal`, so there's no window.
+- **Tamiyo, Seasoned Scholar** is automated: the +2 is a `watch` effect until your next turn, the emblem is `noMaxHandSize`.
+- **Four Deck Sealed stuck on "Setting up the game…":** any deck with a companion was turned away by the game room, since
+  `gameSeat`'s pool left the companion out. A failed setup is retried when someone opens the event, and shows why.
+- **Illegal companions and odd deck sizes are warnings, never blocks** (Joe's decision): every place that starts a game
+  asks "... anyway?" and then plays the deck as it is.
+- **Advantageous Proclamation works from the sideboard** (in sealed: your cards that are in no deck, for all four decks):
+  `deckSizeFor(side)` is 35 with it, and a pasted list puts it there.
+
 ## Keeping the pages fast (added 2026-12-11)
 
 Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the
@@ -163,7 +177,7 @@ rules that came out of it:
   while paying.
 - Wizard's Rockets offers X = 1 to 8.
 - The Sensational She-Hulk's mana value is 6 even after Jennifer Walters transforms into it.
-- Conspiracies (Advantageous Proclamation) are manual; emblems have no card image, just the 🎖️ badge.
+- Emblems have no card image, just the 🎖️ badge.
 - The long fuzz tests ("two-color cube", "every ready deck", "random bots finish 30 games") take 90–125 s against a
   120 s limit and time out when the machine is busy. Rerun one alone before suspecting a regression; compare
   against the previous commit (`git stash -u`, rerun, `git stash pop`).

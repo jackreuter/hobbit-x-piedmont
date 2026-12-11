@@ -11,8 +11,8 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Cube | Cards | Automated | Partial | Manual |
 |---|---:|---:|---:|---:|
 | Hobbit | 506 | 506 | 0 | 0 |
-| Vintage (Vintage 6 Man Cube) | 540 | 536 | 2 | 2 |
-| All | 1037 | 1033 | 2 | 2 |
+| Vintage (Vintage 6 Man Cube) | 540 | 537 | 1 | 2 |
+| All | 1037 | 1034 | 1 | 2 |
 
 | Card | Key | Status | Cubes | Note |
 |---|---|---|---|---|
@@ -879,7 +879,7 @@ definitions; `test/support.test.ts` fails when this file is out of date.
 | Talisman of Dominance | `mrd-253` | automated | Vintage |  |
 | Talisman of Progress | `mrd-256` | automated | Vintage |  |
 | Tamiyo, Collector of Tales | `war-220` | automated | Vintage |  |
-| Tamiyo, Inquisitive Student | `mh3-242` | partial | Vintage | Back face (Tamiyo, Seasoned Scholar): The +2 (-1/-0 to attackers until your next turn) and the emblem are by hand. |
+| Tamiyo, Inquisitive Student | `mh3-242` | automated | Vintage |  |
 | Tasha Yar, Out of Time | `trk-176` | automated | Vintage |  |
 | Tear Asunder | `dmu-183` | automated | Vintage |  |
 | Teferi, Hero of Dominaria | `mb2-90` | automated | Vintage |  |

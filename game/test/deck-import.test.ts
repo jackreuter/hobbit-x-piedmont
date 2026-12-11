@@ -41,4 +41,8 @@ describe('deck import (CubeCobra exports)', () => {
     const r = importDeck('1 Llanowar Elves', VINTAGE_KEYS);
     expect(VINTAGE_KEYS).toContain(r.main[0]);
   });
+  it('puts a conspiracy in the sideboard, where it works from', () => {
+    const r = importDeck('1 Black Lotus\n1 Advantageous Proclamation', VINTAGE_KEYS);
+    expect([r.main, r.side]).toEqual([['lea-232'], ['cns-1']]);
+  });
 });

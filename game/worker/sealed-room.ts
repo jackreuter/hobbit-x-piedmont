@@ -100,7 +100,8 @@ export class SealedRoom extends DurableObject<Env> {
     if (seat < 0 || (seat === 1 && m.bot)) return json({ error: 'bad seat link' }, 403);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`seat${seat}`]);
-    this.broadcast();
+    // A game that couldn't be set up is tried again whenever someone opens the event.
+    if (m.state && needsGame(m.state)) await this.afterChange(); else this.broadcast();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -121,6 +122,7 @@ export class SealedRoom extends DurableObject<Env> {
     const st = m.state;
     let e: string | null = null;
     if (msg.t === 'decks') e = setDecks(st, seat, msg.decks);
+    else if (msg.t === 'retryGame') { /* afterChange sets up a game that's missing */ }
     else if (msg.t === 'ready') e = setReady(st, seat, !!msg.ready);
     else if (msg.t === 'steal') e = submitSteal(st, seat, msg.cards);
     else if (msg.t === 'showdown') e = pickShowdown(st, seat, msg.deck);
@@ -154,8 +156,20 @@ export class SealedRoom extends DurableObject<Env> {
     this.broadcast();
   }
 
-  /** Create the GameRoom for the current match's next game. */
+  /** Why the last try at setting up a game failed, and whether one is under way (two people may connect at once). */
+  private problem: string | null = null;
+  private starting = false;
+
+  /** Set up the current match's next game. */
   private async startGame(): Promise<void> {
+    if (this.starting) return;
+    this.starting = true;
+    try { this.problem = await this.makeGame(); } catch (e) { this.problem = (e as Error).message; } finally { this.starting = false; }
+    if (this.problem) console.warn(`sealed: setting up a game failed: ${this.problem}`);
+  }
+
+  /** Create the GameRoom for the current match's next game. Returns what went wrong, or null. */
+  private async makeGame(): Promise<string | null> {
     const m = this.meta!, st = m.state!;
     const id = this.env.ROOMS.newUniqueId();
     const room = this.env.ROOMS.get(id);
@@ -164,17 +178,19 @@ export class SealedRoom extends DurableObject<Env> {
     const bot = m.bot ? { deck: b.deck, deckName: b.deckName, policy: getPolicy(undefined).id } : undefined;
     const first = nextGameFirst(st);
     const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...a, event, ...(first !== null ? { first } : {}), ...(bot ? { bot } : {}) }) });
-    if (!res.ok) { console.warn(`sealed: game init failed ${await res.text()}`); return; }
+    const why = async (r: Response) => ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `error ${r.status}`;
+    if (!res.ok) return why(res);
     const t0 = ((await res.json()) as { seat: string }).seat;
     let t1: string | null = null;
     if (!m.bot) {
       const j = await room.fetch('https://room/join', { method: 'POST', body: JSON.stringify(b) });
-      if (!j.ok) { console.warn(`sealed: game join failed ${await j.text()}`); return; }
+      if (!j.ok) return why(j);
       t1 = ((await j.json()) as { seat: string }).seat;
     }
     const gid = id.toString();
     m.games[gid] = [t0, t1];
     addGame(st, gid);
+    return null;
   }
 
   /** Close a game room that no longer counts (its result was recorded by hand, or it's being replayed). */
@@ -231,6 +247,7 @@ export class SealedRoom extends DurableObject<Env> {
       this.send(ws, {
         t: 'table', id: this.ctx.id.toString(), name: m.name, cube: cubeOf(m.cube), you: seat, joined: [...m.joined], bot: m.bot, online,
         view: m.state ? fdsView(m.state, seat) : null,
+        problem: m.state && needsGame(m.state) ? this.problem : null,
         game: live && tok ? { id: live.id, token: tok } : null,
       });
     }

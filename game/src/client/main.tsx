@@ -7,7 +7,7 @@ import { useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState
 import { BASICS } from '../cards';
 import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
-import { isBasic } from '../preparation';
+import { companionProblem, deckSizeFor, deckSizeWarning, isBasic, remainingPool, splitCompanion } from '../preparation';
 import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
@@ -224,8 +224,8 @@ function seatFor(deck: DeckKey, name: string) {
   if (r.unknown.length) throw new Error(`Some cards in the list weren't found: ${r.unknown.map((u) => u.name).join(', ')}`);
   // The sideboard comes along as the draft pool, so cards can be swapped in at the preparation table.
   const pool = [...r.main.filter((k) => !isBasic(k)), ...r.side.filter((k) => !isBasic(k))];
-  return { name, deckName: saved.name.trim() || 'Imported deck', // A short list gets basics added, unless it has a conspiracy (Advantageous Proclamation: a smaller deck on purpose).
-  deck: r.main.length >= 40 || r.main.some((k) => !getDef(k).types.length) ? r.main : withBasics(r.main), pool };
+  return { name, deckName: saved.name.trim() || 'Imported deck', // A short list gets basics added.
+  deck: r.main.length >= deckSizeFor(r.side) ? r.main : withBasics(r.main, deckSizeFor(r.side)), pool };
 }
 
 /** Paste a deck exported from CubeCobra (any of its formats); shows what it found. */
@@ -242,7 +242,7 @@ function ImportBox() {
       {saved.text.trim() && (
         <p class={`small ${r.unknown.length ? 'warn' : 'muted'}`}>
           {r.main.length} in the deck{basics ? ` (${basics} basic lands)` : ''}, {r.side.length} in the sideboard
-          {r.main.length && r.main.length < 40 ? ' · basic lands will be added to make 40' : ''}
+          {r.main.length && r.main.length < deckSizeFor(r.side) ? ` · basic lands will be added to make ${deckSizeFor(r.side)}` : ''}
           {r.unknown.length ? ` · not found: ${r.unknown.map((u) => u.name).join(', ')}` : ''}
         </p>
       )}
@@ -295,10 +295,11 @@ function PlayerSelect({ value, onChange }: { value: string; onChange: (name: str
   );
 }
 
-/** Games start with the deck as brought: a deck that isn't 40 cards is confirmed before you sit down. */
-function okSize(deck: readonly string[]): boolean {
-  const n = deck.filter((k) => !k.startsWith('companion:')).length;
-  return n === 40 || confirm(`Your deck has ${n} cards, not 40. Play it anyway?`);
+/** Games start with the deck as brought: an odd size, or a companion the deck doesn't allow, is confirmed before you sit down. */
+function okDeck({ deck, pool = [] }: { deck: readonly string[]; pool?: readonly string[] }): boolean {
+  const { main, companion } = splitCompanion(deck);
+  const doubts = [deckSizeWarning(main.length, remainingPool(pool, main)), companion && companionProblem(companion, main)].filter(Boolean);
+  return !doubts.length || confirm(`${doubts.join('\n')}\n\nPlay it anyway?`);
 }
 
 function Setup() {
@@ -336,7 +337,7 @@ function Setup() {
     setBusy(true);
     setErr(null);
     try {
-      if (!okSize(seatFor(deck, me.trim()).deck)) return;
+      if (!okDeck(seatFor(deck, me.trim()))) return;
       const botSaved = botDeck?.startsWith(SAVED) ? seatFor(botDeck, 'bot') : null;
       const bot = botDeck ? (botSaved ? { deck: botSaved.deck, deckName: botSaved.deckName, policy: botPolicy } : { deckKey: botDeck, policy: botPolicy }) : null;
       const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(bot ? { bot } : {}) });
@@ -368,7 +369,7 @@ function Setup() {
     setErr(null);
     try {
       const seat0 = seatFor(joinDeck, joinMe.trim());
-      if (!okSize(seat0.deck)) return;
+      if (!okDeck(seat0)) return;
       const { seat } = await joinOnlineGame(id, seat0);
       enter(id, seat, joinMe.trim(), joinDeck);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -1232,7 +1233,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
           {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
         </div>
-        <OppHand s={s} p={opp} show={peek} cardProps={cardProps} />
+        <OppHand s={s} p={opp} show={peek} cardProps={cardProps} onPlayer={clickPlayer} />
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} onChannel={() => act(viewer, { type: 'channel' })}
           pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
@@ -1924,13 +1925,16 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
   );
 }
 
-function OppHand({ s, p, show, cardProps }: { s: GameState; p: PlayerId; show: boolean; cardProps: CardProps }) {
+function OppHand({ s, p, show, cardProps, onPlayer }: { s: GameState; p: PlayerId; show: boolean; cardProps: CardProps; onPlayer: (p: PlayerId) => void }) {
+  // While a player can be targeted, clicking their hand targets them.
+  const targetable = !!cardProps.playerTargets?.has(p);
   const ids = s.players[p].hand;
   const n = ids.length;
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
   return (
-    <div class="opp-fan" data-pile={`${p}-hand`}>
+    <div class={`opp-fan ${targetable ? 'hl' : ''}`} data-pile={`${p}-hand`} title={targetable ? 'Click to target' : undefined}
+      onClickCapture={targetable ? (e) => { e.stopPropagation(); onPlayer(p); } : undefined}>
       {ids.map((id, i) => (
         <div class="fan-card" key={id} style={{ transform: `rotate(${(mid - i) * spread}deg) translateY(${-(Math.abs(i - mid) ** 2) * 1.6}px)`, zIndex: i }}>
           {show ? <Card id={id} p={cardProps} size="hand" />
@@ -2411,8 +2415,9 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         return (
           <div class="prompt">
             <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
-            <div>Choose {n} {inHand ? 'from your hand' : 'on the table'}.</div>
-            <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm{q.max > 1 ? ` (${ui.picked.length})` : ''}</button></div>
+            {/* Exactly one card: clicking it is the answer, so there's nothing to confirm. */}
+            {!(inHand && q.min === 1 && q.max === 1) && <div>Choose {n} {inHand ? 'from your hand' : 'on the table'}.</div>}
+            {!(q.min === 1 && q.max === 1) && <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm{q.max > 1 ? ` (${ui.picked.length})` : ''}</button></div>}
           </div>
         );
       }

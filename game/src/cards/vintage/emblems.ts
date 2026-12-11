@@ -53,6 +53,7 @@ export const EMBLEMS: CardDef[] = [
       affects: (s, self, o) => o.zone === 'battlefield' && o.controller === self.controller && isCreatureObj(s, o) && chars(s, o).subtypes.includes('Ninja'),
       apply: (c) => { c.power += 1; c.toughness += 1; } }],
   }),
+  emblem('emblem-tamiyo-scholar', 'Tamiyo, Seasoned Scholar emblem', 'You have no maximum hand size.', { noMaxHandSize: true }),
   emblem('emblem-nissa', 'Nissa, Who Shakes the World emblem', 'Lands you control have indestructible.', {
     statics: [{ text: 'Lands you control have indestructible.', layer: 6,
       affects: (s, self, o) => o.zone === 'battlefield' && o.controller === self.controller && chars(s, o).types.includes('Land'),

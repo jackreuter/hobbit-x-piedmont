@@ -9,10 +9,10 @@ import { getDef } from '../engine/registry';
 import type { Color } from '../engine/types';
 import {
   botDecks, deckColorsOf, FDS_DECKS, FDS_MIN_DECK, gameScore, minus, type FdsDeck, type FdsMatch, type FdsView, type SealedLobbyEntry, type SealedTableMsg, type Seat,
-  deckCards,
+  deckCards, deckProblem,
 } from '../fds';
 import { withBasics } from '../decks';
-import { isBasic, DECK_SIZE } from '../preparation';
+import { deckSizeFor, deckSizeWarning, isBasic } from '../preparation';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import { ArrangedColumns, ColumnCount } from './arrange';
 import { Hovered, useHover } from './hover';
@@ -265,7 +265,8 @@ function PoolBar({ filter, setFilter, group, setGroup, sort, setSort, children }
   );
 }
 
-const sizeClass = (n: number) => (n === DECK_SIZE ? 'ok' : n < FDS_MIN_DECK ? 'bad' : 'off');
+/** `side`: the cards in no deck, where Advantageous Proclamation works for all four. */
+const sizeClass = (n: number, side: readonly string[]) => (!deckSizeWarning(n, side) ? 'ok' : n < FDS_MIN_DECK ? 'bad' : 'off');
 
 /** Building (or reworking) four decks from your pile. */
 function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg; v: FdsView }) {
@@ -302,6 +303,9 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   const pile = v.buildPool;
   const unused = useMemo(() => minus(pile, decks.flatMap(deckCards)), [pile, decks]);
   const took = useMemo(() => new Set(v.took ?? []), [v.took]);
+  // Everything you own that's in no deck (in rework too, when those cards can't be built with any more).
+  const side = useMemo(() => minus(v.pile, decks.flatMap(deckCards)), [v.pile, decks]);
+  const deckSize = deckSizeFor(side);
   const poolKeys = useMemo(() => (show === 'unused' ? unused : pile).filter((k) => matches(k, filter)), [show, unused, pile, filter]);
   const columns = useMemo(() => columnsOf(poolKeys, group, sort), [poolKeys, group, sort]);
 
@@ -357,18 +361,22 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
     const at = d.main.lastIndexOf(k);
     return at < 0 ? d : { ...d, main: [...d.main.slice(0, at), ...d.main.slice(at + 1)] };
   }));
-  const fillBasics = () => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: withBasics(d.main.filter((k) => !isBasic(k)), DECK_SIZE) } : d)));
+  const fillBasics = () => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: withBasics(d.main.filter((k) => !isBasic(k)), deckSize) } : d)));
   const clearDeck = () => { if (confirm(`Move every card in ${deck.name} back to your unused cards?`)) update((ds) => ds.map((d, i) => (i === active ? { ...d, main: [], layout: undefined } : d))); };
   const suggest = () => {
     if (!confirm(`Replace all four decks with suggested builds from ${rework ? "your decks' cards and the stolen ones" : 'your whole pile'} (each the best two colors of what is left, 17 lands)?`)) return;
     update((ds) => botDecks(pile).map((d, i) => ({ ...d, name: ds[i].name.startsWith('Deck ') ? d.name : ds[i].name })));
   };
 
-  const problems = decks.map((d) => (d.main.length < FDS_MIN_DECK ? `${d.name}: ${d.main.length} cards (a game needs ${FDS_MIN_DECK})` : null)).filter(Boolean);
-  const off40 = decks.filter((d) => d.main.length !== DECK_SIZE);
+  const problems = decks.map(deckProblem).filter(Boolean);
+  // Allowed, but asked about first.
+  const doubts = decks.flatMap((d) => {
+    const size = deckSizeWarning(d.main.length, side), companion = d.companion && companionProblem(d.companion, d.main);
+    return [...(size ? [`${d.name} has ${d.main.length} cards, not ${deckSize}.`] : []), ...(companion ? [`${d.name}: ${companion}`] : [])];
+  });
   const lockIn = () => {
     if (problems.length) { alert(`Not yet:\n${problems.join('\n')}`); return; }
-    if (off40.length && !confirm(`${off40.map((d) => `${d.name} has ${d.main.length} cards`).join(', ')} — not ${DECK_SIZE}. Lock in anyway?`)) return;
+    if (doubts.length && !confirm(`${doubts.join('\n')}\n\nLock in anyway?`)) return;
     flush();
     conn.send({ t: 'ready', ready: true });
   };
@@ -399,7 +407,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             <span class="fds-tab-key">{i + 1}</span>
             <span class="fds-tab-name">{d.name}</span>
             <ColorPips colors={deckColorsOf(d.main)} />
-            <b class={`fds-size ${sizeClass(d.main.length)}`}>{d.main.length}</b>
+            <b class={`fds-size ${sizeClass(d.main.length, side)}`}>{d.main.length}</b>
           </button>
         ))}
         <button class={`fds-tab overview ${overview ? 'on' : ''}`} onClick={() => setOverview(!overview)}>All four</button>
@@ -428,13 +436,13 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
         <section class="builder-main felt" onPointerLeave={() => { pointer.current = null; }}>
           {overview ? (
             <div class="fds-overview">
-              {decks.map((d, i) => <DeckList key={i} d={d} i={i} onHover={hov} onPick={() => { setActive(i); setOverview(false); }} onCard={(k) => moveTo(k, null, i)} />)}
+              {decks.map((d, i) => <DeckList key={i} d={d} i={i} side={side} onHover={hov} onPick={() => { setActive(i); setOverview(false); }} onCard={(k) => moveTo(k, null, i)} />)}
             </div>
           ) : (
             <>
               <div class="pool-bar">
                 <input class="fds-deck-name" type="text" maxLength={40} value={deck.name} disabled={locked} onInput={(e) => setName((e.target as HTMLInputElement).value)} aria-label="Deck name" />
-                <strong class={`deck-total ${deck.main.length === DECK_SIZE ? 'ok' : ''}`}>{deck.main.length} / {DECK_SIZE}</strong>
+                <strong class={`deck-total ${deckSizeWarning(deck.main.length, side) ? '' : 'ok'}`}>{deck.main.length} / {deckSize}</strong>
                 <span class="spacer" />
                 <ColumnCount n={arranged.cols.length} min={MIN_COLUMNS} max={MAX_COLUMNS} onChange={(n) => update((ds) => ds.map((d, i) => (i === active ? { ...d, layout: withColumnCount(arranged, n).cols } : d)))} />
               </div>
@@ -472,7 +480,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
               })}
             </div>
             <div class="row-buttons">
-              <button class="tiny" disabled={locked || !deck.main.some((k) => !isBasic(k))} onClick={fillBasics} title="Replace the basic lands with a split by colored symbols, up to 40 cards">Fill to 40 with basics</button>
+              <button class="tiny" disabled={locked || !deck.main.some((k) => !isBasic(k))} onClick={fillBasics} title={`Replace the basic lands with a split by colored symbols, up to ${deckSize} cards`}>Fill to {deckSize} with basics</button>
               <button class="tiny" disabled={locked || !deck.main.length} onClick={clearDeck}>Empty this deck</button>
             </div>
           </div>
@@ -486,7 +494,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
             <div class="row-buttons">
               <button class="tiny" disabled={locked} onClick={suggest}>Suggest four decks</button>
             </div>
-            <p class="small muted">Suggestions use each card's rating. A deck under {DECK_SIZE} cards is allowed (you'll be asked), down to {FDS_MIN_DECK}.</p>
+            <p class="small muted">Suggestions use each card's rating. A deck under {deckSize} cards is allowed (you'll be asked), down to {FDS_MIN_DECK}.</p>
           </div>
         </aside>
       </div>
@@ -497,14 +505,14 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
 const nameList = (keys: readonly string[]) => (keys.length ? keys.map((k) => getDef(k).name).join(', ') : 'nothing');
 
 /** A compact text list of one deck (the "All four" view). */
-function DeckList({ d, i, onHover, onPick, onCard }: { d: FdsDeck; i: number; onHover: (k: string | null) => void; onPick: () => void; onCard: (k: string) => void }) {
+function DeckList({ d, i, side = [], onHover, onPick, onCard }: { d: FdsDeck; i: number; side?: readonly string[]; onHover: (k: string | null) => void; onPick: () => void; onCard: (k: string) => void }) {
   const spells = sortKeys(d.main.filter((k) => !isBasic(k)), 'mv');
   const basics = new Map<string, number>();
   for (const k of d.main) if (isBasic(k)) basics.set(k, (basics.get(k) ?? 0) + 1);
   return (
     <div class="fds-list">
       <button class="fds-list-head" onClick={onPick} title="Open this deck">
-        <span class="fds-tab-key">{i + 1}</span> <b>{d.name}</b> <ColorPips colors={deckColorsOf(d.main)} /> <span class={`fds-size ${sizeClass(d.main.length)}`}>{d.main.length}</span>
+        <span class="fds-tab-key">{i + 1}</span> <b>{d.name}</b> <ColorPips colors={deckColorsOf(d.main)} /> <span class={`fds-size ${sizeClass(d.main.length, side)}`}>{d.main.length}</span>
       </button>
       <ManaCurve keys={d.main} />
       <ul>
@@ -646,7 +654,8 @@ function MatchBoard({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg;
             </div>
             {t.game
               ? <p><button class="primary big" onClick={play}>Play game {gameNo}</button></p>
-              : <p class="muted">Setting up the game…</p>}
+              : t.problem ? <p class="warn">The game couldn’t be set up: {t.problem}. <button class="tiny" onClick={() => conn.send({ t: 'retryGame' })}>Try again</button></p>
+                : <p class="muted">Setting up the game…</p>}
             <p class="small muted">Decks are played as locked in: no sideboarding between games.</p>
             {t.game && (
               <details class="fds-fix" open={fix} onToggle={(e) => setFix((e.target as HTMLDetailsElement).open)}>
