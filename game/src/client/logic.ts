@@ -351,6 +351,26 @@ export function moveLabel(s: GameState): string {
 
 // ---------- auto-pass ----------
 
+/**
+ * Could p do anything right now besides pass: cast something (instant, flash, from the graveyard...) or use a
+ * permanent's ability that isn't just making mana?
+ */
+export function hasInstantAction(state: GameState, p: PlayerId): boolean {
+  if (playableCards(state, p).size) return true;
+  for (const id of state.battlefield) {
+    const o = state.objects[id];
+    if (!o || o.controller !== p) continue;
+    const abs = activatedOf(state, o);
+    if (!abs.some(({ ab }) => !ab.mana)) continue;
+    for (const m of menuFor(state, p, id)) {
+      if (m.group !== 'ability' || m.build?.action.type !== 'activate') continue;
+      if (abs[m.build.action.ability]?.ab.mana) continue;
+      if (menuItemOk(state, p, m, true)) return true;
+    }
+  }
+  return false;
+}
+
 /** Could p do something at instant speed right now? (Tries casting instants/flash cards.) */
 export function hasInstantPlay(state: GameState, p: PlayerId): boolean {
   const s = withAutoPay(state);
@@ -403,6 +423,9 @@ export function shouldAutoPass(s: GameState, p: PlayerId, stops: PhaseStops, ski
   if (step === 'declareBlockers' && s.players[p].hand.some((id) => !!s.objects[id] && getDef(s.objects[id].def).altCosts?.some((a) => a.name === 'sneak' && a.condition(s, p)))) return false;
   // A stop at declare attackers only matters once someone attacks.
   if (step === 'declareAttackers' && !s.combat?.attackers?.length) return true;
+  // Blocks are in and damage is next: whoever could do something now (sacrifice the Servo that blocked for
+  // a Thopter, a pump spell, a removal spell) stops here, whatever their stops say.
+  if (step === 'declareBlockers' && s.combat?.attackers?.length && s.step === 'declareBlockers' && hasInstantAction(s, p)) return false;
   return !(s.active === p ? stops.mine : stops.theirs).includes(step);
 }
 
