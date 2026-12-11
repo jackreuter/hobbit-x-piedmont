@@ -16,7 +16,7 @@ import { activatedOf } from '../engine/abilities';
 import { cancelWaitingGame, createBotGame, createOnlineGame, fetchLobby, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, skippableStep, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
+  menuItemOk, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, turnTitle, prioritySituation, attackSummary, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './style.css';
 import './portrait.css'; // phones held upright
@@ -472,7 +472,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [committed, setCommitted] = useState<Record<ManaType, number>>(NO_MANA);
   /** Lands tapped while paying, so Cancel can untap them. */
   const payTaps = useRef<ObjId[]>([]);
-  const startPaying = (b: Build | null) => { payTaps.current = []; setCommitted(NO_MANA); setPaying(b); };
+  /** What each land tapped while paying put toward the cost (untapping it takes that back). */
+  const payGave = useRef(new Map<ObjId, Partial<Record<ManaType, number>>>());
+  const startPaying = (b: Build | null) => { payTaps.current = []; payGave.current.clear(); setCommitted(NO_MANA); setPaying(b); };
   const cancelPay = () => {
     for (const id of [...payTaps.current].reverse()) ctl.freeUntap(viewer, id);
     startPaying(null);
@@ -758,12 +760,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const k = a.color ?? (m && m.produce !== 'any' && m.produce.length === 1 ? m.produce[0] : undefined);
       // Fixed mana ({U}{B}, {C}{C}...) and a second chosen color (Great Hall) go toward the cost too.
       const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : [];
+      // Remember what this tap put toward the cost, so untapping the land takes exactly that back.
+      const record = (prev: Record<ManaType, number>, next: Record<ManaType, number>) => {
+        const gave: Partial<Record<ManaType, number>> = {};
+        for (const kk of Object.keys(next) as ManaType[]) if (next[kk] > prev[kk]) gave[kk] = next[kk] - prev[kk];
+        payGave.current.set(a.source, gave);
+        return next;
+      };
       if (extraMana.length && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
           for (const [kk, n] of extraMana) for (let i = 0; i < n; i++) { if (canCommitMana(payCost, next, kk)) next[kk]++; }
           if (!m?.fixed && k) { if (canCommitMana(payCost, next, k)) next[k]++; }
-          return next;
+          return record(prev, next);
         });
       } else if (m && k && payCost) {
         setCommitted((prev) => {
@@ -771,7 +780,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           for (let i = 0; i < manaAmount(s, mab!, s.objects[a.source]); i++) {
             if (canCommitMana(payCost, next, k)) next[k]++;
           }
-          return next;
+          return record(prev, next);
         });
       }
     }
@@ -882,7 +891,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
     const clicked = s.objects[id];
     if (!build && clicked?.zone === 'battlefield' && clicked.tapped && clicked.controller === viewer && canAct(viewer) && getDef(clicked.def).types.includes('Land')) {
-      if (!ctl.freeUntap(viewer, id)) payTaps.current = payTaps.current.filter((x) => x !== id);
+      if (!ctl.freeUntap(viewer, id)) {
+        payTaps.current = payTaps.current.filter((x) => x !== id);
+        const gave = payGave.current.get(id);
+        payGave.current.delete(id);
+        if (gave) setCommitted((prev) => {
+          const next = { ...prev };
+          for (const [kk, n] of Object.entries(gave) as [ManaType, number][]) next[kk] = Math.max(0, next[kk] - n);
+          return next;
+        });
+      }
       return; // a land whose mana is already spent stays tapped (don't pop it up mid-payment)
     }
     const q = !build ? quickMana(s, viewer, id) : null;
@@ -1648,7 +1666,7 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
   return createPortal(
     <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
       <div class="prompt lib-window">
-        <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+        <div class="ptitle">{name}</div><div class="small"><SymText text={q.prompt} /></div>
         {!q.options.length && <div class="muted small">No cards match.</div>}
         <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
           {cols.map((col, c) => (
@@ -1707,7 +1725,7 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
   const left = q.total - used;
   return (
     <div class="prompt">
-      <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+      <div class="ptitle">{name}</div><div class="small"><SymText text={q.prompt} /></div>
       <div class="muted small">{left ? `${left} damage left to assign: use + and − on each card.` : q.mustKillFirst && !ok ? 'Each blocker needs lethal damage before any goes to the player.' : 'All damage assigned.'}</div>
       <div class="row"><button class="primary" disabled={!ok} onClick={() => onAnswer(split)}>Confirm</button></div>
       {q.options.map((t, i) => hosts[i] && createPortal(
@@ -1890,10 +1908,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'priority':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: {s.stack.length ? 'respond, or pass' : STEP_LABEL[s.step]}</div>
-          <div class="muted small">{s.stack.length
-            ? 'Passing lets the top of the stack resolve. Click a card to respond instead.'
-            : 'Click a card to play it. Click a land to tap it for mana.'}</div>
+          <div class="ptitle">{turnTitle(s, decider)}</div>
+          {decider !== viewer && <div class="muted small">{name} to act</div>}
+          <div class="small"><SymText text={prioritySituation(s, decider)} /></div>
           <div class="row">
             <button class="primary" onClick={() => act(decider, { type: 'pass' })}>Pass</button>
             <button onClick={onPassTurn} title="Pass everything until the next turn starts">Pass until next turn</button>
@@ -1903,8 +1920,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'attackers':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: choose attackers</div>
-          <div class="muted small">Click your highlighted creatures to toggle them.</div>
+          <div class="ptitle">{turnTitle(s, decider)}</div>
+          {decider !== viewer && <div class="muted small">{name} to act</div>}
+          <div class="small">Choose attackers: click your highlighted creatures to toggle them.</div>
           <div class="row">
             <button class="primary" onClick={() => act(decider, { type: 'attack', attackers: ui.attackers })}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
             {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options] })}>Select all</button>}
@@ -1914,7 +1932,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'blockers':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: declare blockers</div>
+          <div class="ptitle">{turnTitle(s, decider)}</div>
+          {decider !== viewer && <div class="muted small">{name} to act</div>}
+          <div class="small">{attackSummary(s, decider)}</div>
           <div class="muted small">{ui.blocker === null ? (ui.blocks.length ? 'Click a blocker again to take it back.' : 'Click one of your creatures, then the attacker it blocks.') : `Now click the attacker ${getDef(s.objects[ui.blocker].def).name} blocks.`}</div>
           <div class="row"><button class="primary" onClick={() => act(decider, { type: 'block', blocks: ui.blocks })}>{ui.blocks.length ? 'Done blocking' : 'No blocks'}</button></div>
         </div>
@@ -1927,7 +1947,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
 function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   s: GameState; q: Question; player: PlayerId; ui: UIState; setUi: (u: UIState) => void; act: (p: PlayerId, a: Action) => boolean;
 }) {
-  const name = s.players[player].name;
+  const title = (q as { mulligan?: number }).mulligan !== undefined ? `${s.players[player].name}: opening hand` : turnTitle(s, player);
   const answer = (v: unknown) => act(player, { type: 'answer', value: v });
   // Picking a card when only one can be chosen swaps the choice to it.
   const single = q.kind === 'objects' && q.max === 1;
@@ -1935,15 +1955,15 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
+      return <div class="prompt"><div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option':
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
+      return <div class="prompt"><div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div><div class="col">{q.options.map((o, i) => <button key={i} onClick={() => answer(i)}><SymText text={o} /></button>)}</div></div>;
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
       // the cards you can't choose are dimmed; picked cards stay lifted in front and glow yellow.
       if (q.library !== undefined) {
-        return <LibrarySearch s={s} q={q} lib={q.library} name={name} picked={ui.picked as ObjId[]} ok={ok} toggle={toggle} onConfirm={() => answer(ui.picked)} />;
+        return <LibrarySearch s={s} q={q} lib={q.library} name={title} picked={ui.picked as ObjId[]} ok={ok} toggle={toggle} onConfirm={() => answer(ui.picked)} />;
       }
       // Cards you can already see and click (your hand, the table, graveyards): pick them right there.
       const onTable = !(q.reveal ?? []).length && q.options.every((id) => {
@@ -1955,7 +1975,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         const n = q.min === q.max ? (q.min === 1 ? 'a card' : `${q.min} cards`) : `${q.min}–${q.max} cards`;
         return (
           <div class="prompt">
-            <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+            <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div>
             <div>Choose {n} {inHand ? 'from your hand' : 'on the table'}.</div>
             <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm{q.max > 1 ? ` (${ui.picked.length})` : ''}</button></div>
           </div>
@@ -1963,7 +1983,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       }
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           <div class="choices">
             {q.options.map((id) => (
               <div key={id} class={`choice ${ui.picked.includes(id) ? 'picked' : ''}`} onClick={() => toggle(id)}>
@@ -1977,12 +1997,12 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       );
     }
     case 'divide':
-      return <DividePrompt s={s} q={q} name={name} onAnswer={answer} />;
+      return <DividePrompt s={s} q={q} name={title} onAnswer={answer} />;
     case 'targets': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           <div>{chooseTargets(q.min, q.max)}</div>
           <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
         </div>

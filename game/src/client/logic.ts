@@ -410,3 +410,47 @@ export function quickMana(s: GameState, p: PlayerId, id: ObjId): MenuItem | null
   if (menu.some((m) => m.group === 'ability' && !isPlain(m) && menuItemOk(s, p, m, true))) return null;
   return menu.find(isPlain) ?? null;
 }
+
+// ---------- prompt wording ----------
+
+const list = (xs: string[]) => xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+
+/** "Your turn · Main 1" or "Eric's turn · Declare Blockers", from the point of view of `p` (who is deciding). */
+export function turnTitle(s: GameState, p: PlayerId): string {
+  return `${s.active === p ? 'Your' : `${s.players[s.active].name}'s`} turn · ${STEP_LABEL[s.step]}`;
+}
+
+/** What's going on that `p` is being asked to respond to, and what they can do about it, in a sentence or two. */
+export function prioritySituation(s: GameState, p: PlayerId): string {
+  const top = s.stack[s.stack.length - 1];
+  if (top) {
+    const d = getDef(top.def);
+    const who = top.controller === p ? 'You' : s.players[top.controller].name;
+    const name = top.kind === 'spell' && top.extra?.adventure ? d.adventure?.name ?? d.name : d.name;
+    const what = top.kind === 'spell' ? `${who} cast ${name}`
+      : top.abilityKind === 'triggered' ? `${top.controller === p ? 'Your' : `${s.players[top.controller].name}'s`} ${name} triggered`
+      : `${who} activated ${name}`;
+    const targets = top.targets.flat().map((t) => (t.kind === 'player' && t.id === p ? 'you' : targetLabel(s, t)));
+    const more = s.stack.length > 1 ? ` (${s.stack.length - 1} more below it on the stack)` : '';
+    const then = top.controller === p ? 'Pass to let it resolve, or add another spell or ability.' : 'Respond with an instant or ability, or pass to let it resolve.';
+    return `${what}${targets.length ? ` targeting ${list(targets)}` : ''}${more}. ${then}`;
+  }
+  const attackers = s.combat?.attackers.filter((id) => s.objects[id]).map((id) => getDef(s.objects[id].def).name) ?? [];
+  if (s.active === p) {
+    const next = moveLabel(s).replace(/^Move to /, '').toLowerCase();
+    const go = next === 'end turn' ? 'pass to end your turn' : `pass to move to ${next}`;
+    if (s.step === 'main1' || s.step === 'main2') return `Play a land or cast spells, or ${go}.`;
+    if (s.step === 'declareAttackers' && attackers.length) return `You're attacking with ${list(attackers)}. Cast an instant before blocks, or ${go}.`;
+    return `You can cast instants and activate abilities, or ${go}.`;
+  }
+  const them = s.players[s.active].name;
+  if (s.step === 'declareAttackers' && attackers.length) return `${them} is attacking with ${list(attackers)}. Cast an instant before you block, or pass.`;
+  if ((s.step === 'declareBlockers' || s.step === 'firstStrikeDamage') && attackers.length) return 'Blocks are set. Cast an instant before damage, or pass.';
+  return `It's ${them}'s ${STEP_LABEL[s.step].toLowerCase()}. Cast an instant or activate an ability, or pass.`;
+}
+
+/** The attack a defending player is about to block, e.g. "Eric attacks you with Bombur and Wood Elves." */
+export function attackSummary(s: GameState, p: PlayerId): string {
+  const attackers = s.combat?.attackers.filter((id) => s.objects[id]).map((id) => getDef(s.objects[id].def).name) ?? [];
+  return attackers.length ? `${s.players[s.active].name} attacks you with ${list(attackers)}.` : '';
+}
