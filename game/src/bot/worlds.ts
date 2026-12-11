@@ -86,6 +86,7 @@ function rest(deck: string[], shown: string[], rnd: Rnd): string[] {
 export function sampleWorld(view: GameState, rnd: Rnd, own?: { seat: PlayerId; deck: string[] }): GameState {
   const s = clone(view);
   s.autoPay = true; // inside the simulation both sides pay their costs automatically
+  s.simulated = true;
   const shown = s.players.map((p) => shownCards(view, p.id));
   const taken = new Set([...shown.flat(), ...(own?.deck ?? [])]); // one of each cube card: ours aren't theirs
   for (const p of s.players) {

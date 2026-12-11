@@ -1376,6 +1376,60 @@ function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | u
 }
 
 export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
+  if (payFree(s, p, cost)) return true;
+  // Bots (and their simulations) also sacrifice Treasures and the like when free mana falls short;
+  // people do that themselves.
+  if (s.autoPay === false && !s.autoPayFor?.includes(p)) return false;
+  if (!s.simulated && !s.autoPayFor?.includes(p)) return false;
+  return payWithSacrifices(s, p, cost);
+}
+
+/** Mana abilities that cost tapping and sacrificing the source and nothing else (Treasures, Gold). */
+function sacrificeManaSources(s: GameState, p: PlayerId): { id: ObjId; ability: number; produce: ManaType[] }[] {
+  const out: { id: ObjId; ability: number; produce: ManaType[] }[] = [];
+  for (const id of s.battlefield) {
+    const o = s.objects[id];
+    if (o.controller !== p || o.tapped || chars(s, o).noAbilities) continue;
+    if (isCreature(s, o) && summoningSick(s, o) && !hasKw(s, o, 'haste')) continue;
+    activatedOf(s, o).forEach(({ ab }, ability) => {
+      const c = ab.cost;
+      if (!ab.mana || ab.mana.restrict || ab.mana.fixed || ab.mana.pair || !c.sacrificeSelf || c.mana || c.sacrifice || c.payLife || ab.costFor) return;
+      if (out.some((x) => x.id === id)) return;
+      out.push({ id, ability, produce: ab.mana.produce === 'any' ? ['W', 'U', 'B', 'R', 'G'] : ab.mana.produce });
+    });
+  }
+  return out;
+}
+
+/** Pay with free sources plus as few sacrificed mana sources as will do. */
+function payWithSacrifices(s: GameState, p: PlayerId, cost: ManaCost): boolean {
+  const sources = sacrificeManaSources(s, p);
+  if (!sources.length) return false;
+  const needed = (Object.keys(cost.colored) as ManaType[]).filter((k) => cost.colored[k] > 0 || cost.hybrid?.some((symbol) => symbol.includes(k)));
+  let tries = 0;
+  for (let k = 1; k <= Math.min(sources.length, totalCost(cost)); k++) {
+    const use = sources.slice(0, k);
+    const colorsOf = (src: (typeof use)[number]) => [...new Set([...src.produce.filter((m) => needed.includes(m)), src.produce[0]])];
+    const pick: ManaType[] = [];
+    const attempt = (i: number): boolean => {
+      if (++tries > 2000) return false;
+      if (i === use.length) {
+        const trial = clone(s);
+        for (let j = 0; j < use.length; j++) if (activate(trial, p, { type: 'activate', source: use[j].id, ability: use[j].ability, color: pick[j] })) return false;
+        if (!payFree(trial, p, cost)) return false;
+        replaceState(s, trial);
+        return true;
+      }
+      for (const m of colorsOf(use[i])) { pick.push(m); if (attempt(i + 1)) return true; pick.pop(); }
+      return false;
+    };
+    if (attempt(0)) return true;
+  }
+  return false;
+}
+
+/** Pay from the pool, tapping free mana sources (no other cost) for the rest. */
+function payFree(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   const pl = s.players[p];
   const direct = payFrom(pl.manaPool, cost);
   if (direct) {

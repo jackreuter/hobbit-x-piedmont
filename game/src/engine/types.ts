@@ -275,6 +275,8 @@ export interface GameState {
   autoPay: boolean;
   /** Players whose costs are always paid automatically, even with `autoPay` off (a bot's seat). */
   autoPayFor?: PlayerId[];
+  /** A bot's simulation of the game: automatic payment covers every seat and may sacrifice Treasures. */
+  simulated?: boolean;
   /** Index of the action being applied (= actions taken so far). */
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */

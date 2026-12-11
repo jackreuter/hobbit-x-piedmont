@@ -66,6 +66,9 @@ export function answerQuestion(ctx: BotContext): Action | undefined {
   return ctx.candidates()[0];
 }
 
+/** Combat damage a creature deals to a player if unblocked: double strike hits twice. */
+const damage = (s: GameState, o: GameObject) => Math.max(0, power(s, o)) * (has(s, o, 'double strike') ? 2 : 1);
+
 function declareAttackers(ctx: BotContext): Action | undefined {
   return chooseAttackers(ctx.view, ctx.seat, ctx.isLegal);
 }
@@ -76,7 +79,7 @@ export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Actio
   const opp = (1 - seat) as PlayerId;
   const blockers = creaturesOf(s, opp).filter((o) => !o.tapped);
   const options = s.pending.options.map((id) => obj(s, id));
-  const total = options.reduce((n, o) => n + Math.max(0, power(s, o)), 0);
+  const total = options.reduce((n, o) => n + damage(s, o), 0);
   const lethal = total >= s.players[opp].life && blockers.length === 0;
   const attackers = options.filter((a) => {
     if (power(s, a) <= 0) return false;
@@ -96,10 +99,10 @@ function declareBlockers(ctx: BotContext): Action | undefined {
 /** Block where the blocker survives or trades fairly; chump only to avoid dying. */
 export function chooseBlocks(s: GameState, seat: PlayerId, isLegal: (a: Action) => boolean): Action | undefined {
   if (s.pending?.kind !== 'blockers' || !s.combat) return;
-  const attackers = s.combat.attackers.map((id) => obj(s, id)).sort((a, b) => power(s, b) - power(s, a));
+  const attackers = s.combat.attackers.map((id) => obj(s, id)).sort((a, b) => damage(s, b) - damage(s, a));
   const free = new Set(s.pending.options);
   const blocks: { blocker: ObjId; attacker: ObjId }[] = [];
-  let incoming = attackers.reduce((n, a) => n + Math.max(0, power(s, a)), 0);
+  let incoming = attackers.reduce((n, a) => n + damage(s, a), 0);
   const life = s.players[seat].life;
   for (const a of attackers) {
     const able = [...free].map((id) => obj(s, id)).filter((b) => canBlock(s, b, a));
@@ -111,7 +114,7 @@ export function chooseBlocks(s: GameState, seat: PlayerId, isLegal: (a: Action) 
     if (!b) continue;
     blocks.push({ blocker: b.id, attacker: a.id });
     free.delete(b.id);
-    if (!has(s, a, 'trample')) incoming -= Math.max(0, power(s, a));
+    if (!has(s, a, 'trample')) incoming -= damage(s, a);
   }
   // Drop blocks from the end until the set is legal (menace and the like).
   while (blocks.length) {

@@ -100,3 +100,30 @@ describe('bot lookahead', () => {
     if (c.action.type === 'cast') expect(c.action.targets).toEqual([[{ kind: 'object', id: theirs }]]);
   });
 });
+
+describe('combat and mana blind spots', () => {
+  it("the basic bot's blocks count double strike twice, so it chumps a lethal double striker", async () => {
+    const { chooseBlocks } = await import('../src/bot/policies/basic');
+    const s = scenario({ p0: { battlefield: ['hob-16'] }, p1: { battlefield: ['hob-45'] } });
+    const attacker = find(s, 0, 'battlefield', 'hob-16'), blocker = find(s, 1, 'battlefield', 'hob-45');
+    s.players[1].life = 2;
+    Object.assign(s, { step: 'declareBlockers', pending: { kind: 'blockers', player: 1, options: [blocker] }, combat: { attackers: [attacker], blocks: [], blocked: [], firstStrikeDone: false, dealtFirstStrike: [] } });
+    expect(chooseBlocks(s, 1, () => true)).toEqual({ type: 'block', blocks: [{ blocker, attacker }] });
+  });
+
+  it('bots and their simulations pay with Treasures when lands fall short; people pay by hand', () => {
+    const base = scenario({ p0: { battlefield: ['basic-island', 'token-treasure'], hand: ['iko-50'] } });
+    base.autoPay = false;
+    const card = base.players[0].hand[0];
+    const treasures = (s: GameState) => Object.values(s.objects).filter((o) => o.zone === 'battlefield' && o.def === 'token-treasure').length;
+    expect(apply(base, 0, { type: 'cast', card }).error).toBeTruthy(); // a person: no automatic sacrifice
+    const bot = apply({ ...base, autoPayFor: [0] }, 0, { type: 'cast', card });
+    expect(bot.error).toBeUndefined();
+    expect(treasures(bot.state)).toBe(0);
+    const sim = apply(determinize(base), 0, { type: 'cast', card });
+    expect(sim.error).toBeUndefined();
+    const two = scenario({ p0: { battlefield: ['basic-island', 'basic-island', 'token-treasure'], hand: ['iko-50'] } });
+    const kept = apply({ ...two, autoPayFor: [0] }, 0, { type: 'cast', card: two.players[0].hand[0] });
+    expect(treasures(kept.state)).toBe(1); // lands first
+  });
+});

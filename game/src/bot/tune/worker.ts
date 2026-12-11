@@ -96,7 +96,7 @@ async function play(job: PairJob): Promise<PairResult> {
     const seatOfA = g as PlayerId; // A sits in seat 0, then seat 1
     const opts: NewGameOpts & { seed: number } = {
       decks: [withBasics(DECKS[deckKeys[0]].cards), withBasics(DECKS[deckKeys[1]].cards)],
-      names: g === 0 ? ['A', 'B'] : ['B', 'A'], seed: job.seed, first: 0,
+      names: g === 0 ? ['A', 'B'] : ['B', 'A'], seed: job.seed, first: 0, autoPayFor: [0, 1],
     };
     const sess = new Session({ opts, actions: [] }, newGame(opts));
     const rnd = mulberry(job.seed * 7919 + g);
