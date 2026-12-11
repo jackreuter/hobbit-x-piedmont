@@ -93,7 +93,9 @@ export type ClientMsg =
   /** "This bot move looks wrong": `at` is the move's index in the game's actions. */
   | { t: 'report'; at: number; note?: string }
   /** The director of a game between bots: run it, hold it, or play just the next move. */
-  | { t: 'playback'; cmd: 'play' | 'pause' | 'step' | 'back' };
+  | { t: 'playback'; cmd: 'play' | 'pause' | 'step' | 'back' }
+  /** Attackers or blocks picked so far (not yet confirmed), shown live to the other side. */
+  | { t: 'draft'; attackers?: number[]; blocks?: { blocker: number; attacker: number }[] };
 
 export type ServerMsg =
   | {
@@ -109,6 +111,8 @@ export type ServerMsg =
   | { t: 'cancelled' }
   /** Reply to sync when the client is already up to date. */
   | { t: 'pong' }
+  /** The other player's attackers or blocks picked so far (relayed as they click; not part of the game). */
+  | { t: 'draft'; seat: PlayerId; attackers: number[]; blocks: { blocker: number; attacker: number }[] }
   | { t: 'error'; msg: string };
 
 const json = (data: unknown, status = 200) =>
@@ -653,6 +657,17 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (!this.sess) return;
     const s = this.sess!;
+    if (msg.t === 'draft') {
+      // Relay only, nothing saved: picks while this seat is choosing attackers or blockers.
+      const d = s.state.pending;
+      if ((d?.kind !== 'attackers' && d?.kind !== 'blockers') || d.player !== seat) return;
+      const ids = (a: unknown) => (Array.isArray(a) ? a.filter((x) => Number.isInteger(x)).slice(0, 64) as number[] : []);
+      const blocks = (Array.isArray(msg.blocks) ? msg.blocks : []).slice(0, 64)
+        .filter((b) => b && Number.isInteger(b.blocker) && Number.isInteger(b.attacker)).map((b) => ({ blocker: b.blocker, attacker: b.attacker }));
+      const out = JSON.stringify({ t: 'draft', seat, attackers: ids(msg.attackers), blocks } satisfies ServerMsg);
+      for (const other of this.ctx.getWebSockets()) if (other !== ws && other.readyState === WebSocket.OPEN) try { other.send(out); } catch { /* closing */ }
+      return;
+    }
     if (msg.t === 'report') {
       const err = await this.report(seat, Number(msg.at), String(msg.note ?? ''));
       try { ws.send(JSON.stringify(err ? { t: 'error', msg: err } : { t: 'reported', at: Number(msg.at) } satisfies ServerMsg)); } catch { /* closing */ }

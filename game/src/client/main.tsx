@@ -786,6 +786,13 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     setPaused(false);
   };
+  // Online, share attackers and blocks as they're picked, so the other player sees them move.
+  const draftKey = s.pending?.kind === 'attackers' || s.pending?.kind === 'blockers' ? `${s.pending.kind}:${s.pending.player}:${JSON.stringify(ui.attackers)}:${JSON.stringify(ui.blocks)}` : '';
+  useEffect(() => {
+    const d = s.pending;
+    if (!draftKey || ctl.kind !== 'online' || !d || (d.kind !== 'attackers' && d.kind !== 'blockers') || !canAct(d.player)) return;
+    ctl.sendDraft(d.kind === 'attackers' ? { attackers: ui.attackers, blocks: [] } : { attackers: [], blocks: ui.blocks });
+  }, [draftKey]);
   // While paying: once the tapped mana covers it, a confirm button appears (nothing plays by itself).
   useEffect(() => {
     if (!paying) return;
@@ -861,12 +868,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (watching) return;
     if (build && clickTarget({ kind: 'object', id })) return;
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
-    if (pend?.kind === 'attackers' && pend.options.includes(id)) {
+    if (pend?.kind === 'attackers' && pend.options.includes(id) && canAct(pend.player)) {
       const a = ui.attackers.includes(id) ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
       setUi({ ...ui, attackers: a });
       return;
     }
-    if (pend?.kind === 'blockers') {
+    if (pend?.kind === 'blockers' && canAct(pend.player)) {
       const o = s.objects[id];
       if (pend.options.includes(id) && o.controller === pend.player) {
         setUi({ ...ui, blocker: ui.blocker === id ? null : id, blocks: ui.blocks.filter((b) => b.blocker !== id) });
@@ -946,10 +953,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     candidates.forEach((t) => t.kind === 'object' && highlight.add(t.id));
     build.sacrifice.forEach((id) => selected.add(id));
     build.targets.flat().forEach((t) => t.kind === 'object' && selected.add(t.id));
-  } else if (pend?.kind === 'attackers') {
+  } else if (pend?.kind === 'attackers' && canAct(pend.player)) {
     pend.options.forEach((id) => highlight.add(id));
     ui.attackers.forEach((id) => selected.add(id));
-  } else if (pend?.kind === 'blockers') {
+  } else if (pend?.kind === 'blockers' && canAct(pend.player)) {
     pend.options.forEach((id) => highlight.add(id));
     if (ui.blocker !== null) { selected.add(ui.blocker); s.combat?.attackers.forEach((id) => highlight.add(id)); }
     ui.blocks.forEach((b) => selected.add(b.blocker));
@@ -959,9 +966,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   } else if (pend?.kind === 'question' && pend.question.kind === 'objects') {
     pend.question.options.forEach((id) => (ui.picked.includes(id) ? selected : highlight).add(id));
   }
-  // Attackers step forward as you pick them; they tap when the attack is confirmed.
-  const attacking = new Set([...(s.combat?.attackers ?? []), ...(pend?.kind === 'attackers' ? ui.attackers : [])]);
-  const blockPairs = [...(s.combat?.blocks ?? []), ...(pend?.kind === 'blockers' ? ui.blocks : [])];
+  // Attackers step forward as they're picked (yours as you click; the other player's as their picks
+  // arrive online); they tap when the attack is confirmed. Blocks show the same way.
+  const draft = pend && (pend.kind === 'attackers' || pend.kind === 'blockers') && !canAct(pend.player) && ctl.draft?.seat === pend.player ? ctl.draft : null;
+  const picking = (k: 'attackers' | 'blockers') => pend?.kind === k && canAct(pend.player);
+  const attacking = new Set([...(s.combat?.attackers ?? []), ...(picking('attackers') ? ui.attackers : []), ...(pend?.kind === 'attackers' && draft ? draft.attackers.filter((id) => pend.options.includes(id)) : [])]);
+  const blockPairs = [...(s.combat?.blocks ?? []), ...(picking('blockers') ? ui.blocks : []), ...(pend?.kind === 'blockers' && draft ? draft.blocks.filter((b) => s.objects[b.blocker] && s.objects[b.attacker]) : [])];
   const blockingIds = new Set(blockPairs.map((b) => b.blocker));
   // Center each row of the field on the table itself (not just the space beside the piles), as far
   // as it can shift without running under the piles.

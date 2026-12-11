@@ -48,6 +48,10 @@ export interface Controller {
   freeUndo(p: PlayerId): void;
   /** Untap a land you just tapped for mana (no agreement needed). Returns an error if it can't. */
   freeUntap(p: PlayerId, obj: number): string | undefined;
+  /** The other player's attackers or blocks picked so far, while they choose (online only). */
+  draft: Draft | null;
+  /** Share my picks so far with the other side (online only; a no-op locally). */
+  sendDraft(d: Omit<Draft, 'seat'>): void;
   /** Tell the game how player p auto-passes (their stops, and skip-to-next-turn). */
   setAutoPass(p: PlayerId, cfg: AutoPass): void;
   reply(ok: boolean): void;
@@ -57,7 +61,12 @@ export interface Controller {
   close(): void;
 }
 
+/** Attackers or blocks a player has picked but not yet confirmed. */
+export interface Draft { seat: PlayerId; attackers: number[]; blocks: { blocker: number; attacker: number }[] }
+
 abstract class Base {
+  draft: Draft | null = null;
+  sendDraft(_d: Omit<Draft, 'seat'>): void { /* online only */ }
   private subs = new Set<() => void>();
   onError?: (msg: string) => void;
   subscribe(fn: () => void): () => void {
@@ -217,6 +226,7 @@ export class OnlineController extends Base implements Controller {
   watching: Watching | null = null;
   /** The director of a game between bots: run it, hold it, or play just the next move. */
   playback(cmd: 'play' | 'pause' | 'step' | 'back'): void { this.send({ t: 'playback', cmd }); }
+  override sendDraft(d: Omit<Draft, 'seat'>): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'draft', ...d })); } // best effort: no error if offline
   /** Called when the room has saved a report of a bot move. */
   onReported?: (at: number) => void;
   /** Report the bot's move number `at` (an index into the game's actions) as looking wrong. */
@@ -308,6 +318,7 @@ export class OnlineController extends Base implements Controller {
         this.seat = msg.seat as PlayerId;
         if (first || !this.autoSent) { if (this.autoCfg) this.setAutoPass(this.seat, this.autoCfg); }
         this.state = msg.state as GameState;
+        this.draft = null; // the picks were confirmed (or the game moved on)
         this.undoTo = msg.undoTo as number | null;
         this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
         this.proposal = msg.proposal as Proposal | null;
@@ -317,6 +328,9 @@ export class OnlineController extends Base implements Controller {
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
         this.actions = msg.actions as number;
+        this.emit();
+      } else if (msg.t === 'draft') {
+        this.draft = { seat: msg.seat as PlayerId, attackers: (msg.attackers ?? []) as number[], blocks: (msg.blocks ?? []) as Draft['blocks'] };
         this.emit();
       } else if (msg.t === 'reported') {
         this.onReported?.(msg.at as number);
