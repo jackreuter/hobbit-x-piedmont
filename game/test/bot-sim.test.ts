@@ -81,6 +81,16 @@ describe('bot lookahead', () => {
     expect(c.action.type).toBe('playLand');
   });
 
+  it("doesn't pay for a useless ability in the opponent's upkeep just because it delays their draw", async () => {
+    // Along the Crooked Way: {1}{B}: Goblins and Orcs you control gain menace. No Goblins or Orcs here.
+    let s = scenario({ active: 1, p0: { battlefield: ['hob-60', 'basic-swamp', 'basic-swamp', 'basic-swamp', 'basic-swamp', 'iko-50'] }, p1: { battlefield: ['iko-50'] } });
+    s = { ...s, step: 'upkeep', pending: { kind: 'priority', player: 0 }, priority: 0 };
+    for (const bot of ['smart', 'deep']) {
+      const c = await chooseAction(s, 0, getPolicy(bot), mulberry(3));
+      expect(c.action.type, bot).toBe('pass');
+    }
+  });
+
   it('a harmful Aura on my own creature scores as a loss, so the bot aims it at theirs', async () => {
     const s = scenario({ p0: { battlefield: ['basic-island', 'basic-island', 'basic-island', 'iko-50'], hand: ['tdm-46'] }, p1: { battlefield: ['iko-50'] } });
     const mine = find(s, 0, 'battlefield', 'iko-50'), theirs = find(s, 1, 'battlefield', 'iko-50');

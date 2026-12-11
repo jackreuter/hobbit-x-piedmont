@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import '../src/cards';
 import { chooseAction, getPolicy, mulberry } from '../src/bot';
-import { desire, divideOptions, objectsAnswer } from '../src/bot/answers';
+import { desire, divideOptions, mulliganBottom, mulliganKeep, objectsAnswer } from '../src/bot/answers';
 import { evaluate } from '../src/bot/evaluate';
 import type { Question } from '../src/engine/types';
 import { find, passUntil, scenario } from './helpers';
@@ -42,6 +42,32 @@ describe('bot answers to questions', () => {
     const elves = find(s, 1, 'battlefield', 'hob-142'), bombur = find(s, 1, 'battlefield', 'hob-88');
     const q = { kind: 'divide' as const, prompt: 'Divide 3 damage', source: elves, options: [{ kind: 'object' as const, id: elves }, { kind: 'object' as const, id: bombur }], lethal: [1, 3], total: 3 };
     expect(divideOptions(s, 0, q, evaluate)).toContainEqual([0, 3]);
+  });
+
+  const opening = (hand: string[]) => { const s = scenario({ p0: { hand } }); return { s, hand: [...s.players[0].hand] }; };
+  const defs = (s: ReturnType<typeof scenario>, ids: number[]) => ids.map((id) => s.objects[id].def).sort();
+  const keeps = (hand: string[], mulligans = 0) => { const o = opening(hand); return mulliganKeep(o.s, o.hand, mulligans); };
+
+  it('keeps three lands with cheap spells in their colors', () => {
+    expect(keeps(['basic-mountain', 'basic-mountain', 'basic-forest', 'hob-88', 'hob-142', 'hob-92', 'hob-92'])).toBe(true);
+  });
+
+  it('sends back one land, six lands, two lands with nothing cheap, and lands that cast none of the spells', () => {
+    expect(keeps(['basic-mountain', 'hob-88', 'hob-88', 'hob-142', 'hob-142', 'iko-50', 'iko-50'])).toBe(false);
+    expect(keeps([...lands('basic-mountain', 6), 'hob-88'])).toBe(false);
+    expect(keeps(['basic-mountain', 'basic-mountain', 'hob-92', 'hob-92', 'hob-92', 'hob-92', 'hob-92'])).toBe(false);
+    expect(keeps(['basic-plains', 'basic-plains', 'basic-plains', 'jmp-229', 'jmp-229', 'iko-50', 'hob-88'])).toBe(false);
+  });
+
+  it('keeps anything after two mulligans', () => {
+    expect(keeps([...lands('basic-mountain', 7)], 2)).toBe(true);
+  });
+
+  it('bottoms an extra land from a land-heavy hand, and an off-color expensive spell otherwise', () => {
+    let { s, hand } = opening([...lands('basic-mountain', 5), 'hob-88', 'hob-88']);
+    expect(defs(s, mulliganBottom(s, hand, 1))).toEqual(['basic-mountain']);
+    ({ s, hand } = opening(['basic-mountain', 'basic-mountain', 'basic-mountain', 'hob-88', 'hob-88', 'hob-88', 'iko-50']));
+    expect(defs(s, mulliganBottom(s, hand, 1))).toEqual(['iko-50']);
   });
 
   it('discards extra lands down to seven, not spells', async () => {

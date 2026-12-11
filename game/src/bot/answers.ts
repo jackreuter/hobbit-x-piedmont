@@ -26,7 +26,8 @@ export function landColors(def: string): Color[] {
   const out = new Set<Color>();
   for (const t of d.subtypes ?? []) if (BASIC_COLOR[t]) out.add(BASIC_COLOR[t]);
   const text = d.text ?? '';
-  if (/any color/i.test(text)) COLORS.forEach((c) => out.add(c));
+  // Any color, or a land that fetches a basic (whichever the deck needs).
+  if (/any color|search your library for a basic land/i.test(text)) COLORS.forEach((c) => out.add(c));
   for (const m of text.matchAll(/Add ([^.]*)/g)) for (const c of COLORS) if (m[1].includes(`{${c}}`)) out.add(c);
   return [...out];
 }
@@ -40,6 +41,13 @@ function costColors(def: string): Color[] {
   const out = COLORS.filter((x) => (c.colored[x] ?? 0) > 0);
   for (const h of c.hybrid ?? []) for (const x of h) if (COLORS.includes(x as Color) && !out.includes(x as Color)) out.push(x as Color);
   return out;
+}
+
+/** Whether these colors can pay a card's colored symbols (a hybrid symbol needs either of its colors). */
+function colorsOk(def: string, colors: Set<Color>): boolean {
+  if (def === UNKNOWN) return true;
+  const c = parseCost(getDef(def).cost);
+  return COLORS.every((x) => !(c.colored[x] ?? 0) || colors.has(x)) && (c.hybrid ?? []).every((h) => h.some((x) => colors.has(x as Color)));
 }
 
 /** What `me` has to work with: lands out, colors they make, and colors the known spells want. */
@@ -65,7 +73,7 @@ export function desire(s: GameState, me: PlayerId, def: string, r = resources(s,
   const mv = manaValue(getDef(def).cost);
   let v = 2 + 0.25 * Math.min(mv, 6);
   if (mv > r.lands + 1) v -= 0.4 * (mv - r.lands - 1); // a while before it can be cast
-  if (costColors(def).some((c) => !r.have.has(c))) v -= 0.6; // needs a color we can't make yet
+  if (!colorsOk(def, r.have)) v -= 0.6; // needs a color we can't make yet
   return v;
 }
 
@@ -135,6 +143,56 @@ function simulated(ctx: BotContext, answers: unknown[], score: Scorer): unknown 
   return best;
 }
 
+// ---------- mulligans (London: draw seven, put one on the bottom per mulligan) ----------
+
+/** How a spell fits an opening hand: castable with the hand's colors, and early on the curve. */
+function spellFit(def: string, colors: Set<Color>): number {
+  const mv = manaValue(getDef(def).cost);
+  const onColor = colorsOk(def, colors);
+  return (onColor ? 2 : 0) + (mv <= 3 ? 1 : mv === 4 ? 0.5 : -0.3 * (mv - 4));
+}
+
+/** The cards to put on the bottom: extra lands past about four in ten, else the worst-fitting spells. */
+export function mulliganBottom(s: GameState, hand: ObjId[], k: number): ObjId[] {
+  const keep = [...hand], out: ObjId[] = [];
+  const def = (id: ObjId) => s.objects[id].def;
+  for (let i = 0; i < k && keep.length; i++) {
+    const lands = keep.filter((id) => isLand(def(id))), spells = keep.filter((id) => !isLand(def(id)));
+    const size = keep.length - 1; // the hand after this card goes
+    const target = Math.max(2, Math.ceil(size * 0.43));
+    let drop: ObjId;
+    if (lands.length > target || !spells.length) {
+      // The land whose colors the spells need least (a duplicate before the only source of a color).
+      const need = (id: ObjId) => landColors(def(id)).reduce((n, c) => n + spells.filter((x) => costColors(def(x)).includes(c)).length
+        / Math.max(1, lands.filter((x) => landColors(def(x)).includes(c)).length), 0);
+      drop = lands.reduce((a, b) => (need(b) < need(a) ? b : a));
+    } else {
+      const colors = new Set(lands.flatMap((id) => landColors(def(id))));
+      drop = spells.reduce((a, b) => (spellFit(def(b), colors) < spellFit(def(a), colors) ? b : a));
+    }
+    keep.splice(keep.indexOf(drop), 1);
+    out.push(drop);
+  }
+  return out;
+}
+
+/**
+ * Keep this hand? Judged on what's left after the bottoming: enough lands (not too many), and early
+ * plays the lands can cast. After two mulligans anything is kept.
+ */
+export function mulliganKeep(s: GameState, hand: ObjId[], mulligans: number): boolean {
+  if (mulligans >= 2) return true;
+  const bottom = mulliganBottom(s, hand, mulligans);
+  const kept = hand.filter((id) => !bottom.includes(id)).map((id) => s.objects[id].def);
+  const lands = kept.filter(isLand), spells = kept.filter((d) => !isLand(d));
+  const colors = new Set(lands.flatMap(landColors));
+  const early = spells.filter((d) => manaValue(getDef(d).cost) <= 3 && colorsOk(d, colors)).length;
+  const [lo, hi] = kept.length >= 7 ? [2, 5] : [2, 4];
+  if (lands.length < lo || lands.length > hi) return false;
+  if (lands.length === 2 && kept.length >= 7) return early >= 2; // two lands only with cheap things to do
+  return early >= 1 || spells.length === 0;
+}
+
 /** A considered answer to the pending question, or undefined to leave it to the simple rules. */
 export function chooseAnswer(ctx: BotContext, score: Scorer = evaluate): Action | undefined {
   const s = ctx.view;
@@ -142,8 +200,11 @@ export function chooseAnswer(ctx: BotContext, score: Scorer = evaluate): Action 
   const q = s.pending.question;
   const legal = (value: unknown) => ctx.isLegal({ type: 'answer', value });
   let value: unknown;
-  if (q.kind === 'objects' && q.mulligan === undefined) value = objectsAnswer(s, ctx.seat, q, score);
-  else if (q.kind === 'yesno' && q.mulligan === undefined) value = simulated(ctx, [true, false], score);
+  const hand = s.players[ctx.seat].hand;
+  if (q.kind === 'objects' && q.mulligan !== undefined) value = hand.every((id) => s.objects[id]) ? mulliganBottom(s, q.options, q.min) : undefined;
+  else if (q.kind === 'yesno' && q.mulligan !== undefined) value = hand.every((id) => s.objects[id]) ? mulliganKeep(s, hand, q.mulligan) : undefined;
+  else if (q.kind === 'objects') value = objectsAnswer(s, ctx.seat, q, score);
+  else if (q.kind === 'yesno') value = simulated(ctx, [true, false], score);
   else if (q.kind === 'option') value = simulated(ctx, q.options.map((_, i) => i), score);
   else if (q.kind === 'divide') {
     const pool = [...divideOptions(s, ctx.seat, q, score), ...ctx.candidates().filter((a) => a.type === 'answer').map((a) => (a as { value: unknown }).value)];

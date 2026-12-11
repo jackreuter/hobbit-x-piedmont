@@ -132,12 +132,20 @@ function isManaAbility(s: GameState, a: Action): boolean {
   return !!o && !!activatedOf(s, o)[a.ability]?.ab.mana;
 }
 
-function bestBySimulation(ctx: BotContext, options: Action[], opp: OpponentModel, seed: number, budget: Budget, scorer: Scorer): { action: Action; score: number } | null {
+/**
+ * The best of `options` by simulating each to our next decision and scoring it. With `thenPass` (priority
+ * choices, compared with passing), an option after which we'd have priority again is followed by a pass
+ * before scoring, so it's judged at the same point of the game as passing is: otherwise anything done in
+ * the opponent's upkeep looks a card better than passing, just because their draw hasn't happened yet.
+ */
+function bestBySimulation(ctx: BotContext, options: Action[], opp: OpponentModel, seed: number, budget: Budget, scorer: Scorer, thenPass = false): { action: Action; score: number } | null {
   const sim = determinize(ctx.view);
   let best: { action: Action; score: number } | null = null;
   for (const a of options) {
     if (budget.spent) break;
-    const r = simulate(sim, ctx.seat, a, mulberry(seed), opp, 120, budget);
+    let r = simulate(sim, ctx.seat, a, mulberry(seed), opp, 120, budget);
+    const d = r?.state.pending;
+    if (r && thenPass && d?.kind === 'priority' && d.player === ctx.seat && !r.state.stack.length) r = simulate(r.state, ctx.seat, { type: 'pass' }, mulberry(seed), opp, 120, budget) ?? r;
     if (!r) continue;
     const score = scorer(r.state, ctx.seat);
     if (!best || score > best.score) best = { action: a, score };
@@ -178,7 +186,7 @@ export function searchPolicy(id: string, label: string, score: Scorer, margin = 
         const rank = (a: Action) => a.type === 'playLand' ? 0 : a.type === 'cast' ? 1 : 2;
         const mv = (a: Action) => (a.type === 'cast' && s.objects[a.card] ? manaValue(getDef(s.objects[a.card].def).cost) : 0);
         const ordered = options.filter((a) => a.type !== 'pass').sort((a, b) => rank(a) - rank(b) || mv(b) - mv(a));
-        const best = bestBySimulation(ctx, ordered, opp, seed, budget, score);
+        const best = bestBySimulation(ctx, ordered, opp, seed, budget, score, true);
         return best && best.score > baseline + margin ? best.action : pass;
       }
       default:
