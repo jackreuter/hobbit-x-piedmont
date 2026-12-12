@@ -8,7 +8,7 @@ import { BASICS } from '../cards';
 import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
 import { companionProblem, deckSizeFor, deckSizeWarning, isBasic, remainingPool, splitCompanion } from '../preparation';
-import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type Action } from '../engine/engine';
+import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, spendablePool, type Action } from '../engine/engine';
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef, hasDef } from '../engine/registry';
@@ -566,8 +566,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [notice, setNotice] = useState<string | null>(null);
   /** The stack item under the pointer: what it targets is marked on the table. */
   const [stackHover, setStackHover] = useState<number | null>(null);
-  /** The permanent under the pointer: an attacker marks what it's attacking. */
-  const [, setAttackerHover] = useState<ObjId | null>(null); // pointing at an attacker does redraw the table (see `aimed`)
+  /** The permanent under the pointer: an attacker marks what it's attacking, a blocker what it's blocking. */
+  const [, setCombatHover] = useState<ObjId | null>(null); // pointing at one of them does redraw the table (see `aimed`)
   /** Bot moves (action indexes) reported as mistakes in this session. */
   const [reported, setReported] = useState<Set<number>>(() => new Set());
   // A notice (e.g. "reported") goes away by itself after a few seconds.
@@ -910,7 +910,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // Never count more mana toward the cost than is floating (e.g. after untapping a land). Worked out
   // fresh each time rather than trimmed, because online the tap's mana arrives a moment after the click.
   const used = { ...committed };
-  for (const k of Object.keys(used) as ManaType[]) used[k] = Math.min(used[k], s.players[viewer].manaPool[k]);
+  // Nor mana this can't be paid with (Mishra's Workshop's, on anything but an artifact spell).
+  const spendable = paying ? spendablePool(s, viewer, finishBuild(paying)) : s.players[viewer].manaPool;
+  for (const k of Object.keys(used) as ManaType[]) used[k] = Math.min(used[k], spendable[k]);
   const payLeft = payCost ? leftToPay(payCost, used) : null;
   const payReady = !!payLeft && totalCost(payLeft) === 0;
   const freePool = (() => {
@@ -918,9 +920,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (paying) for (const k of Object.keys(pool) as ManaType[]) pool[k] -= used[k];
     return pool;
   })();
+  const freeSpendable = Object.fromEntries(MANA_TYPES.map((k) => [k, spendable[k] - used[k]])) as Record<ManaType, number>;
   /** Click a mana symbol by your name: put one of it toward the cost (if the cost still needs it). */
   const commitMana = (k: ManaType) => {
     if (!paying || !payLeft || freePool[k] <= 0) return;
+    if (freeSpendable[k] <= 0) { setError(`That {${k}} can't be spent on this.`); return; }
     if (!payCost || !canCommitMana(payCost, used, k)) { setError(`The cost doesn't need {${k}}.`); return; }
     setCommitted({ ...used, [k]: used[k] + 1 });
   };
@@ -934,11 +938,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
   // Mana already floating that covers the rest of the cost is spent without clicking the symbols
   // (colorless first for generic; see poolPaysExactly).
-  const freeKey = MANA_TYPES.map((k) => freePool[k]).join(',');
+  const freeKey = MANA_TYPES.map((k) => freeSpendable[k]).join(',');
   const leftKey = payLeft ? costText(payLeft) : '';
   useEffect(() => {
     if (!paying || !payLeft || totalCost(payLeft) === 0) return;
-    const auto = poolPaysExactly(payLeft, freePool);
+    const auto = poolPaysExactly(payLeft, freeSpendable);
     if (!auto) return;
     setCommitted(Object.fromEntries(MANA_TYPES.map((k) => [k, used[k] + auto[k]])) as Record<ManaType, number>);
   }, [paying, freeKey, leftKey]);
@@ -1243,8 +1247,10 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     if (at !== undefined && s.objects[at]?.zone === 'battlefield') aimed.add(at);
     else aimedPlayers.add(s.objects[objHover].controller === 0 ? 1 : 0);
   }
+  // Hovering a blocker marks what it's blocking.
+  if (objHover !== null) for (const b of blockPairs) if (b.blocker === objHover && s.objects[b.attacker]?.zone === 'battlefield') aimed.add(b.attacker);
   const cardProps: CardProps = { s, highlight, selected, attacking, attackAt, blocking: blockingIds, onClick: clickCard, playerTargets, playable, onHover: hover.set,
-    onHoverObj: (id) => { hoverObj.set(id); setAttackerHover(id !== null && attacking.has(id) ? id : null); }, aimed, aimedPlayers, pileClick };
+    onHoverObj: (id) => { hoverObj.set(id); setCombatHover(id !== null && (attacking.has(id) || blockingIds.has(id)) ? id : null); }, aimed, aimedPlayers, pileClick };
 
   return (
     <div class={`game ${panelOpen ? '' : 'panel-closed'}`} onClick={(e) => {
@@ -1261,7 +1267,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} onChannel={() => act(viewer, { type: 'channel' })}
           pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
-          useful={payCost ? (k) => canCommitMana(payCost, used, k) : undefined} /></div>
+          useful={payCost ? (k) => freeSpendable[k] > 0 && canCommitMana(payCost, used, k) : undefined} /></div>
         <div class="table">
           <Half s={s} p={opp} side="top" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: opp, zone: z } })} />
           {banner && <div class="turn-banner" key={banner.turn}>{banner.text}</div>}
@@ -2463,6 +2469,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
+      if (q.preferNo) return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(false)}>No</button><button onClick={() => answer(true)}>Yes</button></div></div>;
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option': {
       // A number ("pay X life", "Choose X"): a number box instead of a button for each.

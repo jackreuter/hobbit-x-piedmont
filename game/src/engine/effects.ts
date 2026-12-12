@@ -268,9 +268,19 @@ export function creaturesOf(s: GameState, p: PlayerId): ObjId[] {
   return s.battlefield.filter((id) => s.objects[id].controller === p && isCreature(s, s.objects[id]));
 }
 
-/** Choose an explicit card order, first selected is closest to the top. */
+/** Choose an explicit card order, as picked. For the bottom of a library: put there one at a time, so the last is the very bottom. */
 export function orderCards(ctx: Ctx, ids: ObjId[], prompt: string): ObjId[] {
   return ids.length < 2 || new Set(ids.map(id => ctx.s.objects[id].def)).size === 1 ? ids : ctx.ask<ObjId[]>(ctx.controller, { kind: 'objects', prompt, options: ids, min: ids.length, max: ids.length, reveal: ids });
+}
+
+/**
+ * Choose the order of cards going on top of a library, as they'd be put there by hand: one at a time, so the last
+ * one picked is the top card. Returns them top card first (library order). `look`: ask even when the order can't
+ * matter, since the question is also how the player sees the cards.
+ */
+export function orderForTop(ctx: Ctx, ids: ObjId[], prompt = 'Put these on top of your library (last = top)', look = false): ObjId[] {
+  if (ids.length < 2 || (!look && new Set(ids.map((id) => ctx.s.objects[id].def)).size === 1)) return ids;
+  return [...ctx.ask<ObjId[]>(ctx.controller, { kind: 'objects', prompt, options: ids, min: ids.length, max: ids.length, reveal: ids })].reverse();
 }
 
 /** Scry: both retained and bottomed cards can be ordered. */
@@ -280,8 +290,8 @@ export function scry(ctx: Ctx, n: number): void {
   const lib = s.players[p].library;
   const top = lib.slice(0, n);
   const bottom = top.length ? ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: `Scry ${n}: choose cards to put on the bottom`, options: top, min: 0, max: top.length, reveal: top }) : [];
-  const keep = orderCards(ctx, top.filter(id => !bottom.includes(id)), 'Order the cards to keep on top (top card first)');
-  const orderedBottom = orderCards(ctx, bottom, 'Order the cards on the bottom (topmost first)');
+  const keep = orderForTop(ctx, top.filter(id => !bottom.includes(id)), 'Order the cards to keep on top (last = top)');
+  const orderedBottom = orderCards(ctx, bottom, 'Order the cards on the bottom (last = very bottom)');
   lib.splice(0, top.length);
   lib.unshift(...keep);
   lib.push(...orderedBottom);
@@ -300,7 +310,7 @@ export function surveil(ctx: Ctx, n: number): void {
   const { s, controller: p } = ctx;
   const top = s.players[p].library.slice(0, n);
   const toGy = top.length ? ctx.ask<ObjId[]>(p, { kind: 'objects', prompt: `Surveil ${n}: choose cards to put into your graveyard`, options: top, min: 0, max: top.length, reveal: top }) : [];
-  const keep = orderCards(ctx, top.filter(id => !toGy.includes(id)), 'Order the cards to keep on top (top card first)');
+  const keep = orderForTop(ctx, top.filter(id => !toGy.includes(id)), 'Order the cards to keep on top (last = top)');
   for (const id of toGy) moveObject(s, id, 'graveyard');
   s.players[p].library.splice(0, keep.length, ...keep);
   scried(s, p, true);

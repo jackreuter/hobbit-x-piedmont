@@ -255,7 +255,7 @@ export interface Combat {
 export type Question =
   | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[]; /** Part of the mulligan (cards to the bottom). */ mulligan?: number; /** A library search: show this player's whole library (in order), the options highlighted. */ library?: PlayerId }
   | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number; /** The triggered ability being put on the stack. */ from?: { def: string; text: string } } // answer: indices
-  | { kind: 'yesno'; prompt: string; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
+  | { kind: 'yesno'; prompt: string; /** "No" is the main button (Space), and the basic bot's answer. */ preferNo?: boolean; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
   | { kind: 'option'; prompt: string; options: string[]; /** The card each option comes from (shown beside it), e.g. when ordering triggers. */ cards?: string[]; /** Cards shown to the chooser while deciding (Ponder's top three). */ reveal?: ObjId[] }
   /**
    * Split `total` among `options` (answer: one number per option, summing to total). Each option's

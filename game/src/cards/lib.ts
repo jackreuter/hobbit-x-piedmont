@@ -295,7 +295,7 @@ export function lookAndTake(c: Ctx, n: number, pred: (o: GameObject) => boolean,
   for (const id of pick) moveObject(c.s, id, 'hand');
   const others = top.filter((id) => !pick.includes(id));
   if (rest === 'graveyard') for (const id of others) moveObject(c.s, id, 'graveyard');
-  else if (rest === 'ordered-bottom') { const lib = c.s.players[c.controller].library; for (const id of orderCards(c, others, 'Order the remaining cards on the bottom (topmost first)')) { lib.splice(lib.indexOf(id), 1); lib.push(id); } }
+  else if (rest === 'ordered-bottom') { const lib = c.s.players[c.controller].library; for (const id of orderCards(c, others, 'Order the remaining cards on the bottom (last = very bottom)')) { lib.splice(lib.indexOf(id), 1); lib.push(id); } }
   else toBottomRandom(c.s, c.controller, others);
   return pick;
 }

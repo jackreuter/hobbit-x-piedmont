@@ -1,6 +1,6 @@
 // Vintage cube cards, batch 5.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
-import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, loseLife, makeTokens, orderCards, pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap } from '../../engine/effects';
+import { addCounters, addMana, atNextEndStep, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, loseLife, makeTokens, orderCards, orderForTop, pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap } from '../../engine/effects';
 import { chooseNewTargets, payMana } from '../../engine/engine';
 import { manaValue, parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
@@ -378,12 +378,12 @@ export const BATCH5: CardDef[] = [
         const again = c.s.players[c.controller].life > 0 && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: 'Pay 1 life to put these on the bottom and look at the next five?', reveal: top } as never);
         if (!again) break;
         loseLife(c.s, c.controller, 1);
-        const order = permutationOf(orderCards(c, top, 'Order them for the bottom (first is deepest)'), top);
+        const order = permutationOf(orderCards(c, top, 'Order them for the bottom (last = very bottom)'), top);
         lib.splice(0, top.length);
         lib.push(...order);
       }
       const keep = lib.slice(0, Math.min(5, lib.length));
-      const order = permutationOf(orderCards(c, keep, 'Put them on top in any order (first is on top)'), keep);
+      const order = permutationOf(orderForTop(c, keep), keep);
       lib.splice(0, keep.length);
       shuffle(c.s, lib);
       lib.unshift(...order);

@@ -5,7 +5,7 @@ import { payMana } from '../../engine/engine';
 import { manaValue, parseCost } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
-import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
+import { chars, exists, log, lostAbilities, moveObject, obj, opponent } from '../../engine/state';
 import type { ManaType, ObjId, PlayerId } from '../../engine/types';
 import { joinAttack, mobilize, etb, hasSubtype, hasType, isCreatureObj, landEnters, mill, mvOf, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
@@ -142,11 +142,14 @@ export const BATCH2: CardDef[] = [
   vintageCard('tmp-290', { // Grindstone
     activated: [{ text: '{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process.', cost: { mana: '{3}', tap: true }, targets: [T.player()], resolve: (c) => {
       const p = firstPlayer(c) ?? opponent(c.controller);
+      // Painter's Servant (a manual card) makes every card share its color: with one in play, the whole library goes.
+      const painted = c.s.battlefield.some((id) => c.s.objects[id].def === 'shm-257' && !lostAbilities(c.s, c.s.objects[id]));
       for (let guard = 0; guard < 200; guard++) {
-        const ids = mill(c.s, p, 2);
-        if (ids.length < 2) return;
-        const colors = ids.map((id) => new Set(chars(c.s, c.s.objects[id]).colors));
-        if (![...colors[0]].some((k) => colors[1].has(k))) return;
+        // Looked at before they move: a card that shuffles itself back in (Blightsteel Colossus) counts as milled too.
+        const two = c.s.players[p].library.slice(0, 2);
+        const colors = two.map((id) => new Set(chars(c.s, c.s.objects[id]).colors));
+        mill(c.s, p, two.length);
+        if (two.length < 2 || !(painted || [...colors[0]].some((k) => colors[1].has(k)))) return;
       }
     } }],
   }),

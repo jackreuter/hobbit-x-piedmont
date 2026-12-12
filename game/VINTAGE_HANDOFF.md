@@ -14,7 +14,8 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 ## Joe's decisions
 
 - Hard-code this one cube; no multi-cube loader. Drafting stays on CubeCobra; the game imports exported deck lists.
-- Every card should work. Two stay manual for good: **Advantageous Proclamation** and **Painter's Servant**.
+- Every card should work. Two stay manual for good: **Advantageous Proclamation** and **Painter's Servant**
+  (but Grindstone knows about the Servant: with one in play it mills the whole library).
 - **Chaos Orb uses a house errata:** "{1}, {T}: Destroy target permanent. Then destroy Chaos Orb." (no flipping).
 - **Companions** are picked in the deck editor; in the game a "Companion" chip by your name pays {3} to put it
   into your hand.
@@ -169,6 +170,17 @@ Tests: `test/vintage-playtest3.test.ts`.
   cards leaving the battlefield. `ifKicked`: with `onCast`, only when kicked (Sowing Mycospawn).
 - Batroc and Sowing Mycospawn had no `kicker`; every card whose text has kicker, squad or replicate now does.
 - Scarlett's exiled card is face down (`hiddenExile`). Multiversal Passage shows its chosen type.
+
+## Third play-test round (2026-12-12)
+
+Tests: `test/vintage-playtest4.test.ts`.
+
+- **Ordering cards for a library works as by hand:** they're put there one at a time in the order clicked, so the last is
+  the top card (or the very bottom one). Use `orderForTop()` / `orderCards()` in `effects.ts` for any new one.
+- **Restricted mana** (Mishra's Workshop): the pay step only offers mana the action can be paid with (`spendablePool()`),
+  and restricted mana that qualifies is spent before mana that's good for anything.
+- **Yes/no questions** with `preferNo` make "No" the main button, Space and the basic bot's answer (Time Vault).
+- Hovering a blocker outlines what it blocks.
 
 ## Keeping the pages fast (added 2026-12-11)
 

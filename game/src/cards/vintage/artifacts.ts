@@ -1,6 +1,6 @@
 // Vintage cube artifacts and enchantments (first batch): Power, Moxen, rocks, bombs, equipment and engines.
 import type { ActivatedDef, CardDef, StaticDef } from '../../engine/def';
-import { addCounters, atNextEndStep, changeController, copyPermanent, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, makeTokens, sacrifice, T, untap } from '../../engine/effects';
+import { addCounters, atNextEndStep, changeController, copyPermanent, creaturesOf, dealDamage, destroy, discard, draw, firstObj, gainLife, grant, makeTokens, orderForTop, sacrifice, T, untap } from '../../engine/effects';
 import { defColors, getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, snapshot } from '../../engine/state';
@@ -134,7 +134,7 @@ export const ARTIFACTS: CardDef[] = [
       { text: '{1}: Look at the top three cards of your library, then put them back in any order.', cost: { mana: '{1}' }, resolve: (c) => {
         const top = c.s.players[c.controller].library.slice(0, 3);
         if (top.length < 2) return;
-        const order = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Order the top cards (first = top)', options: top, min: top.length, max: top.length, reveal: top });
+        const order = orderForTop(c, top, undefined, true);
         c.s.players[c.controller].library.splice(0, top.length, ...order);
       } },
       { text: '{T}: Draw a card, then put this artifact on top of its owner\'s library.', cost: { tap: true }, resolve: (c) => {

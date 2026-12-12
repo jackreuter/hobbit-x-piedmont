@@ -702,7 +702,7 @@ function cleanupTask(s: GameState, ask: Ask): void {
   // here, just before that turn (nothing can happen in between); the turn is skipped as it would begin.
   const next = s.extraTurns?.[0] ?? opponent(p);
   const vault = s.battlefield.find((id) => { const o = s.objects[id]; return o.controller === next && o.tapped && getDef(o.def).skipTurnToUntap && !lostAbilities(s, o); });
-  if (vault !== undefined && !s.players[next].skipNextTurn && ask<boolean>(next, { kind: 'yesno', prompt: `Skip your next turn to untap ${nameOf(s, vault)}?` })) {
+  if (vault !== undefined && !s.players[next].skipNextTurn && ask<boolean>(next, { kind: 'yesno', prompt: `Skip your next turn to untap ${nameOf(s, vault)}?`, preferNo: true })) {
     s.players[next].skipNextTurn = true;
     untap(s, vault);
   }
@@ -1255,7 +1255,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   s.players[p].colorsSpent = '';
   const hasteMana = () => (s.players[p].restricted ?? []).filter((r) => r.only === 'haste').reduce((n, r) => n + r.n, 0);
   const hasteBefore = hasteMana();
-  const perr = payWith(s, p, cost, a.pay, (r) => (r === 'improvise' ? !!d.improvise && !a.adventure : r === 'artifact' ? face.types.includes('Artifact') : r === 'creature' ? face.types.includes('Creature') : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : !!d.subtypes?.includes('Elf')));
+  const perr = payWith(s, p, cost, a.pay, castMayUse(d, !!a.adventure));
   if (perr) return perr;
   // Arena of Glory: "If any of that mana is spent on a creature spell, it gains haste until end of turn."
   if (hasteMana() < hasteBefore && face.types.includes('Creature')) extra.hasteRider = 1;
@@ -1365,7 +1365,7 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
   if (ab.targetPowerX) { const target = targets[0]?.[0]; if (target?.kind === 'object') extra.x = chars(s, obj(s, target.id)).power; }
   if (c.tap) tap(s, o.id);
   if (c.mana || ab.costFor) {
-    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, (r) => (r === 'elf' && chars(s, o).subtypes.includes('Elf')) || (r === 'waterbend' && !!ab.waterbend));
+    const perr = payWith(s, p, abilityCost(s, ab, targets, o), a.pay, abilityMayUse(s, o, ab));
     if (perr) return perr;
   }
   if (ab.isEquip) s.turnFlags[`equipped:${p}`] = true; // (after paying: Kíli makes the first one free)
@@ -1878,9 +1878,33 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
   return cost;
 }
 
-/** Pay a cost, from exactly the chosen floating mana if the player picked it. */
+/** Which restricted mana may be spent to cast this spell. */
+const castMayUse = (d: CardDef, adventure: boolean) => (r: ManaRestriction): boolean => {
+  const { types } = spellFace(d, adventure);
+  return r === 'improvise' ? !!d.improvise && !adventure : r === 'artifact' ? types.includes('Artifact') : r === 'creature' ? types.includes('Creature')
+    : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : r === 'elf' && !!d.subtypes?.includes('Elf');
+};
+/** Which restricted mana may be spent to activate this ability. */
+const abilityMayUse = (s: GameState, o: GameObject, ab: ActivatedDef) => (r: ManaRestriction): boolean =>
+  (r === 'elf' && chars(s, o).subtypes.includes('Elf')) || (r === 'waterbend' && !!ab.waterbend);
+
+/** The floating mana p may spend on this action: all of it but restricted mana meant for something else (Mishra's Workshop). */
+export function spendablePool(s: GameState, p: PlayerId, a: Action): Record<ManaType, number> {
+  const pool = { ...s.players[p].manaPool };
+  let may: (r: ManaRestriction) => boolean = () => false;
+  if (a.type === 'cast' && s.objects[a.card]) {
+    const d = getDef(s.objects[a.card].def);
+    may = castMayUse(a.back && d.modalBack ? getDef(d.modalBack) : d, !!a.adventure);
+  } else if (a.type === 'activate' && s.objects[a.source]) {
+    const o = s.objects[a.source], ab = activatedOf(s, o)[a.ability]?.ab;
+    if (ab) may = abilityMayUse(s, o, ab);
+  }
+  for (const r of s.players[p].restricted ?? []) if (r.only !== 'haste' && !may(r.only)) pool[r.k] = Math.max(0, pool[r.k] - r.n);
+  return pool;
+}
+
 /**
- * Pay a cost from p's pool. Restricted mana that this payment doesn't qualify for (`ok`) is held back;
+ * Pay a cost from p's pool (exactly the chosen floating mana, if the player picked it). Restricted mana that this payment doesn't qualify for (`ok`) is held back;
  * restricted mana it does qualify for is used first.
  */
 function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, restrictionOk: (r: ManaRestriction) => boolean = () => false): string | undefined {
@@ -1890,10 +1914,18 @@ function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undef
   const held: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
   for (const r of pl.restricted ?? []) if (!ok(r.only)) held[r.k] += r.n;
   for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] -= held[k];
+  const before = { ...pl.manaPool };
   const err = payWithPool(s, p, cost, pay);
+  const spent = Object.fromEntries((Object.keys(held) as ManaType[]).map((k) => [k, before[k] - pl.manaPool[k]])) as Record<ManaType, number>;
   for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] += held[k];
-  // Whatever restricted mana is no longer in the pool was spent (qualifying entries first).
   if (pl.restricted?.length) {
+    // Mana that's only good for things like this goes first, leaving the mana that's good for anything.
+    for (const r of pl.restricted) if (r.only !== 'haste' && ok(r.only) && spent[r.k] > 0) {
+      const take = Math.min(r.n, spent[r.k]);
+      r.n -= take;
+      spent[r.k] -= take;
+    }
+    // Any other restricted mana no longer in the pool was spent too.
     for (const k of Object.keys(held) as ManaType[]) {
       let excess = pl.restricted.filter((r) => r.k === k).reduce((n, r) => n + r.n, 0) - pl.manaPool[k];
       for (const r of [...pl.restricted.filter((x) => x.k === k && ok(x.only)), ...pl.restricted.filter((x) => x.k === k && !ok(x.only))]) {

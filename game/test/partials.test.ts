@@ -18,7 +18,8 @@ describe('formerly partial cards', () => {
 
   it('Planetarium of Wan Shi Tong casts the top card free after you scry, once a turn', () => {
     let s = scenario({ p0: { battlefield: ['tla-259', W], library: ['hob-133', W, W] } });
-    s = settle(activate(s, 0, 'tla-259', 0), [[], (q: { options: number[] }) => q.options, (q: { options: number[] }) => q.options]);
+    s = settle(activate(s, 0, 'tla-259', 0), [[], (q: { options: number[] }) => [...q.options].reverse(), // the last one picked is the top card
+      (q: { options: number[] }) => q.options]);
     expect(count(s, 0, 'hob-133')).toBe(1);
   });
 

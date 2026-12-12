@@ -91,7 +91,7 @@ describe('cards shown on top of a library', () => {
   });
   it("Sensei's Divining Top: you keep seeing your top card", () => {
     let s = scenario({ p0: { battlefield: [TOP, ISLAND], library: [BOLT, BEAR, ISLAND, SWAMP] } });
-    s = settle(activate(s, 0, TOP, 0), [(q: Question) => (q.kind === 'objects' ? [q.options[1], q.options[0], q.options[2]] : defaultAnswer(q))]);
+    s = settle(activate(s, 0, TOP, 0), [(q: Question) => (q.kind === 'objects' ? [q.options[2], q.options[0], q.options[1]] : defaultAnswer(q))]);
     expect([top(s, 0, 0), top(s, 1, 0)]).toEqual([BEAR, undefined]);
   });
 });

@@ -45,7 +45,7 @@ export function answerQuestion(ctx: BotContext): Action | undefined {
       const keep = q.mulligan >= 2 || (lands >= 2 && lands <= 5);
       return { type: 'answer', value: keep };
     }
-    return { type: 'answer', value: true };
+    return { type: 'answer', value: !q.preferNo };
   }
   if (q.kind === 'targets') {
     const harmful = HARMFUL.test(q.from?.text ?? q.prompt);

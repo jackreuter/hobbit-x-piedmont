@@ -2,7 +2,7 @@
 import type { CardDef, Ctx, ModeDef, TargetSpec } from '../../engine/def';
 import {
   addCounters, addMana, creaturesOf, dealDamage, destroy, discard, draw, exile, firstObj, firstPlayer, gainLife, loseLife, makeTokens,
-  pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap,
+  orderForTop, pump, sacrifice, scry, searchLibrary, stackItemFor, T, untap,
 } from '../../engine/effects';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
@@ -54,13 +54,13 @@ function pickDiscard(c: Ctx, p: PlayerId, pred: (o: GameObject) => boolean, prom
 function randomDiscard(s: GameState, p: PlayerId, n: number): void {
   for (let i = 0; i < n && s.players[p].hand.length; i++) discard(s, s.players[p].hand[randInt(s, s.players[p].hand.length)]);
 }
-/** Put n cards from your hand on top of your library (the first chosen ends up on top). */
+/** Put n cards from your hand on top of your library one at a time (the last chosen ends up on top). */
 function putBack(c: Ctx, n: number): void {
   const hand = c.s.players[c.controller].hand;
   const k = Math.min(n, hand.length);
   if (!k) return;
-  const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Put ${k} card${k === 1 ? '' : 's'} from your hand on top of your library (the first you pick goes on top)`, options: [...hand], min: k, max: k });
-  for (const id of [...pick].reverse()) moveObject(c.s, id, 'library', { position: 'top' });
+  const pick = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: `Put ${k} card${k === 1 ? '' : 's'} from your hand on top of your library (last = top)`, options: [...hand], min: k, max: k });
+  for (const id of pick) moveObject(c.s, id, 'library', { position: 'top' });
 }
 /** Search for a card and put it somewhere. */
 function tutor(c: Ctx, pred: (o: GameObject) => boolean, prompt: string, where: 'hand' | 'top' | 'graveyard' | 'battlefield'): void {
@@ -269,7 +269,7 @@ export const SPELLS: CardDef[] = [
     const top = c.s.players[c.controller].library.slice(0, 3);
     if (c.ask<number>(c.controller, { kind: 'option', prompt: 'Ponder: keep the top three in an order, or shuffle?', options: ['Put them back in any order', 'Shuffle your library'], reveal: top }) === 1) shuffle(c.s, c.s.players[c.controller].library);
     else if (top.length > 1) {
-      const order = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Order the top cards (first = top)', options: top, min: top.length, max: top.length, reveal: top });
+      const order = orderForTop(c, top, undefined, true);
       const lib = c.s.players[c.controller].library;
       lib.splice(0, top.length, ...order);
     }
