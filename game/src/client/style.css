@@ -227,6 +227,9 @@ body:has(.setup) {
 .perm { z-index: 0; }
 .half.bottom .perm.atk { transform: translateY(calc(var(--step) * -1)); z-index: 3; }
 .half.top .perm.atk { transform: translateY(var(--step)); z-index: 3; }
+.creature-pile .pile-count { transition: transform .25s ease; }
+.half.bottom .creature-pile:has(.perm.atk) .pile-count { transform: translateY(calc(var(--step) * -1)); }
+.half.top .creature-pile:has(.perm.atk) .pile-count { transform: translateY(var(--step)); }
 .perm.lined-up { z-index: 4; }
 /* Every creature keeps room to lie on its side, so tapping never overlaps a neighbour or moves anyone. */
 .row-field.creatures .perm-cards > .slot:first-child { margin-right: calc(var(--bf-w) * .4); }
@@ -550,6 +553,10 @@ button.mana { min-width: 34px; }
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
 .fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }
+/* Choosing cards here: each keeps its own strip (none rises over the next one to click), and picked ones stick out. */
+.fan-pile.choosing .fan-item { position: relative; }
+.fan-pile.choosing .fan-item .card.pile { pointer-events: none; }
+.fan-pile.choosing .fan-item:has(.card.sel) { transform: translateX(-14px); }
 .pile.graveyard .fan { --fw: var(--bf-w); }
 .pile.exile .fan { --fw: var(--bf-w); }
 
@@ -742,3 +749,22 @@ button.mana { min-width: 34px; }
 .amount-field { display: flex; align-items: center; gap: 6px; font: 600 13px var(--label); }
 .amount-field span { flex: 1; }
 .amount-field input { width: 54px; text-align: center; font-size: 15px; }
+
+/* ----- dragged popups (drag-popups.ts) ----- */
+.prompt-dock > .prompt, .lib-window, .staging, .result { translate: var(--drag, none); }
+.lib-overlay { --drag: none; }
+/* Moved aside: the table behind it is bright again, and its cards can be hovered. */
+.lib-overlay.moved { background: none; pointer-events: none; }
+.lib-overlay.moved .lib-window { pointer-events: auto; }
+.prompt:not(.bare) > .ptitle, .staging:not(.choosing) .staging-card, .result-title { cursor: grab; }
+.dragging-popup, .dragging-popup * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+
+/* ----- a hand wider than the table ----- */
+.hand-arrow { position: absolute; bottom: 52%; z-index: 60; pointer-events: auto; display: flex; flex-direction: column; align-items: center; width: 30px; padding: 4px 0; font-size: 22px; line-height: .9; border-radius: 8px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.hand-arrow small { font-size: 11px; line-height: 1; }
+.hand-arrow.left { right: calc(100% - 18px); }
+.hand-arrow.right { left: calc(100% - 18px); }
+.hand-arrow.hl { box-shadow: 0 0 0 3px var(--hl); }
+
+/* The basic land type chosen for a land (Multiversal Passage). */
+.land-type { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 999px; background: var(--page); color: var(--ink); font: 700 11px/16px var(--label); box-shadow: 0 1px 4px rgba(0,0,0,.6); white-space: nowrap; }

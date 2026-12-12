@@ -152,6 +152,24 @@ Second list, same day:
 - Tokens are shared by key: check a token's size and color against the card before reusing one (Ocelot Pride and Thopter
   Foundry had the wrong ones).
 
+## Second play-test round (2026-12-11)
+
+Tests: `test/vintage-playtest3.test.ts`.
+
+- **Escape** (Breach, Uro, Phlage...): the player picks what to exile. Click the card in the graveyard, then the others.
+  The cast action's `escapeExile` lists them; left out (bots), the oldest go. `escaping()` says whether a card escapes.
+- **Attacking works like Arena:** with nobody chosen the main button is "Attack with all" (Space: everyone steps
+  forward), then "Attack with N" (Space again). A held-down Space or Enter counts once.
+- **Cards tucked under a permanent** (`tuckedUnder` in `main.tsx`) aren't in the exile pile too. `memory.under`: kept for
+  good (Chrome Mox).
+- **Hand:** drag to reorder (only on your screen, lost on reload); when it's wider than the table, arrows or the wheel
+  scroll it. The raised hand shows every card.
+- **Popups drag** by the title, empty space or big card (`drag-popups.ts`). The prompt keeps its place for the game.
+- `TriggerDef.intoGraveyard`: "put into a graveyard from anywhere" (Worldspine Wurm, Emrakul). `lookBack` only sees
+  cards leaving the battlefield. `ifKicked`: with `onCast`, only when kicked (Sowing Mycospawn).
+- Batroc and Sowing Mycospawn had no `kicker`; every card whose text has kicker, squad or replicate now does.
+- Scarlett's exiled card is face down (`hiddenExile`). Multiversal Passage shows its chosen type.
+
 ## Keeping the pages fast (added 2026-12-11)
 
 Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the

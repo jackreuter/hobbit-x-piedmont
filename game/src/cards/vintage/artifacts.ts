@@ -58,9 +58,11 @@ export const ARTIFACTS: CardDef[] = [
       const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'Imprint: you may exile a nonartifact, nonland card from your hand', options, min: 0, max: Math.min(1, options.length) });
       if (pick === undefined) return;
       log(c.s, `Chrome Mox imprints ${getDef(c.s.objects[pick].def).name}`);
+      const imprint = c.s.objects[pick].def;
+      const exiled = moveObject(c.s, pick, 'exile');
       const self = c.s.objects[c.sourceId];
-      if (self?.zone === 'battlefield') self.memory = { ...(self.memory ?? {}), imprint: c.s.objects[pick].def };
-      moveObject(c.s, pick, 'exile');
+      // `under`: the table shows the exiled card tucked under the Mox.
+      if (self?.zone === 'battlefield') self.memory = { ...(self.memory ?? {}), imprint, ...(exiled !== null ? { under: exiled } : {}) };
     })],
     activated: [{ text: "{T}: Add one mana of any of the exiled card's colors.", cost: { tap: true },
       mana: { produce: 'any', colors: (_s, self) => (self.memory?.imprint ? defColors(getDef(String(self.memory.imprint))) as ManaType[] : []) } }],

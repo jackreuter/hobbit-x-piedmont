@@ -144,6 +144,10 @@ export interface TriggerDef {
   zone?: 'graveyard';
   /** "When you cast this spell": triggers from the spell itself as it's cast. */
   onCast?: boolean;
+  /** With onCast: "When you cast this spell, if it was kicked". */
+  ifKicked?: boolean;
+  /** "When this is put into a graveyard from anywhere": triggers from the card itself, wherever it came from. */
+  intoGraveyard?: boolean;
   resolve: (ctx: Ctx) => void;
 }
 

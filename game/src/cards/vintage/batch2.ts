@@ -158,7 +158,9 @@ export const BATCH2: CardDef[] = [
       }, { targets: [T.player()] }),
       { text: 'At the beginning of your upkeep, exile the top card of your library face down. You may look at and play that card this turn.',
         on: (_s, e, self) => e.kind === 'step' && e.step === 'upkeep' && e.active === self.controller,
-        resolve: (c) => { const top = c.s.players[c.controller].library[0]; if (top === undefined) return; const n = moveObject(c.s, top, 'exile'); if (n !== null) mayPlayFromExile(c.s, n, c.controller, c.s.turn); } },
+        resolve: (c) => { const top = c.s.players[c.controller].library[0]; if (top === undefined) return; const n = moveObject(c.s, top, 'exile'); if (n === null) return;
+          c.s.objects[n].memory = { ...(c.s.objects[n].memory ?? {}), hiddenExile: 1 }; // face down: only they see it (redact)
+          mayPlayFromExile(c.s, n, c.controller, c.s.turn); } },
     ],
   }),
   vintageCard('blc-9', { // Jacked Rabbit

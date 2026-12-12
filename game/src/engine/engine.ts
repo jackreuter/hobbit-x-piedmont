@@ -29,6 +29,7 @@ export type Action =
     /** Cast a modal double-faced card's back face. */ back?: boolean;
     /** Times kicked (kicker: 0 or 1; multikicker: any). */ kicked?: number;
     /** The value chosen for X. */ x?: number;
+    /** The other graveyard cards exiled to escape it; left out, the oldest ones are. */ escapeExile?: ObjId[];
     /** Permanents returned to hand as part of an alternative cost (web-slinging). */ returned?: ObjId[];
     /** How many Phyrexian mana symbols ({U/P}) are paid with 2 life each. */ phyrexian?: number;
     /** Damage divided among the first target group's targets, announced while casting (TargetSpec.divide). */ divide?: number[];
@@ -1225,6 +1226,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   const sorceryTiming = sorcerySpeed(s, p); // (before it's on the stack) Necromancy: "if you cast it any time a sorcery couldn't have been cast"
   const permit = s.mayPlay.find((m) => m.id === o.id && m.player === p); // (read before it's used up)
   s.mayPlay = s.mayPlay.filter((m) => m.id !== o.id && !(permit?.group && m.group === permit.group));
+  const esc = permit ? undefined : escaping(s, o); // (read while it's still in the graveyard)
   const card = moveObject(s, o.id, 'stack', { controller: p })!;
   const extra: Record<string, number> = { ...paidCastingCost,};
   if (a.adventure) extra.adventure = 1;
@@ -1232,13 +1234,13 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
     const mark = useGraveyardPermit(s, p, o);
     if (mark) extra[`mark:${mark}`] = 1; // copied into the permanent's memory as it resolves
   }
-  const esc = escapeOf(s, o);
-  const escaping = fromGraveyard && !permit && !d.flashback && !(d.mayhem && s.turnFlags[`discarded:${o.id}`]) && !!esc;
   if (fromGraveyard) { extra.fromGraveyard = 1; if (d.flashback || permit?.exileAfter) extra.flashback = 1; if (retrace) extra.retraced = 1; }
-  if (escaping) {
-    // Escape's additional cost: exile other cards from your graveyard (the oldest ones).
-    const others = s.players[p].graveyard.slice(0, esc!.exile);
-    if (others.length < esc!.exile) return 'not enough other cards in your graveyard to escape';
+  if (esc) {
+    // Escape's additional cost: exile other cards from your graveyard (the chosen ones, else the oldest).
+    const free = s.players[p].graveyard.filter((id) => !sac.includes(id));
+    const others = a.escapeExile ?? free.slice(0, esc.exile);
+    if (others.length < esc.exile) return 'not enough other cards in your graveyard to escape';
+    if (others.length > esc.exile || new Set(others).size !== others.length || others.some((id) => !free.includes(id))) return `choose ${esc.exile} other cards in your graveyard to exile`;
     for (const id of others) moveObject(s, id, 'exile');
     extra.escaped = 1;
   }
@@ -1685,8 +1687,8 @@ export function graveyardCost(s: GameState, o: GameObject): string | undefined {
   const d = getDef(o.def);
   if (d.flashback) return d.flashback;
   if (d.mayhem && s.turnFlags[`discarded:${o.id}`]) return d.mayhem;
-  const esc = escapeOf(s, o);
-  if (esc && s.players[o.owner].graveyard.filter((id) => id !== o.id).length >= esc.exile) return esc.cost;
+  const esc = escaping(s, o);
+  if (esc) return esc.cost;
   // Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard" (their normal costs).
   if (s.turnFlags[`yawgWill:${o.owner}`]) return d.cost ?? '';
   return undefined;
@@ -1788,6 +1790,14 @@ export function escapeOf(s: GameState, o: GameObject): { cost: string; exile: nu
   if (d.types.includes('Land') || !d.cost) return undefined;
   const granted = s.battlefield.some((id) => { const x = s.objects[id]; return x.controller === o.owner && getDef(x.def).grantsEscape && !lostAbilities(s, x); });
   return granted ? { cost: d.cost, exile: 3 } : undefined;
+}
+
+/** The escape a graveyard card would be cast with: it has escape, enough other cards to exile, and no flashback or mayhem instead. */
+export function escaping(s: GameState, o: GameObject): { cost: string; exile: number } | undefined {
+  const d = getDef(o.def);
+  if (o.zone !== 'graveyard' || d.flashback || (d.mayhem && s.turnFlags[`discarded:${o.id}`])) return undefined;
+  const esc = escapeOf(s, o);
+  return esc && s.players[o.owner].graveyard.length - 1 >= esc.exile ? esc : undefined;
 }
 
 function castCost(s: GameState, p: PlayerId, d: CardDef, a: Extract<Action, { type: 'cast' }>, targets: Target[][], noDelve = false): ManaCost {

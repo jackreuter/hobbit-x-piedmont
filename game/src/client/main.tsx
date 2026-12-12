@@ -22,6 +22,7 @@ import {
   menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './scrolling';
+import './drag-popups';
 import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
@@ -651,6 +652,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         return;
       }
       if (e.key === ' ' || e.key === 'Enter') {
+        if (e.repeat) { e.preventDefault(); return; } // holding Space sends the attackers; a second press confirms
         const open = document.querySelector('.staging, .card-view');
         const b = open ? open.querySelector<HTMLButtonElement>('button.primary:not(:disabled)') : document.querySelector<HTMLButtonElement>('.prompt button.primary:not(:disabled)');
         if (b) { e.preventDefault(); b.click(); }
@@ -955,6 +957,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       submit(next);
       return;
     }
+    // Escape with exactly enough other cards: there's nothing to choose.
+    if (need === 'escape' && !next.escapeExile?.length) {
+      const others = buildCandidates(s, viewer, next).flatMap((t) => (t.kind === 'object' ? [t.id] : []));
+      if (others.length === next.escape) return advanceBuild({ ...next, escapeExile: others });
+    }
     if (need === 'targets' && skippableStep(s, viewer, next)) return advanceBuild({ ...next, step: next.step + 1 });
     // A single required target with only one legal choice ("target opponent"): take it.
     const lone = need === 'targets' ? loneTarget(s, viewer, next) : null;
@@ -978,6 +985,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         next = cs.length === 1 ? { ...next, colors: undefined, action: { ...next.action, color: cs[0] } as Build['action'] } : cs.length ? { ...next, colors: cs } : next;
       }
       advanceBuild(next);
+      return true;
+    }
+    if (need === 'escape' && t.kind === 'object') {
+      const cur = build.escapeExile ?? [];
+      advanceBuild({ ...build, escapeExile: cur.includes(t.id) ? cur.filter((x) => x !== t.id) : [...cur, t.id] });
       return true;
     }
     if (need === 'targets') {
@@ -1014,6 +1026,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
   const clickCard = (id: ObjId, e: MouseEvent) => {
     if (build && clickTarget({ kind: 'object', id })) return;
+    if (build && id === build.sourceId && buildNeed(build) === 'escape') { setUi({ ...ui, build: null }); return; } // clicked again: put it back
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
     if (pend?.kind === 'attackers' && pend.options.includes(id)) {
       const removing = ui.attackers.includes(id);
@@ -1058,6 +1071,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
       if (casts.length === 1 && !casts[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
     }
+    // A card that escapes from your graveyard: straight to choosing the cards to exile for it.
+    if (clicked?.zone === 'graveyard' && clicked.owner === viewer && canAct(viewer) && !paying) {
+      const can = menuFor(s, viewer, id).filter((m) => m.group !== 'manual' && menuItemOk(s, viewer, m));
+      if (can.length === 1 && can[0].build?.escape && !can[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(can[0]); return; }
+    }
     const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
     setUi({ ...ui, build: null, menu: { id, x: e.clientX, y: e.clientY, from: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined } });
   };
@@ -1068,7 +1086,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const notATarget = (id: ObjId | { player: PlayerId }) => {
     if (!build) return;
     const need = buildNeed(build);
-    const what = need === 'sacrifice' ? build.sac!.prompt : need === 'targets' ? build.specs[build.step].prompt : null;
+    const what = need === 'sacrifice' ? build.sac!.prompt : need === 'escape' ? `Choose ${build.escape} other cards in your graveyard to exile` : need === 'targets' ? build.specs[build.step].prompt : null;
     const name = typeof id === 'number' ? nameOf(s, id) : s.players[id.player].name;
     if (what) setError(`${name} isn't a legal choice. ${what}.`);
   };
@@ -1117,6 +1135,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   if (build) {
     candidates.forEach((t) => t.kind === 'object' && highlight.add(t.id));
     build.sacrifice.forEach((id) => selected.add(id));
+    build.escapeExile?.forEach((id) => selected.add(id));
     build.targets.flat().forEach((t) => t.kind === 'object' && selected.add(t.id));
   } else if (pend?.kind === 'attackers') {
     pend.options.forEach((id) => highlight.add(id));
@@ -1418,6 +1437,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
   const d = getDef(o.faceDown ? 'token-manifest' : o.def);
   const onBf = o.zone === 'battlefield';
   const pt = onBf ? ptOf(s, id) : null;
+  const landType = chosenLandType(o);
   // Mark creatures that have not been controlled since their controller's turn began.
   const sick = onBf && chars(s, o).types.includes('Creature') && summoningSick(s, o) && !hasKw(s, o, 'haste');
   const cls = [
@@ -1432,6 +1452,7 @@ function Card({ id, p, size = 'bf' }: { id: ObjId; p: CardProps; size?: CardSize
       )}
       {pt && <div class={`pt ${pt.power !== pt.base?.[0] || pt.toughness !== pt.base?.[1] ? 'mod' : ''}`}>{pt.power}/{pt.toughness}</div>}
       <Counters counters={o.counters} />
+      {landType && <div class="land-type" title={`The chosen type: ${landType}`}><span class={`mana-sym ${BASIC_TYPE_MANA[landType]}`}><i /></span>{landType}</div>}
       {sick && <div class="sick" title="Summoning sickness: can’t attack or use abilities with a tap/untap cost"><img src={`${ART}summoning-sickness.svg`} alt="Summoning sickness" draggable={false} /></div>}
       {d.partial ? <div class="partial" title={d.partial}>!</div> : d.manual && <div class="partial manual" title={MANUAL_NOTE}>✋</div>}
       {p.attackAt?.has(id) && <div class="attack-at" title={`Attacking ${p.attackAt.get(id)}`}>⚔ {p.attackAt.get(id)}</div>}
@@ -1490,6 +1511,28 @@ const baseCardWidth = () => Math.min(132, Math.max(56, innerHeight * 0.102));
 /** Never shrink cards below this to fit a row; past it, rows wrap. */
 const MIN_CARD_W = 38;
 
+/**
+ * Cards a permanent holds in exile, shown tucked under it rather than in the exile pile: one exiled face down
+ * (hideaway: Shelldock Isle...), ones exiled until it leaves (Tidehollow Sculler's `heldCard`; Banisher
+ * Priest-style `held` lists "id:owner,"), and one it keeps for good (`under`: Chrome Mox's imprint).
+ */
+function tuckedUnder(s: GameState, host: ObjId): ObjId[] {
+  const m = s.objects[host].memory;
+  if (!m) return [];
+  const out: ObjId[] = [];
+  const h = Number(m.hidden);
+  if (Number.isInteger(h) && s.objects[h]?.zone === 'exile') out.push(h);
+  for (const part of [String(m.heldCard ?? ''), String(m.under ?? ''), ...String(m.held ?? '').split(',')]) {
+    const id = Number(part.split(':')[0]);
+    if (part && Number.isInteger(id) && s.objects[id]?.zone === 'exile' && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+const BASIC_TYPE_MANA: Record<string, string> = { Plains: 'w', Island: 'u', Swamp: 'b', Mountain: 'r', Forest: 'g' };
+/** The basic land type chosen for a land as it entered (Multiversal Passage). */
+const chosenLandType = (o: GameState['objects'][number]) => (o.zone === 'battlefield' ? o.extraSubtypes?.find((t) => BASIC_TYPE_MANA[t]) : undefined);
+
 function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'top' | 'bottom'; cardProps: CardProps }) {
   // The field's width, to shrink every card on this side when a row wouldn't fit on one line.
   const box = useRef<HTMLDivElement>(null);
@@ -1504,19 +1547,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
   }, []);
   const mine = s.battlefield.filter((id) => s.objects[id].controller === p);
   const attached = (host: ObjId) => s.battlefield.filter((id) => s.objects[id].attachedTo === host);
-  // Cards it holds in exile, tucked under it: one exiled face down (hideaway: Shelldock Isle...), and ones
-  // exiled until it leaves (Tidehollow Sculler's `heldCard`; Banisher Priest-style `held` lists "id:owner,").
-  const under = (host: ObjId): ObjId[] => {
-    const m = s.objects[host].memory;
-    const out: ObjId[] = [];
-    const h = Number(m?.hidden);
-    if (Number.isInteger(h) && s.objects[h]?.zone === 'exile') out.push(h);
-    for (const part of [String(m?.heldCard ?? ''), ...String(m?.held ?? '').split(',')]) {
-      const id = Number(part.split(':')[0]);
-      if (part && Number.isInteger(id) && s.objects[id]?.zone === 'exile' && !out.includes(id)) out.push(id);
-    }
-    return out;
-  };
+  const under = (host: ObjId) => tuckedUnder(s, host);
   const roots = mine.filter((id) => { const a = s.objects[id].attachedTo; return a === null || !s.objects[a] || s.objects[a].zone !== 'battlefield'; });
   const isLand = (id: ObjId) => { const c = chars(s, s.objects[id]); return c.types.includes('Land') && !c.types.includes('Creature'); };
   const blocks = s.combat?.blocks ?? [];
@@ -1546,7 +1577,7 @@ function Field({ s, p, side, cardProps }: { s: GameState; p: PlayerId; side: 'to
     const o = s.objects[id];
     const plain = !Object.keys(o.counters).length && !attached(id).length && !under(id).length;
     // Group by card only (not tapped state), so tapping one never reshuffles the pile.
-    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && !Object.keys(f.counters).length && !attached(x[0]).length && !under(x[0]).length; });
+    const g = plain && groups.find((x) => { const f = s.objects[x[0]]; return f.def === o.def && chosenLandType(f) === chosenLandType(o) && !Object.keys(f.counters).length && !attached(x[0]).length && !under(x[0]).length; });
     if (g) g.push(id); else groups.push([id]);
   }
   // Front row: creatures. Back row: other permanents (artifacts, enchantments, tokens) in one group beside
@@ -1663,8 +1694,10 @@ function usePortrait() {
   return on;
 }
 
-function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps }) {
-  const ids = s.players[p][zone];
+function FanPile({ s, p, zone, cardProps, viewer }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; viewer?: PlayerId }) {
+  const tucked = new Set(zone === 'exile' ? s.battlefield.flatMap((id) => tuckedUnder(s, id)) : []);
+  const ids = s.players[p][zone].filter((id) => !tucked.has(id));
+  const faceDown = (id: ObjId) => !!s.objects[id].memory?.hiddenExile && p !== viewer;
   // On a phone the pile shows only its top card: tapping it opens the whole pile, stacked, instead.
   const portrait = usePortrait();
   const [open, setOpen] = useState(false);
@@ -1676,25 +1709,26 @@ function FanPile({ s, p, zone, cardProps }: { s: GameState; p: PlayerId; zone: '
   const shown = choosing ? ids : ids.slice(-FAN_MAX);
   const older = ids.length - shown.length;
   return (
-    <div class={`pile fan-pile ${zone}`} data-pile={`${p}-${zone}`}
+    <div class={`pile fan-pile ${zone} ${choosing ? 'choosing' : ''}`} data-pile={`${p}-${zone}`}
       onClick={portrait && ids.length ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}>
       <div class="fan" style={older ? stackStyle(older, ['#3a3836', '#1c1b1a']) : undefined}>
         {shown.length ? shown.map((id) => (
-          <div key={id} class="fan-item" onMouseEnter={() => { cardProps.onHover?.(s.objects[id].def); cardProps.onHoverObj?.(id); }} onMouseLeave={() => cardProps.onHoverObj?.(null)}
-            onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''} ${cardProps.aimed?.has(id) ? 'aimed' : ''}`} />
+          <div key={id} class="fan-item" title={s.objects[id].memory?.hiddenExile ? (faceDown(id) ? 'Exiled face down' : 'Exiled face down: only you see it') : undefined}
+            onMouseEnter={() => { if (faceDown(id)) return; cardProps.onHover?.(s.objects[id].def); cardProps.onHoverObj?.(id); }} onMouseLeave={() => cardProps.onHoverObj?.(null)}
+            onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else if (faceDown(id)) return; else cardProps.onClick(id, e as MouseEvent); }}>
+            <MiniPileCard s={s} id={id} faceUp={!faceDown(id)} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''} ${cardProps.aimed?.has(id) ? 'aimed' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
       <div class="pile-label">{zone === 'graveyard' ? 'Graveyard' : 'Exile'} {ids.length}</div>
-      {viewing && <PileViewer s={s} p={p} zone={zone} cardProps={cardProps} onClose={() => setOpen(false)} />}
+      {viewing && <PileViewer s={s} p={p} viewer={viewer} zone={zone} cardProps={cardProps} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
 /** Phone only: a whole graveyard / exile, stacked so each name bar shows, newest at the bottom in full.
  *  Tap a card to pick it up (look at it, flashback it...); putting it back returns to the pile. */
-function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; onClose: () => void }) {
+function PileViewer({ s, p, zone, cardProps, viewer, onClose }: { viewer?: PlayerId; s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; cardProps: CardProps; onClose: () => void }) {
   const ids = s.players[p][zone];
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, []);
@@ -1710,7 +1744,7 @@ function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: Playe
         {ids.map((id, i) => (
           <div key={id} class="pv-item" style={{ zIndex: i + 1 }}
             onClick={(e) => { e.stopPropagation(); cardProps.onClick(id, e as MouseEvent); }}>
-            <MiniPileCard s={s} id={id} cls={`${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
+            <MiniPileCard s={s} id={id} faceUp={p === viewer || !s.objects[id].memory?.hiddenExile} cls={`${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''}`} />
           </div>
         ))}
       </div>
@@ -1735,15 +1769,15 @@ function Piles({ s, p, viewer, cardProps }: { s: GameState; p: PlayerId; viewer?
           : pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
         <div class="pile-label">Library {pl.library.length}</div>
       </div>
-      <FanPile s={s} p={p} zone="graveyard" cardProps={cardProps} />
-      <FanPile s={s} p={p} zone="exile" cardProps={cardProps} />
+      <FanPile s={s} p={p} zone="graveyard" cardProps={cardProps} viewer={viewer} />
+      <FanPile s={s} p={p} zone="exile" cardProps={cardProps} viewer={viewer} />
     </div>
   );
 }
 
-function MiniPileCard({ s, id, cls = '' }: { s: GameState; id: ObjId; cls?: string }) {
+function MiniPileCard({ s, id, cls = '', faceUp }: { s: GameState; id: ObjId; cls?: string; /** Its owner looking at a card exiled face down. */ faceUp?: boolean }) {
   const o = s.objects[id];
-  const d = o && !o.memory?.hiddenExile ? getDef(o.def) : null;
+  const d = o && (faceUp || !o.memory?.hiddenExile) ? getDef(o.def) : null;
   return d?.image ? <img class={`card pile ${cls}`} data-id={id} src={d.image} alt={d.name} /> : <div class={`card back pile ${cls}`} data-id={id} />;
 }
 
@@ -1783,14 +1817,23 @@ function Half({ s, p, side, viewer, cardProps, onPlayer, onZone }: {
 }
 
 /** Your hand: fanned along the bottom edge, or raised (straight, bigger, all in view). The cards glide between the two. */
+/** Room kept beside the hand: your life badge (and the scroll arrow) on the left, the same on the right. */
+const HAND_SIDE = 240;
 function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId; cardProps: CardProps; mulligan: boolean; onPlay?: (id: ObjId, x: number, y: number) => void }) {
   const ids = s.players[p].hand; // exiled cards you may play stay in exile, outlined there
-  const n = ids.length;
+  // Your own order, by dragging cards within the hand; new cards go on the right.
+  const [order, setOrder] = useState<ObjId[]>([]);
+  const sorted = useMemo(() => [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id))], [order, ids.join(',')]);
+  // More cards than fit across the table: only a stretch of them shows, with an arrow at each end.
+  const portrait = usePortrait();
+  const [fits, setFits] = useState(99);
+  const [from, setFrom] = useState(0);
   // Dragging a card up out of the hand plays it (see dragPlay); a short press is still a click.
   const drag = useRef<{ id: ObjId; x: number; y: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);
+  const lastScroll = useRef(0);
   const [ghost, setGhost] = useState<{ id: ObjId; x: number; y: number; w: number } | null>(null);
-  const dragHandlers = (id: ObjId) => onPlay && !mulligan ? {
+  const dragHandlers = (id: ObjId) => ({
     // The drag follows the pointer on the whole window rather than through pointer capture: capturing
     // on press retargets the click to the fan wrapper, so a plain click (e.g. choosing a card to
     // discard) never reached the card; and a quick flick can leave the card before its first move.
@@ -1806,6 +1849,7 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
         d.moved = true;
         const w = el.querySelector('.card')?.getBoundingClientRect().width ?? 120;
         setGhost({ id, x: ev.clientX, y: ev.clientY, w: Math.min(w, 160) });
+        if (!abovehand(ev.clientY)) live.current.place(id, ev.clientX, ev.clientY);
       };
       const done = (ev: PointerEvent) => {
         removeEventListener('pointermove', move);
@@ -1817,23 +1861,84 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
         if (!d.moved || ev.type === 'pointercancel') return;
         swallowClick.current = true; // the click that follows a drag isn't a click
         setTimeout(() => { swallowClick.current = false; }, 0);
-        const top = fan.current?.getBoundingClientRect().top ?? innerHeight;
-        if (ev.clientY < Math.min(top, innerHeight - 160)) onPlay(d.id, ev.clientX, ev.clientY);
+        if (abovehand(ev.clientY)) live.current.onPlay?.(d.id, ev.clientX, ev.clientY);
       };
       addEventListener('pointermove', move);
       addEventListener('pointerup', done);
       addEventListener('pointercancel', done);
     },
-  } : {};
+  });
+  const [raised, setRaised] = useState(mulligan);
+  const fan = useRef<HTMLDivElement>(null);
+  const paged = !raised && !mulligan && !portrait && sorted.length > fits;
+  const start = paged ? Math.max(0, Math.min(from, sorted.length - fits)) : 0;
+  const shown = paged ? sorted.slice(start, start + fits) : sorted;
+  const n = shown.length;
   const mid = (n - 1) / 2;
   const spread = Math.min(5, 34 / Math.max(1, n));
-  const [raised, setRaised] = useState(mulligan);
+  const sag = Math.min(1.6, 34 / Math.max(1, mid) ** 2); // the outer cards of a wide hand don't sink off the screen
+  const scroll = (by: number) => setFrom(Math.max(0, Math.min(sorted.length - fits, start + by)));
+  const arrow = (side: 'left' | 'right', hidden: number, cards: ObjId[]) => hidden > 0 && (
+    <button class={`hand-arrow ${side} ${cards.some((id) => cardProps.highlight.has(id)) ? 'hl' : ''}`} onClick={() => scroll((side === 'left' ? -1 : 1) * Math.max(1, fits - 2))}
+      title={`${hidden} more`} aria-label={`${hidden} more cards to the ${side}`}>{side === 'left' ? '‹' : '›'}<small>{hidden}</small></button>
+  );
+  // How many overlapping cards fit between the life badge and the same room on the right.
+  useLayoutEffect(() => {
+    const table = fan.current?.parentElement;
+    if (!table) return;
+    const measure = () => {
+      const w = fan.current?.querySelector<HTMLElement>('.fan-card')?.offsetWidth;
+      if (w && !fan.current!.classList.contains('raised')) setFits(Math.max(4, Math.floor((table.clientWidth - 2 * HAND_SIDE - w) / (w * 0.72)) + 1));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(table);
+    measure();
+    return () => ro.disconnect();
+  }, [raised, sorted.length > 0]);
+  /** A dragged card takes the place in the hand it's held over; held at an arrow, the hand scrolls. */
+  const place = (id: ObjId, x: number, y: number) => {
+    const box = fan.current;
+    if (!box) return;
+    const els = Array.from(box.querySelectorAll<HTMLElement>('.fan-card'));
+    const r = box.getBoundingClientRect();
+    if (paged && performance.now() - lastScroll.current > 300) {
+      const first = els[0], last = els[els.length - 1];
+      const by = x < r.left + first.offsetLeft && start > 0 ? -1 : x > r.left + last.offsetLeft + last.offsetWidth && start + n < sorted.length ? 1 : 0;
+      if (by) { lastScroll.current = performance.now(); scroll(by); }
+    }
+    // Places as laid out (offsetLeft/Top), not as drawn: a card sliding or lifted doesn't count as elsewhere.
+    let at = start;
+    for (const el of els) {
+      if (Number(el.dataset.key) === id) continue;
+      const left = r.left + el.offsetLeft, top = r.top + el.offsetTop;
+      if (raised && y > top + el.offsetHeight) at++;
+      else if ((!raised || y >= top) && x > left + el.offsetWidth / 2) at++;
+    }
+    const rest = sorted.filter((k) => k !== id);
+    const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+    if (next.join(',') !== sorted.join(',')) { slideFrom.current = new Map(els.map((el) => [el.dataset.key!, [el.offsetLeft, el.offsetTop]])); setOrder(next); }
+  };
+  // The others slide over to make room.
+  const slideFrom = useRef<Map<string, [number, number]> | null>(null);
+  useLayoutEffect(() => {
+    const was = slideFrom.current;
+    slideFrom.current = null;
+    if (!was || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    fan.current?.querySelectorAll<HTMLElement>('.fan-card').forEach((el) => {
+      const a = was.get(el.dataset.key!);
+      if (a && (a[0] !== el.offsetLeft || a[1] !== el.offsetTop)) el.animate([{ translate: `${a[0] - el.offsetLeft}px ${a[1] - el.offsetTop}px` }, { translate: '0 0' }], { duration: 160, easing: 'ease-out' });
+    });
+  }, [order]);
+  const live = useRef({ place, onPlay });
+  live.current = { place, onPlay: mulligan ? undefined : onPlay };
+  const abovehand = (y: number) => y < Math.min(fan.current?.getBoundingClientRect().top ?? innerHeight, innerHeight - 160);
   // A card arriving in hand (a draw): the fan opens a gap for it smoothly, then the card flies in
   // from the library (flyCard) and settles there. No bounce afterwards.
   const seen = useRef<Set<ObjId> | null>(null);
   useLayoutEffect(() => {
     const prev = seen.current;
     seen.current = new Set(ids);
+    if (prev && ids.some((id) => !prev.has(id))) setFrom(Infinity); // scroll to a card just drawn
     if (!prev || mulligan || raised || !fan.current) return;
     for (const id of ids) {
       if (prev.has(id)) continue;
@@ -1850,7 +1955,6 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
       }
     }
   }, [ids.join(',')]); // deciding whether to keep: the hand starts raised
-  const fan = useRef<HTMLDivElement>(null);
   const before = useRef<Map<string, { cx: number; cy: number; w: number }> | null>(null);
   const toggle = (to = !raised) => {
     // Remember where every card is, so after the switch each one can slide from there to its new spot.
@@ -1920,13 +2024,16 @@ function Hand({ s, p, cardProps, mulligan, onPlay }: { s: GameState; p: PlayerId
         <img src={getDef(s.objects[ghost.id].def).image} alt="" draggable={false} />
       </div>}
       <div ref={fan} class={`hand-fan ${raised ? 'raised' : ''}`} data-pile={`${p}-hand`} style={{ '--n': n } as Record<string, number>}
+        onWheel={paged ? (e) => { const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (Math.abs(d) > 3 && e.timeStamp - lastScroll.current > 70) { lastScroll.current = e.timeStamp; scroll(Math.sign(d)); } } : undefined}
         onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
-        {ids.map((id, i) => (
+        {shown.map((id, i) => (
           <div class={`fan-card ${ghost?.id === id ? 'dragging' : ''}`} key={id} data-key={id} {...dragHandlers(id)}
-            style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * 1.6}px)`, zIndex: i }}>
+            style={{ transform: raised ? 'none' : `rotate(${(i - mid) * spread}deg) translateY(${Math.abs(i - mid) ** 2 * sag}px)`, zIndex: i }}>
             <Card id={id} p={cardProps} size="hand" />
           </div>
         ))}
+        {paged && arrow('left', start, sorted.slice(0, start))}
+        {paged && arrow('right', sorted.length - start - n, sorted.slice(start + n))}
       </div>
     </>
   );
@@ -2276,6 +2383,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       <div class="prompt building">
         <div class="ptitle"><SymText text={build.label} /></div>
         {need === 'sacrifice' && <div>{build.sac!.prompt}{build.crew !== undefined ? ` (so far ${build.crewSum ?? 0})` : `: click ${build.sac!.count === 1 ? 'one' : build.sac!.count} of your highlighted ${build.sac!.zone === 'hand' ? 'cards in hand' : 'permanents'}`}.</div>}
+        {need === 'escape' && <div><b>Exile {build.escape} other cards from your graveyard</b> <span class="muted">({build.escapeExile?.length ?? 0} of {build.escape})</span></div>}
         {need === 'targets' && spec.divide && <DivideTickers s={s} build={build} life={s.players[viewer].life} onChange={(b) => setUi({ ...ui, build: b })} />}
         {need === 'targets' && (() => {
           const g = targetGuidance(s, viewer, build);
@@ -2317,8 +2425,13 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       return (
         <div class="prompt bare">
           <div class="row">
-            <button class="primary" onClick={() => act(decider, attackAction(ui))}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
-            {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options], lastAttacker: null })}>Select all</button>}
+            {/* Like Arena: the first press (or Space) sends everyone forward, the second confirms. */}
+            {ui.attackers.length
+              ? <button class="primary" onClick={() => act(decider, attackAction(ui))}>Attack with {ui.attackers.length}</button>
+              : <button class="primary" onClick={() => setUi({ ...ui, attackers: [...pend.options], lastAttacker: null })}>Attack with all</button>}
+            {ui.attackers.length
+              ? <button onClick={() => setUi({ ...ui, attackers: [], attackAt: {}, lastAttacker: null })}>Clear</button>
+              : <button onClick={() => act(decider, attackAction(ui))}>No attack</button>}
           </div>
         </div>
       );

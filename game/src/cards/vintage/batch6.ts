@@ -85,21 +85,29 @@ export const BATCH6: CardDef[] = [
       resolve: (c) => { const it = castItem(c); for (let i = 0; it && i < Number(it.extra?.kicked ?? 0); i++) copySpell(c, it.id, c.controller); } }],
   }),
   vintageCard('msc-49', { // Batroc the Leaper
+    kicker: { cost: '{2}', multi: true, name: 'Multikicker' },
     kickerCounter: '+1/+1',
     triggers: [etb('When Batroc enters, he deals damage equal to his power to each of up to X targets, where X is the number of times he was kicked.', (c) => {
       const o = c.s.objects[c.sourceId];
       if (!o || o.zone !== 'battlefield') return;
       const power = chars(c.s, o).power;
       for (const t of (c.targets[0] ?? []).slice(0, kicks(c))) dealDamage(c.s, srcSnap(c), t, power);
-    }, { targets: [{ ...TT.any('Up to X targets (X = times kicked)'), min: 0, max: 8 }] })],
+    }, {
+      on: (s, e, self) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId === self.id && !!s.objects[self.id]?.memory?.kicked,
+      targetsFor: (e) => {
+        const n = e?.kind === 'zoneChange' ? Number(e.obj.memory?.kicked ?? 0) : 0;
+        return [{ ...TT.any(`Up to ${n} target${n === 1 ? '' : 's'}`), min: 0, max: n }];
+      },
+    })],
   }),
   vintageCard('mh3-170', { // Sowing Mycospawn
+    kicker: { cost: '{1}{C}' },
     triggers: [
       { text: 'When you cast this spell, search your library for a land card, put it onto the battlefield, then shuffle.', onCast: true, on: () => false,
         resolve: (c) => { const id = searchLibrary(c, c.controller, 'Search for a land card', (o) => hasType(o, 'Land')); if (id !== undefined) moveObject(c.s, id, 'battlefield', { controller: c.controller }); } },
-      { text: 'When you cast this spell, if it was kicked, exile target land.', onCast: true, on: () => false,
-        targets: [{ ...T.where('Target land (if kicked)', (s, o) => chars(s, o).types.includes('Land')), min: 0, max: 1 }],
-        resolve: (c) => { if (!castItem(c)?.extra?.kicked) return; const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'exile'); } },
+      { text: 'When you cast this spell, if it was kicked, exile target land.', onCast: true, ifKicked: true, on: () => false,
+        targets: [T.where('Target land', (s, o) => chars(s, o).types.includes('Land'))],
+        resolve: (c) => { const id = firstObj(c); if (id !== undefined && exists(c.s, id, 'battlefield')) moveObject(c.s, id, 'exile'); } },
     ],
   }),
   vintageCard('tdm-1', { // Ugin, Eye of the Storms

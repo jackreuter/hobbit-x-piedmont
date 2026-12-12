@@ -432,13 +432,13 @@ export const MISC: CardDef[] = [
     triggers: [
       { text: 'When you cast this spell, take an extra turn after this one.', onCast: true, on: () => false, resolve: (c) => { (c.s.extraTurns ??= []).unshift(c.controller); log(c.s, `${c.s.players[c.controller].name} will take an extra turn`); } },
       { text: 'Annihilator 6 (Whenever this creature attacks, defending player sacrifices six permanents.)', on: (_s, e, self) => e.kind === 'attacks' && e.attacker === self.id, resolve: (c) => sacrificeN(c, opponent(c.controller), 6) },
-      { text: 'When Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => shuffleGraveyardIn(c.s, c.source.owner) },
+      { text: 'When Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.', intoGraveyard: true, on: () => false, resolve: (c) => shuffleGraveyardIn(c.s, c.source.owner) },
     ],
   }),
   vintageCard('rtr-140', { // Worldspine Wurm
     triggers: [
       { text: 'When this creature dies, create three 5/5 green Wurm creature tokens with trample.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.from === 'battlefield' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => void makeTokens(c.s, 'token-wurm-trample', c.controller, 3) },
-      { text: 'When Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner’s library.', lookBack: true, on: (_s, e, self) => e.kind === 'zoneChange' && e.to === 'graveyard' && e.obj.id === self.id, resolve: (c) => {
+      { text: 'When Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner’s library.', intoGraveyard: true, on: () => false, resolve: (c) => {
         const e = c.event;
         const id = e?.kind === 'zoneChange' ? e.newId : null;
         if (id !== null && id !== undefined && exists(c.s, id, 'graveyard')) { moveObject(c.s, id, 'library'); shuffle(c.s, c.s.players[c.source.owner].library); }

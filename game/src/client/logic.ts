@@ -1,7 +1,7 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf, manaColorsOf } from '../engine/abilities';
-import { apply, escapeOf, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
+import { apply, escaping, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
 import { manaValue, parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
@@ -57,6 +57,9 @@ export interface Build {
   step: number;                 // index of the spec being chosen
   /** The mana it makes depends on what's sacrificed (Squandered Resources): sacrifice first, then the color. */
   colorsFromSacrifice?: boolean;
+  /** Escape: how many other graveyard cards to exile, and the ones picked so far. */
+  escape?: number;
+  escapeExile?: ObjId[];
   /** Damage divided among the targets while casting (TargetSpec.divide), by target `key`. */
   divide?: Record<string, number>;
 }
@@ -97,8 +100,8 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if (d.types.includes('Land')) {
       if (o.zone !== 'graveyard' || gyPermit !== undefined || graveyardCost(s, o) !== undefined) items.push({ group: 'cast', label: 'Play land', build: newBuild('Play land', { type: 'cast', card: id }, id, []) });
     } else {
-      const esc = o.zone === 'graveyard' ? escapeOf(s, o) : undefined;
-      const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc && graveyardCost(s, o) !== undefined ? `escape, exiling ${esc.exile} other cards` : retrace ? 'retrace, discarding a land card' : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
+      const esc = fromGraveyard !== undefined ? escaping(s, o) : undefined;
+      const how = fromTop ? ` from your library (pay ${manaValue(d.cost)} life)` : fromGraveyard !== undefined ? ` (${d.flashback ? 'flashback' : d.mayhem && s.turnFlags[`discarded:${o.id}`] ? 'mayhem' : esc ? `escape, exiling ${esc.exile} other cards` : retrace ? 'retrace, discarding a land card' : `from your graveyard, ${getDef(s.objects[gyPermit ?? id].def).name}`} ${fromGraveyard})` : '';
       // The ways to cast it: normally (each mode), kicked, for each X, for alternative costs.
       type CastExtra = Partial<Omit<Extract<Action, { type: 'cast' }>, 'type' | 'card'>>;
       const variants: { label: string; extra: CastExtra; sac?: SacrificeSpec; returnSpec?: SacrificeSpec; amounts?: AmountField[] }[] = [];
@@ -131,6 +134,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
             const extra = { ...v.extra, ...values };
             const b = newBuild(`Cast ${d.name}`, { type: 'cast' as const, card: id, ...extra, ...(mode !== undefined ? { mode } : {}) }, id, specsFor(extra), v.returnSpec ?? v.sac);
             if (v.returnSpec) b.returnInstead = true;
+            if (esc) b.escape = esc.exile;
             return { group: 'cast', label, build: b, ...(modes ? { modes } : {}) };
           };
           const fields = v.amounts ?? [];
@@ -216,12 +220,13 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
 }
 
 /** What the current build step is waiting for. */
-export function buildNeed(b: Build): 'color' | 'sacrifice' | 'targets' | 'ready' {
+export function buildNeed(b: Build): 'color' | 'sacrifice' | 'escape' | 'targets' | 'ready' {
   if (b.colorsFromSacrifice && b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
   if (b.colors && !b.action.type.startsWith('cast') && !(b.action as { color?: ManaType }).color) return 'color';
   if (b.pair && b.action.type === 'activate' && !b.action.color2) return 'color';
   if (b.combo && b.action.type === 'activate' && (b.action.colors?.length ?? 0) < b.combo - 1) return 'color';
   if (b.crew !== undefined) { if ((b.crewSum ?? 0) < b.crew) return 'sacrifice'; } else if (b.sac && b.sacrifice.length < b.sac.count) return 'sacrifice';
+  if (b.escape && (b.escapeExile?.length ?? 0) < b.escape) return 'escape';
   if (b.step < b.specs.length) return 'targets';
   return 'ready';
 }
@@ -233,6 +238,7 @@ export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
     return pool.filter((id) => (!b.sac!.another || id !== b.sourceId) && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
       .map((id) => ({ kind: 'object', id }));
   }
+  if (need === 'escape') return s.players[p].graveyard.filter((id) => id !== b.sourceId && !b.sacrifice.includes(id)).map((id) => ({ kind: 'object', id }));
   if (need === 'targets') {
     return targetCandidates(s, b.specs[b.step], p, b.sourceId, b.targets, b.action.type === 'cast');
   }
@@ -286,6 +292,11 @@ export function targetGuidance(s: GameState, p: PlayerId, b: Build): { title: st
 export const key = (t: Target) => `${t.kind}:${t.id}`;
 
 export function finishBuild(b: Build): Action {
+  const a = finished(b);
+  return a.type === 'cast' && b.escapeExile?.length ? { ...a, escapeExile: b.escapeExile } : a;
+}
+
+function finished(b: Build): Action {
   if (b.action.type === 'turnFaceUp') return b.action;
   if (b.action.type === 'cast' && b.label === 'Play land') return { type: 'playLand', card: b.action.card, ...(b.action.back ? { back: true } : {}) };
   if (b.returnInstead && b.action.type === 'cast') return { ...b.action, targets: b.targets, returned: b.sacrifice };

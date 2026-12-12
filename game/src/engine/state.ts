@@ -652,7 +652,7 @@ export function emit(s: GameState, e: GameEvent): void {
   if (e.kind === 'cast') {
     const card = s.objects[e.card];
     getDef(e.def).triggers?.forEach((t, i) => {
-      if (t.onCast && card) s.triggerQueue.push({ def: e.def, ability: i, controller: e.controller, sourceId: card.id, source: snapshot(s, card), event: e });
+      if (t.onCast && card && (!t.ifKicked || s.stack.find((it) => it.id === e.stackId)?.extra?.kicked)) s.triggerQueue.push({ def: e.def, ability: i, controller: e.controller, sourceId: card.id, source: snapshot(s, card), event: e });
     });
   }
   // "When you cycle this card" triggers from the cycled card itself.
@@ -686,6 +686,13 @@ export function emit(s: GameState, e: GameEvent): void {
         });
       }
     }
+  }
+  // "When this is put into a graveyard from anywhere" (discarded, milled, countered, died...): the card itself triggers.
+  if (e.kind === 'zoneChange' && e.to === 'graveyard' && e.newId !== null && s.objects[e.newId]) {
+    const card = s.objects[e.newId];
+    getDef(card.def).triggers?.forEach((t, i) => {
+      if (t.intoGraveyard) s.triggerQueue.push({ def: card.def, ability: i, controller: card.owner, sourceId: card.id, source: snapshot(s, card), event: e });
+    });
   }
   // Leaves-the-battlefield abilities "look back" at the object as it last existed.
   if (e.kind === 'zoneChange' && e.from === 'battlefield' && !e.obj.faceDown && e.obj.hadAbilities !== false) {
