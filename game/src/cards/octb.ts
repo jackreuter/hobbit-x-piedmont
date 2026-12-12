@@ -10,6 +10,7 @@ import { shuffle } from '../engine/rng';
 import { snapshot, chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../engine/types';
 import {
+  mobilize,
   anotherEnters, attacks, card, controls, counterTargetSpell, dies, etb, isArtifactObj, isCreatureObj, leaves, mana,
   manaAny, srcSnap, treasure, TT, youCast,
 } from './lib';
@@ -313,9 +314,7 @@ export const OCT_B: CardDef[] = [
   }),
   card('tdm-9', { // Dragonback Lancer
     triggers: [attacks('Mobilize 1 — create a tapped and attacking 1/1 red Warrior; sacrifice it at the next end step.', (c) => {
-      const ids = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
-      c.s.combat?.attackers.push(...ids);
-      atNextEndStep(c, { name: 'sacrifice', data: { ids } });
+      mobilize(c, 1);
     })],
   }),
   card('thb-133', { spell: { targets: [TT.any()], resolve: (c) => { dealDamage(c.s, srcSnap(c), c.targets[0][0], 3); scry(c, 1); } } }), // Fateful End

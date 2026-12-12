@@ -16,6 +16,7 @@ import { shuffle } from '../engine/rng';
 import { chars, exists, moveObject, obj, opponent } from '../engine/state';
 import type { GameObject, ObjId } from '../engine/types';
 import {
+  joinAttack,
   allTargets, anotherEnters, atYour, attacks, biteDamage, card, controls, counterOn, counterTargetSpell, dies, drawDiscard,
   equip, equipped, etb, fetchCard, food, hasSubtype, hasType, isArtifactObj, isBasicLand, isCreatureObj, isInstantOrSorcery,
   landfall, lookAndTake, mana, manaAny, mill, spellsCastThisTurn, srcSnap, treasure, TT, youCast,
@@ -283,7 +284,7 @@ export const CUBE3: CardDef[] = [
       const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may put a creature card with lesser power onto the battlefield tapped and attacking', options: opts, min: 0, max: Math.min(1, opts.length) });
       if (pick === undefined) return;
       const n = moveObject(c.s, pick, 'battlefield', { controller: c.controller, tapped: true });
-      if (n !== null) c.s.combat?.attackers.push(n);
+      if (n !== null) joinAttack(c, [n]);
     })],
   }),
   card('ltr-230', { // Shelob, Child of Ungoliant

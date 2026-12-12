@@ -6,7 +6,7 @@ import type { GameState, ObjId, PlayerId } from './types';
 /**
  * A copy of the state with hidden information removed for player `you`:
  * - the opponent's hand and both libraries become placeholder ids (negative, no object)
- * - cards revealed to you by a pending question stay visible
+ * - cards revealed to you by a pending question stay visible, and so does a library's top card you've been shown
  * - another player's pending question is replaced by a neutral "deciding" prompt
  * - RNG state, task bookkeeping (which holds a full earlier state) and hidden events are dropped
  */
@@ -26,6 +26,9 @@ export function redact(s: GameState, you: PlayerId): GameState {
   // Bolas's Citadel: "You may look at the top card of your library any time."
   const top = s.players[you].library[0];
   if (top !== undefined && s.battlefield.some((id) => s.objects[id].controller === you && getDef(s.objects[id].def).playsFromLibraryTop)) keep.add(top);
+
+  // The top card of either library, if an effect showed it to you (markSeen in engine.ts).
+  for (const p of s.players) if (p.library.length && s.objects[p.library[0]]?.memory?.[`seen${you}`]) keep.add(p.library[0]);
 
   let fake = -1;
   const hide = (ids: ObjId[]): ObjId[] => ids.map((id) => {

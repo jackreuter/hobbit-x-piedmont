@@ -12,7 +12,7 @@ import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, type
 import { allDefs } from '../engine/registry';
 import type { Override } from '../engine/manual';
 import { getDef, hasDef } from '../engine/registry';
-import { chars, hasKw, nameOf, summoningSick } from '../engine/state';
+import { chars, hasKw, nameOf, opponent, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, poolPaysExactly, MANA_TYPES, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf, manaColorsOf } from '../engine/abilities';
@@ -1004,6 +1004,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
 
   // ----- clicks on cards -----
   const pend = s.pending;
+  /** While choosing attackers: send the one picked last (after Select all, all of them) at a planeswalker, or at the player (null). */
+  const sendAttackers = (at: ObjId | null) => {
+    const who = ui.lastAttacker !== null && ui.attackers.includes(ui.lastAttacker) ? [ui.lastAttacker] : ui.attackers;
+    const back = at !== null && who.every((a) => ui.attackAt[a] === at); // the same planeswalker again: back to the player
+    const attackAt = { ...ui.attackAt };
+    for (const a of who) if (at === null || back) delete attackAt[a]; else attackAt[a] = at;
+    setUi({ ...ui, attackAt });
+  };
   const clickCard = (id: ObjId, e: MouseEvent) => {
     if (build && clickTarget({ kind: 'object', id })) return;
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
@@ -1015,13 +1023,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       setUi({ ...ui, attackers: a, attackAt, lastAttacker: removing ? (a.at(-1) ?? null) : id });
       return;
     }
-    // Send the attacker picked last at an opponent's planeswalker (click it again to attack the player instead).
-    if (pend?.kind === 'attackers' && ui.lastAttacker !== null && ui.attackers.includes(ui.lastAttacker) && isAttackablePlaneswalker(s, id)) {
-      const attackAt = { ...ui.attackAt };
-      if (attackAt[ui.lastAttacker] === id) delete attackAt[ui.lastAttacker]; else attackAt[ui.lastAttacker] = id;
-      setUi({ ...ui, attackAt });
-      return;
-    }
+    if (pend?.kind === 'attackers' && ui.attackers.length && isAttackablePlaneswalker(s, id)) { sendAttackers(id); return; }
     if (pend?.kind === 'blockers') {
       const o = s.objects[id];
       if (pend.options.includes(id) && o.controller === pend.player) {
@@ -1088,6 +1090,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
 
   const clickPlayer = (p: PlayerId) => {
     if (build) { if (!clickTarget({ kind: 'player', id: p })) notATarget({ player: p }); return; }
+    if (pend?.kind === 'attackers') { if (playerTargets.has(p)) sendAttackers(null); return; }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
       const i = pend.question.options.findIndex((t) => t.kind === 'player' && t.id === p);
       if (i >= 0) pickOne(i);
@@ -1193,6 +1196,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const playerTargets = new Set<PlayerId>();
   if (build) candidates.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
   if (pend?.kind === 'question' && pend.question.kind === 'targets') pend.question.options.forEach((t) => t.kind === 'player' && playerTargets.add(t.id));
+  // Choosing attackers with a planeswalker about: the player is one of the things to attack.
+  if (pend?.kind === 'attackers' && canAct(pend.player) && ui.attackers.length && s.battlefield.some((id) => isAttackablePlaneswalker(s, id))) playerTargets.add(opponent(pend.player));
   const showPlayable = !build && canAct(decider) && decider === viewer;
   const playable = useMemo(() => (showPlayable ? playableCards(s, viewer) : new Set<ObjId>()), [s, viewer, showPlayable]);
   // A click on a pile of identical creatures: while choosing attackers, the next one that can attack (or, on a
@@ -1716,13 +1721,15 @@ function PileViewer({ s, p, zone, cardProps, onClose }: { s: GameState; p: Playe
 
 function Piles({ s, p, viewer, cardProps }: { s: GameState; p: PlayerId; viewer?: PlayerId; cardProps: CardProps; onZone?: unknown }) {
   const pl = s.players[p];
-  // Bolas's Citadel: its controller sees (and can play) the top card of their library.
+  // The top card lies face up for whoever may see it: Bolas's Citadel's controller (who can play it too), or a player
+  // an effect has shown it to (Mishra's Bauble, scry...), until it moves or the library is shuffled.
   const top = pl.library[0];
-  const showTop = p === viewer && top !== undefined && !!s.objects[top] && s.battlefield.some((id) => s.objects[id].controller === p && getDef(s.objects[id].def).playsFromLibraryTop);
+  const citadel = p === viewer && s.battlefield.some((id) => s.objects[id].controller === p && getDef(s.objects[id].def).playsFromLibraryTop);
+  const showTop = top !== undefined && !!s.objects[top] && (citadel || (viewer !== undefined && !!s.objects[top].memory?.[`seen${viewer}`]));
   return (
     <div class="piles">
       <div class="pile library" data-pile={`${p}-library`} title={`Library: ${pl.library.length} cards`}>
-        {showTop ? <div class="fan-item library-top" title="Top of your library (Bolas's Citadel)" onMouseEnter={() => cardProps.onHover?.(s.objects[top].def)} onClick={(e) => { e.stopPropagation(); cardProps.onClick(top, e as MouseEvent); }}>
+        {showTop ? <div class="fan-item library-top" title={citadel ? 'Top of your library (Bolas’s Citadel)' : 'Top of the library: you’ve been shown it. Only you see it.'} onMouseEnter={() => cardProps.onHover?.(s.objects[top].def)} onClick={citadel ? (e) => { e.stopPropagation(); cardProps.onClick(top, e as MouseEvent); } : undefined}>
           <MiniPileCard s={s} id={top} cls={`${cardProps.playable?.has(top) ? 'playable' : ''} ${cardProps.highlight.has(top) ? 'hl' : ''}`} />
         </div>
           : pl.library.length ? <div class="card back pile" style={stackStyle(pl.library.length, ['#2a2a2a', '#0e0e0e'])} /> : <div class="pile-empty" />}
@@ -2308,13 +2315,10 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
       );
     case 'attackers':
       return (
-        <div class="prompt">
-          <div class="ptitle">{name}: choose attackers</div>
-          <div class="muted small">Click your highlighted creatures to toggle them.</div>
-          <AttackTargets s={s} ui={ui} setUi={setUi} defender={s.players[decider === 0 ? 1 : 0].name} />
+        <div class="prompt bare">
           <div class="row">
             <button class="primary" onClick={() => act(decider, attackAction(ui))}>{ui.attackers.length ? `Attack with ${ui.attackers.length}` : 'No attack'}</button>
-            {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options] })}>Select all</button>}
+            {ui.attackers.length < pend.options.length && <button onClick={() => setUi({ ...ui, attackers: [...pend.options], lastAttacker: null })}>Select all</button>}
           </div>
         </div>
       );
@@ -2329,32 +2333,6 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'question':
       return <QuestionPrompt s={s} q={pend.question} player={pend.player} ui={ui} setUi={setUi} act={act} />;
   }
-}
-
-/**
- * With planeswalkers to attack: each chosen attacker gets a row of buttons, the defending player
- * or one of their planeswalkers. (Clicking the planeswalker on the table still works too.)
- */
-function AttackTargets({ s, ui, setUi, defender }: { s: GameState; ui: UIState; setUi: (u: UIState) => void; defender: string }) {
-  const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
-  if (!walkers.length) return null;
-  if (!ui.attackers.length) return <div class="muted small">They have a planeswalker: once you pick an attacker, choose here what it attacks.</div>;
-  const set = (a: ObjId, pw: ObjId | null) => {
-    const attackAt = { ...ui.attackAt };
-    if (pw === null) delete attackAt[a]; else attackAt[a] = pw;
-    setUi({ ...ui, attackAt, lastAttacker: a });
-  };
-  return (
-    <div class="attack-targets">
-      {ui.attackers.map((a) => (
-        <div class="attack-target-row" key={a}>
-          <span class="attacker-name">{getDef(s.objects[a].def).name} →</span>
-          <button class={`tiny ${ui.attackAt[a] === undefined ? 'chosen' : ''}`} onClick={() => set(a, null)}>{defender}</button>
-          {walkers.map((w) => <button key={w} class={`tiny ${ui.attackAt[a] === w ? 'chosen' : ''}`} onClick={() => set(a, w)}>{getDef(s.objects[w].def).name} ({s.objects[w].counters.loyalty ?? 0})</button>)}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function QuestionPrompt({ s, q, player, ui, setUi, act }: {
@@ -2374,8 +2352,8 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
     case 'yesno':
       return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option': {
-      // A number from a long list ("pay X life", "Choose X"): a number box instead of a button for each.
-      if (q.options.length > 6 && q.options.every((o) => /^\d+$/.test(o))) return <NumberOption name={name} prompt={q.prompt} options={q.options} onAnswer={answer} />;
+      // A number ("pay X life", "Choose X"): a number box instead of a button for each.
+      if (q.options.length > 1 && q.options.every((o) => /^\d+$/.test(o))) return <NumberOption name={name} prompt={q.prompt} options={q.options} onAnswer={answer} />;
       const buttons = q.options.map((o, i) => {
         const card = q.cards?.[i] && hasDef(q.cards[i]) ? getDef(q.cards[i]) : null;
         return <button key={i} class={card ? 'option-with-card' : ''} onClick={() => answer(i)}>
@@ -2443,8 +2421,9 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       return (
         <div class="prompt">
           <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
-          <div>{chooseTargets(q.min, q.max)}</div>
-          <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div>
+          {/* Exactly one: clicking it is the answer. */}
+          {!(q.min === 1 && q.max === 1) && <><div>{chooseTargets(q.min, q.max)}</div>
+            <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div></>}
         </div>
       );
     }
@@ -2500,7 +2479,9 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
               ? <AmountCast key={`c${i}`} item={m} label={playLabel(m)} onChoose={onChoose} />
               : <button key={`c${i}`} class="primary" onClick={() => onChoose(m)}><SymText text={playLabel(m)} /></button>))}
             {[...new Set(casts.flatMap((m) => (m.modes ? [m.modes.key] : [])))].map((k) => <ModePicker key={k} items={casts.filter((m) => m.modes?.key === k)} onChoose={onChoose} />)}
-            {abilities.map((m, i) => <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>)}
+            {abilities.map((m, i) => (m.amounts
+              ? <AmountCast key={`a${i}`} item={m} label="Activate" onChoose={onChoose} />
+              : <button key={`a${i}`} class="ability-btn" onClick={() => onChoose(m)}><SymText text={m.label} /></button>))}
             {(d.partial || d.manual) && <div class="staging-note warn">⚠ <SymText text={d.partial ?? MANUAL_NOTE} /></div>}
             {manualOk && <button class="manual-toggle" onClick={() => setManual(!manual)}>{manual ? '▾' : '▸'} Manual fixes</button>}
             {manualOk && manual && <div class="card-view-manual">{items.filter((i) => i.group === 'manual').map((m, i) => <button key={i} class="tiny" onClick={() => onChoose(m)}>{m.label}</button>)}</div>}
@@ -2535,14 +2516,14 @@ function NumberOption({ name, prompt, options, onAnswer }: { name: string; promp
 function AmountCast({ item, label, onChoose }: { item: MenuItem; label: string; onChoose: (m: MenuItem) => void }) {
   const { fields, make } = item.amounts!;
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(fields.map((f) => [f.key, f.start])));
-  const set = (k: string, v: number) => setVals({ ...vals, [k]: Math.max(fields.find((f) => f.key === k)!.min, Math.min(99, Math.floor(v) || 0)) });
+  const set = (k: string, v: number) => setVals({ ...vals, [k]: Math.max(fields.find((f) => f.key === k)!.min, Math.min(fields.find((f) => f.key === k)!.max ?? 99, Math.floor(v) || 0)) });
   return (
     <div class="amount-cast">
       {fields.map((f) => (
         <label key={f.key} class="amount-field">
           <span>{f.label}</span>
           <button class="tiny" aria-label={`Less ${f.label}`} onClick={() => set(f.key, vals[f.key] - 1)}>−</button>
-          <input type="number" min={f.min} max={99} value={vals[f.key]} onInput={(e) => set(f.key, Number((e.target as HTMLInputElement).value))}
+          <input type="number" min={f.min} max={f.max ?? 99} value={vals[f.key]} onInput={(e) => set(f.key, Number((e.target as HTMLInputElement).value))}
             onKeyDown={(e) => { if (e.key === 'Enter') onChoose(make(vals)); }} />
           <button class="tiny" aria-label={`More ${f.label}`} onClick={() => set(f.key, vals[f.key] + 1)}>+</button>
         </label>

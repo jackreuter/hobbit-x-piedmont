@@ -16,6 +16,7 @@ import { shuffle } from '../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent, snapshot } from '../engine/state';
 import type { GameObject, GameState, ObjId, PlayerId } from '../engine/types';
 import {
+  joinAttack,
   allTargets, anotherEnters, atYour, attacks, card, controls, counterTargetSpell, dies, equip, equipped, etb, fight,
   hasSubtype, isArtifactObj, isCreatureObj, landfall, leaves, mana, manaAny, srcSnap, treasure, TT, youCast,
 } from './lib';
@@ -75,7 +76,7 @@ export const OCT_TOKENS: CardDef[] = [
     triggers: [{
       text: 'Whenever an Assassin you control attacks this turn (Origin of the Hidden Ones III), create a tapped and attacking 1/1 Assassin with menace.',
       on: (s, e, self) => e.kind === 'attacks' && e.attacker === self.id && !!s.turnFlags[`assassins:${self.controller}`],
-      resolve: (c) => { const [id] = makeTokens(c.s, 'token-assassin', c.controller, 1, { tapped: true }); if (id !== undefined) c.s.combat?.attackers.push(id); },
+      resolve: (c) => { joinAttack(c, makeTokens(c.s, 'token-assassin', c.controller, 1, { tapped: true })); },
     }],
   },
   { key: 'token-soldier', name: 'Soldier', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Soldier'], power: 1, toughness: 1 },

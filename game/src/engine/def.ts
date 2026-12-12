@@ -80,6 +80,8 @@ export interface CostSpec {
 
 export interface ActivatedDef {
   targetPowerX?: boolean;
+  /** One of several abilities that are the same but for this X: the menu shows them as one, with a number box. */
+  x?: number;
   text: string;
   cost: CostSpec;
   /** Zone the ability works from (default battlefield). */

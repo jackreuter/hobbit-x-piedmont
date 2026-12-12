@@ -3,8 +3,8 @@ import { copyPermanent } from '../engine/effects';
 import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
 import type { ActivatedDef, CardDef, Chars, Ctx, StaticDef, TargetSpec, TriggerDef } from '../engine/def';
-import { addCounters, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
-import { payMana } from '../engine/engine';
+import { addCounters, atNextEndStep, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
+import { isAttackablePlaneswalker, payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { shuffle } from '../engine/rng';
 import { getDef, registerSpecial } from '../engine/registry';
@@ -251,6 +251,32 @@ export const spellsCastThisTurn = (s: GameState, p: PlayerId) => s.turnLog.filte
 /** A card's printed mana value. */
 export function mvOf(def: string): number {
   return (getDef(def).cost ?? '').match(/\{[^}]+\}/g)?.reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : sym === '{X}' ? 0 : 1), 0) ?? 0;
+}
+
+/**
+ * Creatures put onto the battlefield attacking: for each, its controller chooses whether it attacks the defending
+ * player or one of their planeswalkers (CR 508.4).
+ */
+export function joinAttack(c: Ctx, ids: readonly ObjId[]): void {
+  const { s } = c;
+  if (!s.combat) return;
+  const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
+  const options: Target[] = [{ kind: 'player', id: opponent(s.active) }, ...walkers.map((id) => ({ kind: 'object' as const, id }))];
+  ids.forEach((id, i) => {
+    s.combat!.attackers.push(id);
+    if (!walkers.length) return;
+    const which = `${getDef(obj(s, id).def).name}${ids.length > 1 ? ` (${i + 1} of ${ids.length})` : ''}`;
+    const [k] = c.ask<number[]>(c.controller, { kind: 'targets', prompt: `What does the attacking ${which} attack?`, options, min: 1, max: 1 });
+    const at = options[k];
+    if (at.kind === 'object') s.combat!.at = { ...(s.combat!.at ?? {}), [id]: at.id };
+  });
+}
+
+/** Mobilize N: that many tapped and attacking 1/1 red Warriors, sacrificed together (one trigger) at the next end step. */
+export function mobilize(c: Ctx, n: number): void {
+  const ids = makeTokens(c.s, 'token-warrior', c.controller, n, { tapped: true });
+  joinAttack(c, ids);
+  atNextEndStep(c, { name: 'sacrifice', data: { ids } });
 }
 
 /** Put cards on the bottom of their owner's library in a random order. */

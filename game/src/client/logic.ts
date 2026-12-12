@@ -16,7 +16,7 @@ export interface MenuItem {
   /** cast = puts the card into play (done by dragging from hand); ability = activated ability. */
   group: 'cast' | 'ability' | 'manual';
   /**
-   * Numbers chosen before casting (X, multikicker / replicate / squad counts): the menu shows a number box for
+   * Numbers chosen before casting or activating (X, multikicker / replicate / squad counts): the menu shows a number box for
    * each and calls `make` with the values to get the real item. This item is the one with each field's minimum.
    */
   amounts?: { fields: AmountField[]; make: (values: Record<string, number>) => MenuItem };
@@ -25,7 +25,13 @@ export interface MenuItem {
 }
 
 /** One number to choose before casting: X, or how many times a multikicker-style cost is paid. */
-export interface AmountField { key: 'x' | 'kicked'; label: string; min: number; start: number }
+export interface AmountField { key: 'x' | 'kicked'; label: string; min: number; max?: number; start: number }
+
+/** A menu item with numbers to choose first: `item` makes the real one from them. */
+function withAmounts(fields: AmountField[], item: (values: Record<string, number>) => MenuItem): MenuItem {
+  const make = (values: Record<string, number>): MenuItem => ({ ...item(values), amounts: { fields, make } });
+  return make(Object.fromEntries(fields.map((f) => [f.key, f.min])));
+}
 
 /** An action being assembled: color → sacrifice → targets (one spec at a time) → submit. */
 export interface Build {
@@ -129,8 +135,7 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
           };
           const fields = v.amounts ?? [];
           if (!fields.length) { items.push(item({})); return; }
-          const make = (values: Record<string, number>) => ({ ...item(values), amounts: { fields, make } });
-          items.push(make(Object.fromEntries(fields.map((f) => [f.key, f.min]))));
+          items.push(withAmounts(fields, item));
         };
         if (d.spell?.modes) d.spell.modes.forEach((m, i) => mk(`${v.label} — ${m.text}`, i, () => m.targets ?? [],
           m.combo ? { key: `${id}:${v.label}`, picks: m.combo.picks, from: m.combo.from, label: v.label } : undefined));
@@ -145,20 +150,20 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
       // The Adventure half (from your hand only).
       if (d.adventure && o.zone === 'hand') {
         const a = d.adventure;
-        const axs = xCount(a.cost) ? Array.from({ length: Math.min(9, manaSources(s, p) + 1) }, (_, i) => i).filter((x) => x > 0) : [undefined];
-        for (const x of axs) {
-          const xl = x !== undefined ? ` with X = ${x}` : '';
-          const add = (label: string, mode: number | undefined, specs: TargetSpec[]) => items.push({
+        const add = (label: string, mode: number | undefined, specs: TargetSpec[]) => {
+          const item = (values: Record<string, number>): MenuItem => ({
             group: 'cast', label,
-            build: newBuild(`Cast ${a.name}`, { type: 'cast', card: id, adventure: true, ...(mode !== undefined ? { mode } : {}), ...(x !== undefined ? { x } : {}) }, id, specs, a.additionalCost?.sacrifice),
+            build: newBuild(`Cast ${a.name}`, { type: 'cast', card: id, adventure: true, ...(mode !== undefined ? { mode } : {}), ...values }, id, specs, a.additionalCost?.sacrifice),
           });
-          if (a.spell.modes) a.spell.modes.forEach((m, i) => add(`Cast ${a.name} ${a.cost}${xl} — ${m.text}`, i, m.targets ?? []));
-          else add(`Cast ${a.name} ${a.cost}${xl}`, undefined, a.spell.targets ?? []);
-        }
+          items.push(xCount(a.cost) ? withAmounts([{ key: 'x', label: 'X', min: 1, start: Math.max(1, Math.min(manaSources(s, p), 20)) }], item) : item({}));
+        };
+        if (a.spell.modes) a.spell.modes.forEach((m, i) => add(`Cast ${a.name} ${a.cost} — ${m.text}`, i, m.targets ?? []));
+        else add(`Cast ${a.name} ${a.cost}`, undefined, a.spell.targets ?? []);
       }
     }
   }
   const zoneOk = (z: string) => (z === 'battlefield' ? o.controller === p : o.owner === p);
+  const byX = new Map<string, Map<number, MenuItem>>();
   activatedOf(s, o).forEach(({ ab }, i) => {
     if ((ab.zone ?? 'battlefield') !== o.zone || !zoneOk(o.zone)) return;
     const colors = ab.mana ? manaColorsOf(s, ab, o) : undefined;
@@ -172,8 +177,16 @@ export function menuFor(s: GameState, p: PlayerId, id: ObjId): MenuItem[] {
     if (ab.cost.exile) b.exileInstead = true;
     if (crewSpec) { b.crew = ab.cost.tapPower; b.crewSum = 0; }
     if (ab.cost.tapOther) b.tapInstead = true;
-    items.push({ group: 'ability', label: ab.text, build: b });
+    const it: MenuItem = { group: 'ability', label: ab.text, build: b };
+    if (ab.x === undefined) { items.push(it); return; }
+    // The same ability for each X: one line, with a number box.
+    const same = byX.get(ab.text);
+    if (same) same.set(ab.x, it); else { byX.set(ab.text, new Map([[ab.x, it]])); items.push(it); }
   });
+  for (const versions of byX.values()) {
+    const xs = [...versions.keys()], min = Math.min(...xs), max = Math.max(...xs);
+    items[items.indexOf(versions.get(xs[0])!)] = withAmounts([{ key: 'x', label: 'X', min, max, start: Math.max(min, Math.min(manaSources(s, p), max)) }], ({ x }) => versions.get(x)!);
+  }
 
   const move = (to: Extract<Override, { op: 'move' }>['to'], position?: 'top' | 'bottom', label?: string): MenuItem =>
     ({ group: 'manual', label: label ?? `Move to ${to}`, override: { op: 'move', obj: id, to, position } });

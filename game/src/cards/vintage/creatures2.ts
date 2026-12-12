@@ -5,7 +5,7 @@ import { getDef, register } from '../../engine/registry';
 import { chars, exists } from '../../engine/state';
 import { CREATURE_TYPES } from '../../engine/creature-types';
 import type { GameObject, GameState, ObjId, PlayerId } from '../../engine/types';
-import { etb, isCreatureObj, srcSnap } from '../lib';
+import { joinAttack, etb, isCreatureObj, srcSnap } from '../lib';
 import { vintageCard } from './index';
 
 /** Delirium: four or more card types among cards in p's graveyard. */
@@ -86,8 +86,7 @@ export const CREATURES2: CardDef[] = [
       text: 'Whenever you attack, for each opponent, create a 1/1 white Human creature token that’s tapped and attacking that player or a planeswalker they control.',
       on: (_s, e, self) => e.kind === 'attackersDeclared' && e.controller === self.controller,
       resolve: (c) => {
-        const [t] = makeTokens(c.s, 'token-human', c.controller, 1, { tapped: true });
-        if (t !== undefined && c.s.combat) c.s.combat.attackers.push(t);
+        joinAttack(c, makeTokens(c.s, 'token-human', c.controller, 1, { tapped: true }));
       },
     }],
   }),

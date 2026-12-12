@@ -66,7 +66,7 @@ describe('vintage artifacts', () => {
   it('Thopter Foundry and Goblin Bombardment', () => {
     let s = scenario({ p0: { battlefield: ['arb-133', 'lea-269', 'basic-plains', 'c13-110', BEAR] } });
     s = settle(activate(s, 0, 'arb-133', 0, { sacrifice: [on(s, 0, 'lea-269')] }));
-    expect(count(s, 0, 'token-thopter')).toBe(1);
+    expect(count(s, 0, 'token-thopter-u')).toBe(1);
     expect(s.players[0].life).toBe(21);
     s = settle(activate(s, 0, 'c13-110', 0, { sacrifice: [on(s, 0, BEAR)], targets: [[{ kind: 'player', id: 1 }]] }));
     expect(s.players[1].life).toBe(19);

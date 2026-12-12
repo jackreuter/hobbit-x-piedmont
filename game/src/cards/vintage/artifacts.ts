@@ -28,6 +28,8 @@ export const ARTIFACT_TOKENS: CardDef[] = [
   { key: 'token-knight-vigilance', name: 'Knight', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Knight'], power: 2, toughness: 2, keywords: ['vigilance'] },
   { key: 'token-golem', name: 'Golem', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Golem'], power: 3, toughness: 3 },
   { key: 'token-thopter', name: 'Thopter', token: true, colors: [], types: ['Artifact', 'Creature'], subtypes: ['Thopter'], power: 1, toughness: 1, keywords: ['flying'] },
+  { key: 'token-thopter-u', name: 'Thopter', token: true, colors: ['U'], types: ['Artifact', 'Creature'], subtypes: ['Thopter'], power: 1, toughness: 1, keywords: ['flying'] },
+  { key: 'token-cat-w', name: 'Cat', token: true, colors: ['W'], types: ['Creature'], subtypes: ['Cat'], power: 1, toughness: 1 }, // Ocelot Pride
   { key: 'token-cat', name: 'Cat', token: true, colors: ['G'], types: ['Creature'], subtypes: ['Cat'], power: 2, toughness: 2 },
 ];
 
@@ -113,9 +115,10 @@ export const ARTIFACTS: CardDef[] = [
   }),
   vintageCard('ltr-252', { // Wizard's Rockets
     entersTapped: true,
-    // One ability per X (1 to 8): X = 1 is one color, 2 a pair, 3+ a combination picked one mana at a time.
-    activated: Array.from({ length: 8 }, (_, i) => i + 1).map((x): ActivatedDef => ({
-      text: `{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors. (X = ${x})`, cost: { mana: `{${x}}`, tap: true, sacrificeSelf: true },
+    // One ability per X (the menu shows them as one, with a number box): X = 1 is one color, 2 a pair, 3+ a combination
+    // picked one mana at a time.
+    activated: Array.from({ length: 15 }, (_, i) => i + 1).map((x): ActivatedDef => ({
+      x, text: '{X}, {T}, Sacrifice this artifact: Add X mana in any combination of colors.', cost: { mana: `{${x}}`, tap: true, sacrificeSelf: true },
       mana: { produce: 'any', ...(x === 2 ? { pair: true } : x >= 3 ? { combo: x } : {}) },
     })),
     triggers: [dies('When this artifact is put into a graveyard from the battlefield, draw a card.', (c) => draw(c.s, c.controller))],
@@ -154,7 +157,7 @@ export const ARTIFACTS: CardDef[] = [
     ],
   }),
   vintageCard('arb-133', { // Thopter Foundry
-    activated: [{ text: '{1}, Sacrifice a nontoken artifact: Create a 1/1 blue Thopter artifact creature token with flying. You gain 1 life.', cost: { mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice a nontoken artifact', filter: (s, o) => isType(s, o, 'Artifact') && !o.token } }, resolve: (c) => { makeTokens(c.s, 'token-thopter', c.controller); gainLife(c.s, c.controller, 1); } }],
+    activated: [{ text: '{1}, Sacrifice a nontoken artifact: Create a 1/1 blue Thopter artifact creature token with flying. You gain 1 life.', cost: { mana: '{1}', sacrifice: { count: 1, prompt: 'Sacrifice a nontoken artifact', filter: (s, o) => isType(s, o, 'Artifact') && !o.token } }, resolve: (c) => { makeTokens(c.s, 'token-thopter-u', c.controller); gainLife(c.s, c.controller, 1); } }],
   }),
   vintageCard('c13-110', { // Goblin Bombardment
     activated: [{ text: 'Sacrifice a creature: This enchantment deals 1 damage to any target.', cost: { sacrifice: { count: 1, prompt: 'Sacrifice a creature', filter: (s, o) => isCreatureObj(s, o) } }, targets: [TT.any()], resolve: (c) => { const t = c.targets[0]?.[0]; if (t) dealDamage(c.s, srcSnap(c), t, 1); } }],

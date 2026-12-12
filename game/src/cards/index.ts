@@ -13,6 +13,7 @@ import { chars, exists, moveObject, obj, on, opponent, snapshot } from '../engin
 import type { GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot } from '../engine/types';
 
 import {
+  mobilize,
   card, castThisTurn, controls, cycling, DATA, equip, equipped, hasSubtype, mana, moveCounters, srcSnap,
 } from './lib';
 import './nov1';
@@ -480,11 +481,7 @@ const eric: CardDef[] = [
     triggers: [
       {
         text: 'Mobilize 1 — create a tapped and attacking 1/1 red Warrior; sacrifice it at the next end step.', on: on.selfAttacks,
-        resolve: (c) => {
-          const ids = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
-          c.s.combat?.attackers.push(...ids);
-          atNextEndStep(c, { name: 'sacrifice', data: { ids } });
-        },
+        resolve: (c) => mobilize(c, 1),
       },
       { text: 'When this enters, surveil 1.', on: on.selfEnters, resolve: (c) => surveil(c, 1) },
     ],

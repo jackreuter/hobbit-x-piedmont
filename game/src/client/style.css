@@ -305,7 +305,9 @@ body:has(.setup) {
 .prompt-dock .prompt { max-height: calc(50vh - 34px - 16px); }
 /* Choosing among shown cards: a wider box, so more cards fit per row. */
 .prompt-dock:has(.choices) { width: clamp(240px, 48%, 600px); }
-.prompt-dock .prompt > .row:last-child { position: sticky; bottom: -10px; background: var(--page); padding: 8px 0 2px; margin-bottom: -2px; z-index: 1; }
+/* Just buttons, no panel (choosing attackers). */
+.prompt.bare { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; }
+.prompt-dock .prompt:not(.bare) > .row:last-child { position: sticky; bottom: -10px; background: var(--page); padding: 8px 0 2px; margin-bottom: -2px; z-index: 1; }
 .prompt.building { border-color: var(--hl); }
 .prompt.waiting { border-color: var(--rule); }
 .prompt.over { border-color: var(--green); text-align: center; font-size: 18px; }
@@ -704,10 +706,6 @@ button.mana { min-width: 34px; }
 .tablewrap :is(input, textarea), .deck-workshop :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 
 /* Choosing what each attacker attacks (a player or one of their planeswalkers). */
-.attack-targets { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.attack-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.attack-target-row .attacker-name { font-weight: 600; font-size: 13px; margin-right: 2px; }
-.attack-target-row button.chosen { background: var(--gold, #c9a13a); color: #000; font-weight: 700; }
 /* Ordering triggers: each option shows the card it comes from. */
 .prompt button.option-with-card { display: flex; align-items: center; gap: 8px; text-align: left; }
 .prompt .option-card { width: 34px; height: 47px; object-fit: cover; border-radius: 3px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }

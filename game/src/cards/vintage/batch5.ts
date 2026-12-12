@@ -7,7 +7,7 @@ import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ObjId, PlayerId } from '../../engine/types';
-import { counterTargetSpell, etb, exileUntilLeaves, fight, hasSubtype, hasType, isCreatureObj, landEnters, mill, returnHeld, srcSnap, toBottomRandom, TT } from '../lib';
+import { joinAttack, counterTargetSpell, etb, exileUntilLeaves, fight, hasSubtype, hasType, isCreatureObj, landEnters, mill, returnHeld, srcSnap, toBottomRandom, TT } from '../lib';
 import { vintageCard } from './index';
 
 const selfDies = (text: string, resolve: (c: Ctx) => void, more: Partial<TriggerDef> = {}): TriggerDef => ({
@@ -322,7 +322,7 @@ export const BATCH5: CardDef[] = [
       const [pick] = c.ask<ObjId[]>(c.controller, { kind: 'objects', prompt: 'You may sacrifice another creature or an artifact', options, min: 0, max: 1 });
       if (pick === undefined) return;
       sacrifice(c.s, pick);
-      for (const id of makeTokens(c.s, 'token-skeleton-menace', c.controller, 1, { tapped: true })) c.s.combat?.attackers.push(id);
+      joinAttack(c, makeTokens(c.s, 'token-skeleton-menace', c.controller, 1, { tapped: true }));
     })],
   }),
   vintageCard('znr-232', { // Omnath, Locus of Creation
@@ -418,7 +418,7 @@ export const BATCH5: CardDef[] = [
     triggers: [{ text: 'At the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city\'s blessing, for each token you control that entered this turn, create a token that\'s a copy of it.',
       on: (s, e, self) => e.kind === 'step' && e.step === 'end' && e.active === self.controller && s.turnLog.some((x) => x.kind === 'lifeGain' && x.player === self.controller),
       resolve: (c) => {
-        makeTokens(c.s, 'token-cat', c.controller);
+        makeTokens(c.s, 'token-cat-w', c.controller);
         if (!c.s.players[c.controller].citysBlessing) return;
         const entered = new Set(c.s.turnLog.flatMap((e) => e.kind === 'zoneChange' && e.to === 'battlefield' && e.newId !== null ? [e.newId] : []));
         const tokens = c.s.battlefield.filter((id) => entered.has(id) && c.s.objects[id].token && c.s.objects[id].controller === c.controller);

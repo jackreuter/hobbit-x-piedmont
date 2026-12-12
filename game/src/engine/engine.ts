@@ -192,12 +192,15 @@ function runTask(s: GameState): void {
 /**
  * Cards of another player's hand shown by a question (Thoughtseize, Gitaxian Probe, Elite Spellbinder) are
  * now known to the asker: `memory.known`, kept on them while they stay in that hand (see moveObject).
+ * Cards of a library shown by one (Mishra's Bauble, scry, Ponder) are `memory.seen0` / `seen1`, for the player who
+ * saw them, until it's shuffled: on top of the library, such a card lies face up for that player (view.ts).
  */
 function markSeen(s: GameState, asker: PlayerId, q: Question): void {
-  if (q.kind !== 'objects') return;
-  for (const id of [...q.options, ...(q.reveal ?? [])]) {
+  if ((q.kind !== 'objects' && q.kind !== 'option') || (q.kind === 'objects' && q.library !== undefined)) return; // (a search ends in a shuffle)
+  for (const id of [...(q.kind === 'objects' ? q.options : []), ...(q.reveal ?? [])]) {
     const o = s.objects[id];
     if (o?.zone === 'hand' && o.owner !== asker) o.memory = { ...(o.memory ?? {}), known: 1 };
+    if (o?.zone === 'library') o.memory = { ...(o.memory ?? {}), [`seen${asker}`]: 1 };
   }
 }
 

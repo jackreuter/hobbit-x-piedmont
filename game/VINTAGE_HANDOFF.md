@@ -139,6 +139,19 @@ the hash (`#past=2`, `#decks=2`; `Pager` in `card-views.tsx`); the Decks page ke
 - **Advantageous Proclamation works from the sideboard** (in sealed: your cards that are in no deck, for all four decks):
   `deckSizeFor(side)` is 35 with it, and a pasted list puts it there.
 
+Second list, same day:
+- **Creatures that enter attacking** (mobilize, Gut, Adeline, Raph & Mikey...) ask what each attacks when there's a
+  planeswalker: `joinAttack()` in `lib.ts`; use it for any new one. `mobilize()` sacrifices its tokens with one trigger.
+- **Choosing attackers** has no panel, only its buttons: click a creature, then the planeswalker or the opponent's hand or
+  name it attacks (after Select all, all of them).
+- **A library card an effect shows you** (Mishra's Bauble, scry, Top, Ponder) lies face up on top of that library for you
+  alone until it moves or the library is shuffled: `memory.seen0/seen1`, set by `markSeen`. A question with nothing to
+  pick is answered automatically, so it never shows anything by itself.
+- **Numbers are number boxes**, never a button each: `amounts` for casting and activating (`x` on an ActivatedDef groups
+  one ability per X), `NumberOption` for questions.
+- Tokens are shared by key: check a token's size and color against the card before reusing one (Ocelot Pride and Thopter
+  Foundry had the wrong ones).
+
 ## Keeping the pages fast (added 2026-12-11)
 
 Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the
@@ -175,11 +188,11 @@ rules that came out of it:
   from hand to graveyard any other way would get past her.
 - Improvise and waterbend mana is restricted, so autopay doesn't use it: players tap those artifacts/creatures
   while paying.
-- Wizard's Rockets offers X = 1 to 8.
+- Wizard's Rockets offers X = 1 to 15.
 - The Sensational She-Hulk's mana value is 6 even after Jennifer Walters transforms into it.
 - Emblems have no card image, just the 🎖️ badge.
-- The long fuzz tests ("two-color cube", "every ready deck", "random bots finish 30 games") take 90–125 s against a
-  120 s limit and time out when the machine is busy. Rerun one alone before suspecting a regression; compare
+- The long fuzz tests ("two-color cube", "every ready deck", "random bots finish 30 games") take 90–145 s on Joe's laptop (limit 400 s; it was
+  120 s, which failed them for nothing). Rerun one alone before suspecting a regression; compare
   against the previous commit (`git stash -u`, rerun, `git stash pop`).
 
 ## How to add or change a card

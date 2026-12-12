@@ -7,7 +7,7 @@ import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
 import { chars, exists, log, moveObject, obj, opponent } from '../../engine/state';
 import type { ManaType, ObjId, PlayerId } from '../../engine/types';
-import { etb, hasSubtype, hasType, isCreatureObj, landEnters, mill, mvOf, srcSnap, TT } from '../lib';
+import { joinAttack, mobilize, etb, hasSubtype, hasType, isCreatureObj, landEnters, mill, mvOf, srcSnap, TT } from '../lib';
 import { vintageCard } from './index';
 
 const firstPlayer = (c: Ctx): PlayerId | undefined => { const t = c.targets[0]?.[0]; return t?.kind === 'player' ? t.id : undefined; };
@@ -281,7 +281,7 @@ export const BATCH2: CardDef[] = [
       if (hit === undefined) return;
       c.s.players[c.controller].library.unshift(hit);
       const n = moveObject(c.s, hit, 'battlefield', { controller: c.controller, tapped: true });
-      if (n !== null && c.s.combat) c.s.combat.attackers.push(n);
+      if (n !== null) joinAttack(c, [n]);
     })],
   }),
   vintageCard('trk-127', { // Salt Vampire
@@ -363,10 +363,7 @@ export const BATCH2: CardDef[] = [
   }),
   vintageCard('tdm-33', { // Voice of Victory
     opponentsCantCastOnYourTurn: true,
-    triggers: [attacksSelf('Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)', (c) => {
-      const ids = makeTokens(c.s, 'token-warrior', c.controller, 2, { tapped: true });
-      for (const id of ids) { if (c.s.combat) c.s.combat.attackers.push(id); atNextEndStep(c, { name: 'sneakAttackSacrifice', data: { id } }); }
-    })],
+    triggers: [attacksSelf('Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)', (c) => mobilize(c, 2))],
   }),
   vintageCard('peld-110p', { // Wishclaw Talisman
     entersWithCounters: { wish: 3 },
