@@ -14,7 +14,7 @@ import { newGame, type NewGameOpts } from '../engine/engine';
 import { Session } from '../engine/session';
 import type { PlayerId } from '../engine/types';
 import { toRecord } from '../gamelog';
-import { chooseAction, getPolicy, mulberry } from './index';
+import { chooseAction, getPolicy, mulberry, POLICIES } from './index';
 
 export interface ArenaResult {
   wins: [number, number]; draws: number; unfinished: number; fallbacks: number; ms: number; turns: number;
@@ -82,6 +82,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const { ValueModel } = await import('./learn/model');
     const { setModel } = await import('./policies/learned');
     setModel(ValueModel.fromFile(JSON.parse(readFileSync(process.env.LEARNED_MODEL, 'utf8'))));
+  }
+  // PREVIOUS=<game folder of another checkout>: its expert bot plays as "previous", to measure a change against what it replaces.
+  if (process.env.PREVIOUS) {
+    await import(`${process.env.PREVIOUS}/src/cards/index.ts`);
+    const { expertPolicy } = await import(`${process.env.PREVIOUS}/src/bot/policies/expert.ts`);
+    POLICIES.previous = { ...expertPolicy, id: 'previous', label: 'Previous' };
   }
   const args = process.argv.slice(2).filter((x) => !x.startsWith('--'));
   const saveDirArg = process.argv.find((x) => x.startsWith('--save-dir='))?.slice('--save-dir='.length);

@@ -113,7 +113,12 @@ export function threat(s: GameState, by: PlayerId): number {
 }
 
 /** Life points: the lower, the more each one matters. */
-const lifeWorth = (n: number) => (n <= 0 ? -WIN : n <= 5 ? 2 * n : n <= 10 ? 10 + 1.2 * (n - 5) : n <= 20 ? 16 + 0.7 * (n - 10) : 23 + 0.2 * (n - 20));
+export const lifeWorth = (n: number) => (n <= 0 ? -WIN : n <= 5 ? 2 * n : n <= 10 ? 10 + 1.2 * (n - 5) : n <= 20 ? 16 + 0.7 * (n - 10) : 23 + 0.2 * (n - 20));
+
+/** Being the monarch, or having the initiative: a card or a room every turn. */
+export const STATUS_WORTH = 4;
+/** What facing an attack for `damage` next turn costs (as a positive number). */
+export const threatPenalty = (damage: number, life: number): number => (damage >= life ? 14 : 0.45 * Math.max(0, lifeWorth(life) - lifeWorth(life - damage)));
 
 function side(s: GameState, p: PlayerId): number {
   const pl = s.players[p];
@@ -127,14 +132,12 @@ function side(s: GameState, p: PlayerId): number {
   const top = pl.library[0] !== undefined ? s.objects[pl.library[0]] : undefined;
   if (top?.memory?.[`seen${p}`] && top.def !== UNKNOWN) v += 0.5 * (cardWorth(s, top.id) - 1.6);
   if (pl.library.length < 4) v -= pl.library.length ? 6 - 1.5 * pl.library.length : 50;
-  if (s.monarch === p) v += 4;
-  if (s.initiative === p) v += 4;
+  if (s.monarch === p) v += STATUS_WORTH;
+  if (s.initiative === p) v += STATUS_WORTH;
   v += 5 * (pl.emblems?.length ?? 0) + 0.3 * (pl.energy ?? 0);
   v += 8 * (s.extraTurns ?? []).filter((x) => x === p).length - (pl.skipNextTurn ? 8 : 0);
   // What's coming at p next attack.
-  const t = threat(s, (1 - p) as PlayerId);
-  v -= t >= pl.life ? 14 : 0.45 * Math.max(0, lifeWorth(pl.life) - lifeWorth(pl.life - t));
-  return v;
+  return v - threatPenalty(threat(s, (1 - p) as PlayerId), pl.life);
 }
 
 /** Score of the position for `me`: my side minus theirs; a won or lost game dominates. */

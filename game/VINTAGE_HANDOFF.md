@@ -188,6 +188,14 @@ README § "Playing against a bot" has the map. Joe asked for a first attempt bef
 no plan beyond its own turn (combos happen by accident), it doesn't hold mana up for counterspells or guess what the
 opponent holds, and its drafting and deck building are unchanged (`botPick`, `suggestDeck`).
 
+**Combat** (Joe's suggestions: work out the best blocks and the result of an attack, chump to survive, attack for the
+monarch or initiative, attack planeswalkers): `combat.ts`, with puzzles in `test/bot-combat.test.ts`. Most of this already
+worked; new are double blocks and splitting attackers between a player and a planeswalker. Against the version before it:
+206-194 on vintage decks (52% +/- 5), so no measurable gain in wins. An earlier build got 87-73 on the Hobbit cube; the
+final one wasn't measured there. Not considered: combat tricks, either side's. Next ideas: holding up counterspells,
+known combos (Painter's Servant with Grindstone, Time Vault with Manifold Key), better bot drafting. Joe's answers on
+these are still open. Slow spot: boards of 45+ permanents take it up to about 2 s a move.
+
 Found on the way: automatic payment (the bots') ignored Ancient Tomb's damage, Gemstone Mine's counters and Workshop's
 restriction; `apply()` is about 3x faster (`clone.ts` instead of `structuredClone`, so a game state must stay plain data).
 

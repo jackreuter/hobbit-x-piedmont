@@ -9,11 +9,12 @@ import { getDef } from '../../engine/registry';
 import { obj, withCharsCache } from '../../engine/state';
 import type { GameState, ObjId, PlayerId, Question } from '../../engine/types';
 import { mulberry } from '../driver';
+import { Combat, currentAttack, type Attack } from '../combat';
 import { cardWorth, handWorth, isBoost, isManaRock, scorePosition } from '../position';
 import { Budget, continueSim, simulate, UNKNOWN, type OpponentModel } from '../sim';
 import type { BotContext, BotPolicy, Rnd } from '../types';
 import { HARMFUL, targetScore } from './basic';
-import { attackOptions, blockOptions, minimizingBlocker, worthThinking } from './smart';
+import { attackOptions, blockOptions, worthThinking } from './smart';
 
 /** A play must beat passing by this much. */
 const MARGIN = 0.1;
@@ -219,6 +220,44 @@ function bestPlay(ctx: BotContext, opp: OpponentModel, seed: number, budget: Bud
 
 // ---------- combat ----------
 
+const opponentOf = (p: PlayerId) => (1 - p) as PlayerId;
+
+/** The opponent, when we attack in a simulation: the best few blocks by the quick math, and of those the one that really is worst for us. */
+function bestBlocker(me: PlayerId, seed: number, budget: Budget): OpponentModel {
+  return {
+    blocks(s) {
+      const options = new Combat(s, me).blocksFor(currentAttack(s), 3).map((x): Action => ({ type: 'block', blocks: x.blocks }));
+      let best = options[0] ?? { type: 'block', blocks: [] }, bestScore = Infinity;
+      for (const b of options.length > 1 ? options : []) {
+        if (budget.spent) break;
+        budget.charge(s);
+        let r;
+        try { r = apply(s, opponentOf(me), b); } catch { continue; }
+        if (r.error) continue;
+        const end = continueSim(r.state, me, mulberry(seed), {}, s.turn, 120, budget);
+        if (!end) continue;
+        const v = scorePosition(end.state, me);
+        if (v < bestScore) { best = b; bestScore = v; }
+      }
+      return best;
+    },
+  };
+}
+
+/** Attacks worth playing out: not attacking, then the best by the quick math, then the simple ones. */
+function attacksToTry(s: GameState, me: PlayerId): Action[] {
+  if (s.pending?.kind !== 'attackers') return [];
+  const simple = attackOptions(s, me);
+  const toAttack = (a: Action): Attack => new Map(a.type === 'attack' ? a.attackers.map((id) => [id, a.at?.[id] ?? 'face']) : []);
+  const best = new Combat(s, me).attacks(s.pending.options, simple.slice(0, 1).map(toAttack), 10);
+  const out: Action[] = [{ type: 'attack', attackers: [] }, ...best.map(({ attack }): Action => {
+    const at = Object.fromEntries([...attack].filter(([, p]) => p !== 'face')) as Record<ObjId, ObjId>;
+    return { type: 'attack', attackers: [...attack.keys()], ...(Object.keys(at).length ? { at } : {}) };
+  }), ...simple];
+  const seen = new Set<string>();
+  return out.filter((a) => { const k = [...toAttack(a)].map((x) => x.join('@')).sort().join(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
 /** Blocks: the best simple one, then improved one blocker at a time (double blocks, several blocks). */
 function bestBlocks(ctx: BotContext, opp: OpponentModel, seed: number, budget: Budget): Action {
   const s = ctx.imagined(), me = ctx.seat;
@@ -236,7 +275,10 @@ function bestBlocks(ctx: BotContext, opp: OpponentModel, seed: number, budget: B
     best = b; bestScore = v;
     return true;
   };
-  for (const b of blockOptions(s, me, 24)) attempt(b as Block);
+  // The best by the quick combat math first (double blocks and all), played out for real.
+  const combat = new Combat(s, opponentOf(me)), attack = currentAttack(s);
+  for (const x of combat.blocksFor(attack, 10)) attempt({ type: 'block', blocks: x.blocks });
+  for (const b of blockOptions(s, me, 12)) attempt(b as Block);
   const options = s.pending?.kind === 'blockers' ? s.pending.options : [];
   for (let round = 0; round < 4 && !budget.spent; round++) {
     const from = best.blocks;
@@ -256,9 +298,9 @@ export const expertPolicy: BotPolicy = {
   decide(ctx) {
     const { view: s, seat } = ctx;
     const seed = Math.floor(ctx.rnd() * 2 ** 31);
-    const budget = new Budget(STEP_BUDGET);
+    const budget = new Budget(s.pending?.kind === 'attackers' ? 2 * STEP_BUDGET : STEP_BUDGET); // one attack a turn: worth more thought
     const opp: OpponentModel = {
-      ...minimizingBlocker(seat, seed, budget, scorePosition),
+      ...bestBlocker(seat, seed, budget),
       answers: (x, p, q) => quickAnswer(x, p, q, mulberry(seed)),
     };
     const d = s.pending;
@@ -285,7 +327,7 @@ export const expertPolicy: BotPolicy = {
     if (d?.kind === 'attackers') {
       const world = ctx.imagined();
       const scored: { a: Action; v: number }[] = [];
-      for (const a of attackOptions(world, seat)) {
+      for (const a of attacksToTry(world, seat)) {
         if (budget.spent) break;
         const r = simulate(world, seat, a, mulberry(seed), opp, 120, budget);
         if (r) scored.push({ a, v: scorePosition(r.state, seat) });

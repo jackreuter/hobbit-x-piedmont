@@ -200,6 +200,10 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
   permanent, card quality from the draft ratings, and what each side threatens to do in its next attack. Outside its
   main phases a play is compared with passing at the same later moment; otherwise acting always looks better, since
   passing lets the opponent draw.
+- `combat.ts`: the expert's combat math. A quick estimate from power, toughness and combat keywords searches attacks
+  (including splits between the player and planeswalkers) against the best blocks (including double blocks), counting
+  creatures, life, the monarch, the initiative, planeswalkers and the attack back; the engine then plays out only the
+  best few. `test/bot-combat.test.ts` has combat puzzles with clear right answers: add one for any silly attack or block.
 - `driver.ts` stops any bot that activates the same thing more than six times in a turn (Basalt Monolith untapping itself).
 - `smart`: for each legal move, `src/bot/sim.ts` fills the hidden cards of its view with blank placeholders
   (`determinize`), plays the move on to its next real decision (`simulate`; the opponent passes), and
@@ -212,6 +216,8 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `npm run versus -- expert smart --games=200 --cube=vintage` plays many games on several cores and prints the score with
   its margin of error: the way to tell whether a change helps (80 games: ±10 points, 200: ±7). Vintage decks come from
   simulated drafts (`arena-decks.ts`). Keep `smart` as it is, as the yardstick.
+  To measure a change against the version it replaces: `git worktree add <dir> HEAD`, link `node_modules` into its `game/`,
+  then `PREVIOUS=<dir>/game npm run versus -- expert previous`.
 - `scripts/bot-room-soak.ts`: plays bot games through a local Worker (port 8789) and reports stalls.
 - Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
   `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically
