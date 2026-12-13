@@ -254,7 +254,7 @@ export const BATCH7: CardDef[] = [
       } }],
   }),
   vintageCard('bro-238', { // The Mightstone and Weakstone
-    activated: [{ text: "{T}: Add {C}{C}. This mana can't be spent to cast nonartifact spells.", cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 }, restrict: 'artifact' } }],
+    activated: [{ text: "{T}: Add {C}{C}. This mana can't be spent to cast nonartifact spells.", cost: { tap: true }, mana: { produce: ['C'], fixed: { C: 2 }, restrict: 'powerstone' } }],
     triggers: [etb('When The Mightstone and Weakstone enters, choose one — draw two cards; or target creature gets -5/-5 until end of turn.', () => {}, {
       modes: [
         { text: 'Draw two cards.', resolve: (c) => draw(c.s, c.controller, 2) },

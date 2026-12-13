@@ -113,8 +113,8 @@ export interface PlayerState {
 
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
 
-/** What restricted mana may be spent on. */
-export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'improvise' | 'waterbend' | 'haste';
+/** What restricted mana may be spent on. 'powerstone': anything but nonartifact spells (so abilities and other costs too). */
+export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'powerstone' | 'improvise' | 'waterbend' | 'haste';
 
 export interface StackItem {
   granted?: boolean;

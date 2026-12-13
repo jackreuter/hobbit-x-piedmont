@@ -102,6 +102,21 @@ describe("Mishra's Workshop's mana beside other mana", () => {
   });
 });
 
+it("The Mightstone and Weakstone's mana pays for artifact spells and any ability, not for other spells", () => {
+  const STONES = 'bro-238';
+  const start = () => { const s = scenario({ p0: { battlefield: [STONES, TOP], hand: [SERVANT, BEAR] } }); s.autoPay = false; return activate(s, 0, STONES, 0); };
+  let s = start();
+  expect(s.players[0].manaPool.C).toBe(2);
+  expect(spendablePool(s, 0, { type: 'cast', card: find(s, 0, 'hand', BEAR) }).C).toBe(0);
+  expect(spendablePool(s, 0, { type: 'cast', card: find(s, 0, 'hand', SERVANT) }).C).toBe(2);
+  const top: Action = { type: 'activate', source: on(s, 0, TOP), ability: 0 };
+  expect(spendablePool(s, 0, top).C).toBe(2);
+  s = act(s, 0, { ...top, pay: { C: 1 } } as Action);
+  expect(s.players[0].manaPool.C).toBe(1);
+  expect(s.players[0].restricted).toEqual([{ only: 'powerstone', k: 'C', n: 1 }]);
+  act(start(), 0, { type: 'cast', card: find(s, 0, 'hand', SERVANT), pay: { C: 2 } });
+});
+
 it("Time Vault: not skipping your turn is the default, for the bot too", () => {
   let s = scenario({ p0: { library: [BEAR, BEAR] }, p1: { battlefield: [TIME_VAULT], library: [BEAR, BEAR] } });
   s.objects[on(s, 1, TIME_VAULT)].tapped = true;

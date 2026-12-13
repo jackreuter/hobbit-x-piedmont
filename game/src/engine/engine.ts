@@ -1399,7 +1399,10 @@ function activate(s: GameState, p: PlayerId, a: Extract<Action, { type: 'activat
 
   if (ab.special) { ab.special(s, p, extra, o.id, targets); return; }
   if (ab.mana?.fixed) {
-    for (const [k, n] of Object.entries(ab.mana.fixed)) s.players[p].manaPool[k as ManaType] += n ?? 0;
+    for (const [k, n] of Object.entries(ab.mana.fixed) as [ManaType, number][]) {
+      s.players[p].manaPool[k] += n ?? 0;
+      if (ab.mana.restrict) (s.players[p].restricted ??= []).push({ only: ab.mana.restrict, k, n: n ?? 0 });
+    }
     if (c.tap) extraManaOnTap(s, o, p);
     ab.mana.after?.(s, o, p);
     emit(s, { kind: 'activated', source: o.id, controller: p, mana: true, creature });
@@ -1881,17 +1884,19 @@ function abilityCost(s: GameState, ab: ActivatedDef, targets: Target[][], self?:
 /** Which restricted mana may be spent to cast this spell. */
 const castMayUse = (d: CardDef, adventure: boolean) => (r: ManaRestriction): boolean => {
   const { types } = spellFace(d, adventure);
-  return r === 'improvise' ? !!d.improvise && !adventure : r === 'artifact' ? types.includes('Artifact') : r === 'creature' ? types.includes('Creature')
+  return r === 'improvise' ? !!d.improvise && !adventure : r === 'artifact' || r === 'powerstone' ? types.includes('Artifact') : r === 'creature' ? types.includes('Creature')
     : r === 'legendary' ? !!d.supertypes?.includes('Legendary') : r === 'elf' && !!d.subtypes?.includes('Elf');
 };
+/** Which restricted mana may be spent on a cost that's neither a spell nor an ability. */
+const anyCostMayUse = (r: ManaRestriction): boolean => r === 'powerstone';
 /** Which restricted mana may be spent to activate this ability. */
 const abilityMayUse = (s: GameState, o: GameObject, ab: ActivatedDef) => (r: ManaRestriction): boolean =>
-  (r === 'elf' && chars(s, o).subtypes.includes('Elf')) || (r === 'waterbend' && !!ab.waterbend);
+  anyCostMayUse(r) || (r === 'elf' && chars(s, o).subtypes.includes('Elf')) || (r === 'waterbend' && !!ab.waterbend);
 
 /** The floating mana p may spend on this action: all of it but restricted mana meant for something else (Mishra's Workshop). */
 export function spendablePool(s: GameState, p: PlayerId, a: Action): Record<ManaType, number> {
   const pool = { ...s.players[p].manaPool };
-  let may: (r: ManaRestriction) => boolean = () => false;
+  let may: (r: ManaRestriction) => boolean = anyCostMayUse;
   if (a.type === 'cast' && s.objects[a.card]) {
     const d = getDef(s.objects[a.card].def);
     may = castMayUse(a.back && d.modalBack ? getDef(d.modalBack) : d, !!a.adventure);
@@ -1907,7 +1912,7 @@ export function spendablePool(s: GameState, p: PlayerId, a: Action): Record<Mana
  * Pay a cost from p's pool (exactly the chosen floating mana, if the player picked it). Restricted mana that this payment doesn't qualify for (`ok`) is held back;
  * restricted mana it does qualify for is used first.
  */
-function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, restrictionOk: (r: ManaRestriction) => boolean = () => false): string | undefined {
+function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, restrictionOk: (r: ManaRestriction) => boolean = anyCostMayUse): string | undefined {
   // 'haste' mana (Arena of Glory) is spendable on anything: it's a rider, not a restriction.
   const ok = (r: ManaRestriction) => r === 'haste' || restrictionOk(r);
   const pl = s.players[p];
@@ -2026,7 +2031,7 @@ export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
     for (const id of s.battlefield) {
       const o = s.objects[id]; if (o.controller !== p) continue;
       activatedOf(s, o).forEach(({ ab }, ability) => {
-        if (!ab.mana || ab.mana.restrict) return;
+        if (!ab.mana || (ab.mana.restrict && !anyCostMayUse(ab.mana.restrict))) return;
         const colors = ab.mana.fixed ? [undefined] : manaColorsOf(s, ab, o);
         const sac = ab.cost?.sacrifice;
         const sacrifices: ObjId[][] = sac ? s.battlefield.filter(x => s.objects[x].controller === p && (!sac.another || x !== id) && sac.filter(s, obj(s, x), id)).map(x => [x]) : [[]];
