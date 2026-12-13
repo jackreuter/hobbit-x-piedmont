@@ -1,3 +1,4 @@
+import { clone } from './clone';
 import { crewPower, emblemObject } from './state';
 // The game loop: turn structure, priority, the stack, casting, combat and state-based actions.
 // Public API: newGame(), apply(state, player, action). Both return new state objects.
@@ -99,15 +100,15 @@ export interface ApplyResult {
 }
 
 export function apply(state: GameState, player: PlayerId, action: Action): ApplyResult {
-  let s = structuredClone(state);
+  let s = clone(state);
   try {
     const err = withEntryChoices(s, <T>(p: PlayerId, q: Question): T => { throw new NeedAnswer(p, q); }, () => applyMut(s, player, action));
     if (err) return { state, error: err };
   } catch (e) {
     if (!(e instanceof NeedAnswer)) throw e;
-    s = structuredClone(state);
+    s = clone(state);
     s.pending = null;
-    s.task = { kind: 'action', action: { player, action }, answers: [], base: structuredClone(state) };
+    s.task = { kind: 'action', action: { player, action }, answers: [], base: clone(state) };
   }
   advance(s);
   s.actionNo++;
@@ -154,13 +155,9 @@ function forcedAnswer(q: Question): { value: unknown } | null {
 function runTask(s: GameState): void {
   for (;;) {
     const task = s.task!;
-    if (!task.base) {
-      const b = structuredClone(s);
-      b.task = null;
-      b.pending = null;
-      task.base = b;
-    }
-    const draft = structuredClone(task.base);
+    // The work is done on a copy; `s` itself, untouched, is the starting state to come back to if there's a question.
+    task.base ??= { ...s, task: null, pending: null };
+    const draft = clone(task.base);
     draft.actionNo = s.actionNo; // the task's base is older; log lines belong to the current action
     let i = 0;
     const ask: Ask = <T>(p: PlayerId, q: Question): T => {
@@ -431,7 +428,7 @@ registerSpecial('miracle', {
     const id = d.card as ObjId, p = ctx.controller;
     if (!exists(ctx.s, id, 'hand')) return;
     const cost = parseCost(getDef(ctx.s.objects[id].def).miracle);
-    const trial = structuredClone(ctx.s); trial.autoPay = true;
+    const trial = clone(ctx.s); trial.autoPay = true;
     if (!payMana(trial, p, cost)) return;
     if (!ctx.ask<boolean>(p, { kind: 'yesno', prompt: `Miracle: cast ${nameOf(ctx.s, id)} for ${getDef(ctx.s.objects[id].def).miracle}?` })) return;
     const auto = ctx.s.autoPay; ctx.s.autoPay = true;
@@ -930,7 +927,7 @@ function applyMut(s: GameState, p: PlayerId, a: Action): string | undefined {
     case 'attackers': {
       if (a.type !== 'attack') return 'declare attackers first';
       if (a.attackers.some(id => s.objects[id] && (getDef(obj(s, id).def).enlist || getDef(obj(s, id).def).exertOnAttack) && !lostAbilities(s, obj(s, id)))) {
-        const err = declareAttackers(structuredClone(s), a.attackers, pend.options, undefined, a.at);
+        const err = declareAttackers(clone(s), a.attackers, pend.options, undefined, a.at);
         if (err) return err;
         s.task = { kind: 'declareAttackers', answers: [], attack: { ids: a.attackers, options: pend.options, ...(a.at ? { at: a.at } : {}) } };
         s.pending = null;
@@ -1055,7 +1052,7 @@ function castTask(s: GameState, ask: Ask, task: Task): void {
     paid.pitched = pick.length;
   }
   const selected = chooseSplices(s, ask, p, action.card, (parts) => {
-    const trial = structuredClone(s);
+    const trial = clone(s);
     trial.autoPay = true;
     return !cast(trial, p, { ...action, pay: undefined, splices: parts }, paid);
   });
@@ -1186,7 +1183,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   // (Checked before it's paid: once castingCost has run, `paidCastingCost` holds what was paid.)
   if (!a.adventure && d.canPayCastingCost && paidCastingCost === undefined && !d.canPayCastingCost(s, p, o.id, a.mode)) return 'cannot pay the additional casting cost';
   if (!a.adventure && (d.castingCost || alt?.exileFromHand) && paidCastingCost === undefined) {
-    const err = cast(structuredClone(s), p, { ...a, splices: [] }, {});
+    const err = cast(clone(s), p, { ...a, splices: [] }, {});
     if (err) return err;
     s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
     return;
@@ -1194,7 +1191,7 @@ function cast(s: GameState, p: PlayerId, a: Extract<Action, { type: 'cast' }>, p
   if (a.splices === undefined && face.types.some((t) => t === 'Instant' || t === 'Sorcery')
     && s.players[p].hand.some((id) => id !== a.card && !!s.objects[id] && spliceFits(d, getDef(s.objects[id].def)))) {
     // Validate payment before starting a resumable casting decision. No cast event or priority yet.
-    const err = cast(structuredClone(s), p, { ...a, splices: [] });
+    const err = cast(clone(s), p, { ...a, splices: [] });
     if (err) return err;
     s.task = { kind: 'cast', answers: [], cast: { player: p, action: a } };
     return;
@@ -1520,7 +1517,7 @@ export function castWithoutPaying(c: Ctx, id: ObjId, opts: { exileAfter?: boolea
 }
 
 function transactionalCast(c: Ctx, work: (s: GameState) => boolean): boolean {
-  const trial = structuredClone(c.s);
+  const trial = clone(c.s);
   try {
     const ok = withEntryChoices(trial, c.ask, () => work(trial));
     if (ok) replaceState(c.s, trial);
@@ -1553,7 +1550,7 @@ export function castDuringResolution(c: Ctx, id: ObjId, exileAfter = false): boo
     const paid = d.castingCost?.({ ...c, s, source: o, sourceId: id, targets, mode: action.mode }) ?? {};
     s.mayPlay.push({ id, player: p, untilTurn: s.turn, anyTime: true, exileAfter });
     const autoPay = s.autoPay; s.autoPay = true;
-    action.splices = chooseSplices(s, c.ask, p, id, parts => !cast(structuredClone(s), p, { ...action, splices: parts }, paid));
+    action.splices = chooseSplices(s, c.ask, p, id, parts => !cast(clone(s), p, { ...action, splices: parts }, paid));
     const error = cast(s, p, action, paid);
     s.autoPay = autoPay;
     if (error) { log(c.s, `Cannot cast ${d.name}: ${error}`); return false; }
@@ -1591,7 +1588,7 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
     return cost;
   };
   const parts = canSplice ? chooseSplices(s, c.ask, p, id, (chosen) => {
-    const trial = structuredClone(s);
+    const trial = clone(s);
     trial.autoPay = true;
     return payMana(trial, p, spliceCost(chosen));
   }) : [];
@@ -1656,7 +1653,7 @@ function validateTargets(s: GameState, specs: TargetSpec[], given: Target[][], p
 // ---------------------------------------------------------------------------
 // Mana payment
 
-interface ManaSource { id: ObjId; produce: ManaType[]; amount: number }
+interface ManaSource { id: ObjId; produce: ManaType[]; amount: number; ab: ActivatedDef }
 
 /** Untapped permanents with a free "{T}: Add ..." ability, usable for automatic payment. */
 export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
@@ -1668,14 +1665,20 @@ export function freeManaSources(s: GameState, p: PlayerId): ManaSource[] {
     if (chars(s, o).noAbilities) continue;
     for (const { ab } of activatedOf(s, o)) {
       const c = ab.cost;
-      if (!ab.mana || !c.tap || c.mana || c.sacrificeSelf || c.sacrifice || c.payLife) continue;
+      if (!ab.mana || !c.tap || c.mana || c.sacrificeSelf || c.sacrifice || c.payLife || c.discard || c.exile || c.tapOther || c.tapPower) continue;
+      if (c.removeCounter && (o.counters[c.removeCounter.counter] ?? 0) < c.removeCounter.count) continue;
+      if (ab.condition && !ab.condition(s, o)) continue;
       const produce = manaColorsOf(s, ab, o);
       if (!produce.length) continue; // e.g. Chrome Mox with nothing imprinted
-      out.push({ id, produce, amount: manaAmount(s, ab, o) });
+      const fixed = Object.values(ab.mana.fixed ?? {}); // {C}{C}: two of the one kind it makes
+      const amount = fixed.length === 1 ? fixed[0]! : manaAmount(s, ab, o);
+      if (amount > 0) out.push({ id, produce, amount, ab });
       break;
     }
   }
-  return out.sort((a, b) => a.produce.length - b.produce.length);
+  // The least flexible first; those that cost something (damage, a counter) after the rest.
+  const price = (m: ManaSource) => (m.ab.mana!.after || m.ab.cost.removeCounter ? 10 : 0) + m.produce.length;
+  return out.sort((a, b) => price(a) - price(b));
 }
 
 /** Pay a cost from the mana pool, tapping free mana sources for the rest. False if impossible. */
@@ -1920,7 +1923,7 @@ function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undef
   for (const r of pl.restricted ?? []) if (!ok(r.only)) held[r.k] += r.n;
   for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] -= held[k];
   const before = { ...pl.manaPool };
-  const err = payWithPool(s, p, cost, pay);
+  const err = payWithPool(s, p, cost, pay, ok);
   const spent = Object.fromEntries((Object.keys(held) as ManaType[]).map((k) => [k, before[k] - pl.manaPool[k]])) as Record<ManaType, number>;
   for (const k of Object.keys(held) as ManaType[]) pl.manaPool[k] += held[k];
   if (pl.restricted?.length) {
@@ -1945,8 +1948,8 @@ function payWith(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undef
   return err;
 }
 
-function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined): string | undefined {
-  if (!pay) return payMana(s, p, cost) ? undefined : "can't pay the mana cost";
+function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | undefined, ok: (r: ManaRestriction) => boolean): string | undefined {
+  if (!pay) return payMana(s, p, cost, ok) ? undefined : "can't pay the mana cost";
   const pool = s.players[p].manaPool;
   const use = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, ...pay } as Record<ManaType, number>;
   for (const k of Object.keys(use) as ManaType[]) {
@@ -1961,7 +1964,8 @@ function payWithPool(s: GameState, p: PlayerId, cost: ManaCost, pay: ManaPay | u
   return;
 }
 
-export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
+/** Pay a cost, tapping permanents for the mana when payment is automatic. `ok`: which restricted mana may be used for it. */
+export function payMana(s: GameState, p: PlayerId, cost: ManaCost, ok: (r: ManaRestriction) => boolean = anyCostMayUse): boolean {
   const pl = s.players[p];
   const direct = payFrom(pl.manaPool, cost);
   if (direct) {
@@ -1970,7 +1974,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
     return true;
   }
   if (s.autoPay === false && !s.autoPayFor?.includes(p)) return false;
-  const sources = freeManaSources(s, p);
+  const sources = freeManaSources(s, p).filter((m) => !m.ab.mana!.restrict || m.ab.mana!.restrict === 'haste' || ok(m.ab.mana!.restrict));
   const neededColors = (Object.keys(cost.colored) as ManaType[]).filter((k) => cost.colored[k] > 0 || cost.hybrid?.some((symbol) => symbol.includes(k)));
   const choicesFor = (src: ManaSource): ManaType[] => {
     const useful = src.produce.filter((m) => neededColors.includes(m));
@@ -1979,7 +1983,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
   };
   const need = totalCost(cost);
   let nodes = 0;
-  const chosen: { id: ObjId; m: ManaType; amount: number }[] = [];
+  const chosen: { id: ObjId; m: ManaType; amount: number; ab: ActivatedDef }[] = [];
 
   const search = (start: number, k: number): Record<ManaType, number> | null => {
     if (++nodes > 50000) return null;
@@ -1990,7 +1994,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
     }
     for (let i = start; i < sources.length; i++) {
       for (const m of choicesFor(sources[i])) {
-        chosen.push({ id: sources[i].id, m, amount: sources[i].amount });
+        chosen.push({ id: sources[i].id, m, amount: sources[i].amount, ab: sources[i].ab });
         const r = search(i + 1, k);
         if (r) return r;
         chosen.pop();
@@ -2012,6 +2016,13 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
       for (const c of chosen) available[c.m] += c.amount;
       recordManaSpent(s, p, available, left);
       pl.manaPool = left;
+      // What using each of them does besides: its restriction, its counter, its damage (Workshop, Gemstone Mine, Ancient Tomb).
+      for (const { id, m, amount, ab } of chosen) {
+        const o = s.objects[id];
+        if (ab.mana!.restrict) pl.restricted = [...(pl.restricted ?? []), { only: ab.mana!.restrict, k: m, n: amount }];
+        if (ab.cost.removeCounter) o.counters[ab.cost.removeCounter.counter] -= ab.cost.removeCounter.count;
+        ab.mana!.after?.(s, o, p);
+      }
       return true;
     }
   }
@@ -2022,7 +2033,7 @@ export function payMana(s: GameState, p: PlayerId, cost: ManaCost): boolean {
 export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
   const s = c.s, p = c.controller;
   for (;;) {
-    const trial = structuredClone(s); trial.autoPay = true;
+    const trial = clone(s); trial.autoPay = true;
     if (!payWith(trial, p, cost, undefined)) {
       const autoPay = s.autoPay; replaceState(s, trial); s.autoPay = autoPay; return true;
     }
@@ -2037,7 +2048,7 @@ export function payDuringResolution(c: Ctx, cost: ManaCost): boolean {
         const sacrifices: ObjId[][] = sac ? s.battlefield.filter(x => s.objects[x].controller === p && (!sac.another || x !== id) && sac.filter(s, obj(s, x), id)).map(x => [x]) : [[]];
         for (const color of colors) for (const color2 of ab.mana.pair ? colors : [undefined]) for (const sacrifice of sacrifices) {
           const action: Extract<Action, { type: 'activate' }> = { type: 'activate', source: id, ability, color, color2, sacrifice };
-          const test = structuredClone(s); test.autoPay = true;
+          const test = clone(s); test.autoPay = true;
           let valid = false;
           try { valid = withEntryChoices(test, <T>(player: PlayerId, question: Question): T => { throw new NeedAnswer(player, question); }, () => !activate(test, p, action)); }
           catch (e) { if (!(e instanceof NeedAnswer)) throw e; valid = true; }

@@ -102,6 +102,25 @@ describe("Mishra's Workshop's mana beside other mana", () => {
   });
 });
 
+describe('automatic payment (the bots) uses lands as they are', () => {
+  it("Ancient Tomb's two mana cost 2 life, and Gemstone Mine loses its counters", () => {
+    let s = cast(scenario({ p0: { battlefield: ['tmp-315'], hand: [SERVANT] } }), 0, SERVANT);
+    expect(s.players[0].life).toBe(18);
+    s = scenario({ p0: { battlefield: ['dmr-455'], hand: [BOLT] } });
+    const mine = on(s, 0, 'dmr-455');
+    s.objects[mine].counters.mining = 1;
+    s = cast(s, 0, BOLT, { targets: [[player(1)]] });
+    expect(s.battlefield).not.toContain(mine);
+  });
+  it('Workshop pays for artifacts only, and what is left over stays restricted', () => {
+    const s = scenario({ p0: { battlefield: [WORKSHOP, ISLAND, TOP], hand: [PONDER, SOL_RING, SERVANT] } });
+    const after = cast(s, 0, SERVANT);
+    expect(after.players[0].restricted).toEqual([{ only: 'artifact', k: 'C', n: 1 }]);
+    const noIsland = scenario({ p0: { battlefield: [WORKSHOP, TOP] } });
+    expect(fails(noIsland, 0, { type: 'activate', source: on(noIsland, 0, TOP), ability: 0 })).toBeTruthy();
+  });
+});
+
 it("The Mightstone and Weakstone's mana pays for artifact spells and any ability, not for other spells", () => {
   const STONES = 'bro-238';
   const start = () => { const s = scenario({ p0: { battlefield: [STONES, TOP], hand: [SERVANT, BEAR] } }); s.autoPay = false; return activate(s, 0, STONES, 0); };

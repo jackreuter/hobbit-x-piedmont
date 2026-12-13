@@ -186,13 +186,16 @@ function computeChars(s: GameState, o: GameObject): Chars {
 
   // A static reading another object's characteristics sees completed earlier layers.
   // This preserves type changes while preventing recursive power/toughness bonuses.
+  const sources = s.battlefield.filter((sid) => getDef(s.objects[sid].def).statics?.length); // few permanents have any
+  const anyEmblems = s.players.some((pl) => pl.emblems?.length);
   const run = (layer: string) => {
     const index = LAYERS.indexOf(layer);
     if (index >= charsBefore) return;
+    if (!sources.length && !anyEmblems && layer !== '7b') return;
     const before = charsBefore; charsBefore = index;
     try {
       const effects: { timestamp: number; apply: () => void }[] = [];
-      for (const sid of s.battlefield) {
+      for (const sid of sources) {
         const src = s.objects[sid];
         const applicable = (getDef(src.def).statics ?? []).filter(st => String(st.layer) === layer);
         if (!applicable.length || lostAbilities(s, src)) continue;

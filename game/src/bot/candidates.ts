@@ -2,6 +2,7 @@
 // choices it might miss, each checked with apply() on the real state.
 import { apply, isAttackablePlaneswalker, mustAttackers, type Action } from '../engine/engine';
 import { randomCandidates } from '../engine/legal';
+import { withCharsCache } from '../engine/state';
 import type { GameState, PlayerId } from '../engine/types';
 import type { Rnd } from './types';
 
@@ -43,7 +44,7 @@ export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples 
     }
   }
   for (let i = 0; i < samples; i++) {
-    const c = randomCandidates(s, rnd);
+    const c = withCharsCache(s, () => randomCandidates(s, rnd));
     if (!c || c.player !== seat) break;
     for (const a of c.actions) add(a);
     if (d.kind === 'question' && (d.question.kind === 'yesno' || d.question.kind === 'option' || d.question.kind === 'divide') && i > 2) break;

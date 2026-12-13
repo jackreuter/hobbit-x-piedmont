@@ -2,6 +2,7 @@
 // opponent's hand, both libraries), so `determinize` fills them with blank placeholder cards; then
 // `simulate` plays an action and carries the game on (the opponent passing, or blocking as asked)
 // until the bot has its next real decision.
+import { clone } from '../engine/clone';
 import { apply, mustAttackers, type Action } from '../engine/engine';
 import { randomAnswer } from '../engine/legal';
 import { hasDef, register } from '../engine/registry';
@@ -14,7 +15,7 @@ if (!hasDef(UNKNOWN)) register({ key: UNKNOWN, name: 'Unknown card', types: [], 
 
 /** A playable copy of a redacted view: hidden cards become placeholder objects. */
 export function determinize(view: GameState): GameState {
-  const s = structuredClone(view);
+  const s = clone(view);
   for (const p of s.players) {
     for (const zone of ['hand', 'library'] as const) {
       p[zone] = p[zone].map((id) => {
