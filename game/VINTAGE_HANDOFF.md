@@ -182,6 +182,15 @@ Tests: `test/vintage-playtest4.test.ts`.
 - **Yes/no questions** with `preferNo` make "No" the main button, Space and the basic bot's answer (Time Vault).
 - Hovering a blocker outlines what it blocks.
 
+## The expert bot (2026-12-12)
+
+README § "Playing against a bot" has the map. Joe asked for a first attempt before giving guiding principles. Known gaps:
+no plan beyond its own turn (combos happen by accident), it doesn't hold mana up for counterspells or guess what the
+opponent holds, and its drafting and deck building are unchanged (`botPick`, `suggestDeck`).
+
+Found on the way: automatic payment (the bots') ignored Ancient Tomb's damage, Gemstone Mine's counters and Workshop's
+restriction; `apply()` is about 3x faster (`clone.ts` instead of `structuredClone`, so a game state must stay plain data).
+
 ## Keeping the pages fast (added 2026-12-11)
 
 Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the

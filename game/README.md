@@ -191,8 +191,16 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/driver.ts`: `chooseAction()` runs a policy for one decision and falls back to a legal move
   (pass, or the first candidate) if it errors or answers something illegal.
 - `src/bot/candidates.ts`: legal moves, from `randomCandidates` sampled many times plus the simple ones.
-- `src/bot/policies/`: `random` (baseline), `basic` (rule-based) and `smart` (lookahead). Register new ones
+- `src/bot/policies/`: `random` (baseline), `basic` (rule-based), `smart` (one move ahead) and `expert` (the default). Register new ones
   in `src/bot/index.ts`; they show in the lobby's Bot menu and the arena.
+- `expert` (`policies/expert.ts`): in its main phases it tries sequences of up to three plays (Black Lotus, then what it
+  pays for), and it answers questions (searches, discards, scry...) by playing each answer out. It does this on
+  `ctx.imagined()` (`imagine.ts`): the real state with the opponent's hidden cards blanked and its own library
+  reshuffled, so it never peeks (`test/bot-expert.test.ts` checks this). `position.ts` scores positions: mana from any
+  permanent, card quality from the draft ratings, and what each side threatens to do in its next attack. Outside its
+  main phases a play is compared with passing at the same later moment; otherwise acting always looks better, since
+  passing lets the opponent draw.
+- `driver.ts` stops any bot that activates the same thing more than six times in a turn (Basalt Monolith untapping itself).
 - `smart`: for each legal move, `src/bot/sim.ts` fills the hidden cards of its view with blank placeholders
   (`determinize`), plays the move on to its next real decision (`simulate`; the opponent passes), and
   `src/bot/evaluate.ts` scores the board (plain weights in `WEIGHTS`). Attacks are judged against the worst
@@ -201,6 +209,9 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed> [--save]` to compare policies (games come
   in seat-swapped pairs with the same decks and shuffle; prints decision times). `--save` writes each game as a
   training record to `logs/selfplay/`.
+- `npm run versus -- expert smart --games=200 --cube=vintage` plays many games on several cores and prints the score with
+  its margin of error: the way to tell whether a change helps (80 games: ±10 points, 200: ±7). Vintage decks come from
+  simulated drafts (`arena-decks.ts`). Keep `smart` as it is, as the yardstick.
 - `scripts/bot-room-soak.ts`: plays bot games through a local Worker (port 8789) and reports stalls.
 - Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
   `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically

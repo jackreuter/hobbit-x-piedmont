@@ -21,7 +21,7 @@ const STEP_BUDGET = 30000;
 const legalIn = (s: GameState, p: PlayerId) => (a: Action) => { try { return !apply(s, p, a).error; } catch { return false; } };
 
 /** Ways the side declaring blockers might block: none, the basic bot's choice, each single block, chumps. */
-function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
+export function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
   if (s.pending?.kind !== 'blockers' || !s.combat) return [];
   const out: Action[] = [{ type: 'block', blocks: [] }];
   const basic = chooseBlocks(s, p, legalIn(s, p));
@@ -36,7 +36,7 @@ function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
 }
 
 /** Ways to attack: every subset when there are few attackers, otherwise a handful of sensible ones. */
-function attackOptions(s: GameState, p: PlayerId): Action[] {
+export function attackOptions(s: GameState, p: PlayerId): Action[] {
   if (s.pending?.kind !== 'attackers') return [];
   const ids = s.pending.options;
   // Most promising first, so a spent budget still leaves the sensible ones tried.
@@ -60,11 +60,11 @@ function attackOptions(s: GameState, p: PlayerId): Action[] {
   return out;
 }
 
-/** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */
 /** Scores a position for `me` (higher is better): the hand-written evaluation or a learned model. */
 export type Scorer = (s: GameState, me: PlayerId) => number;
 
-function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Scorer): OpponentModel {
+/** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */
+export function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Scorer): OpponentModel {
   const opp = (1 - me) as PlayerId;
   return {
     blocks(s) {
@@ -86,7 +86,7 @@ function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Sc
 }
 
 /** Is there anything worth thinking about at this priority? Cheap checks so most passes cost nothing. */
-function worthThinking(s: GameState, me: PlayerId): boolean {
+export function worthThinking(s: GameState, me: PlayerId): boolean {
   const myMain = s.active === me && (s.step === 'main1' || s.step === 'main2') && !s.stack.length;
   if (myMain) return true;
   const top = s.stack[s.stack.length - 1];

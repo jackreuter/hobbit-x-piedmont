@@ -1,11 +1,13 @@
 // Every bot the game knows. Add a new policy here and it appears in the lobby and the arena.
 import { basicPolicy } from './policies/basic';
+import { expertPolicy } from './policies/expert';
 import { learnedPolicy } from './policies/learned';
 import { randomPolicy } from './policies/random';
 import { smartPolicy } from './policies/smart';
 import type { BotPolicy } from './types';
 
 export const POLICIES: Record<string, BotPolicy> = {
+  [expertPolicy.id]: expertPolicy,
   [smartPolicy.id]: smartPolicy,
   [basicPolicy.id]: basicPolicy,
   [randomPolicy.id]: randomPolicy,

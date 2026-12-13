@@ -60,6 +60,7 @@ export async function arena(a: string, b: string, games: number, seed = 1, opts:
     }
     const s = sess.state;
     res.turns += s.turn;
+    if (!s.over || s.winner === null) console.log(`game ${g} (seed ${seed}) ${s.over ? 'drawn' : 'unfinished'} on turn ${s.turn} after ${sess.data.actions.length} actions: ${s.log.slice(-6).join(' | ')}`);
     if (!s.over) res.unfinished++;
     else if (s.winner === null) res.draws++;
     else res.wins[s.winner === seatOf(0) ? 0 : 1]++;
