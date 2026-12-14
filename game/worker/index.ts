@@ -1145,9 +1145,17 @@ const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
   try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
 };
 
+const HOST = 'mtg.reuter.casa';
+const OLD_HOST = 'hobbit.reuter.casa';
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    // The site moved from hobbit.reuter.casa: send old links to the same page on the new address.
+    if (url.hostname === OLD_HOST) {
+      url.hostname = HOST;
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname === '/api/catalog' && req.method === 'GET') {
       const res = json(await currentCatalog(env));
       res.headers.set('cache-control', 'no-store');

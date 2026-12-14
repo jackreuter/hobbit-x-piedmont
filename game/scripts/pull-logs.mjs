@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-const base = process.env.BASE ?? 'https://hobbit.reuter.casa';
+const base = process.env.BASE ?? 'https://mtg.reuter.casa';
 const tokenFile = new URL('../.logs-token', import.meta.url).pathname;
 let token = process.env.LOGS_TOKEN;
 if (!token) try { token = readFileSync(tokenFile, 'utf8').trim(); } catch { /* not set up */ }
