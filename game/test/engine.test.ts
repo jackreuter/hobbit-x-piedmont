@@ -85,6 +85,19 @@ describe('turn structure', () => {
     expect(s.pending).toMatchObject({ kind: 'question', player: first });
   });
 
+  it('a spectator sees no hand and no library; a spectator of bots sees both hands but no library', () => {
+    const s = newGame({ decks: [Array(40).fill(W), Array(40).fill(B)], seed: 5, first: 0 });
+    const hidden = (v: ReturnType<typeof redact>, ids: number[]) => ids.every((id) => !v.objects[id]);
+    const watcher = redact(s, null);
+    expect(hidden(watcher, [...s.players[0].hand, ...s.players[1].hand])).toBe(true);
+    expect(watcher.players.map((p) => p.hand.length)).toEqual(s.players.map((p) => p.hand.length));
+    // Whoever is deciding (keep or mulligan) shows as deciding, not as their question.
+    expect(watcher.pending).toMatchObject({ kind: 'question', question: { kind: 'yesno', prompt: 'Opponent is deciding' } });
+    const bots = redact(s, null, [0, 1]);
+    for (const id of [...s.players[0].hand, ...s.players[1].hand]) expect(bots.objects[id].def).toBe(s.objects[id].def);
+    for (const v of [watcher, bots]) expect(hidden(v, [...s.players[0].library, ...s.players[1].library])).toBe(true);
+  });
+
   it('decks out: drawing from an empty library loses', () => {
     let s = scenario({ p1: { library: [] } });
     s = passUntil(s, (x) => x.over);

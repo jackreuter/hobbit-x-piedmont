@@ -199,6 +199,18 @@ these are still open. Slow spot: boards of 45+ permanents take it up to about 2 
 Found on the way: automatic payment (the bots') ignored Ancient Tomb's damage, Gemstone Mine's counters and Workshop's
 restriction; `apply()` is about 3x faster (`clone.ts` instead of `structuredClone`, so a game state must stay plain data).
 
+## Merged with Jack's main (2026-12-14)
+
+On branch `merge-jack-main` (not pushed). Choices made where the two sides met; the bot default is Joe's and Jack's to change:
+
+- **Bots:** the picker has Jack's Deep and our Expert. Deep is the default for Hobbit decks, Expert for vintage
+  (`defaultPolicyFor` in `src/bot/catalog.ts`); the last pick is remembered per cube.
+- **Deck lists:** Jack's Google Sheet decks moved from `/api/decks` to `/api/catalog`; `/api/decks` is our saved decks.
+- **Guessing hidden cards** (Deep, `src/bot/worlds.ts`): only from the cube being played (`cubeOfCards`).
+- **Bots' automatic payment** may sacrifice Treasures, Petals and Lotuses, never mana with a side effect (Lion's Eye Diamond).
+- **Prompts:** Jack's titles ("Your turn - Main 1"); choosing attackers keeps our bare buttons.
+- **Watching** works for vintage games too, with saved decks for either bot; a spectator sees no hands or library tops.
+
 ## Keeping the pages fast (added 2026-12-11)
 
 Joe's laptop is a 1.4 GHz i5 with integrated graphics and a Retina screen, so drawing costs show. What was slow, and the

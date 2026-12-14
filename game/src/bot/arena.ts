@@ -38,7 +38,7 @@ export async function arena(a: string, b: string, games: number, seed = 1, opts:
     const gameOpts: NewGameOpts & { seed: number } = {
       decks: [played[0].cards, played[1].cards],
       names: [swap ? policies[1].id : policies[0].id, swap ? policies[0].id : policies[1].id],
-      seed: seed * 1000 + pair, first: 0,
+      seed: seed * 1000 + pair, first: 0, autoPayFor: [0, 1],
     };
     const sess = new Session({ opts: gameOpts, actions: [] }, newGame(gameOpts));
     for (let n = 0; n < 4000 && !sess.state.over; n++) {

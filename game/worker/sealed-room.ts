@@ -12,7 +12,6 @@ import {
 import { newDeckId, type SavedDeck } from '../src/saved-decks';
 import { CUBES, cubeOf, isCubeId, type CubeId } from '../src/cubes';
 import { isBasic } from '../src/preparation';
-import { getPolicy } from '../src/bot';
 import type { Env } from './index';
 
 const json = (data: unknown, status = 200) =>
@@ -175,7 +174,7 @@ export class SealedRoom extends DurableObject<Env> {
     const room = this.env.ROOMS.get(id);
     const event = this.ctx.id.toString();
     const a = gameSeat(st, 0), b = gameSeat(st, 1);
-    const bot = m.bot ? { deck: b.deck, deckName: b.deckName, policy: getPolicy(undefined).id } : undefined;
+    const bot = m.bot ? { deck: b.deck, deckName: b.deckName } : undefined;
     const first = nextGameFirst(st);
     const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...a, event, ...(first !== null ? { first } : {}), ...(bot ? { bot } : {}) }) });
     const why = async (r: Response) => ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `error ${r.status}`;

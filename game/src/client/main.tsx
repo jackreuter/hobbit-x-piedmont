@@ -5,7 +5,7 @@ import { render } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BASICS } from '../cards';
-import { DECKS, deckDisplayName, unbuilt, withBasics } from '../decks';
+import { DECKS, setDeckCatalog, deckDisplayName, unbuilt, withBasics } from '../decks';
 import { importDeck, type ImportedDeck } from '../deck-import';
 import { companionProblem, deckSizeFor, deckSizeWarning, isBasic, remainingPool, splitCompanion } from '../preparation';
 import { apply, canBlock, isAttackablePlaneswalker, manaAmount, manaCostOf, spendablePool, type Action } from '../engine/engine';
@@ -16,10 +16,10 @@ import { chars, hasKw, nameOf, opponent, summoningSick } from '../engine/state';
 import { leftToPay, costText, canCommitMana, totalCost, poolPaysExactly, MANA_TYPES, type ManaCost } from '../engine/mana';
 import type { GameState, ManaType, ObjId, PlayerId, Question, StackItem, Step, Target } from '../engine/types';
 import { activatedOf, manaColorsOf } from '../engine/abilities';
-import { cancelWaitingGame, createOnlineGame, fetchLobby, fetchPast, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
+import { cancelWaitingGame, createBotGame, createOnlineGame, fetchLobby, fetchPast, joinAsSeat, joinOnlineGame, OnlineController, type Controller, type LobbyGame } from './controller';
 import {
   buildCandidates, buildNeed, castPT, divideStatus, skippableStep, usableFromGraveyard, targetGuidance, finishBuild, friendlyError, key, menuFor, playableCards, ptOf,
-  menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
+  menuItemOk, loneTarget, quickMana, shouldAutoPass, stackText, STEP_LABEL, targetLabel, turnTitle, prioritySituation, attackSummary, type Build, type MenuItem, type PhaseStops, DEFAULT_STOPS, STOP_STEPS,
 } from './logic';
 import './scrolling';
 import './drag-popups';
@@ -27,7 +27,7 @@ import './style.css';
 import './portrait.css'; // phones held upright
 import './lobby.css';
 import './vintage.css'; // last: the vintage cube's changes to the Hobbit look
-import { BOT_CHOICES, DEFAULT_POLICY } from '../bot/catalog';
+import { BOT_CHOICES, defaultPolicyFor } from '../bot/catalog';
 import { DeckBuilder } from './deck-builder';
 import { DeckPage, DecksPage } from './deck-pages';
 import { DraftsPage, DraftTable } from './draft-pages';
@@ -36,9 +36,10 @@ import { gameReturn } from './site-api';
 import { Pager, SiteNav } from './card-views';
 import { Hovered, useHover } from './hover';
 import { CardLists, CubePage, HOBBIT_PAGE, Home } from './cube-pages';
-import { CUBE_IDS, CUBES, cubeOf, isCubeId, type CubeId } from '../cubes';
+import { CUBE_IDS, CUBES, cubeOf, cubeOfCards, isCubeId, type CubeId } from '../cubes';
 import { cachedDecks, listDecks } from './site-api';
 import { seatDeck, type DeckSummary } from '../saved-decks';
+import { parseDeckCatalog, deckRevision, type CatalogResponse } from '../deck-catalog';
 
 /** The game's own art (public/art), served under the game's path (/play/). */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -46,7 +47,8 @@ const ART = `${import.meta.env.BASE_URL}art/`;
 const NO_MANA: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
 // ---------------------------------------------------------------------------
-// Routing: #g=<game id>&s=<seat token> opens an online game; the site's pages have their own hashes (parseSite).
+// Routing: #g=<game id>&s=<seat token> opens an online game, #g=<game id>&w=<watch token> watches one
+// ('1' for anyone, or the director token of a game between bots); the site's pages have their own hashes (parseSite).
 
 interface SavedOnline { id: string; token: string; created: string }
 const ONLINE_KEY = 'hobbit-online-games';
@@ -57,11 +59,14 @@ function rememberOnline(g: SavedOnline): void {
   try { localStorage.setItem(ONLINE_KEY, JSON.stringify([g, ...savedOnline().filter((x) => x.id !== g.id)].slice(0, 30))); } catch { /* storage unavailable */ }
 }
 
-function parseHash(): { id: string; token: string } | null {
+function parseHash(): { id: string; token: string; watch: boolean } | null {
   const h = new URLSearchParams(location.hash.slice(1));
   const id = h.get('g');
-  const token = h.get('s');
-  return id && token && /^[0-9a-f]{64}$/.test(id) && /^[0-9a-f]{32}$/.test(token) ? { id, token } : null;
+  if (!id || !/^[0-9a-f]{64}$/.test(id)) return null;
+  const token = h.get('s'), w = h.get('w');
+  if (token && /^[0-9a-f]{32}$/.test(token)) return { id, token, watch: false };
+  if (w && (w === '1' || /^[0-9a-f]{32}$/.test(w))) return { id, token: w, watch: true };
+  return null;
 }
 
 /** The site's pages. No (or an unknown) hash is the landing page. */
@@ -91,6 +96,17 @@ function parseSite(): SitePage | null {
   return null;
 }
 
+/** Director tokens of games between bots made on this device, so Watch from the lobby keeps the controls. */
+const WATCH_KEY = 'hobbit-watch-tokens';
+function watchTokens(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(WATCH_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+function rememberWatch(id: string, token: string): void {
+  const all = Object.entries({ ...watchTokens(), [id]: token }).slice(-30);
+  try { localStorage.setItem(WATCH_KEY, JSON.stringify(Object.fromEntries(all))); } catch { /* storage unavailable */ }
+}
+const watchGame = (id: string) => { location.hash = `g=${id}&w=${watchTokens()[id] ?? '1'}`; };
+
 function App() {
   const [route, setRoute] = useState(parseHash);
   const [site, setSite] = useState(parseSite);
@@ -103,7 +119,7 @@ function App() {
   // Dev server only: window.__mountGame(controller) shows any game (e.g. a test scenario) for checking the UI.
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mountGame: unknown }).__mountGame = setDevCtl; }, []);
   if (devCtl) return <GameShell ctl={devCtl} onQuit={() => setDevCtl(null)} />;
-  if (route) return <OnlineGame key={route.id} id={route.id} token={route.token} />;
+  if (route) return <OnlineGame key={`${route.id}${route.watch ? ':w' : ''}`} id={route.id} token={route.token} watch={route.watch} />;
   if (site?.page === 'drafts') return <DraftFormats />;
   if (site?.page === 'booster') return <DraftsPage key="booster" />;
   if (site?.page === 'winston') return <DraftsPage key="winston" format="winston" />;
@@ -120,8 +136,8 @@ function App() {
   return <Home />;
 }
 
-function OnlineGame({ id, token }: { id: string; token: string }) {
-  const ctl = useMemo(() => new OnlineController(id, token), [id, token]);
+function OnlineGame({ id, token, watch }: { id: string; token: string; watch: boolean }) {
+  const ctl = useMemo(() => new OnlineController(id, token, watch), [id, token, watch]);
   useEffect(() => () => ctl.close(), [ctl]);
   // A Four Deck Sealed match game goes back to its event.
   return <GameShell ctl={ctl} onQuit={() => { location.hash = gameReturn(id); }} />;
@@ -174,7 +190,9 @@ const PLAYERS_KEY = 'hobbit-players';
 const ME_KEY = 'hobbit-me';
 const DECK_KEY = 'hobbit-deck';
 const BOT_DECK_KEY = 'hobbit-bot-deck';
-const BOT_POLICY_KEY = 'bot-policy-2';
+/** The bot picked last, for each cube (each starts on its own: defaultPolicyFor). */
+const botPolicyKey = (cube: CubeId) => `bot-policy-${cube}`;
+const OPP_MODE_KEY = 'hobbit-opponent';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -218,7 +236,7 @@ function seatFor(deck: DeckKey, name: string) {
     if (!d) throw new Error('That saved deck is still loading, or was deleted. Pick it again.');
     return { name, ...seatDeck(d) };
   }
-  if (deck !== IMPORT) return { name, deckKey: deck, deckName: DECKS[deck].name, deck: withBasics(DECKS[deck].cards) };
+  if (deck !== IMPORT) return { name, deckKey: deck, deckName: DECKS[deck].name, deckRevision: deckRevision(DECKS[deck]), deck: withBasics(DECKS[deck].cards) };
   const saved = savedImport();
   const r = readImport(saved.text);
   if (!r.main.length) throw new Error('Paste your deck list first.');
@@ -268,8 +286,8 @@ function DeckSelect({ value, onChange, allowImport = true }: { value: DeckKey; o
       {[...new Set(Object.values(DECKS).map((d) => d.date))].map((date) => (
         <optgroup key={date} label={`Hobbit Cube: draft of ${date}`}>
           {Object.entries(DECKS).filter(([, d]) => d.date === date).map(([k, d]) => {
-            const n = unbuilt(d.cards).length;
-            return <option key={k} value={k} disabled={n > 0}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : ''}</option>;
+            const n = unbuilt([...d.cards, ...d.sideboard]).length;
+            return <option key={k} value={k} disabled={n > 0 || d.cards.length > 40}>{d.pilot}: {d.name}{n ? ` (${n} cards not ready yet)` : d.cards.length > 40 ? ' (main deck exceeds 40 cards)' : ''}</option>;
           })}
         </optgroup>
       ))}
@@ -303,6 +321,17 @@ function okDeck({ deck, pool = [] }: { deck: readonly string[]; pool?: readonly 
   return !doubts.length || confirm(`${doubts.join('\n')}\n\nPlay it anyway?`);
 }
 
+const playableDeck = (key: string) => Object.hasOwn(DECKS, key) && DECKS[key].cards.length <= 40 && !unbuilt([...DECKS[key].cards, ...DECKS[key].sideboard]).length;
+/** A deck that can be picked: one of the drafted decks, or your own (saved or pasted: checked when you sit down). */
+const pickable = (key: string) => key === IMPORT || key.startsWith(SAVED) || playableDeck(key);
+/** The first deck on the list, for when the one chosen is gone. */
+const firstDeck = () => Object.keys(DECKS).find(playableDeck) ?? IMPORT;
+/** Which cube a deck in the picker is from (pasted lists by their cards). */
+function deckCube(key: string): CubeId {
+  if (key.startsWith(SAVED)) return cubeOf(savedDeckFor(key)?.cube);
+  return key === IMPORT ? cubeOfCards(readImport(savedImport().text).main) : 'hobbit';
+}
+
 function Setup() {
   const [deck, setDeck] = useState<DeckKey>(() => (store.get(DECK_KEY) && (DECKS[store.get(DECK_KEY)!] || store.get(DECK_KEY) === IMPORT || store.get(DECK_KEY)!.startsWith(SAVED)) ? store.get(DECK_KEY)! : 'd1-tim'));
   const [me, setMe] = useState(() => store.get(ME_KEY) ?? '');
@@ -316,7 +345,50 @@ function Setup() {
   const [joinMe, setJoinMe] = useState(me);
   /** Who you'll play: null = another person (an open seat), else a bot with this deck. */
   const [botDeck, setBotDeck] = useState<DeckKey | null>(() => (store.get(BOT_DECK_KEY) === 'none' ? null : store.get(BOT_DECK_KEY) && (DECKS[store.get(BOT_DECK_KEY)!] || store.get(BOT_DECK_KEY)!.startsWith(SAVED)) ? store.get(BOT_DECK_KEY)! : null));
-  const [botPolicy, setBotPolicy] = useState<string>(() => (store.get(BOT_POLICY_KEY) && BOT_CHOICES.some((b) => b.id === store.get(BOT_POLICY_KEY)) ? store.get(BOT_POLICY_KEY)! : DEFAULT_POLICY));
+  /** Watch two bots play instead (`deck` is then the first bot's deck, `botDeck` the second's). */
+  const [botsOnly, setBotsOnly] = useState(() => store.get(OPP_MODE_KEY) === 'bots');
+  const botCube = botDeck ? deckCube(botDeck) : 'hobbit';
+  const [, setPolicyPicked] = useState(0);
+  const botPolicy = BOT_CHOICES.find((b) => b.id === store.get(botPolicyKey(botCube)))?.id ?? defaultPolicyFor(botCube);
+  const pickPolicy = (id: string) => { store.set(botPolicyKey(botCube), id); setPolicyPicked((n) => n + 1); };
+  const botSpec = (k: DeckKey) => {
+    if (playableDeck(k)) return { deckKey: k, deckRevision: deckRevision(DECKS[k]), policy: botPolicy };
+    const { deck: cards, deckName } = seatFor(k, 'bot');
+    return { deck: cards, deckName, policy: botPolicy };
+  };
+
+  const [, setCatalogVersion] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogNote, setCatalogNote] = useState('Loading decks…');
+  useEffect(() => {
+    let live = true, pending = false;
+    const load = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const res = await fetch('/api/catalog', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Deck list unavailable');
+        const data = await res.json() as CatalogResponse;
+        const decks = parseDeckCatalog(data);
+        if (!live) return;
+        setDeckCatalog(decks);
+        setCatalogVersion(v => v + 1);
+        setDeck(k => pickable(k) ? k : firstDeck());
+        setJoinDeck(k => pickable(k) ? k : firstDeck());
+        setBotDeck(k => k === null || k !== IMPORT && pickable(k) ? k : firstDeck());
+        setCatalogNote(data.stale ? 'Showing saved decks; the latest deck list is temporarily unavailable.' : '');
+      } catch {
+        if (live) setCatalogNote('Showing saved decks; the latest deck list is temporarily unavailable.');
+      } finally {
+        pending = false;
+        if (live) setCatalogLoading(false);
+      }
+    };
+    void load();
+    const timer = setInterval(load, 60_000);
+    addEventListener('focus', load);
+    return () => { live = false; clearInterval(timer); removeEventListener('focus', load); };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -339,13 +411,27 @@ function Setup() {
     setErr(null);
     try {
       if (!okDeck(seatFor(deck, me.trim()))) return;
-      const botSaved = botDeck?.startsWith(SAVED) ? seatFor(botDeck, 'bot') : null;
-      const bot = botDeck ? (botSaved ? { deck: botSaved.deck, deckName: botSaved.deckName, policy: botPolicy } : { deckKey: botDeck, policy: botPolicy }) : null;
-      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(bot ? { bot } : {}) });
+      const { id, seat } = await createOnlineGame({ ...seatFor(deck, me.trim()), ...(botDeck ? { bot: botSpec(botDeck) } : {}) });
       store.set(BOT_DECK_KEY, botDeck ?? 'none');
-      store.set(BOT_POLICY_KEY, botPolicy);
       enter(id, seat, me.trim(), deck);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const createBots = async () => {
+    const second = botDeck ?? deck;
+    setBusy(true);
+    setErr(null);
+    try {
+      const { id, watch } = await createBotGame([botSpec(deck), botSpec(second)]);
+      store.set(DECK_KEY, deck);
+      store.set(BOT_DECK_KEY, second);
+      rememberWatch(id, watch);
+      location.hash = `g=${id}&w=${watch}`;
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const setOpponent = (v: string) => {
+    store.set(OPP_MODE_KEY, v);
+    setBotsOnly(v === 'bots');
+    setBotDeck(v === 'human' ? null : (botDeck ?? (deck === IMPORT ? firstDeck() : deck)));
   };
   /** Join as a player who already sat down (on another device, or after leaving). */
   const joinAs = async (g: LobbyGame, seat: PlayerId) => {
@@ -384,26 +470,28 @@ function Setup() {
       <div class="setup-side new-game">
         <h2>New game</h2>
         <div class="lobby-play-form">
-          <label class="setup-field"><span>Deck</span><DeckSelect value={deck} onChange={setDeck} /></label>
+          <label class="setup-field"><span>{botsOnly ? 'Bot 1 deck' : 'Deck'}</span><DeckSelect value={deck} onChange={setDeck} /></label>
           {deck === IMPORT && <ImportBox />}
-          <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>
+          {!botsOnly && <label class="setup-field"><span>Player</span><PlayerSelect value={me} onChange={setMe} /></label>}
           <label class="setup-field"><span>Opponent</span>
-            <select value={botDeck ? 'bot' : 'human'} onChange={(e) => setBotDeck((e.target as HTMLSelectElement).value === 'bot' ? (botDeck ?? (deck === IMPORT ? 'd1-tim' : deck)) : null)}>
+            <select value={botsOnly && botDeck ? 'bots' : botDeck ? 'bot' : 'human'} onChange={(e) => setOpponent((e.target as HTMLSelectElement).value)}>
               <option value="human">Another player</option>
               <option value="bot">Computer</option>
+              <option value="bots">Computer vs computer (watch)</option>
             </select>
           </label>
-          {botDeck && <label class="setup-field"><span>Bot deck</span><DeckSelect value={botDeck} onChange={setBotDeck} allowImport={false} /></label>}
+          {botDeck && <label class="setup-field"><span>{botsOnly ? 'Bot 2 deck' : 'Bot deck'}</span><DeckSelect value={botDeck} onChange={setBotDeck} allowImport={false} /></label>}
           {botDeck && BOT_CHOICES.length > 1 && (
             <label class="setup-field"><span>Bot</span>
-              <select value={botPolicy} onChange={(e) => setBotPolicy((e.target as HTMLSelectElement).value)}>
+              <select value={botPolicy} onChange={(e) => pickPolicy((e.target as HTMLSelectElement).value)}>
                 {BOT_CHOICES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </label>
           )}
-          <button class="primary big" disabled={busy} onClick={create}>{busy && !joining ? 'Creating…' : 'Create'}</button>
+          <button class="primary big" disabled={busy || catalogLoading || !pickable(deck) || !!botDeck && !pickable(botDeck)} onClick={botsOnly && botDeck ? createBots : create}>{busy && !joining ? 'Creating…' : botsOnly && botDeck ? 'Watch' : 'Create'}</button>
         </div>
       </div>
+      {catalogNote && <p class="muted">{catalogNote}</p>}
       {err && <p class="warn">{err}</p>}
 
       <div class="setup-side lobby">
@@ -428,7 +516,8 @@ function Setup() {
                 <span class="lobby-acts">
                   {/* Always offered: "who's here" can be stale (a server restart drops connections silently); the room refuses if someone is really in it. */}
                   {<button class="tiny" disabled={busy} title="Remove this game from the lobby" onClick={() => (g.status === 'open' || confirm('Close this game? It ends here and leaves the lobby.')) && cancelRoom(g.id)}>{g.status === 'open' ? 'Cancel lobby' : 'Close game'}</button>}
-                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && !g.bots && <button key={i} class="tiny" disabled={busy} onClick={() => joinAs(g, i as PlayerId)}>Join as {p.name}</button>)}
+                  {g.status !== 'open' && <button class="tiny" onClick={() => watchGame(g.id)}>Watch</button>}
                   {open >= 0 && <button class="tiny primary" onClick={() => { setJoining(joining === g.id ? null : g.id); setJoinDeck(deck); setJoinMe(me); }}>{joining === g.id ? 'Cancel' : 'Join'}</button>}
                 </span>
               </div>
@@ -437,7 +526,7 @@ function Setup() {
                   <label class="setup-field"><span>Your deck</span><DeckSelect value={joinDeck} onChange={setJoinDeck} /></label>
                   {joinDeck === IMPORT && <ImportBox />}
                   <label class="setup-field"><span>You are</span><PlayerSelect value={joinMe} onChange={setJoinMe} /></label>
-                  <button class="primary" disabled={busy} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
+                  <button class="primary" disabled={busy || catalogLoading || !pickable(joinDeck)} onClick={() => join(g.id)}>{busy ? 'Joining…' : 'Join game'}</button>
                 </div>
               )}
             </div>
@@ -477,7 +566,8 @@ function PastRow({ g, busy, onJoin }: { g: LobbyGame; busy: boolean; onJoin: (g:
       </span>
       {/* Back into the finished game (the final board and log), from either side. */}
       <span class="lobby-acts">
-        {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && <button key={i} class="tiny" disabled={busy} onClick={() => onJoin(g, i as PlayerId)}>Join as {p.name}</button>)}
+        {g.players.map((p, i) => p && !g.online?.[i] && g.bot !== i && !g.bots && <button key={i} class="tiny" disabled={busy} onClick={() => onJoin(g, i as PlayerId)}>Join as {p.name}</button>)}
+        <button class="tiny" onClick={() => watchGame(g.id)}>Watch</button>
       </span>
     </div>
   );
@@ -586,7 +676,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const [committed, setCommitted] = useState<Record<ManaType, number>>(NO_MANA);
   /** Lands tapped while paying, so Cancel can untap them. */
   const payTaps = useRef<ObjId[]>([]);
-  const startPaying = (b: Build | null) => { payTaps.current = []; setCommitted(NO_MANA); setPaying(b); };
+  /** What each land tapped while paying put toward the cost (untapping it takes that back). */
+  const payGave = useRef(new Map<ObjId, Partial<Record<ManaType, number>>>());
+  const startPaying = (b: Build | null) => { payTaps.current = []; payGave.current.clear(); setCommitted(NO_MANA); setPaying(b); };
   const cancelPay = () => {
     for (const id of [...payTaps.current].reverse()) ctl.freeUntap(viewer, id);
     startPaying(null);
@@ -608,6 +700,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     try { localStorage.setItem('hobbit-panel', next ? 'open' : 'closed'); } catch { /* storage unavailable */ }
   };
   const isOnline = ctl.kind === 'online';
+  /** Only watching: look and leave (and run a game between bots, for its director). */
+  const watching = ctl.watching ?? null;
   const decider = s.pending && 'player' in s.pending ? s.pending.player : s.active;
   // On a shared screen the view follows whoever decides, but not a player who is about to auto-pass:
   // otherwise the table flips back and forth for a moment on every pass.
@@ -616,7 +710,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const viewer: PlayerId = ctl.seat ?? (lock === 'auto' ? (passingThrough ? lastViewer.current : decider) : lock);
   lastViewer.current = viewer;
   const opp: PlayerId = viewer === 0 ? 1 : 0;
-  const canAct = (p: PlayerId) => ctl.seat === null || ctl.seat === p;
+  const canAct = (p: PlayerId) => !watching && (ctl.seat === null || ctl.seat === p);
   /** Show a refused move's reason, except "not your decision": clicking out of turn just does nothing. */
   // Refusals that explain themselves (out of turn, a second land, a land outside your main phase) show
   // nothing: the card just doesn't go.
@@ -666,7 +760,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   // passes for everyone until someone reaches one of their stops, so the table jumps straight there.
   // This keeps it told each player's stops; "Skip to my turn" counts until that player's next turn.
   useEffect(() => {
-    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); setSkipTurn(null); } // a rewind also cancels "pass until next turn"
+    // After going back in time: pause auto-pass once, and drop "pass until next turn" (see clearSkips).
+    if (ctl.rev !== seenRev) { setSeenRev(ctl.rev); setPaused(true); setSkipTurn(null); setSkipBy(null); }
     if (skipTurn !== null && s.turn > skipTurn) setSkipTurn(null);
   }, [s, ctl.rev]);
   for (const p of [0, 1] as PlayerId[]) if (canAct(p)) ctl.setAutoPass(p, { stops: allStops[p], skipTurn: p === skipBy ? skipTurn : null });
@@ -690,6 +785,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const override = (o: Override) => act(viewer, { type: 'override', override: o });
   // Z: undo your own mana tap instantly; anything bigger needs the other player's OK.
   const quickUndo = () => {
+    if (watching) return;
     const me = ctl.seat ?? decider;
     if (ctl.canFreeUndo(me)) { ctl.freeUndo(me); return; }
     if (ctl.seat === null && ctl.canFreeUndo(me === 0 ? 1 : 0)) { ctl.freeUndo(me === 0 ? 1 : 0); return; }
@@ -700,6 +796,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   const undoRef = useRef(quickUndo);
   undoRef.current = quickUndo;
   const rewind = (to: number, label: string) => {
+    if (watching) return;
     if (isOnline && !confirm(`Ask ${s.players[opp].name} to go back to before:\n\n${label}`)) return;
     ctl.propose(to, label);
   };
@@ -880,12 +977,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       const k = a.color ?? (only.length === 1 ? only[0] : undefined);
       // Fixed mana ({U}{B}, {C}{C}...) and a second chosen color (Great Hall) go toward the cost too.
       const extraMana: [ManaType, number][] = m?.fixed ? (Object.entries(m.fixed) as [ManaType, number][]) : a.type === 'activate' && a.color2 ? [[a.color2, 1]] : a.type === 'activate' && a.colors?.length ? a.colors.map((k): [ManaType, number] => [k, 1]) : [];
+      // Remember what this tap put toward the cost, so untapping the land takes exactly that back.
+      const record = (prev: Record<ManaType, number>, next: Record<ManaType, number>) => {
+        const gave: Partial<Record<ManaType, number>> = {};
+        for (const kk of Object.keys(next) as ManaType[]) if (next[kk] > prev[kk]) gave[kk] = next[kk] - prev[kk];
+        payGave.current.set(a.source, gave);
+        return next;
+      };
       if (extraMana.length && payCost) {
         setCommitted((prev) => {
           const next = { ...prev };
           for (const [kk, n] of extraMana) for (let i = 0; i < n; i++) { if (canCommitMana(payCost, next, kk)) next[kk]++; }
           if (!m?.fixed && k) { if (canCommitMana(payCost, next, k)) next[k]++; }
-          return next;
+          return record(prev, next);
         });
       } else if (m && k && payCost) {
         setCommitted((prev) => {
@@ -893,12 +997,19 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           for (let i = 0; i < manaAmount(s, mab!, s.objects[a.source]); i++) {
             if (canCommitMana(payCost, next, k)) next[k]++;
           }
-          return next;
+          return record(prev, next);
         });
       }
     }
     setPaused(false);
   };
+  // Online, share attackers and blocks as they're picked, so the other player sees them move.
+  const draftKey = s.pending?.kind === 'attackers' || s.pending?.kind === 'blockers' ? `${s.pending.kind}:${s.pending.player}:${JSON.stringify(ui.attackers)}:${JSON.stringify(ui.blocks)}` : '';
+  useEffect(() => {
+    const d = s.pending;
+    if (!draftKey || ctl.kind !== 'online' || !d || (d.kind !== 'attackers' && d.kind !== 'blockers') || !canAct(d.player)) return;
+    ctl.sendDraft(d.kind === 'attackers' ? { attackers: ui.attackers, blocks: [] } : { attackers: [], blocks: ui.blocks });
+  }, [draftKey]);
   // While paying: once the tapped mana covers it, a confirm button appears (nothing plays by itself).
   useEffect(() => {
     if (!paying) return;
@@ -1029,10 +1140,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     setUi({ ...ui, attackAt });
   };
   const clickCard = (id: ObjId, e: MouseEvent) => {
+    if (watching) return;
     if (build && clickTarget({ kind: 'object', id })) return;
     if (build && id === build.sourceId && buildNeed(build) === 'escape') { setUi({ ...ui, build: null }); return; } // clicked again: put it back
     if (build) { notATarget(id); return; } // keep the spell or ability; only Cancel (or Esc) drops it
-    if (pend?.kind === 'attackers' && pend.options.includes(id)) {
+    if (pend?.kind === 'attackers' && pend.options.includes(id) && canAct(pend.player)) {
       const removing = ui.attackers.includes(id);
       const a = removing ? ui.attackers.filter((x) => x !== id) : [...ui.attackers, id];
       const attackAt = { ...ui.attackAt };
@@ -1040,8 +1152,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       setUi({ ...ui, attackers: a, attackAt, lastAttacker: removing ? (a.at(-1) ?? null) : id });
       return;
     }
-    if (pend?.kind === 'attackers' && ui.attackers.length && isAttackablePlaneswalker(s, id)) { sendAttackers(id); return; }
-    if (pend?.kind === 'blockers') {
+    if (pend?.kind === 'attackers' && canAct(pend.player) && ui.attackers.length && isAttackablePlaneswalker(s, id)) { sendAttackers(id); return; }
+    if (pend?.kind === 'blockers' && canAct(pend.player)) {
       const o = s.objects[id];
       if (pend.options.includes(id) && o.controller === pend.player) {
         setUi({ ...ui, blocker: ui.blocker === id ? null : id, blocks: ui.blocks.filter((b) => b.blocker !== id) });
@@ -1064,7 +1176,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     // Clicking a land you just tapped for mana untaps it (if nothing has used that mana yet).
     const clicked = s.objects[id];
     if (!build && clicked?.zone === 'battlefield' && clicked.tapped && clicked.controller === viewer && canAct(viewer) && getDef(clicked.def).types.includes('Land')) {
-      if (!ctl.freeUntap(viewer, id)) payTaps.current = payTaps.current.filter((x) => x !== id);
+      if (!ctl.freeUntap(viewer, id)) {
+        payTaps.current = payTaps.current.filter((x) => x !== id);
+        const gave = payGave.current.get(id);
+        payGave.current.delete(id);
+        if (gave) setCommitted((prev) => {
+          const next = { ...prev };
+          for (const [kk, n] of Object.entries(gave) as [ManaType, number][]) next[kk] = Math.max(0, next[kk] - n);
+          return next;
+        });
+      }
       return; // a land whose mana is already spent stays tapped (don't pop it up mid-payment)
     }
     const q = !build ? quickMana(s, viewer, id) : null;
@@ -1111,6 +1232,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   };
 
   const clickPlayer = (p: PlayerId) => {
+    if (watching) return;
     if (build) { if (!clickTarget({ kind: 'player', id: p })) notATarget({ player: p }); return; }
     if (pend?.kind === 'attackers') { if (playerTargets.has(p)) sendAttackers(null); return; }
     if (pend?.kind === 'question' && pend.question.kind === 'targets') {
@@ -1141,11 +1263,11 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     build.sacrifice.forEach((id) => selected.add(id));
     build.escapeExile?.forEach((id) => selected.add(id));
     build.targets.flat().forEach((t) => t.kind === 'object' && selected.add(t.id));
-  } else if (pend?.kind === 'attackers') {
+  } else if (pend?.kind === 'attackers' && canAct(pend.player)) {
     pend.options.forEach((id) => highlight.add(id));
     ui.attackers.forEach((id) => selected.add(id));
     if (ui.attackers.length) s.battlefield.filter((id) => isAttackablePlaneswalker(s, id)).forEach((id) => highlight.add(id));
-  } else if (pend?.kind === 'blockers') {
+  } else if (pend?.kind === 'blockers' && canAct(pend.player)) {
     pend.options.forEach((id) => highlight.add(id));
     if (ui.blocker !== null) { selected.add(ui.blocker); s.combat?.attackers.forEach((id) => highlight.add(id)); }
     ui.blocks.forEach((b) => selected.add(b.blocker));
@@ -1155,13 +1277,16 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
   } else if (pend?.kind === 'question' && pend.question.kind === 'objects') {
     pend.question.options.forEach((id) => (ui.picked.includes(id) ? selected : highlight).add(id));
   }
-  // Attackers step forward as you pick them; they tap when the attack is confirmed.
-  const attacking = new Set([...(s.combat?.attackers ?? []), ...(pend?.kind === 'attackers' ? ui.attackers : [])]);
+  // Attackers step forward as they're picked (yours as you click; the other player's as their picks
+  // arrive online); they tap when the attack is confirmed. Blocks show the same way.
+  const draft = pend && (pend.kind === 'attackers' || pend.kind === 'blockers') && !canAct(pend.player) && ctl.draft?.seat === pend.player ? ctl.draft : null;
+  const picking = (k: 'attackers' | 'blockers') => pend?.kind === k && canAct(pend.player);
+  const attacking = new Set([...(s.combat?.attackers ?? []), ...(picking('attackers') ? ui.attackers : []), ...(pend?.kind === 'attackers' && draft ? draft.attackers.filter((id) => pend.options.includes(id)) : [])]);
   // Which planeswalker each attacker goes after, shown on the attacker.
   const attackAt = new Map<ObjId, string>(Object.entries(pend?.kind === 'attackers' ? ui.attackAt : s.combat?.at ?? {})
     .filter(([a]) => attacking.has(Number(a)) && s.objects[Number(a)]?.zone === 'battlefield')
     .map(([a, pw]) => [Number(a), s.objects[pw] ? nameOf(s, pw) : 'a planeswalker']));
-  const blockPairs = [...(s.combat?.blocks ?? []), ...(pend?.kind === 'blockers' ? ui.blocks : [])];
+  const blockPairs = [...(s.combat?.blocks ?? []), ...(picking('blockers') ? ui.blocks : []), ...(pend?.kind === 'blockers' && draft ? draft.blocks.filter((b) => s.objects[b.blocker] && s.objects[b.attacker]) : [])];
   const blockingIds = new Set(blockPairs.map((b) => b.blocker));
   // Center each row of the field on the table itself (not just the space beside the piles), as far
   // as it can shift without running under the piles.
@@ -1262,8 +1387,9 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         <div class="banners">
           {ctl.proposal && <ProposalBanner s={s} ctl={ctl} viewer={viewer} />}
           {isOnline && ctl.status !== 'open' && <div class="banner warn-bg">Reconnecting…</div>}
+          {watching && <WatchBar ctl={ctl as OnlineController} s={s} onQuit={onQuit} />}
         </div>
-        <OppHand s={s} p={opp} show={peek} cardProps={cardProps} onPlayer={clickPlayer} />
+        <OppHand s={s} p={opp} show={peek || !!watching?.bots} cardProps={cardProps} onPlayer={clickPlayer} />
         <div class="badge-slot top"><PlayerBadge s={s} p={opp} cardProps={cardProps} onPlayer={clickPlayer} /></div>
         <div class="badge-slot bottom"><PlayerBadge s={s} p={viewer} cardProps={cardProps} onPlayer={clickPlayer} onChannel={() => act(viewer, { type: 'channel' })}
           pool={paying ? freePool : undefined} onMana={paying ? commitMana : undefined}
@@ -1279,6 +1405,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           <Half s={s} p={viewer} side="bottom" viewer={viewer} cardProps={cardProps} onPlayer={clickPlayer} onZone={(z) => setUi({ ...ui, zoneView: { player: viewer, zone: z } })} />
         </div>
         <StackPile s={s} rects={stackRects.current} highlight={highlight} selected={selected} onHover={hover.set} onHoverItem={setStackHover} hoverId={stackHover} onClick={(id, e) => {
+          if (watching) return;
           // A spell or ability on the stack can be a target too: click it (an ability by its stand-in object).
           const it = s.stack.find((x) => x.id === id);
           const tid = it?.kind === 'spell' ? it.obj : it?.abilityObj;
@@ -1301,14 +1428,14 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         </div>
         <Hand s={s} p={viewer} cardProps={cardProps} mulligan={s.players[viewer].kept === false} onPlay={canAct(viewer) && !build ? dragPlay : undefined} />
         {s.pending?.kind === 'gameOver' && !resultClosed && (
-          <GameResult s={s} winner={s.pending.winner} you={ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} next={<NextGame ctl={ctl} />} />
+          <GameResult s={s} winner={s.pending.winner} you={watching ? null : ctl.seat} onLook={() => setResultClosed(true)} onQuit={onQuit} online={isOnline} next={watching ? null : <NextGame ctl={ctl} />} />
         )}
         {s.pending?.kind === 'gameOver' && resultClosed && (
           <div class="over-bar">
             <div class="over-title">{s.pending.winner === null ? 'Draw!' : `${s.players[s.pending.winner].name} wins!`}</div>
             <div class="row center">
               <button class="primary" onClick={() => setResultClosed(false)}>Show result</button>
-              <NextGame ctl={ctl} />
+              {!watching && <NextGame ctl={ctl} />}
               <button onClick={onQuit}>Leave game</button>
             </div>
           </div>
@@ -1323,7 +1450,7 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
       <button class="panel-toggle" onClick={togglePanel} title={panelOpen ? 'Hide the side panel' : 'Show the card preview, controls and log'}>{panelOpen ? '›' : '‹'}</button>
       <div class="game-scroll-frame scroll-frame"><aside class="side scroll-paper">
         <Hovered hover={hover}>{(def) => <Hovered hover={hoverObj}>{(id) => <Preview def={def} pt={id !== null && s.objects[id]?.def === def ? castPT(s, id) : null} />}</Hovered>}</Hovered>
-        <div class="controls">
+        {watching ? <div class="controls"><div class="row tight"><button class="primary" onClick={onQuit}>Leave</button></div></div> : <div class="controls">
           <div class="row tight">
             {isOnline && <button onClick={() => (ctl as OnlineController).requestCancellation('propose')} disabled={s.over || (ctl as OnlineController).cancelBy !== null || ctl.status !== 'open'}>Cancel game</button>}
             <button onClick={() => { if (confirm('Concede this game?')) act(viewer, { type: 'concede' }); }} disabled={s.over}>Concede</button>
@@ -1341,15 +1468,17 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
           )}
           <label class="small" title="Show manual fixes (move cards, change life, counters…) for fixing mistakes"><input type="checkbox" checked={showManual} onChange={toggleManual} /> Show manual fixes</label>
           {isOnline && <OnlineInfo ctl={ctl as OnlineController} s={s} viewer={viewer} />}
-        </div>
+        </div>}
         <div class="log">{s.log.map((l, i) => ({ l, i })).reverse().slice(0, 120).map(({ l, i }) => {
           const m = l.match(/^T(\d+) \w+: (.*)$/);
           const at = s.logAt[i];
           const text = m ? m[2] : l;
           const bot = isOnline ? (ctl as OnlineController).bot : null;
-          const botMove = bot !== null && bot !== viewer && at !== undefined && text.startsWith(`${s.players[bot].name} `);
+          // Bot moves can be flagged: by the bot's opponent, or by anyone watching (both seats, between bots).
+          const bots = watching?.bots ? [0, 1] : bot !== null && (watching || bot !== viewer) ? [bot] : [];
+          const botMove = at !== undefined && bots.some((p) => text.startsWith(`${s.players[p].name} `));
           return (
-            <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''}`} title="Go back to before this"
+            <div key={i} class={`logline ${l.includes('[manual]') ? 'manual' : ''} ${watching ? 'still' : ''}`} title={watching ? undefined : 'Go back to before this'}
               onClick={() => at !== undefined && rewind(at, text)}>
               <span class="lt">T{m?.[1]}</span> <SymText text={text} />
               {botMove && (
@@ -1372,7 +1501,59 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
         onClose={() => setUi({ ...ui, stackMenu: null })} />}
 
       {error && <div class="toast"><SymText text={error} /><button class="toast-x" aria-label="Close" onClick={() => setError(null)}>✕</button></div>}
-      {!error && notice && <div class="toast notice" key={notice}><SymText text={notice} /><button class="toast-x" aria-label="Close" onClick={() => setNotice(null)}>✕</button></div>}
+      {/* Watchers read these in the log: a toast would sit over the playback controls. */}
+      {!error && notice && !watching && <div class="toast notice" key={notice}><SymText text={notice} /><button class="toast-x" aria-label="Close" onClick={() => setNotice(null)}>✕</button></div>}
+    </div>
+  );
+}
+
+const WATCH_HIDE_KEY = 'hobbit-watch-bar-hidden';
+
+/**
+ * Shown while watching: who is playing, and for the director of a game between bots, the playback
+ * controls: run or hold (Space), play just the next move (→), or go back one move (←). The bar can be
+ * tucked away; the keys still work.
+ */
+function WatchBar({ ctl, s, onQuit }: { ctl: OnlineController; s: GameState; onQuit: () => void }) {
+  const w = ctl.watching!;
+  const off = ctl.status !== 'open' || s.over;
+  const controls = w.director && w.bots;
+  const [hidden, setHidden] = useState(() => store.get(WATCH_HIDE_KEY) === '1');
+  const hide = (v: boolean) => { setHidden(v); store.set(WATCH_HIDE_KEY, v ? '1' : '0'); };
+  const latest = useRef({ w, off });
+  latest.current = { w, off };
+  useEffect(() => {
+    if (!controls) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const { w: now, off: disabled } = latest.current;
+      const cmd = e.key === ' ' ? (now.paused ? 'play' : 'pause') : e.key === 'ArrowRight' ? 'step' : e.key === 'ArrowLeft' ? 'back' : null;
+      if (!cmd) return;
+      e.preventDefault(); // also keeps Space from clicking a focused button
+      e.stopImmediatePropagation();
+      if (!disabled) ctl.playback(cmd);
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, [ctl, controls]);
+  if (hidden) {
+    return <button class="tiny watch-show" onClick={() => hide(false)} title="Show the watching controls">▾ {w.bots && w.paused && !s.over ? 'Paused' : 'Watching'}</button>;
+  }
+  return (
+    <div class="banner watch-bar">
+      <span>Watching <b>{s.players[0].name}</b> vs <b>{s.players[1].name}</b>{w.bots && w.paused && !s.over ? ' · paused' : ''}</span>
+      {controls && (
+        <span class="watch-controls">
+          <button class="tiny" disabled={off} onClick={() => ctl.playback('back')} title="Go back one move (←)">‹ Back</button>
+          {w.paused
+            ? <button class="tiny primary" disabled={off} onClick={() => ctl.playback('play')} title="Let the bots play on (Space)">▶ Play</button>
+            : <button class="tiny" disabled={off} onClick={() => ctl.playback('pause')} title="Hold the game here (Space)">❚❚ Pause</button>}
+          <button class="tiny" disabled={off} onClick={() => ctl.playback('step')} title="Play the next move, then hold (→)">Step ›</button>
+        </span>
+      )}
+      <button class="tiny" onClick={() => hide(true)} title="Tuck the bar away (the keys still work)">Hide</button>
+      <button class="tiny" onClick={onQuit}>Leave</button>
     </div>
   );
 }
@@ -2106,7 +2287,7 @@ function LibrarySearch({ s, q, lib: owner, name, picked, ok, toggle, onConfirm }
   return createPortal(
     <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
       <div class="prompt lib-window">
-        <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+        <div class="ptitle">{name}</div><div class="small"><SymText text={q.prompt} /></div>
         {!q.options.length && <div class="muted small">No cards match.</div>}
         <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
           {cols.map((col, c) => (
@@ -2204,7 +2385,7 @@ function DividePrompt({ s, q, name, onAnswer }: { s: GameState; q: Extract<Quest
   const left = q.total - used;
   return (
     <div class="prompt">
-      <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+      <div class="ptitle">{name}</div><div class="small"><SymText text={q.prompt} /></div>
       <div class="muted small">{left ? `${left} damage left to assign: use + and − on each card.` : q.mustKillFirst && !ok ? 'Each blocker needs lethal damage before any goes to the player.' : 'All damage assigned.'}</div>
       <div class="row"><button class="primary" disabled={!ok} onClick={() => onAnswer(split)}>Confirm</button></div>
       {q.options.map((t, i) => hosts[i] && createPortal(
@@ -2417,10 +2598,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'priority':
       return (
         <div class="prompt">
-          <div class="ptitle">{s.stack.length ? `${name}: respond, or pass` : `${decider === s.active ? name : s.players[s.active].name}: ${STEP_LABEL[s.step]}`}{decider !== s.active && !s.stack.length ? <span class="muted small"> ({name} has priority)</span> : null}</div>
-          <div class="muted small">{s.stack.length
-            ? 'Passing lets the top of the stack resolve. Click a card to respond instead.'
-            : 'Click a card to play it. Click a land to tap it for mana.'}</div>
+          <div class="ptitle">{turnTitle(s, decider)}</div>
+          {decider !== viewer && <div class="muted small">{name} to act</div>}
+          <div class="small"><SymText text={prioritySituation(s, decider)} /></div>
           <div class="row">
             <button class="primary" onClick={() => act(decider, { type: 'pass' })}>Pass</button>
             <button onClick={onPassTurn} title="Pass everything until the next turn starts">Pass until next turn</button>
@@ -2444,7 +2624,9 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
     case 'blockers':
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: declare blockers</div>
+          <div class="ptitle">{turnTitle(s, decider)}</div>
+          {decider !== viewer && <div class="muted small">{name} to act</div>}
+          <div class="small">{attackSummary(s, decider)}</div>
           <div class="muted small">{ui.blocker === null ? (ui.blocks.length ? 'Click a blocker again to take it back.' : 'Click one of your creatures, then the attacker it blocks.') : `Now click the attacker ${getDef(s.objects[ui.blocker].def).name} blocks.`}</div>
           <div class="row"><button class="primary" onClick={() => act(decider, { type: 'block', blocks: ui.blocks })}>{ui.blocks.length ? 'Done blocking' : 'No blocks'}</button></div>
         </div>
@@ -2457,7 +2639,7 @@ function Prompt({ s, ui, setUi, build, act, viewer, decider, canAct, onPassTurn,
 function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   s: GameState; q: Question; player: PlayerId; ui: UIState; setUi: (u: UIState) => void; act: (p: PlayerId, a: Action) => boolean;
 }) {
-  const name = s.players[player].name;
+  const title = (q as { mulligan?: number }).mulligan !== undefined ? `${s.players[player].name}: opening hand` : turnTitle(s, player);
   const answer = (v: unknown) => act(player, { type: 'answer', value: v });
   // Picking a card when only one can be chosen swaps the choice to it.
   const single = q.kind === 'objects' && q.max === 1;
@@ -2469,11 +2651,11 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
   const noop = { s, highlight: new Set<ObjId>(), selected: new Set<ObjId>(), attacking: new Set<ObjId>(), blocking: new Set<ObjId>(), onClick: () => {} };
   switch (q.kind) {
     case 'yesno':
-      if (q.preferNo) return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(false)}>No</button><button onClick={() => answer(true)}>Yes</button></div></div>;
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
+      if (q.preferNo) return <div class="prompt"><div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(false)}>No</button><button onClick={() => answer(true)}>Yes</button></div></div>;
+      return <div class="prompt"><div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div><div class="row"><button class="primary" onClick={() => answer(true)}>{q.mulligan !== undefined ? 'Keep' : 'Yes'}</button><button onClick={() => answer(false)}>{q.mulligan !== undefined ? 'Mulligan' : 'No'}</button></div></div>;
     case 'option': {
       // A number ("pay X life", "Choose X"): a number box instead of a button for each.
-      if (q.options.length > 1 && q.options.every((o) => /^\d+$/.test(o))) return <NumberOption name={name} prompt={q.prompt} options={q.options} onAnswer={answer} />;
+      if (q.options.length > 1 && q.options.every((o) => /^\d+$/.test(o))) return <NumberOption name={title} prompt={q.prompt} options={q.options} onAnswer={answer} />;
       const buttons = q.options.map((o, i) => {
         const card = q.cards?.[i] && hasDef(q.cards[i]) ? getDef(q.cards[i]) : null;
         return <button key={i} class={card ? 'option-with-card' : ''} onClick={() => answer(i)}>
@@ -2486,21 +2668,21 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         return (
           <div class="lib-overlay" onClick={(e) => e.stopPropagation()}>
             <div class="prompt lib-window">
-              <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+              <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div>
               <div class="choices reveal-cards">{q.reveal.map((id) => <div key={id} class="choice"><Card id={id} p={noop} size="choice" /></div>)}</div>
               <div class="row center">{buttons}</div>
             </div>
           </div>
         );
       }
-      return <div class="prompt"><div class="ptitle">{name}: <SymText text={q.prompt} /></div><div class="col">{buttons}</div></div>;
+      return <div class="prompt"><div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div><div class="col">{buttons}</div></div>;
     }
     case 'objects': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       // A library search: the whole library, top to bottom, fanned in columns like the graveyard;
       // the cards you can't choose are dimmed; picked cards stay lifted in front and glow yellow.
       if (q.library !== undefined) {
-        return <LibrarySearch s={s} q={q} lib={q.library} name={name} picked={ui.picked as ObjId[]} ok={ok} toggle={toggle} onConfirm={() => answer(ui.picked)} />;
+        return <LibrarySearch s={s} q={q} lib={q.library} name={title} picked={ui.picked as ObjId[]} ok={ok} toggle={toggle} onConfirm={() => answer(ui.picked)} />;
       }
       // Cards you can already see and click (your hand, the table, graveyards): pick them right there.
       const onTable = !(q.reveal ?? []).length && q.options.every((id) => {
@@ -2512,7 +2694,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
         const n = q.min === q.max ? (q.min === 1 ? 'a card' : `${q.min} cards`) : `${q.min}–${q.max} cards`;
         return (
           <div class="prompt">
-            <div class="ptitle">{name}: <SymText text={q.prompt} /></div>
+            <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} /></div>
             {/* Exactly one card: clicking it is the answer, so there's nothing to confirm. */}
             {!(inHand && q.min === 1 && q.max === 1) && <div>Choose {n} {inHand ? 'from your hand' : 'on the table'}.</div>}
             {!(q.min === 1 && q.max === 1) && <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm{q.max > 1 ? ` (${ui.picked.length})` : ''}</button></div>}
@@ -2521,7 +2703,7 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       }
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           <div class="choices">
             {q.options.map((id) => (
               <div key={id} class={`choice ${ui.picked.includes(id) ? 'picked' : ''}`} onClick={() => toggle(id)}>
@@ -2535,12 +2717,12 @@ function QuestionPrompt({ s, q, player, ui, setUi, act }: {
       );
     }
     case 'divide':
-      return <DividePrompt s={s} q={q} name={name} onAnswer={answer} />;
+      return <DividePrompt s={s} q={q} name={title} onAnswer={answer} />;
     case 'targets': {
       const ok = ui.picked.length >= q.min && ui.picked.length <= q.max;
       return (
         <div class="prompt">
-          <div class="ptitle">{name}: <SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
+          <div class="ptitle">{title}</div><div class="small"><SymText text={q.prompt} />{q.min !== q.max ? ` (${q.min}–${q.max})` : ''}</div>
           {/* Exactly one: clicking it is the answer. */}
           {!(q.min === 1 && q.max === 1) && <><div>{chooseTargets(q.min, q.max)}</div>
             <div class="row"><button class="primary" disabled={!ok} onClick={() => answer(ui.picked)}>Confirm</button></div></>}
@@ -2621,7 +2803,7 @@ function NumberOption({ name, prompt, options, onAnswer }: { name: string; promp
   const ok = () => { const i = nums.indexOf(v); if (i >= 0) onAnswer(i); };
   return (
     <div class="prompt">
-      <div class="ptitle">{name}: <SymText text={prompt} /> <span class="muted small">({lo}–{hi})</span></div>
+      <div class="ptitle">{name}</div><div class="small"><SymText text={prompt} /> <span class="muted small">({lo}–{hi})</span></div>
       <div class="amount-field">
         <button class="tiny" aria-label="Less" onClick={() => set(v - 1)}>−</button>
         <input type="number" min={lo} max={hi} value={v} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} onKeyDown={(e) => { if (e.key === 'Enter') ok(); }} />

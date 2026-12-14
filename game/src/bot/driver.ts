@@ -39,6 +39,7 @@ export async function chooseAction(s: GameState, seat: PlayerId, policy: BotPoli
   const ctx: BotContext = {
     view, seat, rnd, isLegal,
     imagined: () => (world ??= imagine(s, view, seat, rnd)),
+    ownDeck: Object.values(s.objects).filter((o) => o.owner === seat && !o.token).map((o) => o.def).sort(),
     candidates: () => (cached ??= legalCandidates(s, seat, rnd)),
   };
   let why: string;

@@ -16,6 +16,8 @@ if (!hasDef(UNKNOWN)) register({ key: UNKNOWN, name: 'Unknown card', types: [], 
 /** A playable copy of a redacted view: hidden cards become placeholder objects. */
 export function determinize(view: GameState): GameState {
   const s = clone(view);
+  s.autoPay = true; // inside the simulation both sides pay their costs automatically
+  s.simulated = true;
   for (const p of s.players) {
     for (const zone of ['hand', 'library'] as const) {
       p[zone] = p[zone].map((id) => {

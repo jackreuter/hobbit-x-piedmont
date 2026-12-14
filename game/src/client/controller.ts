@@ -4,7 +4,7 @@ import type { WaitingRoom } from '../preparation';
 import { apply, type Action, type NewGameOpts } from '../engine/engine';
 import { Session, type SessionData } from '../engine/session';
 import type { GameState, PlayerId } from '../engine/types';
-import { runAutoPass, type AutoPass } from './autopass';
+import { clearSkips, runAutoPass, type AutoPass } from './autopass';
 export type { AutoPass } from './autopass';
 
 export interface Proposal {
@@ -13,10 +13,22 @@ export interface Proposal {
   label: string;
 }
 
+/** Watching a game instead of playing it (online only). */
+export interface Watching {
+  /** May run, hold and step this game between bots (its creator). */
+  director: boolean;
+  /** Held still by its director. */
+  paused: boolean;
+  /** Both seats are bots (both hands are shown). */
+  bots: boolean;
+}
+
 export interface Controller {
   readonly kind: 'local' | 'online';
   /** Your seat online; null on a shared screen (you act for whoever is deciding). */
   readonly seat: PlayerId | null;
+  /** Set when you're only watching: you can look and leave, nothing else (seat is just the side shown below). */
+  readonly watching?: Watching | null;
   state: GameState | null;
   /** Online, before the game starts: our seat and who has sat down. */
   waiting?: WaitingRoom | null;
@@ -42,6 +54,10 @@ export interface Controller {
   freeUndo(p: PlayerId): void;
   /** Untap a land you just tapped for mana (no agreement needed). Returns an error if it can't. */
   freeUntap(p: PlayerId, obj: number): string | undefined;
+  /** The other player's attackers or blocks picked so far, while they choose (online only). */
+  draft: Draft | null;
+  /** Share my picks so far with the other side (online only; a no-op locally). */
+  sendDraft(d: Omit<Draft, 'seat'>): void;
   /** Tell the game how player p auto-passes (their stops, and skip-to-next-turn). */
   setAutoPass(p: PlayerId, cfg: AutoPass): void;
   reply(ok: boolean): void;
@@ -51,7 +67,12 @@ export interface Controller {
   close(): void;
 }
 
+/** Attackers or blocks a player has picked but not yet confirmed. */
+export interface Draft { seat: PlayerId; attackers: number[]; blocks: { blocker: number; attacker: number }[] }
+
 abstract class Base {
+  draft: Draft | null = null;
+  sendDraft(_d: Omit<Draft, 'seat'>): void { /* online only */ }
   private subs = new Set<() => void>();
   onError?: (msg: string) => void;
   subscribe(fn: () => void): () => void {
@@ -128,7 +149,7 @@ export class LocalController extends Base implements Controller {
     if (!confirm(`Both players agree to go back to before:\n\n${label}`)) return;
     const err = this.sess.rewindTo(to);
     if (err) { this.onError?.(err); return; }
-    for (const p of [0, 1] as const) if (this.auto[p]) this.auto[p] = { ...this.auto[p]!, skipTurn: null }; // a rewind cancels "pass until next turn"
+    clearSkips(this.auto);
     this.rev++;
     this.save();
     this.emit();
@@ -156,7 +177,7 @@ export class LocalController extends Base implements Controller {
 /** Create an online game; returns its id and the two seat tokens. */
 /** A player taking a seat: who they are and the deck they bring. */
 export interface SeatRequest {
-  name: string; deckName: string; deck: string[]; deckKey?: string;
+  name: string; deckName: string; deck: string[]; deckKey?: string; deckRevision?: string;
   /** An imported deck's draft pool (deck + sideboard, no basics); preset decks use the server's copy. */
   pool?: string[];
 }
@@ -168,6 +189,8 @@ export interface LobbyGame {
   online?: [boolean, boolean];
   /** The seat a bot plays, if any. */
   bot?: PlayerId;
+  /** Both seats are bots: a game to watch. */
+  bots?: true;
   result?: { winner: PlayerId | null; life: [number, number]; ended: string };
 }
 
@@ -179,7 +202,11 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 /** Create an online game, taking its first seat. It starts after both players confirm their decks. */
-export const createOnlineGame = (me: SeatRequest & { bot?: { deckKey: string; policy?: string } | { deck: string[]; deckName: string; policy?: string } }) => post<{ id: string; seat: string }>('/api/games', me);
+/** The bot's deck: one of the drafted decks by key, or a saved deck's cards. */
+export type BotRequest = { policy?: string } & ({ deckKey: string; deckRevision?: string } | { deck: string[]; deckName: string });
+export const createOnlineGame = (me: SeatRequest & { bot?: BotRequest }) => post<{ id: string; seat: string }>('/api/games', me);
+/** Start a game between two bots to watch; returns its id and the creator's watch token (for playback). */
+export const createBotGame = (bots: BotRequest[]) => post<{ id: string; watch: string }>('/api/games', { watch: { bots } });
 /** Join an open game's second seat. */
 export const cancelWaitingGame = (id: string) => post<{ ok: boolean }>(`/api/games/${id}/cancel`, {});
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
@@ -217,6 +244,10 @@ export class OnlineController extends Base implements Controller {
   event = false;
   next: { id: string; token: string } | null = null;
   requestNextGame(): void { this.send({ t: 'nextGame' }); }
+  watching: Watching | null = null;
+  /** The director of a game between bots: run it, hold it, or play just the next move. */
+  playback(cmd: 'play' | 'pause' | 'step' | 'back'): void { this.send({ t: 'playback', cmd }); }
+  override sendDraft(d: Omit<Draft, 'seat'>): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'draft', ...d })); } // best effort: no error if offline
   /** Called when the room has saved a report of a bot move. */
   onReported?: (at: number) => void;
   /** Report the bot's move number `at` (an index into the game's actions) as looking wrong. */
@@ -233,7 +264,8 @@ export class OnlineController extends Base implements Controller {
   private actSentAt = 0;
   private watchdog: ReturnType<typeof setInterval>;
 
-  constructor(readonly gameId: string, readonly token: string) {
+  /** `watch`: connect as a spectator; the token is then a watch token ('1' for anyone, or a director's). */
+  constructor(readonly gameId: string, readonly token: string, readonly watch = false) {
     super();
     this.connect();
     this.watchdog = setInterval(() => this.checkIn(), 2000);
@@ -248,7 +280,9 @@ export class OnlineController extends Base implements Controller {
     const s = this.state, d = s?.pending;
     if (this.closed || this.status !== 'open' || !s || !d || d.kind === 'gameOver') return;
     // Our own decision: nothing to wait for, unless we sent a move and the room hasn't answered.
-    if (d.player === this.seat && !this.actSentAt) return;
+    if (!this.watch && d.player === this.seat && !this.actSentAt) return;
+    // A paused game between bots: nothing happens until its director says so.
+    if (this.watching?.paused) return;
     const now = Date.now();
     if (this.syncSentAt && now - this.syncSentAt > 5000) {
       this.syncSentAt = 0;
@@ -269,7 +303,7 @@ export class OnlineController extends Base implements Controller {
 
   private connect(): void {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/api/games/${this.gameId}/ws?seat=${encodeURIComponent(this.token)}`);
+    const ws = new WebSocket(`${proto}://${location.host}/api/games/${this.gameId}/ws?${this.watch ? 'watch' : 'seat'}=${encodeURIComponent(this.token)}`);
     this.ws = ws;
     this.status = 'connecting';
     this.emit();
@@ -305,6 +339,7 @@ export class OnlineController extends Base implements Controller {
         this.seat = msg.seat as PlayerId;
         if (first || !this.autoSent) { if (this.autoCfg) this.setAutoPass(this.seat, this.autoCfg); }
         this.state = msg.state as GameState;
+        this.draft = null; // the picks were confirmed (or the game moved on)
         this.undoTo = msg.undoTo as number | null;
         this.freeUndoFor = msg.freeUndo ? (msg.seat as PlayerId) : null;
         this.proposal = msg.proposal as Proposal | null;
@@ -312,9 +347,13 @@ export class OnlineController extends Base implements Controller {
         this.bot = (msg.bot ?? null) as PlayerId | null;
         this.event = !!msg.event;
         this.next = (msg.next ?? null) as { id: string; token: string } | null;
+        this.watching = (msg.watching ?? null) as Watching | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];
         this.actions = msg.actions as number;
+        this.emit();
+      } else if (msg.t === 'draft') {
+        this.draft = { seat: msg.seat as PlayerId, attackers: (msg.attackers ?? []) as number[], blocks: (msg.blocks ?? []) as Draft['blocks'] };
         this.emit();
       } else if (msg.t === 'reported') {
         this.onReported?.(msg.at as number);
@@ -339,6 +378,7 @@ export class OnlineController extends Base implements Controller {
   prepareDeck(deck: string[], ready: boolean): void { this.send({ t: 'deck', deck, ready }); }
 
   act(p: PlayerId, a: Action, auto = false): string | undefined {
+    if (this.watch) return "You're watching this game.";
     if (p !== this.seat && a.type !== 'override') return "it's not your decision";
     // Catch obvious mistakes instantly using our copy of the state (the server has the final say).
     if (this.state && a.type !== 'pass' && a.type !== 'override') {
@@ -367,7 +407,7 @@ export class OnlineController extends Base implements Controller {
   private autoSent = '';
   private autoCfg: AutoPass | null = null;
   setAutoPass(p: PlayerId, cfg: AutoPass): void {
-    if (p !== this.seat) return;
+    if (p !== this.seat || this.watch) return;
     this.autoCfg = cfg;
     const key = JSON.stringify(cfg);
     if (key === this.autoSent || this.ws?.readyState !== WebSocket.OPEN) return;

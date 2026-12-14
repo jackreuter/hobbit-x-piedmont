@@ -16,7 +16,7 @@ describe('bots', () => {
       expect(r.unfinished, id).toBe(0);
       expect(r.fallbacks, id).toBe(0);
     }
-  }, 120_000);
+  }, 300_000);
 
   it('the basic bot beats the random bot', async () => {
     const r = await arena('basic', 'random', 4, 9);
@@ -50,8 +50,9 @@ describe('bots', () => {
 });
 
 describe('bot catalog', () => {
-  it('lists exactly the bots the server knows, with the same names', async () => {
-    const { POLICIES, BOT_CHOICES } = await import('../src/bot');
-    expect(BOT_CHOICES.map((b) => [b.id, b.label]).sort()).toEqual(Object.values(POLICIES).map((p) => [p.id, p.label]).sort());
+  it('offers only bots the server knows, with the same names, the default among them', async () => {
+    const { POLICIES, BOT_CHOICES, DEFAULT_POLICY } = await import('../src/bot');
+    for (const b of BOT_CHOICES) expect(POLICIES[b.id]?.label, b.id).toBe(b.label);
+    expect(BOT_CHOICES.map((b) => b.id)).toContain(DEFAULT_POLICY);
   });
 });

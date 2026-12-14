@@ -1,18 +1,40 @@
-// A deep copy of plain data (objects, arrays, primitives), which is all a game state is. Several times faster than
-// structuredClone, and copying the state is a large part of what the engine does (bots look ahead by playing moves out).
-export function clone<T>(v: T): T {
-  if (typeof v !== 'object' || v === null) {
-    if (typeof v === 'function') throw new Error('a game state holds plain data only, not functions');
-    return v;
+// A fast deep copy for game states. The engine copies the whole game several times per action (apply
+// is immutable, and tasks run on a draft), and lookahead bots apply hundreds of thousands of actions,
+// so the copy dominates their time. structuredClone is general but slow on many small objects; game
+// states are plain data (objects, arrays, primitives), which a direct recursive copy handles about 5x
+// faster. Anything else (a Map, a Set, a class instance) falls back to structuredClone, and so does a
+// structure too deep to be a game state (a cycle, say).
+//
+// One difference from structuredClone: two references to the same object become two separate copies.
+// Game states are saved and restored as JSON, which does the same, so the engine can't depend on it.
+
+const MAX_DEPTH = 64;
+
+class TooDeep extends Error {}
+
+function copy(x: unknown, depth: number): unknown {
+  if (x === null || typeof x !== 'object') {
+    if (typeof x === 'function') throw new Error('a game state holds plain data only, not functions');
+    return x;
   }
-  if (Array.isArray(v)) {
-    const n = v.length, out = new Array(n);
-    for (let i = 0; i < n; i++) { const x = v[i]; out[i] = typeof x === 'object' && x !== null ? clone(x) : x; }
-    return out as T;
+  if (depth > MAX_DEPTH) throw new TooDeep();
+  if (Array.isArray(x)) {
+    const n = x.length, out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = copy(x[i], depth + 1);
+    return out;
   }
-  const proto = Object.getPrototypeOf(v);
-  if (proto !== Object.prototype && proto !== null) return structuredClone(v); // a Set, a Map...
+  const proto = Object.getPrototypeOf(x);
+  if (proto !== Object.prototype && proto !== null) return structuredClone(x);
   const out: Record<string, unknown> = {};
-  for (const k in v) { const x = v[k]; out[k] = typeof x === 'object' && x !== null ? clone(x) : x; }
-  return out as T;
+  for (const k in x as Record<string, unknown>) out[k] = copy((x as Record<string, unknown>)[k], depth + 1);
+  return out;
+}
+
+export function clone<T>(x: T): T {
+  try {
+    return copy(x, 0) as T;
+  } catch (e) {
+    if (e instanceof TooDeep) return structuredClone(x);
+    throw e;
+  }
 }
