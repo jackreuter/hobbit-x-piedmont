@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "demo": "tsx src/demo.ts",
     "arena": "tsx src/bot/arena.ts",
+    "versus": "tsx src/bot/versus.ts",
     "selfplay": "tsx src/bot/selfplay.ts",
     "train": "tsx src/bot/learn/train.ts",
     "improve": "tsx src/bot/learn/improve.ts",
@@ -16,6 +17,7 @@
     "build": "vite build && node scripts/site.mjs",
     "worker": "npm run build && wrangler dev --port 8787",
     "deploy": "npm run build && wrangler deploy",
+    "support": "tsx scripts/card-support.ts",
     "sync:catalog": "tsx scripts/sync-catalog.ts"
   },
   "devDependencies": {

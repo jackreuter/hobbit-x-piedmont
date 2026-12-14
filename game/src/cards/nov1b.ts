@@ -421,7 +421,7 @@ export const NOV1_B: CardDef[] = [
     triggers: [stormTrigger()],
     spell: { resolve: (c) => void makeTokens(c.s, 'token-goblin', c.controller, 2) },
   }),
-  card('sos-47', { spell: { targets: [TT.spell('Target creature spell', (_s, o) => getDef(o.def).types.includes('Creature'))], resolve: (c) => void counterTargetSpell(c) } }), // Essence Scatter
+  card('sos-47', { spell: { targets: [TT.spell('Target creature spell', (s, o) => chars(s, o).types.includes('Creature'))], resolve: (c) => void counterTargetSpell(c) } }), // Essence Scatter
   card('spm-115', { // Spider-Man, Brooklyn Visionary
     altCosts: webSlinging('{2}{G}'),
     triggers: [etb('When Spider-Man enters, search for a basic land and put it onto the battlefield tapped.', (c) => fetchToBattlefield(c, 'Search for a basic land card', isBasicLand, true))],

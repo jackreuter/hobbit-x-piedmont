@@ -231,6 +231,9 @@ body:has(.setup) {
 .perm { z-index: 0; }
 .half.bottom .perm.atk { transform: translateY(calc(var(--step) * -1)); z-index: 3; }
 .half.top .perm.atk { transform: translateY(var(--step)); z-index: 3; }
+.creature-pile .pile-count { transition: transform .25s ease; }
+.half.bottom .creature-pile:has(.perm.atk) .pile-count { transform: translateY(calc(var(--step) * -1)); }
+.half.top .creature-pile:has(.perm.atk) .pile-count { transform: translateY(var(--step)); }
 .perm.lined-up { z-index: 4; }
 /* Every creature keeps room to lie on its side, so tapping never overlaps a neighbour or moves anyone. */
 .row-field.creatures .perm-cards > .slot:first-child { margin-right: calc(var(--bf-w) * .4); }
@@ -262,7 +265,7 @@ body:has(.setup) {
 /* Back row: other permanents in their own group beside the lands, with a faint divider between. */
 .bf-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: inherit; justify-content: center; }
 .bf-group.others + .bf-group, .bf-group.emblems + .bf-group { padding-left: 24px; border-left: 1px dashed rgba(247, 240, 221, .2); }
-.land-pile > .perm + .perm { margin-left: calc(var(--land-w) * -.7); }
+.land-pile > .perm + .perm { margin-left: calc(var(--land-w) * (var(--strip, .3) - 1)); }
 .pile-count { position: absolute; right: -6px; top: -6px; background: var(--ink); color: var(--page); font: 700 11px var(--label); border-radius: 999px; padding: 0 6px; z-index: 5; }
 
 /* ----- hands ----- */
@@ -291,6 +294,10 @@ body:has(.setup) {
 .hand-toggle.on { background: var(--red); color: var(--page); }
 .hand-fan .fan-card .card { transition: transform .15s, opacity .15s; }
 .opp-fan { position: absolute; left: 50%; top: 0; transform: translate(-50%, -45%); display: flex; align-items: flex-start; z-index: 3; padding: 0 20px; }
+/* Cards you can see there face their player, as across a table: the half that shows is the name and the picture. */
+.opp-fan .card.hand:not(.back) { transform: rotate(180deg); }
+.opp-fan.hl .fan-card { cursor: pointer; }
+.opp-fan.hl .card.hand { box-shadow: 0 0 0 3px var(--hl), 0 0 16px var(--hl); }
 .opp-fan .fan-card { margin-left: calc(var(--hand-w) * -.28); transform-origin: 50% -20%; }
 .opp-fan .fan-card:first-child { margin-left: 0; }
 
@@ -305,7 +312,9 @@ body:has(.setup) {
 .prompt-dock .prompt { max-height: calc(50vh - 34px - 16px); }
 /* Choosing among shown cards: a wider box, so more cards fit per row. */
 .prompt-dock:has(.choices) { width: clamp(240px, 48%, 600px); }
-.prompt-dock .prompt > .row:last-child { position: sticky; bottom: -10px; background: var(--page); padding: 8px 0 2px; margin-bottom: -2px; z-index: 1; }
+/* Just buttons, no panel (choosing attackers). */
+.prompt.bare { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; }
+.prompt-dock .prompt:not(.bare) > .row:last-child { position: sticky; bottom: -10px; background: var(--page); padding: 8px 0 2px; margin-bottom: -2px; z-index: 1; }
 .prompt.building { border-color: var(--hl); }
 .prompt.waiting { border-color: var(--rule); }
 .prompt.over { border-color: var(--green); text-align: center; font-size: 18px; }
@@ -334,6 +343,8 @@ button.mana { min-width: 34px; }
 .card.attacking.hl, .card.blocking.hl { box-shadow: 0 0 0 3px var(--hl), 0 0 0 6px var(--ring), 0 0 16px var(--hl); }
 .card.attacking.sel, .card.blocking.sel { box-shadow: 0 0 0 3px var(--gold), 0 0 0 6px var(--ring), 0 0 16px var(--gold); }
 .card.attacking { --ring: var(--attack); }
+/* An attacker going after a planeswalker names it. */
+.attack-at { position: absolute; left: 2px; right: 2px; bottom: 3px; background: var(--attack); color: var(--page); font-size: 10px; line-height: 14px; border-radius: 3px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .card.blocking { --ring: var(--block); }
 .card:hover:not(.back) { z-index: 3; }
 .textcard { width: 100%; height: 100%; border-radius: 5%; background: var(--page); border: 2px solid var(--ink); padding: 4px; font-size: 10px; display: flex; flex-direction: column; }
@@ -343,6 +354,7 @@ button.mana { min-width: 34px; }
 .sick { position: absolute; z-index: 3; left: 50%; top: 15%; transform: translateX(-50%); width: 66%; aspect-ratio: 1; pointer-events: none; opacity: .88; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
 .sick img { display: block; width: 100%; height: 100%; }
 .partial { position: absolute; top: 3px; right: 3px; background: var(--red); color: var(--page); width: 16px; height: 16px; border-radius: 50%; font-size: 11px; font-weight: 700; text-align: center; }
+.partial.manual { background: var(--ink); font-size: 10px; line-height: 16px; font-weight: 400; }
 .mini { width: 30px; border-radius: 3px; }
 .textmini { font-size: 9px; height: 42px; background: var(--page); padding: 2px; overflow: hidden; }
 
@@ -377,7 +389,7 @@ button.mana { min-width: 34px; }
   border-bottom-color: rgba(30,22,12,.16); border-radius: inherit; pointer-events: none;
 }
 .coin-n { position: absolute; right: -9px; top: -6px; background: #493323; color: #fff0d0; border: 1px solid #806044; box-shadow: 0 1px 2px rgba(0,0,0,.25); font: 700 10px var(--label); border-radius: 6px; padding: 0 4px; }
-.coin.k-plus, .coin.k-minus, .coin.k-lore { font-size: clamp(14px, calc(var(--bf-w) * .19), 20px); font-variant-numeric: lining-nums tabular-nums; }
+.coin.k-plus, .coin.k-minus, .coin.k-lore, .coin.k-loyalty { font-size: clamp(14px, calc(var(--bf-w) * .19), 20px); font-variant-numeric: lining-nums tabular-nums; }
 .coin.k-keyword { font-size: clamp(12px, calc(var(--bf-w) * .16), 16px); }
 .coin.wide { width: auto; max-width: none; aspect-ratio: auto; height: clamp(22px, calc(var(--bf-w) * .36), 38px); padding: 0 7px; border-radius: 48% 50% 46% 49% / 47% 48% 51% 52%; }
 
@@ -423,7 +435,7 @@ button.mana { min-width: 34px; }
 .manual-toggle { font-size: 12px; color: var(--ink-soft); border-style: dashed; }
 .modal { position: fixed; inset: 0; background: rgba(43,36,24,.35); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-body { background: var(--page); border-radius: 8px; padding: 12px; max-width: 760px; width: 100%; max-height: 80vh; overflow: auto; }
-.toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 80; box-shadow: 0 4px 14px rgba(43,36,24,.3); }
+.toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--page); padding: 8px 14px; border-radius: 8px; z-index: 400; box-shadow: 0 4px 14px rgba(43,36,24,.3); }
 
 @media (max-width: 1000px) {
   .game, .game.panel-closed { grid-template-columns: 1fr; height: auto; overflow: visible; }
@@ -490,6 +502,10 @@ button.mana { min-width: 34px; }
 .mana-sym.r i { background-image: var(--sym-r); } .mana-sym.g i { background-image: var(--sym-g); } .mana-sym.c i { background-image: var(--sym-c); }
 
 .hand-count { font: 12px var(--label); color: var(--ink-soft); margin-left: 4px; }
+/* A companion waiting outside the game: click it to pay {3} and put it into your hand. */
+.companion-chip { font: 12px var(--label); margin-left: 6px; padding: 1px 6px; border: 1px solid var(--ink-soft); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.companion-chip:not(.channel-chip)::before { content: 'Companion: '; color: var(--ink-soft); }
+.companion-chip.playable { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 
 /* Opponent's piles mirror yours: graveyard and exile on the outside of the library. */
 .half.top .piles { flex-direction: row-reverse; }
@@ -539,9 +555,14 @@ button.mana { min-width: 34px; }
 .lib-item.can::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--lw) * 88 / 63 * .16 * var(--reach, 1)); }
 .lib-item.picked::after { content: '✓'; position: absolute; z-index: 45; right: 4px; top: -3px; line-height: 1; font: 700 13px var(--label); color: #2b2418; background: #f2c94c; border-radius: 999px; padding: 2px 5px; }
 .fan { --fw: var(--land-w); display: flex; flex-direction: column; border-radius: 5%; }
+.library-top { --fw: var(--land-w); } /* a face-up top card is the size of the pile */
 .fan-item { width: var(--fw); cursor: pointer; transition: transform .12s; line-height: 0; }
 .fan-item .card.pile { width: var(--fw); box-shadow: 0 -1px 4px rgba(0,0,0,.4); }
 .fan-item + .fan-item { margin-top: calc(var(--fw) * 88 / 63 * -.87); }
+/* Choosing cards here: each keeps its own strip (none rises over the next one to click), and picked ones stick out. */
+.fan-pile.choosing .fan-item { position: relative; }
+.fan-pile.choosing .fan-item .card.pile { pointer-events: none; }
+.fan-pile.choosing .fan-item:has(.card.sel) { transform: translateX(-14px); }
 .pile.graveyard .fan { --fw: var(--bf-w); }
 .pile.exile .fan { --fw: var(--bf-w); }
 
@@ -670,3 +691,86 @@ button.mana { min-width: 34px; }
 
 .cancel-game-request { margin-top: 8px; padding: 8px; border: 1px solid var(--red); border-radius: 6px; }
 .cancel-game-request p { margin: 0 0 6px; }
+
+/* Dragging a card out of your hand to play it. */
+.hand-fan .fan-card.dragging { opacity: .35; }
+.hand-drag-ghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -60%) rotate(-3deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); }
+.hand-drag-ghost img { width: 100%; display: block; border-radius: 6px; }
+/* A graveyard card you can cast or activate from there: a soft gold glow (green when you can do it right now). */
+.card.pile.gy-usable:not(.playable) { box-shadow: 0 0 0 2px rgba(166, 124, 30, .8), 0 0 9px rgba(240, 200, 90, .55); }
+
+/* The player badges: compact, so they don't cover the table. Empty mana types are hidden. */
+.player-badge { width: auto; gap: 6px; padding: 2px 9px 2px 5px; border-radius: 9px; }
+.player-badge .life { font-size: 26px; min-width: 1.2em; }
+.player-badge .pname { font-size: 15px; gap: 4px; }
+.player-badge .badge-info { line-height: 1.1; }
+.player-badge .hand-count { font-size: 12px; margin-left: 2px; }
+.player-badge .mana-pool { margin-top: 0; }
+.player-badge .mana-pool:not(:has(.mana-sym:not(.zero))) { display: none; }
+.player-badge .mana-sym.zero { display: none; }
+.player-badge .mana-sym { font-size: 13px; }
+.player-badge .mana-sym i { width: 15px; height: 15px; }
+/* Who holds the monarch / the initiative (one player at most), and each player's own dungeon progress. */
+.status-chip { font: 700 11px var(--label); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 35%, var(--page)); border: 1px solid var(--gold); white-space: nowrap; }
+.dungeon-progress { font: 600 11px var(--label); color: var(--ink-soft); opacity: .75; }
+
+/* Dragging cards around the table shouldn't select page text (inputs stay selectable). */
+.tablewrap, .hand-fan, .hand-drag-ghost, .deck-workshop { -webkit-user-select: none; user-select: none; }
+.tablewrap :is(input, textarea), .deck-workshop :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
+/* Choosing what each attacker attacks (a player or one of their planeswalkers). */
+/* Ordering triggers: each option shows the card it comes from. */
+.prompt button.option-with-card { display: flex; align-items: center; gap: 8px; text-align: left; }
+.prompt .option-card { width: 34px; height: 47px; object-fit: cover; border-radius: 3px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.prompt .option-card-name { flex: none; font-size: 12px; }
+
+/* What the stack item under the pointer targets. */
+.card.aimed, .stack-card.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8) !important; }
+.player-badge.aimed { box-shadow: 0 0 0 3px #e0533a, 0 0 16px 2px rgba(224, 83, 58, .8); }
+
+/* A graveyard or exile card targeted by the hovered stack item comes forward in its pile. */
+.fan-item:has(.card.aimed) { position: relative; z-index: 6; transform: translateY(-8px); }
+.preview { position: relative; }
+.preview-pt { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.82); color: #fff; font: 600 14px var(--label); border-radius: 8px; padding: 4px 10px; }
+.preview-pt b { font-size: 18px; margin-left: 4px; }
+
+/* Identical creatures piled up: each extra card shows a strip (its own room to tap is kept by the pile's last card). */
+.row-field.creatures .land-pile > .perm + .perm { margin-left: calc(var(--bf-w) * (var(--strip, .3) - 1.4)); }
+/* The count sits on the top card's bottom-left corner: the one corner that stays put when a card taps. */
+.land-pile > .pile-count { right: auto; top: auto; left: calc(var(--land-w) * var(--strip, .3) * (var(--n) - 1) - 7px); bottom: -7px; font-size: 13px; padding: 1px 7px; box-shadow: 0 1px 3px #0008; z-index: 6; }
+.row-field.creatures .land-pile > .pile-count { left: calc(var(--bf-w) * var(--strip, .3) * (var(--n) - 1) - 7px); }
+/* Cards looked at while answering a question (Ponder's top three). */
+.reveal-cards { justify-content: center; margin: 12px 0; }
+/* A card seen in the opponent's hand, face up in their fan. */
+.known-card .card { box-shadow: 0 0 0 2px rgba(240, 220, 160, .8); }
+/* Picking a modal spell's modes one at a time (Mystic Confluence, Commands, escalate). */
+.mode-picker { display: flex; flex-direction: column; gap: 6px; background: var(--page); border-radius: 8px; padding: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+.mode-picker-head { font: 600 13px var(--label); display: flex; align-items: center; gap: 6px; }
+.mode-picker-head .tiny { margin-left: auto; }
+.mode-btn { text-align: left; font-size: 13px; line-height: 1.3; padding: 6px 8px; display: flex; gap: 6px; align-items: baseline; }
+.mode-btn.chosen { box-shadow: 0 0 0 2px var(--hl); }
+.mode-n { font: 700 12px var(--label); color: var(--red); }
+/* Choosing X or how many times to pay replicate/multikicker before casting. */
+.amount-cast { display: flex; flex-direction: column; gap: 6px; background: var(--page); border-radius: 8px; padding: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+.amount-field { display: flex; align-items: center; gap: 6px; font: 600 13px var(--label); }
+.amount-field span { flex: 1; }
+.amount-field input { width: 54px; text-align: center; font-size: 15px; }
+
+/* ----- dragged popups (drag-popups.ts) ----- */
+.prompt-dock > .prompt, .lib-window, .staging, .result { translate: var(--drag, none); }
+.lib-overlay { --drag: none; }
+/* Moved aside: the table behind it is bright again, and its cards can be hovered. */
+.lib-overlay.moved { background: none; pointer-events: none; }
+.lib-overlay.moved .lib-window { pointer-events: auto; }
+.prompt:not(.bare) > .ptitle, .staging:not(.choosing) .staging-card, .result-title { cursor: grab; }
+.dragging-popup, .dragging-popup * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+
+/* ----- a hand wider than the table ----- */
+.hand-arrow { position: absolute; bottom: 52%; z-index: 60; pointer-events: auto; display: flex; flex-direction: column; align-items: center; width: 30px; padding: 4px 0; font-size: 22px; line-height: .9; border-radius: 8px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.hand-arrow small { font-size: 11px; line-height: 1; }
+.hand-arrow.left { right: calc(100% - 18px); }
+.hand-arrow.right { left: calc(100% - 18px); }
+.hand-arrow.hl { box-shadow: 0 0 0 3px var(--hl); }
+
+/* The basic land type chosen for a land (Multiversal Passage). */
+.land-type { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 999px; background: var(--page); color: var(--ink); font: 700 11px/16px var(--label); box-shadow: 0 1px 4px rgba(0,0,0,.6); white-space: nowrap; }

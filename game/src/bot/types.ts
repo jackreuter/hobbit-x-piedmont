@@ -18,6 +18,11 @@ export interface BotContext {
    * (targets, attacks): it samples many and adds the simple ones (each single target, no attack, pass).
    */
   candidates(): Action[];
+  /**
+   * The game as this seat can honestly imagine it, playable from here on (see imagine.ts): for trying moves out,
+   * including answers to a question in the middle of a resolution. The same one each time within a decision.
+   */
+  imagined(): GameState;
   /** Would the game accept this action now? Checks legality only; reveals nothing hidden. */
   isLegal(action: Action): boolean;
   /**

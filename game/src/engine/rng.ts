@@ -17,4 +17,9 @@ export function shuffle<T>(s: GameState, arr: T[]): void {
     const j = randInt(s, i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
+  // Nobody knows where the cards they'd seen in it are any more (markSeen in engine.ts).
+  for (const x of arr) {
+    const o = typeof x === 'number' ? s.objects?.[x] : undefined;
+    if (o?.zone === 'library' && o.memory) { delete o.memory.seen0; delete o.memory.seen1; }
+  }
 }

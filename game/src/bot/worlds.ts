@@ -1,7 +1,7 @@
 import { clone } from '../engine/clone';
 // Guessing hidden cards fairly, for lookahead. A bot sees a redacted view: the opponent's hand and both
 // libraries are blank. `sampleWorld` fills them with real cards, knowing only:
-//   - the cube list (every card the game has: anything a deck could hold), and
+//   - the list of the cube being played (anything a deck could hold; which cube shows from the known cards), and
 //   - the cards shown this game (battlefield, graveyards, exile, stack; for the bot, its own hand), and
 //   - the bot's own deck list (a player knows what's in their deck, though not the library's order).
 // It knows nothing about individual decks: not the lobby's deck catalog, not the deck name shown in the
@@ -19,6 +19,7 @@ import { clone } from '../engine/clone';
 // on Magic: The Gathering) is far steadier than one guess, and much better than blank placeholder cards,
 // with which the opponent can never cast anything.
 import { BASICS } from '../cards';
+import { CUBES, cubeOfCards, onlyVintage, type CubeId } from '../cubes';
 import { allDefs, defColors, getDef } from '../engine/registry';
 import type { CardDef } from '../engine/def';
 import type { Color, GameObject, GameState, PlayerId } from '../engine/types';
@@ -32,10 +33,11 @@ const COLOR_OF_BASIC: Record<string, Color> = { Plains: 'W', Island: 'U', Swamp:
 const LAND_SHARE = 17 / 40;
 
 const isBasic = (d: CardDef) => (d.supertypes ?? []).includes('Basic');
-let cubeCache: CardDef[] | null = null;
-/** The cube list: every playable card the game knows, except basics and tokens. */
-export function cube(): CardDef[] {
-  return (cubeCache ??= allDefs().filter((d) => !d.token && !isBasic(d) && d.key !== UNKNOWN && d.types.length > 0));
+const cubeCache: Partial<Record<CubeId, CardDef[]>> = {};
+/** A cube's list: every playable card the game knows that could be in it, except basics and tokens. */
+export function cube(id: CubeId = 'hobbit'): CardDef[] {
+  return (cubeCache[id] ??= allDefs().filter((d) => !d.token && !isBasic(d) && d.key !== UNKNOWN && d.types.length > 0
+    && (id === 'vintage' ? CUBES.vintage.keys.includes(d.key) : !onlyVintage(d.key))));
 }
 
 /** Cards a player owns that are visible in this view (tokens and face-down cards excluded). */
@@ -60,14 +62,14 @@ function shuffle<T>(xs: T[], rnd: Rnd): T[] {
 }
 
 /** A guess at one player's hidden cards (`hidden` of them), given what they and everyone else have shown. */
-export function guessHidden(shown: string[], hidden: number, taken: Set<string>, rnd: Rnd): string[] {
+export function guessHidden(shown: string[], hidden: number, taken: Set<string>, rnd: Rnd, from: CubeId = cubeOfCards([...shown, ...taken])): string[] {
   const colors = shownColors(shown);
   for (const c of shuffle(COLORS.filter((x) => !colors.includes(x)), rnd)) { if (colors.length >= 2) break; colors.push(c); }
   const deckSize = shown.length + hidden;
   const landsShown = shown.filter((k) => getDef(k).types.includes('Land')).length;
   const lands = Math.max(0, Math.min(hidden, Math.round(deckSize * LAND_SHARE) - landsShown));
   const fits = (d: CardDef) => !taken.has(d.key) && (d.types.includes('Land') ? false : defColors(d).every((c) => colors.includes(c)));
-  const spells = shuffle(cube().filter(fits).map((d) => d.key), rnd).slice(0, hidden - lands);
+  const spells = shuffle(cube(from).filter(fits).map((d) => d.key), rnd).slice(0, hidden - lands);
   const basics = Array.from({ length: hidden - spells.length }, (_, i) => BASIC_OF[colors[(i + Math.floor(rnd() * colors.length)) % colors.length]]);
   return shuffle([...spells, ...basics], rnd);
 }
@@ -89,9 +91,10 @@ export function sampleWorld(view: GameState, rnd: Rnd, own?: { seat: PlayerId; d
   s.simulated = true;
   const shown = s.players.map((p) => shownCards(view, p.id));
   const taken = new Set([...shown.flat(), ...(own?.deck ?? [])]); // one of each cube card: ours aren't theirs
+  const from = cubeOfCards(taken);
   for (const p of s.players) {
     const slots = [...p.hand, ...p.library].filter((id) => !s.objects[id]).length;
-    const guess = own && own.seat === p.id ? rest(own.deck, shown[p.id], rnd) : guessHidden(shown[p.id], slots, taken, rnd);
+    const guess = own && own.seat === p.id ? rest(own.deck, shown[p.id], rnd) : guessHidden(shown[p.id], slots, taken, rnd, from);
     for (const k of guess) taken.add(k);
     for (const zone of ['hand', 'library'] as const) {
       p[zone] = p[zone].map((id) => {

@@ -145,7 +145,7 @@ export const CUBE4: CardDef[] = [
   card('rtr-41', { spell: { targets: [T.creatureOpponentControls()], resolve: (c) => { const t = firstObj(c); if (t !== undefined) { const o = obj(c.s, t); o.memory = { ...(o.memory ?? {}), detainedBy: c.controller }; } draw(c.s, c.controller); } } }), // Inaction Injunction
   card('rtr-48', { triggers: [dies('When this creature dies, draw a card.', (c) => draw(c.s, c.controller))] }), // Runewing
   card('rvr-190', { spell: { modes: [ // Izzet Charm
-    { text: 'Counter target noncreature spell unless its controller pays {2}.', targets: [TT.spell('Target noncreature spell', (_s, o) => !getDef(o.def).types.includes('Creature'))], resolve: (c) => counterUnlessPays(c, 2) },
+    { text: 'Counter target noncreature spell unless its controller pays {2}.', targets: [TT.spell('Target noncreature spell', (s, o) => !chars(s, o).types.includes('Creature'))], resolve: (c) => counterUnlessPays(c, 2) },
     { text: 'Izzet Charm deals 2 damage to target creature.', targets: [T.creature()], resolve: (c) => dealDamage(c.s, srcSnap(c), c.targets[0][0], 2) },
     { text: 'Draw two cards, then discard two cards.', resolve: (c) => drawDiscard(c, 2, 2) },
   ] } }),

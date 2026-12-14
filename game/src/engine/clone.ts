@@ -13,7 +13,10 @@ const MAX_DEPTH = 64;
 class TooDeep extends Error {}
 
 function copy(x: unknown, depth: number): unknown {
-  if (x === null || typeof x !== 'object') return x;
+  if (x === null || typeof x !== 'object') {
+    if (typeof x === 'function') throw new Error('a game state holds plain data only, not functions');
+    return x;
+  }
   if (depth > MAX_DEPTH) throw new TooDeep();
   if (Array.isArray(x)) {
     const n = x.length, out = new Array(n);

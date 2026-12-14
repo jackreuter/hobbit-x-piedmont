@@ -4,8 +4,10 @@
 
 export type PlayerId = 0 | 1;
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
+/** A color protection can name; 'C' is colorless. */
+export type ProtectionColor = Color | 'C';
 export type ManaType = Color | 'C';
-export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased';
+export type ZoneName = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'stack' | 'phased' | 'companion';
 export type ObjId = number;
 
 export type CardType =
@@ -14,7 +16,7 @@ export type CardType =
 export type Keyword =
   | 'flying' | 'reach' | 'haste' | 'vigilance' | 'defender' | 'deathtouch' | 'lifelink'
   | 'first strike' | 'double strike' | 'trample' | 'menace' | 'hexproof' | 'flash'
-  | 'indestructible' | "can't be countered";
+  | 'indestructible' | "can't be countered" | 'shroud' | 'infect' | 'shadow';
 
 export type Step =
   | 'untap' | 'upkeep' | 'draw' | 'main1' | 'beginCombat' | 'declareAttackers'
@@ -76,8 +78,30 @@ export interface PlayerState {
   manaPool: Record<ManaType, number>;
   treasurePool?: Partial<Record<ManaType, number>>;
   treasureSpent?: number;
+  /** Energy counters ({E}). */
+  energy?: number;
+  /** Poison counters (ten or more and the player loses). */
+  poison?: number;
+  /** Mana symbols spent since the current spell's payment began (for converge and sunburst). */
+  colorsSpent?: string;
   landsPlayed: number;
   citysBlessing?: boolean;
+  /** Its companion, outside the game until it's put into hand ({3}, as a sorcery): a deck's `companion:<key>` entry. */
+  companion?: ObjId[];
+  /** Skips their next turn (Time Vault). */
+  skipNextTurn?: boolean;
+  /** The player has protection from everything until their next turn (The One Ring): can't be targeted or dealt damage. */
+  protectedFromEverything?: boolean;
+  /** Spells this player has cast this game (copies aren't cast): Once Upon a Time. */
+  spellsCast?: number;
+  /** Can't gain life for the rest of the game (Screaming Nemesis). */
+  noLifeGain?: boolean;
+  /**
+   * Emblems this player has (rule 114): they last for the rest of the game. `def` is an emblem definition
+   * (CardDef with emblem: true) whose triggers and statics work from here; `id` identifies it as a trigger
+   * source (it isn't a game object).
+   */
+  emblems?: { id: ObjId; def: string; timestamp: number }[];
   drewFromEmpty: boolean;
   mulligans: number;
   /** Mana in the pool that can only be spent on some things (Woodland Weavemaster, Humble Naturalist, Great Hall). */
@@ -89,8 +113,8 @@ export interface PlayerState {
 
 export type Target = { kind: 'object'; id: ObjId } | { kind: 'player'; id: PlayerId };
 
-/** What restricted mana may be spent on. */
-export type ManaRestriction = 'elf' | 'creature' | 'legendary';
+/** What restricted mana may be spent on. 'powerstone': anything but nonartifact spells (so abilities and other costs too). */
+export type ManaRestriction = 'elf' | 'creature' | 'legendary' | 'artifact' | 'powerstone' | 'improvise' | 'waterbend' | 'haste';
 
 export interface StackItem {
   granted?: boolean;
@@ -114,7 +138,9 @@ export interface StackItem {
   /** The alternative cost it was cast for (e.g. warp). */
   alt?: string;
   /** An activated ability's origin (for abilities a permanent gained). */
-  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' };
+  /** An ability's stand-in object on the stack (memory.abilityOf = this item's id), so it can be targeted (Tishana's Tidebinder). */
+  abilityObj?: ObjId;
+  abilityRef?: { def: string; index: number } | { special: 'food' | 'cc' | 'improvise' | 'companion' | 'waterbend' } | { granted: string; index: number } | { basic: ManaType };
 }
 
 /** An ability defined by the engine rather than a card (ward, "at the beginning of the next end step"...). */
@@ -124,7 +150,8 @@ export interface Special {
 }
 
 export interface DelayedTrigger {
-  at: 'end' | 'upkeep';
+  /** 'main': at the beginning of the controller's next main phase (Mana Drain). */
+  at: 'end' | 'upkeep' | 'main';
   controller: PlayerId;
   sourceId: ObjId;
   source: Snapshot;
@@ -148,40 +175,52 @@ export interface MayPlay {
   whileControls?: ObjId;
   /** Playing one card of the group ends the others' permissions ("you may play one of them"). */
   group?: string;
+  /** Cast it for this cost rather than its mana cost (airbend: {2}). */
+  costInstead?: string;
+  /** A spell cast this way costs this much more (Elite Spellbinder: {2}). */
+  extraCost?: number;
+  /** Only during a turn this player attacked with a Rogue (Robber of the Rich). */
+  rogueTurnsOnly?: boolean;
   /** May be cast at any time it has priority, ignoring sorcery timing (Bilbo, Thief in the Night). */
   anyTime?: boolean;
 }
 
-export type Duration = 'eot';
+/** 'eot': until end of turn. 'next:N': until player N's next turn (it ends as that turn begins). */
+export type Duration = 'eot' | `next:${PlayerId}`;
 
 export type ContinuousEffect =
   | { id: number; kind: 'watch'; source: Snapshot; def: string; ability: number; until: Duration; timestamp: number }
   | { id: number; kind: 'trigger'; objs: ObjId[]; def: string; ability: number; until: Duration; timestamp: number }
-  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; until: Duration; timestamp: number }
+  | { id: number; kind: 'protection'; objs: ObjId[]; players: PlayerId[]; /** Protection from these colors ('C': colorless). */ colors?: ProtectionColor[]; /** From these card types, 'everything' or 'colored spells'. */ types?: string[]; until: Duration; timestamp: number }
   | { id: number; kind: 'pt'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
   | { id: number; kind: 'keywords'; objs: ObjId[]; keywords: Keyword[]; until: Duration; timestamp: number }
   | { id: number; kind: 'types'; objs: ObjId[]; addTypes: CardType[]; until: Duration; timestamp: number }
-  | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number };
+  | { id: number; kind: 'basept'; objs: ObjId[]; power: number; toughness: number; until: Duration; timestamp: number }
+  /** These players may cast sorcery spells as though they had flash (Teferi, Time Raveler). */
+  | { id: number; kind: 'sorceryFlash'; players: PlayerId[]; until: Duration; timestamp: number };
 
 export type GameEvent =
   | { kind: 'transform'; obj: ObjId; from: string; to: string }
   | { kind: 'exert'; source: Snapshot; controller: PlayerId }
   | { kind: 'chapterResolved'; source: Snapshot; controller: PlayerId; final: boolean }
   | { kind: 'zoneChange'; obj: Snapshot; newId: ObjId | null; from: ZoneName | null; to: ZoneName | null }
+  | { kind: 'copy'; stackId: number; controller: PlayerId; types: CardType[] } // a spell was copied (magecraft: "cast or copy")
   | { kind: 'cast'; stackId: number; card: ObjId; def: string; controller: PlayerId; colors: Color[]; types: CardType[]; manaValue?: number; manaSpent?: number; treasureSpent?: number }
-  | { kind: 'attacks'; attacker: ObjId; controller: PlayerId }
+  | { kind: 'attacks'; attacker: ObjId; controller: PlayerId; /** The planeswalker it attacks (else the player). */ at?: ObjId }
   | { kind: 'attackersDeclared'; controller: PlayerId; attackers: ObjId[]; totalPower: number; attackerSnapshots?: Snapshot[] }
-  | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[] }
+  | { kind: 'targeted'; stackId: number; controller: PlayerId; targets: ObjId[]; /** Players it targets (Leovold). */ players?: PlayerId[] }
   | { kind: 'cycle'; player: PlayerId; def: string; card: ObjId }
   | { kind: 'damage'; source: Snapshot; target: Target; amount: number; combat: boolean }
   | { kind: 'draw'; player: PlayerId; card: ObjId }
+  | { kind: 'monarch'; player: PlayerId }
+  | { kind: 'initiative'; player: PlayerId }
   | { kind: 'scry'; player: PlayerId; surveil: boolean }
   | { kind: 'tapped'; id: ObjId }
   | { kind: 'discard'; player: PlayerId; card: Snapshot; newId?: ObjId | null }
   | { kind: 'lifeGain'; player: PlayerId; amount: number }
   | { kind: 'lifeLoss'; player: PlayerId; amount: number }
   | { kind: 'counters'; obj: ObjId; counter: string; amount: number; before: number }
-  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean }
+  | { kind: 'activated'; source: ObjId; controller: PlayerId; mana: boolean; creature: boolean; /** A loyalty ability. */ loyalty?: boolean }
   /** The beginning of a step (upkeep, beginning of combat, end step). */
   | { kind: 'step'; step: Step; active: PlayerId }
   /** A permanent was sacrificed. */
@@ -208,14 +247,16 @@ export interface Combat {
   blocked: ObjId[];          // attackers that became blocked (stay blocked if blockers leave)
   firstStrikeDone: boolean;
   dealtFirstStrike: ObjId[];
+  /** Attackers attacking a planeswalker (attacker -> planeswalker); the others attack the defending player. */
+  at?: Record<ObjId, ObjId>;
 }
 
 /** A question an effect asks a player in the middle of resolving. */
 export type Question =
   | { kind: 'objects'; prompt: string; options: ObjId[]; min: number; max: number; reveal?: ObjId[]; /** Part of the mulligan (cards to the bottom). */ mulligan?: number; /** A library search: show this player's whole library (in order), the options highlighted. */ library?: PlayerId }
   | { kind: 'targets'; prompt: string; options: Target[]; min: number; max: number; /** The triggered ability being put on the stack. */ from?: { def: string; text: string } } // answer: indices
-  | { kind: 'yesno'; prompt: string; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
-  | { kind: 'option'; prompt: string; options: string[] }
+  | { kind: 'yesno'; prompt: string; /** "No" is the main button (Space), and the basic bot's answer. */ preferNo?: boolean; /** A keep-or-mulligan decision (how many mulligans so far). */ mulligan?: number }
+  | { kind: 'option'; prompt: string; options: string[]; /** The card each option comes from (shown beside it), e.g. when ordering triggers. */ cards?: string[]; /** Cards shown to the chooser while deciding (Ponder's top three). */ reveal?: ObjId[] }
   /**
    * Split `total` among `options` (answer: one number per option, summing to total). Each option's
    * `lethal` is what it takes to kill it; with `mustKillFirst`, the last option (the player, for
@@ -237,7 +278,7 @@ export type Decision =
 export interface Task {
   kind: 'stateActions' | 'action' | 'mulligan' | 'putTriggers' | 'resolve' | 'cleanupDiscard' | 'combatDamage' | 'cast' | 'override' | 'declareAttackers';
   action?: { player: PlayerId; action: import('./engine').Action };
-  attack?: { ids: ObjId[]; options: ObjId[] };
+  attack?: { ids: ObjId[]; options: ObjId[]; at?: Record<ObjId, ObjId> };
   override?: { player: PlayerId; action: import('./manual').Override };
   cast?: { player: PlayerId; action: import('./engine').CastAction };
   answers: unknown[];
@@ -281,10 +322,22 @@ export interface GameState {
   actionNo: number;
   /** For each log line, the action that produced it: rewinding to that number returns to just before it. */
   logAt: number[];
+  /** Who is the monarch (CR 724), if anyone. */
+  monarch?: PlayerId;
+  /** Who has the initiative (CR 725), if anyone. */
+  initiative?: PlayerId;
+  /** Each player's current room in the Undercity (absent: not in it). */
+  undercity?: Partial<Record<PlayerId, number>>;
+  /** How many dungeons each player has completed. */
+  dungeonsCompleted?: Partial<Record<PlayerId, number>>;
+  /** Extra turns to take after this one, next first. */
+  extraTurns?: PlayerId[];
   turnFlags: Record<string, true | number>; // per-turn bookkeeping ("once each turn", draws), cleared each turn
   delayed: DelayedTrigger[];
   mayPlay: MayPlay[];
   extraCombats: number;
+  /** Day and night (rule 726): unset until a daybound or nightbound permanent appears. */
+  dayNight?: 'day' | 'night';
   log: string[];
   over: boolean;
   winner: PlayerId | null;

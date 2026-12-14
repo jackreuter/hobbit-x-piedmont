@@ -1,0 +1,43 @@
+/* Winston draft: the deck and three piles on felt. */
+.w-table { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-end; justify-content: center; padding: 14px 6px 6px; }
+.w-deck, .w-pile { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.w-deck { margin-right: 24px; }
+button.w-pile { background: transparent; border: 0; padding: 8px; border-radius: 12px; color: inherit; cursor: default; }
+button.w-pile:disabled { opacity: 1; }
+button.w-pile.mine { cursor: pointer; }
+button.w-pile.at { background: rgba(240, 200, 90, .08); }
+button.w-pile.mine { box-shadow: 0 0 0 2px var(--gold); }
+button.w-pile.pulse { animation: w-pulse 1.4s ease-in-out infinite; }
+button.w-pile.open { box-shadow: 0 0 0 3px #f3d68b; }
+@keyframes w-pulse { 50% { box-shadow: 0 0 0 4px var(--gold), 0 0 22px rgba(243, 214, 139, .55); } }
+.w-stack { position: relative; width: 120px; height: calc(168px + var(--n, 1) * 4px); }
+.w-deck .w-stack { width: 132px; height: calc(185px + var(--n, 1) * 4px); }
+.w-back { position: absolute; left: 0; bottom: calc(var(--i) * 4px); width: 100%; aspect-ratio: 5 / 7; border-radius: 7px;
+  background: center / cover no-repeat url(https://backs.scryfall.io/normal/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg), #1d1b3a;
+  box-shadow: 0 2px 4px rgba(0,0,0,.55); }
+.w-empty { position: absolute; inset: auto 0 0; aspect-ratio: 5 / 7; display: grid; place-items: center; border: 2px dashed rgba(247,240,221,.25); border-radius: 7px; color: #cfc2a0; font-style: italic; }
+.w-label { font: 600 14px var(--label); color: #ddcfaa; }
+.w-label b { color: #f7f0dd; font-size: 16px; margin-left: 4px; }
+.w-seen { color: #f3d68b; }
+.w-choice { text-align: center; padding: 8px 4px 4px; min-height: 60px; }
+.w-hint { font-size: 17px; margin: 6px 0; }
+.w-reveal { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 4px 0 12px; }
+.w-reveal button.card-img { width: 150px; animation: w-flip .35s ease-out both; }
+@keyframes w-flip { from { transform: rotateY(90deg); } to { transform: none; } }
+.w-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+.w-log { list-style: none; padding: 8px 4px 0; margin: 10px 0 0; border-top: 1px solid rgba(247,240,221,.15); color: #cfc2a0; }
+.w-log li:first-child { color: #f7f0dd; }
+.seat-ring li.turn { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 22%, var(--page)); }
+.w-yours { color: var(--red); }
+.w-seen-card { cursor: default; text-decoration: underline dotted; }
+@media (max-width: 760px) { .w-stack { width: 84px; height: calc(118px + var(--n, 1) * 3px); } .w-deck .w-stack { width: 92px; height: calc(129px + var(--n, 1) * 3px); } .w-deck { margin-right: 0; } }
+.w-deck-top { position: relative; }
+/* A card drawn blind turns over on top of the deck, then goes to your picks. */
+.w-drawn { position: absolute; left: 0; right: 0; top: 0; z-index: 2; animation: w-draw .9s ease-in-out both; }
+.w-drawn button.card-img { width: 100%; box-shadow: 0 0 0 3px #f3d68b, 0 8px 18px rgba(0,0,0,.6); }
+@keyframes w-draw {
+  0% { transform: rotateY(90deg); }
+  20% { transform: none; }
+  78% { transform: none; opacity: 1; }
+  100% { transform: translateY(220px) scale(.6); opacity: 0; }
+}

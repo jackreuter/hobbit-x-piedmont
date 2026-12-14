@@ -1,10 +1,10 @@
 import { crewPower } from './state';
 // Enumerating actions a player can take. Used by the UI (what's clickable) and by test bots.
-import { apply, graveyardCost, possibleBlockers, targetCandidates, type Action } from './engine';
-import { xCount } from './mana';
-import { activatedOf } from './abilities';
+import { apply, graveyardCost, graveyardPermit, libraryTopPermit, mustAttackers, possibleBlockers, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from './engine';
+import { parseCost, xCount } from './mana';
+import { activatedOf, manaColorsOf } from './abilities';
 import { getDef } from './registry';
-import { canBlock } from './engine';
+import { canBlock, isAttackablePlaneswalker } from './engine';
 import { chars, obj } from './state';
 import type { GameState, ObjId, PlayerId, Question, Target } from './types';
 import type { SacrificeSpec, TargetSpec } from './def';
@@ -27,19 +27,21 @@ export function randomAnswer(q: Question, r: Rnd): unknown {
     case 'targets': return sample(q.options.map((_, i) => i), q.min, q.max, r);
     case 'divide': {
       // Lethal to each blocker in order, the rest to the last option.
-      const out = q.options.map(() => 0);
-      let left = q.total;
-      q.options.forEach((_, i) => { const k = i === q.options.length - 1 ? left : Math.min(left, q.lethal[i]); out[i] = k; left -= k; });
+      // Each option first gets the minimum it must (Fury: at least 1 to each target).
+      const min = q.minimum ?? 0;
+      const out = q.options.map(() => min);
+      let left = q.total - min * q.options.length;
+      q.options.forEach((_, i) => { const k = i === q.options.length - 1 ? left : Math.min(left, Math.max(0, q.lethal[i] - min)); out[i] += k; left -= k; });
       if (q.mustKillFirst && out[out.length - 1] > 0 && !q.lethal.slice(0, -1).every((l, i) => out[i] >= l)) { out[0] += out[out.length - 1]; out[out.length - 1] = 0; }
       return out;
     }
   }
 }
 
-function randomTargets(s: GameState, specs: TargetSpec[], p: PlayerId, source: ObjId, r: Rnd): Target[][] | null {
+function randomTargets(s: GameState, specs: TargetSpec[], p: PlayerId, source: ObjId, r: Rnd, casting = false): Target[][] | null {
   const out: Target[][] = [];
   for (const spec of specs) {
-    const c = targetCandidates(s, spec, p, source, out);
+    const c = targetCandidates(s, spec, p, source, out, casting);
     const min = spec.min ?? 1;
     if (c.length < min) return null;
     out.push(sample(c, min, spec.max ?? 1, r));
@@ -58,9 +60,14 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
     case 'attackers':
     {
       // A random attack, then fallbacks for when it can't be made (Dáin's tax unpaid, a goaded creature left home).
-      const goaded = d.options.filter((id) => Number(s.objects[id].memory?.goadUntil) > s.turn);
+      const goaded = mustAttackers(s, d.options);
+      const attackers = sample(d.options, 0, d.options.length, r);
+      // Some attackers go after a random planeswalker the opponent controls.
+      const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
+      const at = walkers.length ? Object.fromEntries(attackers.filter(() => r() < 0.4).map((id) => [id, pick(walkers, r)])) : {};
       return { player: p, actions: [
-        { type: 'attack', attackers: sample(d.options, 0, d.options.length, r) },
+        { type: 'attack', attackers, ...(Object.keys(at).length ? { at } : {}) },
+        { type: 'attack', attackers },
         { type: 'attack', attackers: goaded },
         { type: 'attack', attackers: [] },
       ] };
@@ -80,20 +87,28 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
       for (const id of s.battlefield) { const o = obj(s, id); if (o.controller === p && o.faceDown && getDef(o.def).types.includes('Creature')) actions.push({ type: 'turnFaceUp', card: id }); }
       const sacFor = (spec: SacrificeSpec | undefined, source: ObjId): ObjId[] | undefined | null => {
         if (!spec) return undefined;
-        const opts = s.battlefield.filter((x) => (!spec.another || x !== source) && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
+        const pool = spec.zone === 'hand' ? s.players[p].hand : spec.zone === 'graveyard' ? s.players[p].graveyard : s.battlefield;
+        const opts = pool.filter((x) => (!spec.another || x !== source) && (spec.zone === undefined || x !== source) && obj(s, x).controller === p && spec.filter(s, obj(s, x), source));
         return opts.length < spec.count ? null : sample(opts, spec.count, spec.count, r);
       };
       const playable = [
         ...s.players[p].hand,
         ...s.mayPlay.filter((m) => m.player === p && m.untilTurn >= s.turn).map((m) => m.id),
-        ...s.players[p].graveyard.filter((id) => s.objects[id] && graveyardCost(s, s.objects[id]) !== undefined),
+        ...s.players[p].graveyard.filter((id) => s.objects[id] && (graveyardCost(s, s.objects[id]) !== undefined || graveyardPermit(s, p, s.objects[id]) !== undefined || retraceOf(s, p, s.objects[id]))),
+        ...s.players[p].library.slice(0, 1).filter((id) => s.objects[id] && libraryTopPermit(s, p, s.objects[id]) !== undefined),
       ];
       for (const id of playable) {
         if (!s.objects[id]) continue;
         const o = obj(s, id);
         const def = getDef(o.def);
+        // A modal double-faced card's back face (Witch Enchanter's land, The Sensational She-Hulk).
+        if (def.modalBack && o.zone === 'hand') {
+          const bd = getDef(def.modalBack);
+          if (bd.types.includes('Land')) actions.push({ type: 'playLand', card: id, back: true });
+          else { const t = randomTargets(s, bd.spell?.targets ?? [], p, id, r, true); if (t) actions.push({ type: 'cast', card: id, back: true, targets: t }); }
+        }
         if (def.types.includes('Land')) {
-          if (o.zone !== 'graveyard') actions.push({ type: 'playLand', card: id });
+          if (o.zone !== 'graveyard' || graveyardPermit(s, p, o) !== undefined || graveyardCost(s, o) !== undefined) actions.push({ type: 'playLand', card: id });
           continue;
         }
         // Try the card's different ways of being cast: its Adventure, kicked, an X, an alternative cost.
@@ -102,15 +117,20 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
         const mode = sp?.modes ? Math.floor(r() * sp.modes.length) : undefined;
         const kicked = !adventure && def.kicker && o.zone !== 'graveyard' && r() < 0.5 ? 1 + Math.floor(r() * (def.kicker.multi ? 3 : 1)) : undefined;
         const specs = (!adventure ? def.spell?.targetsFor?.({ kicked }) : undefined) ?? (mode !== undefined ? sp!.modes![mode] : sp)?.targets ?? [];
-        const t = randomTargets(s, specs, p, id, r);
+        const t = randomTargets(s, specs, p, id, r, true);
         const altDef = !adventure && o.zone === 'hand' && def.altCosts?.length && r() < 0.5 ? def.altCosts[Math.floor(r() * def.altCosts.length)] : undefined;
-        const sacrifice = sacFor(altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice, id);
+        const sacrifice = sacFor(retracing(s, p, o) ? RETRACE_DISCARD : altDef?.sacrifice ?? (altDef?.skipAdditional ? undefined : (adventure ? def.adventure!.additionalCost : def.additionalCost)?.sacrifice), id);
         const returned = sacFor(altDef?.returnPermanent, id);
         if (!t || sacrifice === null || returned === null) continue;
         const x = xCount(adventure ? def.adventure!.cost : def.cost) ? Math.floor(r() * 4) : undefined;
-        actions.push({ type: 'cast', card: id, targets: t, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined });
+        const phyrexianSymbols = parseCost(adventure ? def.adventure!.cost : altDef ? altDef.cost : def.cost).phyrexian?.length ?? 0;
+        const phyrexian = phyrexianSymbols && r() < 0.5 ? 1 + Math.floor(r() * phyrexianSymbols) : undefined;
+        // Bestow targets a creature only when cast for its bestow cost (extra random draws only then, so other cards' games don't change).
+        const targets = altDef?.bestow ? randomTargets(s, def.spell?.targetsFor?.({ alt: altDef.name }) ?? [], p, id, r, true) : t;
+        if (!targets) continue;
+        actions.push({ type: 'cast', card: id, targets, mode, alt: altDef?.name, sacrifice, returned, kicked, x, adventure: adventure || undefined, phyrexian });
       }
-      const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard];
+      const sources = [...s.battlefield.filter((id) => obj(s, id).controller === p), ...s.players[p].hand, ...s.players[p].graveyard, ...(s.players[p].companion ?? [])];
       for (const id of sources) {
         const o = obj(s, id);
         activatedOf(s, o).forEach(({ ab }, i) => {
@@ -134,9 +154,17 @@ export function randomCandidates(s: GameState, r: Rnd): { player: PlayerId; acti
               if (x !== id && xo.controller === p && !xo.tapped && chars(s, xo).types.includes('Creature')) { crew.push(x); sum += crewPower(s, xo); }
             }
             if (sum < ab.cost.tapPower) return;
+          } else if (ab.cost.tapOther) {
+            const spec = ab.cost.tapOther;
+            const opts = s.battlefield.filter((x) => x !== id && obj(s, x).controller === p && !obj(s, x).tapped && spec.filter(s, obj(s, x), id));
+            if (opts.length < spec.count) return;
+            crew = sample(opts, spec.count, spec.count, r);
           }
-          const color = ab.mana && ab.mana.produce !== 'any' ? pick(ab.mana.produce, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
-          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, sacrifice, discard, exile, crew });
+          const colors = ab.mana ? manaColorsOf(s, ab, o, sacrifice ?? []) : [];
+          if (ab.mana && !ab.mana.fixed && !colors.length) return;
+          const color = colors.length ? pick(colors, r) : pick(['W', 'U', 'B', 'R', 'G'] as const, r);
+          const comboColors = ab.mana?.combo ? Array.from({ length: ab.mana.combo - 1 }, () => pick(colors.length ? colors : ['W', 'U', 'B', 'R', 'G'] as const, r)) : undefined;
+          actions.push({ type: 'activate', source: id, ability: i, targets: t, color, ...(comboColors ? { colors: comboColors } : {}), sacrifice, discard, exile, crew });
         });
       }
       return { player: p, actions };

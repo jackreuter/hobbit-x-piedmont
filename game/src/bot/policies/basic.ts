@@ -2,7 +2,7 @@
 // attacks when it's safe or lethal, blocks to survive or trade well, and aims harmful effects at you.
 // It never responds at instant speed or uses non-mana abilities yet. A starting point to improve on.
 import type { Action } from '../../engine/engine';
-import { canBlock } from '../../engine/engine';
+import { canBlock, mustAttackers } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef } from '../../engine/registry';
 import { chars, obj } from '../../engine/state';
@@ -45,7 +45,7 @@ export function answerQuestion(ctx: BotContext): Action | undefined {
       const keep = q.mulligan >= 2 || (lands >= 2 && lands <= 5);
       return { type: 'answer', value: keep };
     }
-    return { type: 'answer', value: true };
+    return { type: 'answer', value: !q.preferNo };
   }
   if (q.kind === 'targets') {
     const harmful = HARMFUL.test(q.from?.text ?? q.prompt);
@@ -88,8 +88,29 @@ export function chooseAttackers(s: GameState, seat: PlayerId, isLegal: (a: Actio
     // Safe: nothing that can block it would kill it without dying itself.
     return able.every((b) => power(s, b) < toughness(s, a) && !has(s, b, 'deathtouch')) || able.length === 0;
   }).map((o) => o.id);
-  const choice: Action = { type: 'attack', attackers };
-  return isLegal(choice) ? choice : { type: 'attack', attackers: [] };
+  const must = mustAttackers(s, s.pending.options); // goaded, "attacks each combat if able"
+  for (const id of must) if (!attackers.includes(id)) attackers.push(id);
+  // Not going for the kill: spend attackers on the opponent's planeswalkers, the easiest to finish off first,
+  // while it takes no more than what's needed (the rest still go at the player).
+  const at: Record<ObjId, ObjId> = {};
+  if (!lethal) {
+    const walkers = s.battlefield.map((id) => s.objects[id])
+      .filter((o) => o.controller === opp && chars(s, o).types.includes('Planeswalker'))
+      .sort((a, b) => (a.counters.loyalty ?? 0) - (b.counters.loyalty ?? 0));
+    const free = [...attackers].sort((a, b) => power(s, obj(s, b)) - power(s, obj(s, a)));
+    for (const pw of walkers) {
+      let need = pw.counters.loyalty ?? 0;
+      while (need > 0 && free.length) {
+        const id = free.shift()!;
+        at[id] = pw.id;
+        need -= Math.max(0, power(s, obj(s, id)));
+      }
+    }
+  }
+  const choice: Action = { type: 'attack', attackers, ...(Object.keys(at).length ? { at } : {}) };
+  if (isLegal(choice)) return choice;
+  const plain: Action = { type: 'attack', attackers };
+  return isLegal(plain) ? plain : { type: 'attack', attackers: must };
 }
 
 function declareBlockers(ctx: BotContext): Action | undefined {

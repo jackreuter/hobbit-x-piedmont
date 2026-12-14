@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { deckRevision, type CatalogResponse } from '../src/deck-catalog';
 const base = 'http://127.0.0.1:8788';
-const response = await fetch(`${base}/api/decks`);
+const response = await fetch(`${base}/api/catalog`);
 assert.equal(response.status, 200);
 const catalog = await response.json() as CatalogResponse;
 const key = 'kmx8j0zpu', deck = catalog.decks[key];

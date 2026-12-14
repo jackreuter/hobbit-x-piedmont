@@ -53,6 +53,8 @@ button.deck-piece:focus-visible { outline: 2px solid #f7f0dd; outline-offset: 1p
 .deck-card-preview > p { color: var(--ink-soft); font-style: italic; }
 .deck-inspector .deck-count { display: block; text-align: center; }
 .deck-inspector .deck-composition { text-align: center; margin-bottom: 8px; }
+.deck-companion { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-bottom: 8px; font: 15px var(--label); }
+.deck-companion-rule { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .8; }
 .deck-mana-summary table { border-collapse: collapse; width: 100%; font: 15px var(--label); }
 .deck-mana-summary th, .deck-mana-summary td { padding: 3px 3px; text-align: center; }
 .deck-mana-summary thead th { font-size: 13px; color: var(--ink-soft); }

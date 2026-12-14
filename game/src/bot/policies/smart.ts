@@ -3,7 +3,7 @@
 // one step further: an attack is judged against the opponent's best reply among several ways to block.
 // Questions mid-resolution still use the basic bot's answers.
 import { activatedOf } from '../../engine/abilities';
-import { apply, canBlock, type Action } from '../../engine/engine';
+import { apply, canBlock, isAttackablePlaneswalker, type Action } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef } from '../../engine/registry';
 import { chars, obj } from '../../engine/state';
@@ -67,7 +67,7 @@ export function blockOptions(s: GameState, p: PlayerId, limit = 12): Action[] {
 }
 
 /** Ways to attack: every subset when there are few attackers, otherwise a handful of sensible ones. */
-function attackOptions(s: GameState, p: PlayerId): Action[] {
+export function attackOptions(s: GameState, p: PlayerId): Action[] {
   if (s.pending?.kind !== 'attackers') return [];
   const ids = s.pending.options;
   // Most promising first, so a spent budget still leaves the sensible ones tried.
@@ -81,15 +81,23 @@ function attackOptions(s: GameState, p: PlayerId): Action[] {
   for (const id of ids) sets.push(ids.filter((x) => x !== id));
   if (ids.length <= 4) for (let m = 0; m < 1 << ids.length; m++) sets.push(ids.filter((_, i) => m & (1 << i)));
   const seen = new Set<string>();
-  return sets.filter((x) => { const k = [...x].sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; })
-    .map((attackers) => ({ type: 'attack', attackers }));
+  const out: Action[] = [];
+  if (basic?.type === 'attack' && basic.at) { out.push(basic); seen.add(`${[...basic.attackers].sort().join(',')}@${JSON.stringify(basic.at)}`); }
+  out.push(...sets.filter((x) => { const k = [...x].sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((attackers): Action => ({ type: 'attack', attackers })));
+  // Going after each of the opponent's planeswalkers: everything, or one creature at a time.
+  for (const pw of s.battlefield.filter((x) => isAttackablePlaneswalker(s, x))) {
+    out.push({ type: 'attack', attackers: [...ids], at: Object.fromEntries(ids.map((id) => [id, pw])) });
+    for (const id of ids) out.push({ type: 'attack', attackers: [id], at: { [id]: pw } });
+  }
+  return out;
 }
 
-/** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */
 /** Scores a position for `me` (higher is better): the hand-written evaluation or a learned model. */
 export type Scorer = (s: GameState, me: PlayerId) => number;
 
-function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Scorer, blocks: BlockChoices): OpponentModel {
+/** The opponent, inside a simulation, blocks in whichever of a few ways is worst for us. */
+export function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Scorer, blocks: BlockChoices = blockOptions): OpponentModel {
   const opp = (1 - me) as PlayerId;
   return {
     blocks(s) {
@@ -111,7 +119,7 @@ function minimizingBlocker(me: PlayerId, seed: number, budget: Budget, score: Sc
 }
 
 /** Is there anything worth thinking about at this priority? Cheap checks so most passes cost nothing. */
-function worthThinking(s: GameState, me: PlayerId): boolean {
+export function worthThinking(s: GameState, me: PlayerId): boolean {
   const myMain = s.active === me && (s.step === 'main1' || s.step === 'main2') && !s.stack.length;
   if (myMain) return true;
   const top = s.stack[s.stack.length - 1];

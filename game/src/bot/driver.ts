@@ -4,6 +4,7 @@ import { apply, type Action } from '../engine/engine';
 import type { GameState, PlayerId } from '../engine/types';
 import { redact } from '../engine/view';
 import { legalCandidates } from './candidates';
+import { imagine } from './imagine';
 import type { BotContext, BotPolicy, Rnd } from './types';
 
 /** Is it this seat's turn to decide something? */
@@ -22,19 +23,29 @@ export function mulberry(seed: number): Rnd {
   };
 }
 
+/** Activating the same thing over and over (Basalt Monolith untapping itself) would never end: enough is enough. */
+const MAX_REPEATS = 6;
+function isLoop(s: GameState, seat: PlayerId, a: Action): boolean {
+  return a.type === 'activate' && s.turnLog.filter((e) => e.kind === 'activated' && !e.mana && e.source === a.source && e.controller === seat).length >= MAX_REPEATS;
+}
+
 export interface BotChoice { action: Action; fallback?: string }
 
 export async function chooseAction(s: GameState, seat: PlayerId, policy: BotPolicy, rnd: Rnd): Promise<BotChoice> {
   let cached: Action[] | null = null;
   const isLegal = (a: Action) => { try { return !apply(s, seat, a).error; } catch { return false; } };
+  const view = redact(s, seat);
+  let world: GameState | null = null;
   const ctx: BotContext = {
-    view: redact(s, seat), seat, rnd, isLegal,
+    view, seat, rnd, isLegal,
+    imagined: () => (world ??= imagine(s, view, seat, rnd)),
     ownDeck: Object.values(s.objects).filter((o) => o.owner === seat && !o.token).map((o) => o.def).sort(),
     candidates: () => (cached ??= legalCandidates(s, seat, rnd)),
   };
   let why: string;
   try {
     const a = await policy.decide(ctx);
+    if (a && isLoop(s, seat, a)) return { action: { type: 'pass' } };
     if (a && isLegal(a)) return { action: a };
     why = a ? `illegal ${a.type}` : 'no choice';
   } catch (e) {

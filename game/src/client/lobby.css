@@ -45,15 +45,15 @@ body:has(.lobby-setup) {
 .lobby-play-form .player-pick { flex-wrap: wrap; }
 .lobby-play-form .player-pick > * { flex-basis: 100%; }
 .lobby-play-form > button { justify-self: end; height: 36px; margin: 0; padding: 5px 20px; }
+/* A pasted deck list spans the whole form row. */
+.import-box { grid-column: 1 / -1; display: grid; gap: 6px; }
+.import-box textarea { width: 100%; box-sizing: border-box; font: 13px/1.35 ui-monospace, Menlo, monospace; padding: 6px 8px; background: var(--page); border: 1px solid var(--rule); color: var(--ink); resize: vertical; }
+.import-box p { margin: 0; }
 @media (max-width: 640px) { .lobby-setup .lobby-main { flex-wrap: wrap; } .lobby-setup .lobby-acts { max-width: 100%; } .lobby-play-form { grid-template-columns: minmax(0, 1fr) auto; } .lobby-play-form > .setup-field:first-child { grid-column: 1 / -1; } }
 
 /* Show the painting within the source photograph’s frame and mat. */
 .lobby-gully-crop { position: relative; aspect-ratio: 418 / 582; overflow: hidden; }
 .lobby-gully-art img { position: absolute; width: 191.388%; max-width: none; height: auto; left: -45.455%; top: -31.615%; }
-.lobby-new-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 14px; padding-bottom: 10px; }
-.lobby-setup .lobby-new-heading h2 { margin: 0; padding: 0; border: 0; }
-.lobby-back { flex: none; align-self: flex-end; font: 400 16px var(--display); color: var(--ink-soft); text-decoration: none; }
-.lobby-back:hover { color: var(--red); }
 
 /* Past games: result and date on top, decks and final life under it, rejoin buttons at the right (wrapping on phones). */
 .past-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; }
@@ -61,3 +61,4 @@ body:has(.lobby-setup) {
 .past-row .past-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .past-row .lobby-acts { max-width: none; }
 @media (max-width: 640px) { .past-row .lobby-acts { grid-column: 1 / -1; justify-content: flex-start; margin-top: 4px; } }
+.past-more { text-align: center; margin: 14px 0 0; }

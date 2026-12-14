@@ -90,7 +90,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
 </head>
 <body>
 <main>
-  <a href="./" class="label">← The Hobbit Cube</a>
+  <a href="hobbit.html" class="label">← The Hobbit Cube</a>
   <h1>Update the Cube</h1>
   <p class="status" id="load-status">Loading…</p>
 
@@ -142,7 +142,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
 
     <div class="actions"><div class="inner">
       <button class="primary" id="save" type="submit" disabled>Save version</button>
-      <a class="btn" href="./">Cancel</a>
+      <a class="btn" href="hobbit.html">Cancel</a>
       <span class="grow" id="save-status"></span>
     </div></div>
   </form>
@@ -470,7 +470,7 @@ summary { cursor: pointer; font: 700 .95rem var(--label); color: var(--ink-soft)
         .map(c => ({ name: c.name, set: c.set || "", num: c.num || "", ci: c.ci || [], cost: c.cost || "", land: !!c.land, img: /^https:\/\/cards\.scryfall\.io\//.test(c.img || "") ? c.img : "" }));
       const d = await post({ type: "cube", version, cards });
       if (!d || d.error) throw new Error((d && d.error) || "no answer");
-      dirty = false; location.href = "./";
+      dirty = false; location.href = "hobbit.html";
     } catch (err) {
       $("save").disabled = false; say("Couldn't save (" + err.message + "). Try again.", true);
     }

@@ -63,6 +63,124 @@ a player proposes a rewind, the other must allow it, and the room replays to tha
 | `src/client/` | Preact UI: setup screen, board, prompts, card menus, auto-pass (`logic.ts`), local/online controllers (`controller.ts`) |
 | `worker/index.ts` | Cloudflare Worker + GameRoom Durable Object |
 
+## The vintage cube
+
+The second cube is CubeCobra's [Vintage 6 Man Cube](https://cubecobra.com/cube/list/3b734d48-beee-4856-bcf3-7ff652da0690).
+Drafting happens on CubeCobra; players paste the exported deck into the lobby.
+
+- `src/cubes/vintage.json`: the cube's 540 cards (name + engine key), snapshotted by `python3 scripts/vintage_cube.py`.
+  Cards the Hobbit cube already has keep their key, so they share one definition. New cards get Scryfall data in
+  `src/cards/data-vintage.json` (`python3 scripts/card_data.py --ids scripts/vintage-ids.txt --out src/cards/data-vintage.json`).
+- **Manual cards.** Every vintage card without a definition gets one from `src/cards/vintage/index.ts`: cost, types, stats,
+  simple "{T}: Add" mana abilities, starting loyalty and "Add {B}{B}{B}" rituals. Players carry out the rest of the text
+  with the card's Manual fixes (always shown, and open, for these cards; they can also add mana by hand). Such cards show a ✋.
+  Implementing a card means registering a real definition (a batch file in `src/cards/vintage/`, imported in
+  `src/cards/index.ts` before `registerVintage()` runs); the manual fallback then stops applying to it.
+- **`CARD_SUPPORT.md`** lists every card the engine knows, which cubes it's in, and whether it's automated, partial or
+  manual. `npm run support` regenerates it; `test/support.test.ts` fails when it's stale.
+- **Importing a deck**: Deck → "Paste a deck list (CubeCobra)…" in the lobby. `src/deck-import.ts` reads CubeCobra's
+  export formats (plain/MTGO text, Arena, XMage, Forge, MTGO .dek, Cockatrice); the sideboard becomes the draft pool for
+  the preparation table, and a short list gets basics added up to 40 (not if it has a conspiracy). The Worker checks the
+  deck against that pool. A deck that isn't 40 cards gets a warning but can still be confirmed (Advantageous Proclamation).
+- **Planeswalkers.** Loyalty abilities are `loyalty(n, text, resolve)` in `src/cards/lib.ts`; the engine charges the
+  loyalty and enforces once per turn at sorcery speed (`loyaltyAnyTime` for The Wandering Emperor). Damage to a
+  planeswalker removes loyalty and one with none goes to the graveyard. Attackers can be sent at a planeswalker
+  (`attack.at`; in the UI, pick the attacker, then click the planeswalker). `src/cards/vintage/planeswalkers.ts` has the
+  automated ones; manual planeswalkers get loyalty abilities that only pay loyalty. Emblems are `PlayerState.emblems`
+  (`giveEmblem`, definitions in `src/cards/vintage/emblems.ts`; 🎖️ in the UI).
+- **Alternative costs** (`altCosts` in `src/engine/def.ts`): pitch spells (`exileFromHand`: Force of Will), life
+  (`life`), evoke (`evoke`: sacrificed on entering), dash (`dash`), and sacrifice or discard costs (`sacrifice`, with
+  `zone: 'hand'` for a discard). Phyrexian mana ({U/P}) can be paid with 2 life each: the cast action's `phyrexian`
+  count says how many.
+- **Keywords**: `escape` (cast from the graveyard, exiling other cards; the permanent remembers `memory.escaped`),
+  `storm`, `cascade`, and ninjutsu (`ninjutsu(cost)` in `src/cards/vintage/keywords.ts`, a hand ability).
+- **The monarch** (`s.monarch`, `becomeMonarch`): draws at their end step; combat damage to them takes it. 👑 in the UI.
+- **The initiative** (`s.initiative`, `takeInitiative`) and the Undercity (`src/cards/vintage/initiative.ts`): taking it
+  and each upkeep with it venture into the next room; combat damage to its holder takes it. Room choices are made as
+  the venture resolves. 🗝️ and 🏰 in the UI.
+- **Extra turns** (`s.extraTurns`, Time Walk).
+- **Companions**: picked in the deck editor (a `companion:<key>` deck entry checked against its condition); in the
+  game the card waits in its owner's companion zone, and the "Companion" chip by their name pays {3} to put it in hand.
+- **Modal double-faced cards**: the back face can be played or cast (cast/playLand `back: true`), e.g. Witch-Blessed
+  Meadow. **Day and night** (`s.dayNight`, ☀️/🌙) for daybound cards.
+- **Abilities on the stack can be targeted** (Tishana's Tidebinder): each has a stand-in object (`StackItem.abilityObj`).
+- `npm run test:fuzz` includes random games with decks of the automated vintage cards.
+- Not yet: conspiracies are manual (Advantageous Proclamation), and so is Painter's Servant.
+- Status, conventions and next steps for this work: [`VINTAGE_HANDOFF.md`](VINTAGE_HANDOFF.md).
+
+### Two cubes, one site
+
+`src/cubes/index.ts` lists the cubes (`vintage`, `hobbit`). Draft tables, sealed events and saved decks each record
+theirs; ones from before the choice have none and are vintage (`cubeOf`). Draft and Build a deck ask which cube
+(`src/client/cube-choice.tsx`).
+
+- **Landing page and card lists** (`src/client/cube-pages.tsx`): no hash = the landing page, `#play` = the lobby, `#past` = every past game,
+  `#cards` = choose a cube, `#cards=vintage` = its page (decks, best and worst cards, every card). Best and worst are
+  kept in the `DeckStore` (`GET/POST /api/tiers/<cube>`). The Hobbit cube's page is still the static `hobbit.html`
+  with its data in the Google Sheet; its tabs are a copy of `SiteNav`.
+- **Hobbit list**: `python3 scripts/hobbit_cube.py` snapshots the sheet's newest cube version into
+  `src/cubes/hobbit.json`, with estimated ratings for the bots (`hobbit-ratings.json`). Rerun it when the cube changes.
+
+### Drafts, saved decks and the deck builder
+
+The game client has pages beside the lobby (links at the top of each): **Draft** (`#draft`), **Decks**
+(`#decks`) and **Build a deck** (`#build`).
+
+- **Draft tables** (`worker/draft-room.ts`, one `DraftRoom` Durable Object each; logic in `src/draft.ts`).
+  The host picks 2–8 seats and an optional pick timer; friends sit down from the Draft page; at the start,
+  bots fill the open seats. Three packs of 15 dealt from the cube, passed left/right/left. Picks are
+  asynchronous (each seat has a queue of packs). Bots pick by CubeCobra's Elo rating
+  (`src/cubes/vintage-ratings.json`, written by `scripts/vintage_cube.py`) plus a pull toward their colors.
+  A timed-out pick takes the bot's choice. At the end every seat's picks are saved as a deck: people's with an
+  empty main deck to build, bots' built by `suggestDeck` (23 spells, 17 lands).
+- **Saved decks** (`worker/deck-store.ts`, one `DeckStore` named "main"; types and checks in
+  `src/saved-decks.ts`). API: `GET/POST /api/decks`, `GET/POST /api/decks/<id>`, `POST /api/decks/<id>/delete`
+  (to a 30-day trash) and `/restore`. No accounts: like games, anyone can edit any deck.
+- **Pages** (`src/client/`): `draft-pages.tsx`, `deck-pages.tsx` (list and one deck: curve, colors, record,
+  copy as text, duplicate), `deck-builder.tsx` (pool or whole cube, filters, basics, suggest a build, paste
+  a list), sharing `card-views.tsx`, `site-api.ts` and `site.css`.
+- In the game lobby, saved decks appear in the deck pickers (`saved:<id>`), for you and for the computer.
+
+### Four Deck Sealed
+
+Draft (`#draft`) asks for a format: **Booster draft** (`#booster`, the tables above) or **Four Deck Sealed**
+(`#sealed`). FDS is two players (a friend, or a bot): the cube is split into two halves; each player builds
+four decks (basics free; under 40 is allowed with a warning, down to 30, the game's minimum) and locks in. A die
+is rolled; each player takes that many of the other's unused cards (both choose at once), everyone reworks and
+locks in again (in rework only the cards in your locked decks and the ones you stole can be used: the
+rest of your unused cards are out), then the decks are paired at random and four best-of-three matches are played in a random
+order, with no sideboarding at all. 2–2 → each secretly picks a deck for a one-game showdown. At the end all eight decks are saved to Decks.
+
+- Rules: `src/fds.ts` (pure; also the bot: `botDecks`, `runFdsBot`; and `fdsView`, which hides the opponent's
+  cards). Tests: `test/fds.test.ts`.
+- Server: `worker/sealed-room.ts` (`SealedRoom`, one per event, migration `v4`). It creates each match game as an
+  ordinary GameRoom (`/init` with an `event` id, then `/join`, or a bot seat); it starts at once. A GameRoom with an
+  `event` tells it when it ends (`/game-over` with the winner) or is cancelled (the game is void and replayed);
+  `/event-close` closes a room whose result was recorded by hand. Lobby keys `s:<id>`; API `/api/sealed…`.
+- Client: `src/client/sealed-pages.tsx` (+ `sealed.css`): the format chooser, the event list, and one seat at an
+  event: the four-deck builder (deck tabs, “All four” lists, unused/all-cards pool, number keys 1–4 send the card
+  under the pointer to a deck and 0 back), the steal picker, the match board (play, or record a result by hand).
+  “Back to lobby” in a match game returns to its event (`setGameReturn`/`gameReturn` in `site-api.ts`).
+- Two-client check: start a local worker, then `npx tsx scripts/test-sealed.mts <port>`.
+
+### Winston drafts
+
+Draft → **Winston** (`#winston`): 2–4 players (default 2; bots fill open seats) share a pool (default 100
+cards, from 30 up to the whole cube, set by the host). Three face-down piles of one card; on your turn you turn over pile 1: take it
+(a new card from the deck replaces it) or pass (it grows by one card from the deck) and look at the next. Passing
+pile 3 draws the top card of the deck blind (it shows face up on the deck for a moment, then joins your picks). Empty piles are skipped once the deck runs out; with the deck empty
+you must take the last pile you have left. Picks are arranged like a booster draft's and saved as decks to build
+when every card is taken; players then face each other from the lobby. The builder offers a drafted deck
+(booster or Winston) only its own cards: no "Whole cube" tab.
+
+- Rules: `src/winston.ts` (pure; bots take a pile when its rated cards are worth enough, `winstonBotTakes`).
+  `winstonView` shows the pile you're looking at only on your turn, and the cards you've seen that are still
+  in each pile (added cards stay hidden). Tests: `test/winston.test.ts`.
+- Server: the same `DraftRoom` as booster drafts (`format: 'winston'`, `poolSize`; `m.winston` instead of
+  `m.state`; message `{ t: 'winston', move: 'take' | 'pass' }`). No migration needed. No pick timer.
+- Client: `DraftsPage format="winston"` (the lobby), `src/client/winston-pages.tsx` + `winston.css` (the table).
+- Two-client check (also covers lobby games starting at once and Next game): `npx tsx scripts/test-winston.mts <port>`.
+
 ## Playing against a bot
 
 In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes seat 2, already confirmed.
@@ -73,8 +191,20 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/driver.ts`: `chooseAction()` runs a policy for one decision and falls back to a legal move
   (pass, or the first candidate) if it errors or answers something illegal.
 - `src/bot/candidates.ts`: legal moves, from `randomCandidates` sampled many times plus the simple ones.
-- `src/bot/policies/`: `random` (baseline), `basic` (rule-based) and `smart` (lookahead). Register new ones
+- `src/bot/policies/`: `random` (baseline), `basic` (rule-based), `smart` (one move ahead) and `expert` (the default). Register new ones
   in `src/bot/index.ts`; they show in the lobby's Bot menu and the arena.
+- `expert` (`policies/expert.ts`): in its main phases it tries sequences of up to three plays (Black Lotus, then what it
+  pays for), and it answers questions (searches, discards, scry...) by playing each answer out. It does this on
+  `ctx.imagined()` (`imagine.ts`): the real state with the opponent's hidden cards blanked and its own library
+  reshuffled, so it never peeks (`test/bot-expert.test.ts` checks this). `position.ts` scores positions: mana from any
+  permanent, card quality from the draft ratings, and what each side threatens to do in its next attack. Outside its
+  main phases a play is compared with passing at the same later moment; otherwise acting always looks better, since
+  passing lets the opponent draw.
+- `combat.ts`: the expert's combat math. A quick estimate from power, toughness and combat keywords searches attacks
+  (including splits between the player and planeswalkers) against the best blocks (including double blocks), counting
+  creatures, life, the monarch, the initiative, planeswalkers and the attack back; the engine then plays out only the
+  best few. `test/bot-combat.test.ts` has combat puzzles with clear right answers: add one for any silly attack or block.
+- `driver.ts` stops any bot that activates the same thing more than six times in a turn (Basalt Monolith untapping itself).
 - `smart`: for each legal move, `src/bot/sim.ts` fills the hidden cards of its view with blank placeholders
   (`determinize`), plays the move on to its next real decision (`simulate`; the opponent passes), and
   `src/bot/evaluate.ts` scores the board (plain weights in `WEIGHTS`). Attacks are judged against the worst
@@ -83,6 +213,11 @@ In the lobby, set Opponent to Computer and pick the bot's deck. The bot takes se
 - `src/bot/arena.ts`: `npm run arena -- <a> <b> <games> <seed> [--save]` to compare policies (games come
   in seat-swapped pairs with the same decks and shuffle; prints decision times). `--save` writes each game as a
   training record to `logs/selfplay/`.
+- `npm run versus -- expert smart --games=200 --cube=vintage` plays many games on several cores and prints the score with
+  its margin of error: the way to tell whether a change helps (80 games: ±10 points, 200: ±7). Vintage decks come from
+  simulated drafts (`arena-decks.ts`). Keep `smart` as it is, as the yardstick.
+  To measure a change against the version it replaces: `git worktree add <dir> HEAD`, link `node_modules` into its `game/`,
+  then `PREVIOUS=<dir>/game npm run versus -- expert previous`.
 - `scripts/bot-room-soak.ts`: plays bot games through a local Worker (port 8789) and reports stalls.
 - Server: `Meta.bot` marks the seat. `GameRoom.alarm()` plays the bot's decisions, pausing
   `BOT_DELAY_MS` before each visible move (passes are instant). The bot's mana is paid automatically
@@ -198,16 +333,23 @@ this change. Versioned saves/replay fixtures are a worthwhile next improvement.
 
 ### Preparing an online deck
 
-Creating or joining a room opens the preparation table immediately. Sideboard is above the deck;
-players drag cards into columns or double-click a card to move it between deck and sideboard. The initial columns use mana value.
-Basic lands have +/− controls. Confirmation requires exactly 40 cards, validated on the Worker
+**A game starts as soon as both seats are filled, with the decks as brought: there is no
+pre-game sideboarding** (Joe, 2026-12-09). The lobby asks before you sit down with a deck that isn't 40 cards;
+a saved deck's companion comes along as its `companion:<key>` entry. After an online game, **Next game
+(sideboard)** (`nextGame` message, `GameRoom.makeNextGame`) makes a rematch with the same players and decks
+whose room has `sideboarding` set: that room opens the preparation table below. Four Deck Sealed games never
+offer it (their event starts the next game).
+
+The preparation table (rematches only): sideboard is above the deck;
+players drag cards into columns or click a card to move it between deck and sideboard; confirming fewer than 40 cards asks first. The initial columns use mana value.
+Basic lands have +/− controls. Any size from 1 card is accepted (a warning only), validated on the Worker
 against the seat’s original pool and unlimited basics. Both seats must confirm before the game starts.
 A confirmed player can choose Edit deck until the other player confirms. Ongoing games are unchanged.
 
 `src/client/deck-editor.tsx` and its CSS contain this screen; `src/preparation.ts` contains shared
 validation and protocol types. Unconfirmed arrangements are saved per room/seat in local storage;
 confirmed decks and readiness are saved in the Durable Object and survive reconnects.
-Main decks and sideboards come from the same Google Sheets catalog. The lobby loads `/api/decks`
+Main decks and sideboards come from the same Google Sheets catalog. The lobby loads `/api/catalog`
 on opening, on window focus, and once a minute while open. The existing Lobby Durable Object caches
 one validated copy for five minutes; it retains the last good copy on failure and falls back to
 `src/deck-catalog.json` on first-run failure. Failed refreshes also back off for five minutes. There

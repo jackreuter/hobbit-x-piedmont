@@ -16,12 +16,12 @@ for (const path of ['join','seat']) {
  const r=await fetch(`${base}/api/games/${cancelled.id}/${path}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({seat:0,name:'Test',deckKey:'kmvuixtqu'})});
  assert.equal(r.status,404);
 }
-const a=await post('/api/games',{name:'Preparation test A',deckName:'Dwarves',deckKey:'kmvuixtqu'});
+const a=await post('/api/games',{name:'Preparation test A',deckName:'Dwarves',deckKey:'kmvuixtqu',sideboard:true}); // a rematch's sideboarding table (first games start at once)
 const x=connect(a.id,a.seat);const first=await x.wait(m=>m.t==='waiting');assert.equal(first.deck.length,40);assert.equal(first.pool.length,45);assert.equal(first.players[1],null);
 assert.equal((await fetch(`${base}/api/games/${a.id}/cancel`,{method:'POST'})).status,409);
 const b=await post(`/api/games/${a.id}/join`,{name:'Preparation test B',deckName:'Goblins',deckKey:'d1-tim'});
 const y=connect(a.id,b.seat);const second=await y.wait(m=>m.t==='waiting');assert.equal(second.players[0].ready,false);assert(!('deck' in second.players[0]));assert(!y.messages.some(m=>m.t==='state'));
-x.send({t:'deck',deck:first.deck.slice(1),ready:true});await x.wait(m=>m.t==='error'&&m.msg.includes('40'));
+x.send({t:'deck',deck:[],ready:true});await x.wait(m=>m.t==='error'&&m.msg.includes('250')); // any size from 1 is allowed (a warning only)
 x.send({t:'deck',deck:Array(40).fill(first.deck[0]),ready:true});await x.wait(m=>m.t==='error'&&m.msg.includes('pool'));
 x.clear();x.send({t:'deck',deck:first.deck,ready:true});await x.wait(m=>m.t==='waiting'&&m.players[0].ready);assert(!x.messages.some(m=>m.t==='state'));x.ws.close();
 const z=connect(a.id,a.seat);await z.wait(m=>m.t==='waiting'&&m.players[0].ready);z.clear();z.send({t:'deck',deck:[],ready:false});await z.wait(m=>m.t==='waiting'&&!m.players[0].ready);

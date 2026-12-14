@@ -1,13 +1,20 @@
 """Fetch card data from Scryfall for the ids in scripts/card-ids.txt and write src/cards/data.json.
 
 Run from game/:  python3 scripts/card_data.py
+Other lists:     python3 scripts/card_data.py --ids scripts/vintage-ids.txt --out src/cards/data-vintage.json
+                 (no basics or tokens are added to those).
 Ids are the site's card ids ("{set}-{collector number}"). Stats in the engine come from this file,
 so card code never retypes names, costs, types or power/toughness.
 """
-import json, time, urllib.request, pathlib
+import argparse, json, time, urllib.request, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
-ids = [l.strip() for l in (HERE / 'card-ids.txt').read_text().splitlines() if l.strip() and not l.startswith('#')]
+ap = argparse.ArgumentParser()
+ap.add_argument('--ids', default=str(HERE / 'card-ids.txt'))
+ap.add_argument('--out', default=str(HERE.parent / 'src/cards/data.json'))
+args = ap.parse_args()
+MAIN_LIST = pathlib.Path(args.ids).resolve() == (HERE / 'card-ids.txt').resolve()
+ids = [l.strip() for l in pathlib.Path(args.ids).read_text().splitlines() if l.strip() and not l.startswith('#')]
 # Engine keys for basics and tokens -> the printing whose art we show (Hobbit basics and tokens).
 EXTRA = {
     'basic-plains': 'hob-189', 'basic-island': 'hob-190', 'basic-swamp': 'hob-191',
@@ -48,10 +55,11 @@ EXTRA = {
     'token-wolf': 'thob-9',
     'token-zombie': 'tfdn-15',
 }
-ids += [v for v in EXTRA.values() if v not in ids]
+if MAIN_LIST:
+    ids += [v for v in EXTRA.values() if v not in ids]
 ENGINE_KW = {'flying', 'reach', 'haste', 'vigilance', 'defender', 'deathtouch', 'lifelink', 'first strike',
              'double strike', 'trample', 'menace', 'hexproof', 'flash', 'indestructible'}
-TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Land', 'Kindred']
+TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Land', 'Kindred', 'Planeswalker', 'Battle']
 SUPER = ['Legendary', 'Basic', 'Snow']
 
 def ident(i):
@@ -94,7 +102,33 @@ for k in range(0, len(ids), 75):
         if 'power' in face:
             d['power'] = int(face['power']) if face['power'].lstrip('-').isdigit() else 0
             d['toughness'] = int(face['toughness']) if face['toughness'].lstrip('-').isdigit() else 0
+        if face.get('loyalty', '').isdigit():
+            d['loyalty'] = int(face['loyalty'])
         out[key] = d
+        # Transforming cards: the back face is a card of its own, '<key>b' (the permanent swaps to it).
+        # Modal double-faced cards too ('modalBack'): their back face can be cast or played, with its own cost; one
+        # whose front can transform (Jennifer Walters) also gets 'back'.
+        modal = c.get('layout') == 'modal_dfc' and len(c.get('card_faces', [])) > 1
+        if (c.get('layout') == 'transform' and len(c.get('card_faces', [])) > 1 and key != 'ecl-7') or modal:
+            back = c['card_faces'][1]
+            bl, _, br = back.get('type_line', '').partition(' — ')
+            b = {
+                'name': back['name'], 'cost': back.get('mana_cost', '') if modal else '', 'types': [t for t in TYPES if t in bl.split()],
+                'supertypes': [t for t in SUPER if t in bl.split()], 'subtypes': br.split() if br else [],
+                'text': back.get('oracle_text', ''), 'colors': back.get('colors', []), 'keywords': [],
+                'image': back.get('image_uris', {}).get('normal', ''),
+            }
+            if 'power' in back:
+                b['power'] = int(back['power']) if back['power'].lstrip('-').isdigit() else 0
+                b['toughness'] = int(back['toughness']) if back['toughness'].lstrip('-').isdigit() else 0
+            if back.get('loyalty', '').isdigit():
+                b['loyalty'] = int(back['loyalty'])
+            if modal:
+                b['modalFace'] = True
+                d['modalBack'] = key + 'b'
+            out[key + 'b'] = b
+            if not modal or 'Transform ' in c['card_faces'][0].get('oracle_text', ''):
+                d['back'] = key + 'b'
         if key == 'ecl-7':
             back = c['card_faces'][1]
             bl, _, br = back['type_line'].partition(' — ')
@@ -108,8 +142,9 @@ for k in range(0, len(ids), 75):
             }
     time.sleep(0.15)
 
-for k, v in EXTRA.items():
-    if v in out:
-        out[k] = out.pop(v)
-(HERE.parent / 'src/cards/data.json').write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True))
+if MAIN_LIST:
+    for k, v in EXTRA.items():
+        if v in out:
+            out[k] = out.pop(v)
+pathlib.Path(args.out).write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True))
 print(f'wrote {len(out)} cards')

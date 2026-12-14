@@ -1,21 +1,26 @@
-import { amass, orderCards } from '../engine/effects';
+import { abilityItemFor, amass, loseLife, orderCards } from '../engine/effects';
 import { copyPermanent } from '../engine/effects';
 import { CREATURE_TYPES } from '../engine/creature-types';
 // Shared pieces for card definitions: the Scryfall data, the card() helper and common abilities.
 import type { ActivatedDef, CardDef, Chars, Ctx, StaticDef, TargetSpec, TriggerDef } from '../engine/def';
-import { addCounters, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
-import { payMana } from '../engine/engine';
+import { addCounters, atNextEndStep, attach, counterItem, dealDamage, discard, draw, firstObj, makeTokens, searchLibrary, stackItemFor, T } from '../engine/effects';
+import { isAttackablePlaneswalker, payMana } from '../engine/engine';
 import { parseCost } from '../engine/mana';
 import { shuffle } from '../engine/rng';
 import { getDef, registerSpecial } from '../engine/registry';
-import { chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
-import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, Step, Target } from '../engine/types';
+import { animate, chars, exists, log, moveObject, obj, on, opponent, snapshot } from '../engine/state';
+import type { GameEvent, GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot, StackItem, Step, Target } from '../engine/types';
 import data from './data.json';
+import dataVintage from './data-vintage.json';
 
 export interface CardData {
   colors?: CardDef['colors'];
   name: string; cost: string; types: CardDef['types']; subtypes: string[]; supertypes: string[];
-  text: string; keywords: string[]; image: string; power?: number; toughness?: number;
+  text: string; keywords: string[]; image: string; power?: number; toughness?: number; loyalty?: number;
+  /** Two-faced cards (transform, modal, split, prepare): both faces' text, for showing and for later work. */
+  layout?: string; faces?: { name: string; cost: string; type: string; text: string }[];
+  /** A transforming card's back face key. */ back?: string;
+  /** A modal double-faced card's back face key, and the flag on that back face. */ modalBack?: string; modalFace?: boolean;
   adventure?: { name: string; cost: string; types: CardDef['types']; subtypes: string[]; text: string };
 }
 
@@ -23,7 +28,7 @@ export interface CardData {
 export type Behaviour = Omit<Partial<CardDef>, 'adventure'> & {
   adventure?: Omit<NonNullable<CardDef['adventure']>, 'name' | 'cost' | 'types'>;
 };
-export const DATA = data as Record<string, CardData>;
+export const DATA = { ...dataVintage, ...data } as Record<string, CardData>;
 
 /** A card from Scryfall data plus its behaviour. */
 export function card(key: string, behaviour: Behaviour = {}): CardDef {
@@ -34,7 +39,10 @@ export function card(key: string, behaviour: Behaviour = {}): CardDef {
     : undefined;
   return {
     key, colors: d.colors, name: d.name, cost: d.cost || undefined, types: d.types, subtypes: d.subtypes, supertypes: d.supertypes,
-    power: d.power, toughness: d.toughness, text: d.text, image: d.image,
+    power: d.power, toughness: d.toughness, text: d.text, image: d.image, ...(d.back ? { back: d.back } : {}),
+    ...(d.modalBack ? { modalBack: d.modalBack } : {}), ...(d.modalFace ? { modalFace: true } : {}),
+    // Planeswalkers enter with their printed loyalty (CR 306.5b).
+    ...(d.loyalty !== undefined ? { entersWithCounters: { loyalty: d.loyalty } } : {}),
     ...behaviour,
     adventure,
     keywords: [...(d.keywords as CardDef['keywords'] & object), ...(behaviour.keywords ?? [])],
@@ -71,6 +79,14 @@ export const equipped = (power: number, toughness: number, more?: (c: Chars) => 
 export const cycling = (cost: string): ActivatedDef => ({
   text: `Cycling ${cost}`, zone: 'hand', cost: { mana: cost, discardSelf: true }, cycling: true,
   resolve: (c) => draw(c.s, c.controller),
+});
+
+/**
+ * A loyalty ability: "+1: ...", "−2: ...", "0: ...". The loyalty change is its cost (CR 606.4); the engine lets
+ * it be activated as a sorcery, one loyalty ability per planeswalker each turn (see CostSpec.loyalty).
+ */
+export const loyalty = (n: number, text: string, resolve: (c: Ctx) => void, more: Partial<ActivatedDef> = {}): ActivatedDef => ({
+  text: `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}: ${text}`, cost: { loyalty: n }, resolve, ...more,
 });
 
 export const mana = (...produce: ManaType[]): ActivatedDef => ({
@@ -192,7 +208,17 @@ export function bounce(s: GameState, id: ObjId): void {
 /** More target specs. */
 export const TT = {
   spell: (prompt = 'Target spell', pred: (s: GameState, o: GameObject, controller: PlayerId) => boolean = () => true): TargetSpec => ({
-    prompt, zone: 'stack', filter: (s, t, c) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && pred(s, s.objects[t.id], c),
+    prompt, zone: 'stack', filter: (s, t, c) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && s.objects[t.id].memory?.abilityOf === undefined && pred(s, s.objects[t.id], c),
+  }),
+  /** Target activated or triggered ability (its stand-in object on the stack); `pred` sees its stack item. */
+  ability: (prompt = 'Target activated or triggered ability', pred: (s: GameState, it: StackItem, controller: PlayerId) => boolean = () => true): TargetSpec => ({
+    prompt, zone: 'stack', abilities: true,
+    filter: (s, t, c) => { if (t.kind !== 'object') return false; const it = abilityItemFor(s, t.id); return !!it && pred(s, it, c); },
+  }),
+  /** Target spell, activated ability, or triggered ability; `pred` sees its stack item. */
+  spellOrAbility: (prompt = 'Target spell or ability', pred: (s: GameState, it: StackItem, controller: PlayerId) => boolean = () => true): TargetSpec => ({
+    prompt, zone: 'stack', abilities: true,
+    filter: (s, t, c) => { if (t.kind !== 'object') return false; const it = abilityItemFor(s, t.id) ?? stackItemFor(s, t.id); return !!it && pred(s, it, c); },
   }),
   any: (prompt = 'Any target'): TargetSpec => ({
     prompt, filter: (s, t) => t.kind === 'player' || (exists(s, t.id, 'battlefield') && ['Creature', 'Planeswalker', 'Battle'].some((k) => chars(s, obj(s, t.id)).types.includes(k as never))),
@@ -227,6 +253,32 @@ export function mvOf(def: string): number {
   return (getDef(def).cost ?? '').match(/\{[^}]+\}/g)?.reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : sym === '{X}' ? 0 : 1), 0) ?? 0;
 }
 
+/**
+ * Creatures put onto the battlefield attacking: for each, its controller chooses whether it attacks the defending
+ * player or one of their planeswalkers (CR 508.4).
+ */
+export function joinAttack(c: Ctx, ids: readonly ObjId[]): void {
+  const { s } = c;
+  if (!s.combat) return;
+  const walkers = s.battlefield.filter((id) => isAttackablePlaneswalker(s, id));
+  const options: Target[] = [{ kind: 'player', id: opponent(s.active) }, ...walkers.map((id) => ({ kind: 'object' as const, id }))];
+  ids.forEach((id, i) => {
+    s.combat!.attackers.push(id);
+    if (!walkers.length) return;
+    const which = `${getDef(obj(s, id).def).name}${ids.length > 1 ? ` (${i + 1} of ${ids.length})` : ''}`;
+    const [k] = c.ask<number[]>(c.controller, { kind: 'targets', prompt: `What does the attacking ${which} attack?`, options, min: 1, max: 1 });
+    const at = options[k];
+    if (at.kind === 'object') s.combat!.at = { ...(s.combat!.at ?? {}), [id]: at.id };
+  });
+}
+
+/** Mobilize N: that many tapped and attacking 1/1 red Warriors, sacrificed together (one trigger) at the next end step. */
+export function mobilize(c: Ctx, n: number): void {
+  const ids = makeTokens(c.s, 'token-warrior', c.controller, n, { tapped: true });
+  joinAttack(c, ids);
+  atNextEndStep(c, { name: 'sacrifice', data: { ids } });
+}
+
 /** Put cards on the bottom of their owner's library in a random order. */
 export function toBottomRandom(s: GameState, p: PlayerId, ids: ObjId[]): void {
   const lib = s.players[p].library;
@@ -243,7 +295,7 @@ export function lookAndTake(c: Ctx, n: number, pred: (o: GameObject) => boolean,
   for (const id of pick) moveObject(c.s, id, 'hand');
   const others = top.filter((id) => !pick.includes(id));
   if (rest === 'graveyard') for (const id of others) moveObject(c.s, id, 'graveyard');
-  else if (rest === 'ordered-bottom') { const lib = c.s.players[c.controller].library; for (const id of orderCards(c, others, 'Order the remaining cards on the bottom (topmost first)')) { lib.splice(lib.indexOf(id), 1); lib.push(id); } }
+  else if (rest === 'ordered-bottom') { const lib = c.s.players[c.controller].library; for (const id of orderCards(c, others, 'Order the remaining cards on the bottom (last = very bottom)')) { lib.splice(lib.indexOf(id), 1); lib.push(id); } }
   else toBottomRandom(c.s, c.controller, others);
   return pick;
 }
@@ -388,3 +440,24 @@ registerSpecial('equippedCreatureDamage', {
     if (c.targets[0]?.[0]) dealDamage(c.s, source, c.targets[0][0], source.power);
   },
 });
+
+/**
+ * "Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot
+ * artifact creature." (Does Machines level 3, Tezzeret's emblem.)
+ */
+export const artifactYouControl = (prompt = 'Target artifact you control'): TargetSpec => ({
+  prompt, filter: (s, t, p) => t.kind === 'object' && exists(s, t.id, 'battlefield') && s.objects[t.id].controller === p && chars(s, obj(s, t.id)).types.includes('Artifact'),
+});
+export function robotCounters(s: GameState, id: ObjId | undefined): void {
+  if (id === undefined || !exists(s, id, 'battlefield')) return;
+  counterOn(s, id, 3);
+  if (!isCreatureObj(s, obj(s, id))) animate(s, id, 0, 0, 'Robot');
+}
+
+/** "As this land enters, you may pay N life. If you don't, it enters tapped." (modal double-faced lands) */
+export const payLifeOrTapped = (n: number) => (c: Ctx): void => {
+  const o = c.s.objects[c.sourceId];
+  const can = c.s.players[c.controller].life >= n;
+  if (can && c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Pay ${n} life to have it enter untapped?` })) loseLife(c.s, c.controller, n);
+  else if (o) o.tapped = true;
+};

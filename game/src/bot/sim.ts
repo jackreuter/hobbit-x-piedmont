@@ -1,12 +1,12 @@
-import { clone } from '../engine/clone';
 // Looking ahead from what a bot can see. The redacted view has no objects for hidden cards (the
 // opponent's hand, both libraries), so `determinize` fills them with blank placeholder cards; then
 // `simulate` plays an action and carries the game on (the opponent passing, or blocking as asked)
 // until the bot has its next real decision.
-import { apply, type Action } from '../engine/engine';
+import { clone } from '../engine/clone';
+import { apply, mustAttackers, type Action } from '../engine/engine';
 import { randomAnswer } from '../engine/legal';
 import { hasDef, register } from '../engine/registry';
-import type { GameObject, GameState, PlayerId, Step } from '../engine/types';
+import type { GameObject, GameState, PlayerId, Question, Step } from '../engine/types';
 import type { Rnd } from './types';
 
 /** A card the bot can't see. It has no types or abilities, so it never does anything in a simulation. */
@@ -36,6 +36,8 @@ export function determinize(view: GameState): GameState {
 
 /** How the opponent behaves inside a simulation. */
 export interface OpponentModel {
+  /** How both players answer questions. Default: a seeded random answer. */
+  answers?(s: GameState, p: PlayerId, q: Question): unknown;
   /** Blocks for the opponent when they must declare blockers. Default: no blocks. */
   blocks?(s: GameState): Action;
   /** Attackers for the opponent. Default: no attack. */
@@ -81,6 +83,7 @@ export function simulate(start: GameState, me: PlayerId, action: Action, rnd: Rn
 
 /** Carry a game on from `s` until `me` has a real decision (see simulate). */
 export function continueSim(s: GameState, me: PlayerId, rnd: Rnd, opp: OpponentModel = {}, turn = s.turn, maxSteps = 120, budget?: Budget): SimResult | null {
+  const answer = (p: PlayerId, q: Question): Action => ({ type: 'answer', value: opp.answers ? opp.answers(s, p, q) : randomAnswer(q, rnd) });
   for (let n = 0; n < maxSteps; n++) {
     if (budget) { if (budget.spent) return null; budget.charge(s); }
     const d = s.pending;
@@ -89,18 +92,19 @@ export function continueSim(s: GameState, me: PlayerId, rnd: Rnd, opp: OpponentM
     if (d.player === me) {
       if (d.kind === 'attackers' || d.kind === 'blockers') return { state: s, steps: n };
       if (d.kind === 'priority' && !s.stack.length && (!COMBAT.includes(s.step) || s.turn !== turn)) return { state: s, steps: n };
-      a = d.kind === 'question' ? { type: 'answer', value: randomAnswer(d.question, rnd) } : { type: 'pass' };
+      a = d.kind === 'question' ? answer(d.player, d.question) : { type: 'pass' };
     } else {
       a = d.kind === 'blockers' ? (opp.blocks?.(s) ?? { type: 'block', blocks: [] })
         : d.kind === 'attackers' ? (opp.attacks?.(s) ?? { type: 'attack', attackers: [] })
-        : d.kind === 'question' ? { type: 'answer', value: randomAnswer(d.question, rnd) }
+        : d.kind === 'question' ? answer(d.player, d.question)
         : { type: 'pass' };
     }
     try {
       let r = apply(s, d.player, a);
       if (r.error && (d.kind === 'blockers' || d.kind === 'attackers')) {
-        r = apply(s, d.player, d.kind === 'blockers' ? { type: 'block', blocks: [] } : { type: 'attack', attackers: [] });
+        r = apply(s, d.player, d.kind === 'blockers' ? { type: 'block', blocks: [] } : { type: 'attack', attackers: mustAttackers(s, d.options) });
       }
+      if (r.error && d.kind === 'question') r = apply(s, d.player, { type: 'answer', value: randomAnswer(d.question, rnd) });
       if (r.error) return null;
       s = r.state;
     } catch {

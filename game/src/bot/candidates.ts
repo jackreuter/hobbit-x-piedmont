@@ -1,7 +1,8 @@
 // Legal moves for a bot: the random generator from legal.ts sampled many times, plus the simple
 // choices it might miss, each checked with apply() on the real state.
-import { apply, type Action } from '../engine/engine';
+import { apply, isAttackablePlaneswalker, mustAttackers, type Action } from '../engine/engine';
 import { randomCandidates } from '../engine/legal';
+import { withCharsCache } from '../engine/state';
 import type { GameState, PlayerId } from '../engine/types';
 import type { Rnd } from './types';
 
@@ -21,8 +22,14 @@ export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples 
   if (d.kind === 'priority') add({ type: 'pass' });
   if (d.kind === 'attackers') {
     add({ type: 'attack', attackers: [] });
+    add({ type: 'attack', attackers: mustAttackers(s, d.options) }); // only what must attack
     for (const id of d.options) add({ type: 'attack', attackers: [id] });
     add({ type: 'attack', attackers: [...d.options] });
+    // Attacking each planeswalker the opponent controls, alone and with everything.
+    for (const pw of s.battlefield.filter((x) => isAttackablePlaneswalker(s, x))) {
+      for (const id of d.options) add({ type: 'attack', attackers: [id], at: { [id]: pw } });
+      add({ type: 'attack', attackers: [...d.options], at: Object.fromEntries(d.options.map((id) => [id, pw])) });
+    }
   }
   if (d.kind === 'blockers') add({ type: 'block', blocks: [] });
   if (d.kind === 'question') {
@@ -37,7 +44,7 @@ export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples 
     }
   }
   for (let i = 0; i < samples; i++) {
-    const c = randomCandidates(s, rnd);
+    const c = withCharsCache(s, () => randomCandidates(s, rnd));
     if (!c || c.player !== seat) break;
     for (const a of c.actions) add(a);
     if (d.kind === 'question' && (d.question.kind === 'yesno' || d.question.kind === 'option' || d.question.kind === 'divide') && i > 2) break;

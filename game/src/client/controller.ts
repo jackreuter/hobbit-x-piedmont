@@ -32,6 +32,12 @@ export interface Controller {
   state: GameState | null;
   /** Online, before the game starts: our seat and who has sat down. */
   waiting?: WaitingRoom | null;
+  /** Online: a Four Deck Sealed game (the event makes the next game). */
+  event?: boolean;
+  /** Online, after the game: the rematch (sideboarding first), once someone asked for it. */
+  next?: { id: string; token: string } | null;
+  /** Ask for the rematch. */
+  requestNextGame?(): void;
   prepareDeck?(deck: string[], ready: boolean): void;
   undoTo: number | null;
   proposal: Proposal | null;
@@ -170,7 +176,11 @@ export class LocalController extends Base implements Controller {
 
 /** Create an online game; returns its id and the two seat tokens. */
 /** A player taking a seat: who they are and the deck they bring. */
-export interface SeatRequest { name: string; deckName: string; deck: string[]; deckKey?: string; deckRevision?: string }
+export interface SeatRequest {
+  name: string; deckName: string; deck: string[]; deckKey?: string; deckRevision?: string;
+  /** An imported deck's draft pool (deck + sideboard, no basics); preset decks use the server's copy. */
+  pool?: string[];
+}
 export interface LobbyGame {
   id: string;
   created: string;
@@ -192,20 +202,28 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 /** Create an online game, taking its first seat. It starts after both players confirm their decks. */
-export const createOnlineGame = (me: SeatRequest & { bot?: { deckKey: string; deckRevision?: string; policy?: string } }) => post<{ id: string; seat: string }>('/api/games', me);
+/** The bot's deck: one of the drafted decks by key, or a saved deck's cards. */
+export type BotRequest = { policy?: string } & ({ deckKey: string; deckRevision?: string } | { deck: string[]; deckName: string });
+export const createOnlineGame = (me: SeatRequest & { bot?: BotRequest }) => post<{ id: string; seat: string }>('/api/games', me);
 /** Start a game between two bots to watch; returns its id and the creator's watch token (for playback). */
-export const createBotGame = (bots: { deckKey: string; deckRevision?: string; policy?: string }[]) => post<{ id: string; watch: string }>('/api/games', { watch: { bots } });
+export const createBotGame = (bots: BotRequest[]) => post<{ id: string; watch: string }>('/api/games', { watch: { bots } });
 /** Join an open game's second seat. */
 export const cancelWaitingGame = (id: string) => post<{ ok: boolean }>(`/api/games/${id}/cancel`, {});
 export const joinOnlineGame = (id: string, me: SeatRequest) => post<{ seat: string }>(`/api/games/${id}/join`, me);
 /** Rejoin a game as a player who already has a seat. */
 export const joinAsSeat = (id: string, seat: PlayerId) => post<{ seat: string }>(`/api/games/${id}/seat`, { seat });
 /** Games that are open or being played, and recently finished ones. */
-export async function fetchLobby(): Promise<{ games: LobbyGame[]; past: LobbyGame[] }> {
+export async function fetchLobby(): Promise<{ games: LobbyGame[]; past: LobbyGame[]; morePast: boolean }> {
   const res = await fetch('/api/lobby');
   if (!res.ok) throw new Error(`server error ${res.status}`);
-  const body = (await res.json()) as { games: LobbyGame[]; past?: LobbyGame[] };
-  return { games: body.games, past: body.past ?? [] };
+  const body = (await res.json()) as { games: LobbyGame[]; past?: LobbyGame[]; morePast?: boolean };
+  return { games: body.games, past: body.past ?? [], morePast: !!body.morePast };
+}
+/** One page of every finished game, most recent first (they're kept a month). */
+export async function fetchPast(page: number): Promise<{ games: LobbyGame[]; page: number; pages: number }> {
+  const res = await fetch(`/api/past?page=${page}`);
+  if (!res.ok) throw new Error(`server error ${res.status}`);
+  return (await res.json()) as { games: LobbyGame[]; page: number; pages: number };
 }
 
 export class OnlineController extends Base implements Controller {
@@ -223,6 +241,9 @@ export class OnlineController extends Base implements Controller {
   cancelBy: PlayerId | null = null;
   /** The seat a bot plays in this game, if any. */
   bot: PlayerId | null = null;
+  event = false;
+  next: { id: string; token: string } | null = null;
+  requestNextGame(): void { this.send({ t: 'nextGame' }); }
   watching: Watching | null = null;
   /** The director of a game between bots: run it, hold it, or play just the next move. */
   playback(cmd: 'play' | 'pause' | 'step' | 'back'): void { this.send({ t: 'playback', cmd }); }
@@ -305,7 +326,7 @@ export class OnlineController extends Base implements Controller {
       }
       if (msg.t === 'cancelled') {
         this.close();
-        location.hash = '';
+        location.hash = 'play';
         return;
       }
       if (msg.t === 'waiting') {
@@ -324,6 +345,8 @@ export class OnlineController extends Base implements Controller {
         this.proposal = msg.proposal as Proposal | null;
         this.cancelBy = (msg.cancelBy ?? null) as PlayerId | null;
         this.bot = (msg.bot ?? null) as PlayerId | null;
+        this.event = !!msg.event;
+        this.next = (msg.next ?? null) as { id: string; token: string } | null;
         this.watching = (msg.watching ?? null) as Watching | null;
         this.rev = msg.rev as number;
         this.online = msg.online as [boolean, boolean];

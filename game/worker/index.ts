@@ -6,21 +6,35 @@ import { DECKS, unbuilt, withBasics } from '../src/decks';
 import { deckRevision, type DeckCatalog, type CatalogResponse } from '../src/deck-catalog';
 import { CatalogCache } from './catalog';
 import { bothReady, isBasic, validateDeck, type PreparedSeat, type WaitingRoom } from '../src/preparation';
-import type { Action } from '../src/engine/engine';
+import { COMPANION_PREFIX, type Action } from '../src/engine/engine';
 import { getDef, hasDef } from '../src/engine/registry';
 import { Session, type SessionData } from '../src/engine/session';
 import type { GameState, PlayerId } from '../src/engine/types';
 import { redact } from '../src/engine/view';
 import { clearSkips, runAutoPass, type AutoPass } from '../src/client/autopass';
-import { BOT_CHOICES, botToAct, chooseAction, getPolicy, mulberry, POLICIES } from '../src/bot';
+import { BOT_CHOICES, botToAct, chooseAction, defaultPolicyFor, getPolicy, mulberry, POLICIES } from '../src/bot';
+import { cubeOfCards } from '../src/cubes';
 import { recordKey, reportKey, toRecord, type BotReport } from '../src/gamelog';
+import type { DraftLobbyEntry } from '../src/draft';
+import { DeckStore } from './deck-store';
+import { DraftRoom } from './draft-room';
+import { SealedRoom } from './sealed-room';
+import type { SealedLobbyEntry } from '../src/fds';
+
+export { DeckStore, DraftRoom, SealedRoom };
 
 /** How long the bot waits before each move it makes (passes happen at once). */
 const BOT_DELAY_MS = 800;
 
-interface Env {
+export interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  /** One draft table each (vintage cube). */
+  DRAFTS: DurableObjectNamespace<DraftRoom>;
+  /** One Four Deck Sealed event each (vintage cube). */
+  SEALED: DurableObjectNamespace<SealedRoom>;
+  /** Saved decks (one store, named "main"). */
+  DECKS: DurableObjectNamespace<DeckStore>;
   ASSETS: Fetcher;
   /** Game records for training bots (one gzipped JSON file per game). Optional: without it nothing is logged. */
   GAME_LOGS?: R2Bucket;
@@ -43,6 +57,19 @@ interface Meta {
   ended?: string;
   /** A computer player in this seat, and the policy that decides its moves. */
   bot?: { seat: PlayerId; policy: string; seed: number };
+  /** A game of a Four Deck Sealed event (the SealedRoom's id): told when this game ends or is cancelled. */
+  event?: string;
+  /** The event closed this game itself (its result was recorded by hand): don't tell it again. */
+  eventClosed?: boolean;
+  /**
+   * Players get the preparation table (sideboarding) before this game starts. Only a rematch ("Next game")
+   * has it: a first game starts with the decks as brought. Rooms made before this flag kept their table.
+   */
+  sideboarding?: boolean;
+  /** Who plays first (a match's later games: the loser of the one before). Random when unset. */
+  first?: PlayerId;
+  /** The rematch made from this game, if any: its id and each seat's link (null for a bot). */
+  next?: { id: string; seats: [string | null, string | null] };
   /** A game between two bots, made to be watched: `bot` plays seat 1 and this one seat 0. */
   bot0?: { policy: string; seed: number };
   /** Bot games: the secret in the creator's watch link, which may pause, play and step the game. */
@@ -86,6 +113,8 @@ export type ClientMsg =
   | { t: 'rewindReply'; ok: boolean }
   | { t: 'rewindCancel' }
   | { t: 'freeUndo' }
+  /** After the game: make (or get) the rematch, where both players may sideboard. */
+  | { t: 'nextGame' }
   | { t: 'freeUntap'; obj: number }
   | { t: 'auto'; cfg: AutoPass }
   /** "Am I up to date?" sent while waiting on the other side: `actions` is how many the client has seen. */
@@ -103,6 +132,10 @@ export type ServerMsg =
     proposal: Proposal | null; rev: number; online: [boolean, boolean]; cancelBy: PlayerId | null;
     /** The seat a bot plays, if any (its moves can be reported). */
     bot: PlayerId | null;
+    /** A game of a Four Deck Sealed event (its next game is started by the event, not here). */
+    event: boolean;
+    /** The rematch, once someone asked for it: its id and your seat's link. */
+    next: { id: string; token: string } | null;
     /** Sent to spectators only (they have no seat; `seat` is just the side shown at the bottom). */
     watching?: { director: boolean; paused: boolean; bots: boolean };
   }
@@ -130,21 +163,37 @@ async function gunzip(buf: ArrayBuffer): Promise<string> {
   return new Response(stream).text();
 }
 
+/** A deck entry's card (a `companion:<key>` entry names its companion). */
+const cardOf = (k: unknown) => (typeof k === 'string' && k.startsWith(COMPANION_PREFIX) ? k.slice(COMPANION_PREFIX.length) : k);
+
 /** Validate a player taking a seat: their name and their deck. */
 function parseSeat(body: unknown, decks: DeckCatalog): { error: string } | Seated {
-  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown; deckRevision?: unknown };
+  const b = body as { name?: unknown; deckName?: unknown; deck?: unknown; deckKey?: unknown; deckRevision?: unknown; pool?: unknown };
   const preset = typeof b?.deckKey === 'string' && Object.hasOwn(decks, b.deckKey) ? decks[b.deckKey] : null;
   if (b?.deckKey !== undefined && !preset) return { error: 'unknown deck' };
   if (preset && b.deckRevision !== undefined && b.deckRevision !== deckRevision(preset)) return { error: 'This deck changed. Refresh the deck list and try again.' };
   if (preset && unbuilt([...preset.cards, ...preset.sideboard]).length) return { error: 'That draft pool has cards the game cannot play yet.' };
   const d = preset ? withBasics(preset.cards) : b?.deck;
-  if (!Array.isArray(d) || d.length < 30 || d.length > 80) return { error: 'decks must have 30-80 cards' };
-  for (const k of d) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
+  if (!Array.isArray(d) || d.length < 30 || d.length > 81) return { error: 'decks must have 30-80 cards' };
+  if (d.filter((k) => typeof k === 'string' && k.startsWith(COMPANION_PREFIX)).length > 1) return { error: 'a deck has at most one companion' };
+  for (const k of d.map(cardOf)) if (typeof k !== 'string' || !hasDef(k) || getDef(k).token) return { error: `unknown card ${String(k).slice(0, 40)}` };
   const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 24) : '';
   if (!name) return { error: 'enter your name' };
   const deckName = preset?.name ?? (typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Deck');
-  const pool = preset ? [...preset.cards, ...preset.sideboard] : d as string[];
+  // An imported deck (drafted on CubeCobra) brings its own pool: deck + sideboard, without basics.
+  const imported = !preset && Array.isArray(b.pool) ? b.pool : null;
+  if (imported && (imported.length > 600 || imported.some(k => typeof k !== 'string'))) return { error: 'bad draft pool' };
+  const pool = preset ? [...preset.cards, ...preset.sideboard] : imported ? imported as string[] : d as string[];
   if (pool.some(k => !hasDef(k) || getDef(k).token)) return { error: 'draft pool contains unavailable cards' };
+  if (imported) {
+    const rest = [...pool];
+    for (const k of (d as string[]).map(cardOf) as string[]) {
+      if (isBasic(k)) continue;
+      const i = rest.indexOf(k);
+      if (i < 0) return { error: 'the deck has cards that are not in its pool' };
+      rest.splice(i, 1);
+    }
+  }
   return { name, deckName, deck: d as string[], pool, ready: false };
 }
 
@@ -159,12 +208,22 @@ const lobbyView = (id: string, m: Meta, extra: Partial<LobbyEntry> = {}): LobbyE
 
 /** A bot's seat: a preset deck (with its sideboard as pool), already confirmed. */
 function botSeat(body: unknown, decks: DeckCatalog): { error: string } | { seat: Seated; policy: string } {
-  const b = body as { deckKey?: unknown; deckRevision?: unknown; policy?: unknown } | null;
+  const b = body as { deckKey?: unknown; deckRevision?: unknown; policy?: unknown; deck?: unknown; deckName?: unknown } | null;
+  // Only the bots on offer (BOT_CHOICES); anything else gets the default for the deck's cube.
+  const policyFor = (deck: string[]) => (typeof b?.policy === 'string' && BOT_CHOICES.some((c) => c.id === b.policy) ? b.policy : defaultPolicyFor(cubeOfCards(deck)));
+  // A saved deck: the client sends its cards.
+  if (Array.isArray(b?.deck)) {
+    const deck = b.deck as unknown[];
+    if (deck.length < 30 || deck.length > 80) return { error: 'the bot\'s deck must have 30-80 cards' };
+    if (deck.map(cardOf).some(k => typeof k !== 'string' || !hasDef(k) || getDef(k).token)) return { error: 'the bot\'s deck has unknown cards' };
+    const deckName = typeof b.deckName === 'string' ? b.deckName.slice(0, 60) : 'Saved deck';
+    const policy = policyFor(deck.map(cardOf) as string[]);
+    return { policy, seat: { name: `${POLICIES[policy].label} bot`, deckName, deck: deck as string[], pool: [...deck as string[]], ready: true } };
+  }
   const key = typeof b?.deckKey === 'string' && Object.hasOwn(decks, b.deckKey) ? b.deckKey : null;
   if (!key) return { error: 'choose a deck for the bot' };
-  // Only the bots on offer (BOT_CHOICES); anything else gets the default.
-  const policy = typeof b?.policy === 'string' && BOT_CHOICES.some((c) => c.id === b.policy) ? b.policy : getPolicy(undefined).id;
   const preset = decks[key];
+  const policy = policyFor(preset.cards);
   if (b?.deckRevision !== undefined && b.deckRevision !== deckRevision(preset)) return { error: 'The bot deck changed. Refresh the deck list and try again.' };
   if (unbuilt([...preset.cards, ...preset.sideboard]).length) return { error: 'That draft pool has cards the game cannot play yet.' };
   const deck = withBasics(preset.cards);
@@ -229,6 +288,13 @@ export class GameRoom extends DurableObject<Env> {
       const p = parseSeat(body, catalog.decks);
       if ('error' in p) return json(p, 400);
       const meta: Meta = { seats: [token(), token()], created: new Date().toISOString(), players: [p, null] };
+      const event = (body as { event?: unknown } | null)?.event;
+      if (typeof event === 'string' && /^[0-9a-f]{64}$/.test(event)) meta.event = event;
+      // A rematch ("Next game", makeNextGame) sideboards first; every other game starts with the decks as brought.
+      if ((body as { sideboard?: unknown } | null)?.sideboard === true) meta.sideboarding = true;
+      const first = (body as { first?: unknown } | null)?.first;
+      if (first === 0 || first === 1) meta.first = first;
+      p.ready = !meta.sideboarding;
       const botReq = (body as { bot?: unknown } | null)?.bot;
       if (botReq) {
         const b = botSeat(botReq, catalog.decks);
@@ -237,18 +303,25 @@ export class GameRoom extends DurableObject<Env> {
         meta.bot = { seat: 1, policy: b.policy, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
       }
       this.meta = meta;
+      await this.startIfReady();
       await this.ctx.storage.put('meta', meta);
       await this.tellLobby();
       return json({ seat: meta.seats[0] });
     }
     if (url.pathname === '/cancel' && req.method === 'POST') {
-      if (!(await this.load())) return json({ error: 'no such waiting room' }, 404);
-      if (this.meta!.opts || this.sess || this.meta!.over) return json({ error: 'Only waiting rooms can be cancelled.' }, 409);
-      if (this.connected().some(Boolean)) return json({ error: 'Someone is in this room. Wait until both players have left.' }, 409);
-      this.meta!.cancelled = true;
-      await this.ctx.storage.put('meta', this.meta);
-      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
-      await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
+      // Close a game from the lobby: a waiting room, or a game in progress that nobody is in (a bot
+      // doesn't count). Its record is saved first, like a finished game's.
+      if (!(await this.load())) return json({ error: 'no such game' }, 404);
+      if (this.connected().some(Boolean)) return json({ error: 'Someone is in this game. Wait until the players have left.' }, 409);
+      if (this.sess) { try { await this.logGame(true); } catch { /* logging is best-effort */ } }
+      await this.cancelNow();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/event-close' && req.method === 'POST') {
+      // From this game's Four Deck Sealed event: the game no longer counts (recorded by hand, or replayed).
+      if (!(await this.load()) || this.meta!.over) return json({ ok: true });
+      this.meta!.eventClosed = true;
+      await this.cancelNow();
       return json({ ok: true });
     }
     if (url.pathname === '/log' && req.method === 'POST') {
@@ -275,7 +348,9 @@ export class GameRoom extends DurableObject<Env> {
       // Another join may complete while the catalog request is in flight.
       if (m.cancelled || m.opts || m.players[1]) return json({ error: 'that game is no longer open' }, 409);
       if ('error' in p) return json(p, 400);
+      p.ready = !m.sideboarding;
       m.players = [m.players[0], p];
+      await this.startIfReady();
       await this.ctx.storage.put('meta', m);
       await this.tellLobby();
       this.broadcast(); // Both players now prepare their decks.
@@ -336,9 +411,10 @@ export class GameRoom extends DurableObject<Env> {
     for (const b of seats) if ('error' in b) return json(b, 400);
     const [a, b] = seats as { seat: Seated; policy: string }[];
     // Name each bot after its deck's pilot, so the log says whose deck is doing what.
-    const pilot = (r: unknown) => decks[(r as { deckKey: string }).deckKey]?.pilot ?? 'Bot';
-    a.seat.name = `${pilot(reqs[0])} (bot)`;
-    b.seat.name = `${pilot(reqs[1])} (bot)`;
+    // (A saved deck has no pilot here: its own name does.)
+    const pilot = (r: unknown, seat: Seated) => decks[(r as { deckKey: string }).deckKey]?.pilot ?? seat.deckName;
+    a.seat.name = `${pilot(reqs[0], a.seat)} (bot)`;
+    b.seat.name = `${pilot(reqs[1], b.seat)} (bot)`;
     if (a.seat.name === b.seat.name) { a.seat.name = a.seat.name.replace(' (bot)', ' (bot 1)'); b.seat.name = b.seat.name.replace(' (bot)', ' (bot 2)'); }
     const rnd = crypto.getRandomValues(new Uint32Array(4));
     const meta: Meta = {
@@ -388,6 +464,7 @@ export class GameRoom extends DurableObject<Env> {
     this.meta!.cancelled = true;
     await this.ctx.storage.put('meta', this.meta);
     await this.ctx.storage.deleteAlarm();
+    if (!this.meta!.over && !this.meta!.eventClosed) await this.tellEvent({ cancelled: true });
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('main'));
     await lobby.fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: this.ctx.id.toString() }) });
     for (const socket of this.ctx.getWebSockets()) {
@@ -402,6 +479,8 @@ export class GameRoom extends DurableObject<Env> {
       this.meta!.ended = new Date().toISOString();
       await this.ctx.storage.put('meta', this.meta);
       await this.tellLobby();
+      const st = this.sess.state;
+      await this.tellEvent({ winner: st.pending?.kind === 'gameOver' ? st.pending.winner : null });
     }
     this.broadcast();
     await this.logGame();
@@ -541,6 +620,8 @@ export class GameRoom extends DurableObject<Env> {
     const msg: ServerMsg = {
       t: 'state', seat, state: redact(s.state, seat), actions: s.data.actions.length, undoTo: s.undoTarget(), freeUndo: s.freeUndoTarget(seat) !== null,
       proposal: this.proposal, rev: this.rev, online: this.online(), cancelBy: this.meta?.cancelBy ?? null, bot: this.meta?.bot?.seat ?? null,
+      event: !!this.meta?.event,
+      next: this.meta?.next && this.meta.next.seats[seat] ? { id: this.meta.next.id, token: this.meta.next.seats[seat]! } : null,
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
   }
@@ -551,7 +632,7 @@ export class GameRoom extends DurableObject<Env> {
     if (!s) return;
     const msg: ServerMsg = {
       t: 'state', seat: 0, state: redact(s.state, null, m.bot0 ? [0, 1] : []), actions: s.data.actions.length, undoTo: null, freeUndo: false,
-      proposal: null, rev: this.rev, online: this.online(), cancelBy: null, bot: m.bot?.seat ?? null,
+      proposal: null, rev: this.rev, online: this.online(), cancelBy: null, bot: m.bot?.seat ?? null, event: false, next: null,
       watching: { director: this.ctx.getTags(ws).includes('director'), paused: !!m.paused, bots: !!m.bot0 },
     };
     try { ws.send(JSON.stringify(msg)); } catch { /* socket closing */ }
@@ -631,20 +712,19 @@ export class GameRoom extends DurableObject<Env> {
         me.deck = [...msg.deck];
       }
       me.ready = msg.ready;
-      if (bothReady(this.meta!.players!)) {
-        const [a, b] = this.meta!.players as [Seated, Seated];
-        const rnd = crypto.getRandomValues(new Uint32Array(2));
-        this.meta!.opts = {
-          decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: (rnd[1] & 1) as PlayerId, autoPay: false,
-          ...(this.meta!.bot ? { autoPayFor: [this.meta!.bot.seat] } : {}),
-        };
-        this.sess = new Session({ opts: this.meta!.opts, actions: [] });
-        await this.saveState();
-      }
+      await this.startIfReady();
       await this.ctx.storage.put('meta', this.meta!);
       this.broadcast();
       await this.tellLobby();
       await this.scheduleBot();
+      return;
+    }
+    if (msg.t === 'nextGame') {
+      const m = this.meta!;
+      if (!m.over || !m.opts) return;
+      if (m.event) { try { ws.send(JSON.stringify({ t: 'error', msg: 'The event starts its next game itself.' })); } catch { /* closing */ } return; }
+      if (!m.next) { await this.makeNextGame(); await this.ctx.storage.put('meta', m); }
+      this.broadcast();
       return;
     }
     if (msg.t === 'sync') {
@@ -769,6 +849,57 @@ export class GameRoom extends DurableObject<Env> {
     await this.scheduleBot();
   }
 
+  /** Start the game once both seats are filled and ready (without sideboarding, as soon as they sit down). */
+  private async startIfReady(): Promise<void> {
+    const m = this.meta!;
+    if (m.opts || !m.players || !bothReady(m.players)) return;
+    const [a, b] = m.players as [Seated, Seated];
+    const rnd = crypto.getRandomValues(new Uint32Array(2));
+    m.opts = {
+      decks: [a.deck, b.deck], names: [a.name, b.name], seed: rnd[0] & 0x7fffffff, first: m.first ?? ((rnd[1] & 1) as PlayerId), autoPay: false,
+      ...(m.bot ? { autoPayFor: [m.bot.seat] } : {}),
+    };
+    this.sess = new Session({ opts: m.opts, actions: [] });
+    await this.saveState();
+  }
+
+  /** "Next game": a rematch between the same players and decks, where everyone may sideboard first. */
+  private async makeNextGame(): Promise<void> {
+    const m = this.meta!, players = m.players;
+    if (!players?.[0] || !players[1] || !m.opts) return;
+    const seat = (i: 0 | 1) => {
+      const p = players[i]!;
+      return { name: p.name, deckName: p.deckName, deck: m.opts!.decks[i], pool: p.pool ?? p.deck.filter((k) => !isBasic(k)) };
+    };
+    const id = this.env.ROOMS.newUniqueId();
+    const room = this.env.ROOMS.get(id);
+    const botSeat = m.bot?.seat ?? null;
+    if (botSeat === 0) return; // bots only ever take seat 1
+    const bot = m.bot ? { deck: m.opts.decks[1], deckName: players[1].deckName, policy: m.bot.policy } : undefined;
+    // The loser of this game plays first in the next (after a draw, it's random).
+    const end = this.sess?.state.pending;
+    const first = end?.kind === 'gameOver' && (end.winner === 0 || end.winner === 1) ? (1 - end.winner) as PlayerId : undefined;
+    const res = await room.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...seat(0), sideboard: true, ...(first !== undefined ? { first } : {}), ...(bot ? { bot } : {}) }) });
+    if (!res.ok) { console.warn(`next game init failed: ${await res.text()}`); return; }
+    const t0 = ((await res.json()) as { seat: string }).seat;
+    let t1: string | null = null;
+    if (!bot) {
+      const j = await room.fetch('https://room/join', { method: 'POST', body: JSON.stringify(seat(1)) });
+      if (!j.ok) { console.warn(`next game join failed: ${await j.text()}`); return; }
+      t1 = ((await j.json()) as { seat: string }).seat;
+    }
+    m.next = { id: id.toString(), seats: [t0, t1] };
+  }
+
+  /** A Four Deck Sealed game: tell the event it ended (or was cancelled). */
+  private async tellEvent(body: { winner?: PlayerId | null; cancelled?: boolean }): Promise<void> {
+    const ev = this.meta?.event;
+    if (!ev) return;
+    try {
+      await this.env.SEALED.get(this.env.SEALED.idFromString(ev)).fetch('https://sealed/game-over', { method: 'POST', body: JSON.stringify({ game: this.ctx.id.toString(), ...body }) });
+    } catch (e) { console.warn(`telling the event failed: ${(e as Error).message}`); }
+  }
+
   /** Keep the lobby's listing of this game up to date. */
   private async tellLobby(): Promise<void> {
     try {
@@ -809,6 +940,10 @@ async function currentCatalog(env: Env): Promise<CatalogResponse> {
   return res.json<CatalogResponse>();
 }
 
+/** Finished games: how many the lobby shows, and how many a page of the full list has. */
+const PAST_IN_LOBBY = 5;
+const PAST_PER_PAGE = 20;
+
 /** The list of games and shared deck cache (one instance, named "main"). */
 export class Lobby extends DurableObject<Env> {
   private catalog = new CatalogCache({
@@ -846,6 +981,42 @@ export class Lobby extends DurableObject<Env> {
       await this.ctx.storage.put('backfilled', new Date().toISOString());
       return json({ games: ids.length, logged });
     }
+    if (url.pathname === '/put-draft' && req.method === 'POST') {
+      const e = (await req.json()) as DraftLobbyEntry;
+      await this.ctx.storage.put(`d:${e.id}`, e);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/remove-draft' && req.method === 'POST') {
+      const { id } = await req.json() as { id: string };
+      await this.ctx.storage.delete(`d:${id}`);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/drafts') {
+      // Open and running tables, and finished ones from the last month (newest first).
+      const all = [...(await this.ctx.storage.list<DraftLobbyEntry>({ prefix: 'd:' })).values()];
+      const old = Date.now() - 30 * 24 * 3600 * 1000;
+      const stale = all.filter((e) => Date.parse(e.created) < old || (e.status === 'open' && Date.parse(e.created) < Date.now() - 2 * 24 * 3600 * 1000));
+      if (stale.length) await this.ctx.storage.delete(stale.map((e) => `d:${e.id}`).slice(0, 128));
+      return json({ drafts: all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created)) });
+    }
+    if (url.pathname === '/put-sealed' && req.method === 'POST') {
+      const e = (await req.json()) as SealedLobbyEntry;
+      await this.ctx.storage.put(`s:${e.id}`, e);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/remove-sealed' && req.method === 'POST') {
+      const { id } = await req.json() as { id: string };
+      await this.ctx.storage.delete(`s:${id}`);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/sealed') {
+      // Four Deck Sealed events: like draft tables, finished ones stay a month, unstarted ones two days.
+      const all = [...(await this.ctx.storage.list<SealedLobbyEntry>({ prefix: 's:' })).values()];
+      const old = Date.now() - 30 * 24 * 3600 * 1000;
+      const stale = all.filter((e) => Date.parse(e.created) < old || (e.status === 'open' && Date.parse(e.created) < Date.now() - 2 * 24 * 3600 * 1000));
+      if (stale.length) await this.ctx.storage.delete(stale.map((e) => `s:${e.id}`).slice(0, 128));
+      return json({ events: all.filter((e) => !stale.includes(e)).sort((a, b) => b.created.localeCompare(a.created)) });
+    }
     if (url.pathname === '/put' && req.method === 'POST') {
       const e = (await req.json()) as LobbyEntry;
       await this.ctx.storage.put(`g:${e.id}`, e);
@@ -859,8 +1030,14 @@ export class Lobby extends DurableObject<Env> {
     if (stale.length) await this.ctx.storage.delete(stale.map((e) => `g:${e.id}`).slice(0, 128));
     const keep = all.filter((e) => !stale.includes(e));
     const live = keep.filter((e) => e.status !== 'over').sort((a, b) => b.created.localeCompare(a.created));
-    const past = keep.filter((e) => e.status === 'over').sort((a, b) => (b.result?.ended ?? b.created).localeCompare(a.result?.ended ?? a.created)).slice(0, 25);
-    return json({ games: live, past });
+    const past = keep.filter((e) => e.status === 'over').sort((a, b) => (b.result?.ended ?? b.created).localeCompare(a.result?.ended ?? a.created));
+    // The lobby shows the last few; /past has them all, a page at a time.
+    if (url.pathname === '/past') {
+      const pages = Math.max(1, Math.ceil(past.length / PAST_PER_PAGE));
+      const page = Math.min(pages, Math.max(1, Math.floor(Number(url.searchParams.get('page'))) || 1));
+      return json({ games: past.slice((page - 1) * PAST_PER_PAGE, page * PAST_PER_PAGE), page, pages });
+    }
+    return json({ games: live, past: past.slice(0, PAST_IN_LOBBY), morePast: past.length > PAST_IN_LOBBY });
   }
 }
 
@@ -891,6 +1068,79 @@ async function logsApi(req: Request, env: Env, url: URL): Promise<Response> {
   return json({ error: 'not found' }, 404);
 }
 
+/**
+ * Saved decks: GET /api/decks (all, without notes), GET /api/decks/<id>, POST /api/decks (new),
+ * POST /api/decks/<id> (replace), POST /api/decks/<id>/delete, POST /api/decks/<id>/restore.
+ */
+async function decksApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const store = env.DECKS.get(env.DECKS.idFromName('main'));
+  const parts = url.pathname.split('/').slice(3); // after /api/decks
+  if (!parts.length && req.method === 'GET') return store.fetch('https://decks/list');
+  if (!parts.length && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    return store.fetch('https://decks/put', { method: 'POST', body: JSON.stringify({ ...body, id: undefined }) });
+  }
+  const id = parts[0];
+  if (parts.length === 1 && req.method === 'GET') return store.fetch(`https://decks/get?id=${encodeURIComponent(id)}`);
+  if (parts.length === 1 && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    return store.fetch('https://decks/put', { method: 'POST', body: JSON.stringify({ ...body, id }) });
+  }
+  if (parts.length === 2 && req.method === 'POST' && (parts[1] === 'delete' || parts[1] === 'restore')) {
+    return store.fetch(`https://decks/${parts[1]}`, { method: 'POST', body: JSON.stringify({ id }) });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+/** A cube page's Best / Worst cards: GET or POST /api/tiers/<cube>. */
+async function tiersApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const cube = url.pathname.slice('/api/tiers/'.length);
+  const to = `https://decks/tiers?cube=${encodeURIComponent(cube)}`;
+  return env.DECKS.get(env.DECKS.idFromName('main')).fetch(to, req.method === 'POST' ? { method: 'POST', body: await req.text() } : undefined);
+}
+
+/** Draft tables: POST /api/drafts (new), GET /api/drafts (list), POST /api/drafts/<id>/(join|seat|cancel), /ws. */
+async function draftsApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/drafts' && req.method === 'POST') {
+    const id = env.DRAFTS.newUniqueId();
+    const res = await env.DRAFTS.get(id).fetch('https://draft/init', { method: 'POST', body: await req.text() });
+    if (!res.ok) return res;
+    const { seat } = (await res.json()) as { seat: string };
+    return json({ id: id.toString(), seat });
+  }
+  if (url.pathname === '/api/drafts' && req.method === 'GET') {
+    return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/drafts');
+  }
+  const m = url.pathname.match(/^\/api\/drafts\/([0-9a-f]{64})\/(join|seat|cancel|ws)$/);
+  if (!m) return json({ error: 'not found' }, 404);
+  let room: DurableObjectStub<DraftRoom>;
+  try { room = env.DRAFTS.get(env.DRAFTS.idFromString(m[1])); } catch { return json({ error: 'no such draft' }, 404); }
+  if (m[2] === 'ws') return room.fetch(req);
+  if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+  return room.fetch(`https://draft/${m[2]}`, { method: 'POST', body: await req.text() });
+}
+
+/** Four Deck Sealed events: POST /api/sealed (new), GET /api/sealed (list), POST /api/sealed/<id>/(join|seat|cancel), /ws. */
+async function sealedApi(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/sealed' && req.method === 'POST') {
+    const id = env.SEALED.newUniqueId();
+    const res = await env.SEALED.get(id).fetch('https://sealed/init', { method: 'POST', body: await req.text() });
+    if (!res.ok) return res;
+    const { seat } = (await res.json()) as { seat: string };
+    return json({ id: id.toString(), seat });
+  }
+  if (url.pathname === '/api/sealed' && req.method === 'GET') {
+    return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/sealed');
+  }
+  const m = url.pathname.match(/^\/api\/sealed\/([0-9a-f]{64})\/(join|seat|cancel|ws)$/);
+  if (!m) return json({ error: 'not found' }, 404);
+  let room: DurableObjectStub<SealedRoom>;
+  try { room = env.SEALED.get(env.SEALED.idFromString(m[1])); } catch { return json({ error: 'no such event' }, 404); }
+  if (m[2] === 'ws') return room.fetch(req);
+  if (req.method !== 'POST') return json({ error: 'not found' }, 404);
+  return room.fetch(`https://sealed/${m[2]}`, { method: 'POST', body: await req.text() });
+}
+
 const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
   try { return env.ROOMS.get(env.ROOMS.idFromString(hex)); } catch { return null; }
 };
@@ -898,7 +1148,7 @@ const roomFor = (env: Env, hex: string): DurableObjectStub<GameRoom> | null => {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname === '/api/decks' && req.method === 'GET') {
+    if (url.pathname === '/api/catalog' && req.method === 'GET') {
       const res = json(await currentCatalog(env));
       res.headers.set('cache-control', 'no-store');
       return res;
@@ -912,14 +1162,27 @@ export default {
       return json({ id: id.toString(), ...out });
     }
     if (url.pathname.startsWith('/api/logs')) return logsApi(req, env, url);
+    if (url.pathname.startsWith('/api/decks')) return decksApi(req, env, url);
+    if (url.pathname.startsWith('/api/tiers/')) return tiersApi(req, env, url);
+    if (url.pathname.startsWith('/api/drafts')) return draftsApi(req, env, url);
+    if (url.pathname.startsWith('/api/sealed')) return sealedApi(req, env, url);
     if (url.pathname === '/api/lobby' && req.method === 'GET') {
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/list');
+    }
+    if (url.pathname === '/api/past' && req.method === 'GET') {
+      return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/past${url.search}`);
     }
     const j = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/(join|seat|cancel)$/);
     if (j && req.method === 'POST') {
       const room = roomFor(env, j[1]);
       if (!room) return json({ error: 'no such game' }, 404);
-      return room.fetch(`https://room/${j[2]}`, { method: 'POST', body: await req.text() });
+      const res = await room.fetch(`https://room/${j[2]}`, { method: 'POST', body: await req.text() });
+      // A lobby entry whose room is gone (or already cancelled) can't be closed from the room: drop it here.
+      if (j[2] === 'cancel' && res.status === 404) {
+        await env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/remove', { method: 'POST', body: JSON.stringify({ id: j[1] }) });
+        return json({ ok: true });
+      }
+      return res;
     }
     const m = url.pathname.match(/^\/api\/games\/([0-9a-f]{64})\/ws$/);
     if (m) {

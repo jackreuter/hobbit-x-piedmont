@@ -13,6 +13,7 @@ import { chars, exists, moveObject, obj, on, opponent, snapshot } from '../engin
 import type { GameObject, GameState, ManaType, ObjId, PlayerId, Snapshot } from '../engine/types';
 
 import {
+  mobilize,
   card, castThisTurn, controls, cycling, DATA, equip, equipped, hasSubtype, mana, moveCounters, srcSnap,
 } from './lib';
 import './nov1';
@@ -23,6 +24,31 @@ import './cube1';
 import './cube2';
 import './cube3';
 import './cube4';
+import './vintage/planeswalkers';
+import './vintage/pitch';
+import './vintage/lands';
+import './vintage/spells';
+import './vintage/creatures';
+import './vintage/artifacts';
+import './vintage/monarch';
+import './vintage/initiative';
+import './vintage/keywords';
+import './vintage/equipment';
+import './vintage/misc';
+import './vintage/creatures2';
+import './vintage/modal';
+import './vintage/transform';
+import './vintage/batch2';
+import './vintage/batch3';
+import './vintage/batch4';
+import './vintage/batch5';
+import './vintage/batch6';
+import './vintage/batch7';
+import './vintage/batch8';
+import './vintage/batch9';
+import './vintage/batch10';
+import './vintage/emblems';
+import { registerVintage } from './vintage';
 
 // ---------- basics and tokens ----------
 
@@ -373,7 +399,7 @@ const eric: CardDef[] = [
   }),
   card('hob-55', { // Sound the Trumpets
     spell: {
-      targets: [{ prompt: 'Target spell', zone: 'stack', filter: (s, t) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' }],
+      targets: [{ prompt: 'Target spell', zone: 'stack', filter: (s, t) => t.kind === 'object' && s.objects[t.id]?.zone === 'stack' && s.objects[t.id].memory?.abilityOf === undefined }],
       resolve: (c) => {
         const cardId = firstObj(c)!;
         const it = stackItemFor(c.s, cardId);
@@ -455,11 +481,7 @@ const eric: CardDef[] = [
     triggers: [
       {
         text: 'Mobilize 1 — create a tapped and attacking 1/1 red Warrior; sacrifice it at the next end step.', on: on.selfAttacks,
-        resolve: (c) => {
-          const ids = makeTokens(c.s, 'token-warrior', c.controller, 1, { tapped: true });
-          c.s.combat?.attackers.push(...ids);
-          atNextEndStep(c, { name: 'sacrifice', data: { ids } });
-        },
+        resolve: (c) => mobilize(c, 1),
       },
       { text: 'When this enters, surveil 1.', on: on.selfEnters, resolve: (c) => surveil(c, 1) },
     ],
@@ -501,6 +523,9 @@ register(
     basic(BASICS.R, 'Mountain', 'R'), basic(BASICS.G, 'Forest', 'G'), ...tokens].map(withArt),
   ...tim, ...eric,
 );
+
+// Vintage cube cards without a real definition yet become manual cards (after every batch has registered).
+registerVintage();
 
 export const TIM_IDS = tim.map((c) => c.key);
 export const ERIC_IDS = eric.map((c) => c.key);

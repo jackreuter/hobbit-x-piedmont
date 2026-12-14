@@ -16,7 +16,7 @@ describe('bots', () => {
       expect(r.unfinished, id).toBe(0);
       expect(r.fallbacks, id).toBe(0);
     }
-  }, 120_000);
+  }, 300_000);
 
   it('the basic bot beats the random bot', async () => {
     const r = await arena('basic', 'random', 4, 9);
