@@ -3,10 +3,12 @@
   "name": "hobbit-cube-game",
   "main": "worker/index.ts",
   "compatibility_date": "2026-04-01",
-  // Live at https://hobbit.reuter.casa (Cloudflare creates the DNS record and certificate); workers.dev still works too.
-  "routes": [{ "pattern": "hobbit.reuter.casa", "custom_domain": true }],
+  // Live at https://mtg.reuter.casa (Cloudflare creates the DNS record and certificate); workers.dev still works too.
+  // The old address, hobbit.reuter.casa, stays attached only so the Worker can redirect it to mtg (worker/index.ts).
+  "routes": [{ "pattern": "mtg.reuter.casa", "custom_domain": true }, { "pattern": "hobbit.reuter.casa", "custom_domain": true }],
   "workers_dev": true,
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // Every request goes through the Worker first (not just /api/*) so the old address redirects for pages too; the rest fall through to ASSETS.
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }, { "name": "LOBBY", "class_name": "Lobby" }, { "name": "DRAFTS", "class_name": "DraftRoom" }, { "name": "DECKS", "class_name": "DeckStore" }, { "name": "SEALED", "class_name": "SealedRoom" }] },
   // Game records for training bots (see src/gamelog.ts). Downloads go through /api/logs with the LOGS_TOKEN secret.
   "r2_buckets": [{ "binding": "GAME_LOGS", "bucket_name": "hobbit-game-logs" }],

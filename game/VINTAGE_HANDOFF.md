@@ -31,7 +31,7 @@ For an agent picking up the vintage cube work. Read this first, then `README.md`
 ## Rules (important)
 
 - **Never push or deploy without asking Joe first.** A push to `main` deploys the live site
-  (hobbit.reuter.casa) through Cloudflare Workers Builds.
+  (mtg.reuter.casa) through Cloudflare Workers Builds.
 - Commit locally after each verified step: typecheck, fast tests and the cube fuzz all green.
   Commit messages end with a `Co-Authored-By:` line.
 - Don't type card stats from memory. Card data comes from `src/cards/data-vintage.json` (Scryfall). Check a card's
