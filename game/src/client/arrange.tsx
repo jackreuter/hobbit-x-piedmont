@@ -3,13 +3,14 @@
 //
 // Several at once: drag a box over empty space to select cards (shift adds to the selection), then
 // drag any selected card to move them all, or click one to act on them all. Esc clears the selection.
-// Dropping cards on an element marked `data-drop-out` (the builder's card pool) hands them to `onDropOut`.
+// Dropping cards on an element marked `data-drop-out` (the builder's card pool) hands them to `onDropOut`;
+// a card dragged in from the pool lands where it is dropped (`onDropIn`).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { isBasic } from '../preparation';
 import { bucketOf, defaultColumn, type PileLayout } from '../pile-layout';
 import { CardImg } from './card-views';
-import { dropOnCompanion, overCompanion } from './companion-box';
+import { dropInto, dropOnCompanion, overCompanion } from './companion-box';
 
 type Where = number | 'side';
 interface Entry { k: string; n: number; at: number; /** Which copy of the card in its column this is: with the name, a key that outlives moves around it. */ copy: number }
@@ -30,7 +31,7 @@ function entriesOf(keys: string[], stack: boolean): Entry[] {
   return out;
 }
 
-export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, onDropOut, withSide = false, sideLabel = 'Sideboard', stackBasics = true }: {
+export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, onDropOut, onDropIn, withSide = false, sideLabel = 'Sideboard', stackBasics = true }: {
   layout: PileLayout;
   onChange: (l: PileLayout) => void;
   onHover?: (k: string | null) => void;
@@ -40,6 +41,8 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
   onCards?: (keys: string[]) => void;
   /** Cards dropped on a `data-drop-out` element outside the columns (taken out of the layout by the caller). */
   onDropOut?: (keys: string[]) => void;
+  /** A card dragged in from the pool, with the layout it would make. */
+  onDropIn?: (k: string, l: PileLayout) => void;
   withSide?: boolean;
   sideLabel?: string;
   stackBasics?: boolean;
@@ -154,6 +157,17 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
     addEventListener('pointercancel', up);
   };
 
+  /** A pool card dropped at (x, y): into the column under it, else where a new card would go. */
+  const dropIn = (k: string, x: number, y: number) => {
+    const t = dropAt(x, y);
+    const next: PileLayout = { cols: layout.cols.map((c) => [...c]), side: [...layout.side] };
+    if (t && !('out' in t)) {
+      const list = t.to === 'side' ? next.side : next.cols[t.to];
+      list.splice(Math.min(t.index, list.length), 0, k);
+    } else next.cols[defaultColumn(k, next.cols.length)].push(k);
+    onDropIn?.(k, next);
+  };
+
   /** Drag on empty space: a box that selects the cards it touches. */
   const boxDown = (ev: PointerEvent) => {
     if (ev.button !== 0) return;
@@ -225,7 +239,7 @@ export function ArrangedColumns({ layout, onChange, onHover, onCard, onCards, on
 
   const sideEntries = entriesOf(layout.side, stackBasics);
   return (
-    <div class={`arranged ${over === 'out' ? 'dropping-out' : ''}`} ref={root} onPointerDown={boxDown}>
+    <div class={`arranged ${over === 'out' ? 'dropping-out' : ''}`} ref={root} onPointerDown={boxDown} {...(onDropIn ? dropInto(dropIn) : {})}>
       <div class="card-columns arranged-cols" style={{ '--cols': layout.cols.length }}>
         {layout.cols.map((col, i) => (
           <div class={`card-column ${over === i ? 'drop-here' : ''}`} key={i} data-drop={i}>

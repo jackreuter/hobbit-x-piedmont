@@ -18,7 +18,7 @@ import {
 import { Hovered, useHover } from './hover';
 import { getDeck, saveDeck } from './site-api';
 import { ArrangedColumns, ColumnCount } from './arrange';
-import { CompanionBox, dragToCompanion } from './companion-box';
+import { CompanionBox, dragToCompanion, dropInto } from './companion-box';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import './site.css';
 
@@ -238,7 +238,7 @@ export function DeckBuilder({ id }: { id: string | null }) {
             : poolCards}
         </section>
 
-        <section class="builder-main felt">
+        <section class="builder-main felt" {...dropInto((k) => toMain(k, source))}>
           <div class="pool-bar">
             <h2>Main deck</h2>
             <strong class={`deck-total ${sizeWarn ? '' : 'ok'}`}>{work.main.length} / {deckSize}</strong>
@@ -253,8 +253,9 @@ export function DeckBuilder({ id }: { id: string | null }) {
             {work.main.length === 0
               ? <p class="empty-note">Empty. Click cards above to add them{fromDraft ? ', or use “Suggest a build”' : ''}.</p>
               : deckGroup === 'custom'
-                ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={hover.set} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)} />
-                : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={hover.set} onCard={(k) => toSide(k)} onCardDown={dragToCompanion} />}
+                ? <ArrangedColumns layout={arranged} onChange={(l) => update((w) => ({ ...w, layout: l.cols }))} onHover={hover.set} onCard={(k) => toSide(k)} onDropOut={(keys) => keys.forEach(toSide)}
+                  onDropIn={(k, l) => update((w) => ({ ...w, main: [...w.main, k], side: source === 'side' ? removeOne(w.side, k) : w.side, layout: l.cols }))} />
+                : <CardColumns columns={columnsOf(work.main, deckGroup)} onHover={hover.set} onCard={(k) => toSide(k)} onCardDown={(k) => dragToCompanion(k, false)} />}
             <CompanionBox k={work.companion} problem={companionIssue} onHover={hover.set} onSet={setCompanion} onClear={() => update((w) => ({ ...w, companion: null }))} />
           </div>
         </section>
