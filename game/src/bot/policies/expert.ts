@@ -8,6 +8,7 @@ import { manaValue, totalCost, xCount } from '../../engine/mana';
 import { getDef } from '../../engine/registry';
 import { obj, withCharsCache } from '../../engine/state';
 import type { GameState, ObjId, PlayerId, Question } from '../../engine/types';
+import { botMayUse } from '../candidates';
 import { mulberry } from '../driver';
 import { Combat, currentAttack, type Attack } from '../combat';
 import { cardWorth, handWorth, isBoost, isManaRock, scorePosition } from '../position';
@@ -124,6 +125,7 @@ function plays(s: GameState, p: PlayerId, rnd: Rnd, samples: number): Action[] {
     const k = JSON.stringify(a);
     if (seen.has(k)) return;
     seen.add(k);
+    if (!botMayUse(s, a)) return;
     if (a.type === 'activate') {
       const o = s.objects[a.source], ab = o && activatedOf(s, o)[a.ability]?.ab;
       if (!ab || (o.zone === 'battlefield' && ab.cost.tap && o.tapped)) return;

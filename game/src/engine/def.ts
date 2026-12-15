@@ -86,6 +86,8 @@ export interface ActivatedDef {
   cost: CostSpec;
   /** Zone the ability works from (default battlefield). */
   zone?: 'battlefield' | 'hand' | 'graveyard' | 'companion';
+  /** Bots use this ability only when this says so (combo pieces, abilities that are rarely worth it); people always can. */
+  botWhen?: (s: GameState, self: GameObject) => boolean;
   /** Present for mana abilities, which resolve immediately without using the stack. */
   /** A mana cost that depends on the targets (Ent-Draught Basin: {X} where X is the target's power). */
   costFor?: (s: GameState, targets: Target[][], self: GameObject) => string;

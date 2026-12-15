@@ -231,9 +231,7 @@ function EventHead({ t, v, conn, children }: { t: SealedTableMsg; v: FdsView; co
 }
 
 /** Search, colors, type, mana value; grouping and sorting. */
-function PoolBar({ filter, setFilter, group, setGroup, sort, setSort, children }: {
-  filter: Filter; setFilter: (f: Filter) => void; group: GroupBy; setGroup: (g: GroupBy) => void; sort: SortBy; setSort: (s: SortBy) => void; children?: ComponentChildren;
-}) {
+function PoolBar({ filter, setFilter, children }: { filter: Filter; setFilter: (f: Filter) => void; children?: ComponentChildren }) {
   return (
     <div class="pool-bar">
       {children}
@@ -254,18 +252,28 @@ function PoolBar({ filter, setFilter, group, setGroup, sort, setSort, children }
         <option value="">Any mana value</option>
         {['0', '1', '2', '3', '4', '5', '6+'].map((x) => <option key={x} value={x}>Mana value {x}</option>)}
       </select>
-      <label class="small">Group <select value={group} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupBy)}>
-        <option value="color">by color</option><option value="mv">by mana value</option><option value="type">by type</option><option value="none">none</option>
-      </select></label>
-      <label class="small">Sort <select value={sort} onChange={(e) => setSort((e.target as HTMLSelectElement).value as SortBy)}>
-        <option value="mv">mana value</option><option value="name">name</option><option value="rating">CubeCobra rating</option><option value="color">color</option>
-      </select></label>
       {(filter.text || filter.colors.length || filter.type || filter.mv) ? <button class="tiny" onClick={() => setFilter(NO_FILTER)}>Clear filters</button> : null}
     </div>
   );
 }
 
 /** `side`: the cards in no deck, where Advantageous Proclamation works for all four. */
+/** Card sizes to pick from in the four-deck pages (column widths in pixels), remembered on this device. */
+const CARD_SIZES = [110, 140, 175, 215];
+function useCardSize(): [number, (i: number) => void] {
+  const [i, setI] = useState(() => { const n = Number(localStorage.getItem('fds-card-size') ?? 1); return n >= 0 && n < CARD_SIZES.length ? n : 1; });
+  return [i, (n) => { setI(n); try { localStorage.setItem('fds-card-size', String(n)); } catch { /* private */ } }];
+}
+function CardSize({ i, set }: { i: number; set: (i: number) => void }) {
+  return (
+    <span class="column-count fds-card-size small">
+      Card size
+      <button class="tiny" aria-label="Smaller cards" disabled={i <= 0} onClick={() => set(i - 1)}>−</button>
+      <button class="tiny" aria-label="Larger cards" disabled={i >= CARD_SIZES.length - 1} onClick={() => set(i + 1)}>+</button>
+    </span>
+  );
+}
+
 const sizeClass = (n: number, side: readonly string[]) => (!deckSizeWarning(n, side) ? 'ok' : n < FDS_MIN_DECK ? 'bad' : 'off');
 
 /** Building (or reworking) four decks from your pile. */
@@ -275,8 +283,8 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   const [overview, setOverview] = useState(false);
   const [show, setShow] = useState<'unused' | 'all'>('unused');
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
-  const [group, setGroup] = useState<GroupBy>('color');
-  const [sort, setSort] = useState<SortBy>('mv');
+  const group: GroupBy = 'color', sort: SortBy = 'mv';
+  const [cardSize, setCardSize] = useCardSize();
   const hover = useHover();
   const pointer = useRef<string | null>(null); // the card under the pointer right now (for the number keys)
   const sendTimer = useRef<number | undefined>(undefined);
@@ -384,7 +392,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
 
   const rework = v.phase === 'rework';
   return (
-    <div class="builder fds">
+    <div class="builder fds" style={{ '--card-w': `${CARD_SIZES[cardSize]}px` }}>
       <EventHead t={t} v={v} conn={conn}>
         <span class="small">{v.ready[o] ? <b>{v.players[o].name} is locked in</b> : <span class="muted">{v.players[o].name} is {rework ? 'reworking' : 'building'}…</span>}</span>
         {locked
@@ -413,20 +421,18 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
         ))}
         <button class={`fds-tab overview ${overview ? 'on' : ''}`} onClick={() => setOverview(!overview)}>All four</button>
         <span class="fds-unused">{unused.length} unused</span>
+        <CardSize i={cardSize} set={setCardSize} />
       </nav>
 
       <div class="builder-body fds-body">
         <section class="builder-pool felt" data-drop-out onPointerLeave={() => { pointer.current = null; }}>
-          <PoolBar filter={filter} setFilter={setFilter} group={group} setGroup={setGroup} sort={sort} setSort={setSort}>
+          <PoolBar filter={filter} setFilter={setFilter}>
             <div class="tabs">
               <button class={show === 'unused' ? 'on' : ''} onClick={() => setShow('unused')}>Unused ({unused.length})</button>
               <button class={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>{rework ? 'Decks + stolen' : 'All my cards'} ({pile.length})</button>
             </div>
           </PoolBar>
-          <p class="hint small">
-            {locked ? 'Your decks are locked. Unlock to change them.' : <>Keys <kbd>1</kbd>–<kbd>4</kbd> send the card under the pointer to that deck, <kbd>0</kbd> back to unused.</>}
-            {' '}{poolKeys.length} shown.
-          </p>
+          {locked && <p class="hint small">Your decks are locked. Unlock to change them.</p>}
           {poolKeys.length === 0
             ? <p class="empty-note">{show === 'unused' && !unused.length ? (rework ? 'Every stolen card is in a deck. Cards you take out of a deck come back here.' : 'Every card is in a deck.') : 'No cards match.'}</p>
             : <CardColumns columns={columns} onHover={hov} stackBasics={false} onCardDown={locked ? undefined : dragToCompanion}
@@ -540,8 +546,8 @@ function Die({ n }: { n: number }) {
 function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg; v: FdsView }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
-  const [group, setGroup] = useState<GroupBy>('color');
-  const [sort, setSort] = useState<SortBy>('rating');
+  const group: GroupBy = 'color', sort: SortBy = 'rating';
+  const [cardSize, setCardSize] = useCardSize();
   /** The opponent's cards to steal from, or one of your decks to look at. */
   const [tab, setTab] = useState<'steal' | number>('steal');
   const hover = useHover();
@@ -558,7 +564,7 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
     setChosen((c) => (c.includes(k) ? c.filter((x) => x !== k) : c.length < n ? [...c, k] : n === 1 ? [k] : c));
   };
   return (
-    <div class="builder fds">
+    <div class="builder fds" style={{ '--card-w': `${CARD_SIZES[cardSize]}px` }}>
       <EventHead t={t} v={v} conn={conn}>
         <span class="small">{v.stealChosen[o] ? <b>{v.players[o].name} has chosen</b> : <span class="muted">{v.players[o].name} is choosing…</span>}</span>
       </EventHead>
@@ -586,6 +592,7 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
             <b class={`fds-size ${sizeClass(d.main.length, side)}`}>{d.main.length}</b>
           </button>
         ))}
+        <CardSize i={cardSize} set={setCardSize} />
       </nav>
       <div class="builder-body fds-body steal">
         {shown ? (
@@ -594,10 +601,10 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
             <CardColumns columns={columnsOf(shown.companion ? [shown.companion, ...shown.main] : shown.main, 'mv')} onHover={hover.set} />
           </section>
         ) : <section class="builder-pool felt">
-          <PoolBar filter={filter} setFilter={setFilter} group={group} setGroup={setGroup} sort={sort} setSort={setSort}>
+          <PoolBar filter={filter} setFilter={setFilter}>
             <h2>{v.players[o].name}'s unused cards</h2>
           </PoolBar>
-          <p class="hint small">Click cards to choose them ({chosen.length} of {n}). {keys.length} shown.</p>
+          <p class="hint small">Click cards to choose them ({chosen.length} of {n}).</p>
           <CardColumns columns={columns} onHover={hover.set} stackBasics={false} cardClass={(k) => (chosen.includes(k) ? 'chosen' : '')} onCard={(k, e) => { if (e.detail < 2) toggle(k); }} />
         </section>}
         <aside class="builder-side paper"><Hovered hover={hover}>{(k) => <CardPreview k={k} />}</Hovered></aside>

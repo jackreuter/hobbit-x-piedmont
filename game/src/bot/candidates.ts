@@ -1,10 +1,21 @@
 // Legal moves for a bot: the random generator from legal.ts sampled many times, plus the simple
 // choices it might miss, each checked with apply() on the real state.
+import { activatedOf } from '../engine/abilities';
 import { apply, isAttackablePlaneswalker, mustAttackers, type Action } from '../engine/engine';
 import { randomCandidates } from '../engine/legal';
 import { withCharsCache } from '../engine/state';
 import type { GameState, PlayerId } from '../engine/types';
 import type { Rnd } from './types';
+
+/** Whether a bot may take this action: not an ability its card keeps from bots right now (botWhen), not "yes" to a botNo question. */
+export function botMayUse(s: GameState, a: Action): boolean {
+  if (a.type === 'activate') {
+    const o = s.objects[a.source], when = o && activatedOf(s, o)[a.ability]?.ab.botWhen;
+    return !when || when(s, o);
+  }
+  if (a.type === 'answer' && s.pending?.kind === 'question' && s.pending.question.kind === 'yesno' && s.pending.question.botNo) return a.value === false;
+  return true;
+}
 
 export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples = 24): Action[] {
   const d = s.pending;
@@ -15,6 +26,7 @@ export function legalCandidates(s: GameState, seat: PlayerId, rnd: Rnd, samples 
     const k = JSON.stringify(a);
     if (seen.has(k)) return;
     seen.add(k);
+    if (!botMayUse(s, a)) return;
     try { if (!apply(s, seat, a).error) out.push(a); } catch { /* an engine error counts as illegal */ }
   };
   const answer = (value: unknown) => add({ type: 'answer', value });

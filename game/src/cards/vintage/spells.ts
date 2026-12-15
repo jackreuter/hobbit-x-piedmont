@@ -63,9 +63,11 @@ function putBack(c: Ctx, n: number): void {
   for (const id of pick) moveObject(c.s, id, 'library', { position: 'top' });
 }
 /** Search for a card and put it somewhere. */
-function tutor(c: Ctx, pred: (o: GameObject) => boolean, prompt: string, where: 'hand' | 'top' | 'graveyard' | 'battlefield'): void {
+/** `reveal`: the card says to reveal it, so the log names it. */
+function tutor(c: Ctx, pred: (o: GameObject) => boolean, prompt: string, where: 'hand' | 'top' | 'graveyard' | 'battlefield', reveal = false): void {
   if (where === 'graveyard') { const id = searchLibrary(c, c.controller, prompt, pred); if (id !== undefined) moveObject(c.s, id, 'graveyard'); return; }
-  void fetchCard(c, prompt, pred, where);
+  const id = fetchCard(c, prompt, pred, where);
+  if (reveal && id !== null && c.s.objects[id]) log(c.s, `${c.s.players[c.controller].name} reveals ${getDef(c.s.objects[id].def).name}`);
 }
 /** Each player shuffles their hand and graveyard into their library, then draws seven (Timetwister). */
 function twister(s: GameState): void {
@@ -238,8 +240,8 @@ export const SPELLS: CardDef[] = [
   vintageCard('lea-104', { spell: { resolve: (c) => tutor(c, anyCard, 'Search for a card', 'hand') } }), // Demonic Tutor
   vintageCard('vis-72', { spell: { resolve: (c) => { tutor(c, anyCard, 'Search for a card to put on top', 'top'); loseLife(c.s, c.controller, 2); } } }), // Vampiric Tutor
   vintageCard('ptk-78', { spell: { resolve: (c) => { tutor(c, anyCard, 'Search for a card to put on top', 'top'); loseLife(c.s, c.controller, 2); } } }), // Imperial Seal
-  vintageCard('mir-14', { spell: { resolve: (c) => tutor(c, (o) => hasType(o, 'Artifact') || hasType(o, 'Enchantment'), 'Search for an artifact or enchantment card to put on top', 'top') } }), // Enlightened Tutor
-  vintageCard('mir-80', { spell: { resolve: (c) => tutor(c, (o) => hasType(o, 'Instant') || hasType(o, 'Sorcery'), 'Search for an instant or sorcery card to put on top', 'top') } }), // Mystical Tutor
+  vintageCard('mir-14', { spell: { resolve: (c) => tutor(c, (o) => hasType(o, 'Artifact') || hasType(o, 'Enchantment'), 'Search for an artifact or enchantment card to put on top', 'top', true) } }), // Enlightened Tutor
+  vintageCard('mir-80', { spell: { resolve: (c) => tutor(c, (o) => hasType(o, 'Instant') || hasType(o, 'Sorcery'), 'Search for an instant or sorcery card to put on top', 'top', true) } }), // Mystical Tutor
   vintageCard('ody-132', { spell: { resolve: (c) => tutor(c, anyCard, 'Search for a card to put into your graveyard', 'graveyard') } }), // Entomb
   vintageCard('ulg-45', { // Tinker
     additionalCost: { sacrifice: { count: 1, prompt: 'Sacrifice an artifact', filter: (s, o) => isType(s, o, 'Artifact') } },

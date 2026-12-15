@@ -699,7 +699,7 @@ function cleanupTask(s: GameState, ask: Ask): void {
   // here, just before that turn (nothing can happen in between); the turn is skipped as it would begin.
   const next = s.extraTurns?.[0] ?? opponent(p);
   const vault = s.battlefield.find((id) => { const o = s.objects[id]; return o.controller === next && o.tapped && getDef(o.def).skipTurnToUntap && !lostAbilities(s, o); });
-  if (vault !== undefined && !s.players[next].skipNextTurn && ask<boolean>(next, { kind: 'yesno', prompt: `Skip your next turn to untap ${nameOf(s, vault)}?`, preferNo: true })) {
+  if (vault !== undefined && !s.players[next].skipNextTurn && ask<boolean>(next, { kind: 'yesno', prompt: `Skip your next turn to untap ${nameOf(s, vault)}?`, preferNo: true, botNo: true })) {
     s.players[next].skipNextTurn = true;
     untap(s, vault);
   }

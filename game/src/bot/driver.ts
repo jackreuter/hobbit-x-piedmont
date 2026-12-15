@@ -3,7 +3,7 @@
 import { apply, type Action } from '../engine/engine';
 import type { GameState, PlayerId } from '../engine/types';
 import { redact } from '../engine/view';
-import { legalCandidates } from './candidates';
+import { botMayUse, legalCandidates } from './candidates';
 import { imagine } from './imagine';
 import type { BotContext, BotPolicy, Rnd } from './types';
 
@@ -43,8 +43,11 @@ export async function chooseAction(s: GameState, seat: PlayerId, policy: BotPoli
     candidates: () => (cached ??= legalCandidates(s, seat, rnd)),
   };
   let why: string;
+  const q = s.pending?.kind === 'question' ? s.pending.question : null;
+  if (q?.kind === 'yesno' && q.botNo) return { action: { type: 'answer', value: false } };
   try {
     const a = await policy.decide(ctx);
+    if (a && !botMayUse(s, a) && s.pending?.kind === 'priority') return { action: { type: 'pass' } };
     if (a && isLoop(s, seat, a)) return { action: { type: 'pass' } };
     if (a && isLegal(a)) return { action: a };
     why = a ? `illegal ${a.type}` : 'no choice';

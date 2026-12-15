@@ -97,3 +97,8 @@ button.card-img.chosen::after { content: '✓'; position: absolute; left: 4px; t
 .fds-table th { font: 600 13px var(--label); color: var(--ink-soft); text-align: left; border-bottom: 1px solid var(--rule); padding: 4px 6px; }
 .fds-table td { padding: 6px; border-bottom: 1px dotted var(--rule); }
 .fds-table tr.now td { background: color-mix(in srgb, var(--gold) 16%, transparent); }
+
+/* Card size (the − + in the tabs row): the four-deck pages' card columns, pool and deck. */
+.fds-card-size { color: #cfc2a0; padding: 0 6px 6px; }
+.fds-tab + .fds-card-size { margin-left: auto; }
+.builder.fds .card-column, .builder.fds .arranged-cols .card-column { flex: 0 1 var(--card-w, 140px); min-width: calc(var(--card-w, 140px) * .9); max-width: var(--card-w, 140px); }
