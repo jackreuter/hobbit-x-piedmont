@@ -18,7 +18,11 @@ export function withBasics(cards: readonly string[], size = 40): string[] {
   if (need <= 0) return [...cards];
   const pips: Record<Color, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   for (const k of cards) {
-    for (const m of (getDef(k).cost ?? '').matchAll(/\{([WUBRG])\}/g)) pips[m[1] as Color]++;
+    for (const m of (getDef(k).cost ?? '').matchAll(/\{([WUBRG])(?:\/([WUBRGP2]))?\}/g)) {
+      // A hybrid symbol ({R/W}) counts half for each of its colors.
+      const [a, b] = [m[1], m[2]] as [Color, string | undefined];
+      if (b && b in pips) { pips[a] += 0.5; pips[b as Color] += 0.5; } else pips[a]++;
+    }
   }
   const colors = (Object.keys(pips) as Color[]).filter((c) => pips[c] > 0);
   if (!colors.length) return [...cards, ...Array(need).fill(BASICS.R)];
@@ -27,7 +31,8 @@ export function withBasics(cards: readonly string[], size = 40): string[] {
   let sum = counts.reduce((n, x) => n + x.n, 0);
   counts.sort((a, b) => pips[b.c] - pips[a.c]);
   for (let i = 0; sum < need; i = (i + 1) % counts.length, sum++) counts[i].n++;
-  for (let i = counts.length - 1; sum > need; sum--) { while (counts[i].n <= 1) i--; counts[i].n--; }
+  // Fewer basics needed than colors: the colors with the fewest symbols go without.
+  for (let i = counts.length - 1; sum > need; sum--) { while (counts[i].n <= 0) i--; counts[i].n--; }
   return [...cards, ...counts.flatMap((x) => Array(x.n).fill(BASICS[x.c]))];
 }
 

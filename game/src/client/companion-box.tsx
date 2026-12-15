@@ -1,6 +1,7 @@
 // The companion slot every deck builder shares: a box labelled Companion that you drag a card into.
 // A drag anywhere (the arranged columns, a pool of cards) ends by handing the card to the box under the
 // pointer through a `companion-drop` event; the box checks it is a companion and tells its page.
+// A card dragged out of a pool can also be dropped on the deck: an element spread with `dropInto`.
 import { useEffect, useRef } from 'preact/hooks';
 import { getDef } from '../engine/registry';
 import { CardImg } from './card-views';
@@ -13,14 +14,20 @@ export function dropOnCompanion(x: number, y: number, k: string): boolean {
   return true;
 }
 
+/** Props for an element that takes cards dragged out of a pool (see dragToCompanion): `fn` gets the card and where it was dropped. */
+export const dropInto = (fn: (k: string, x: number, y: number) => void) => ({
+  'data-drop-in': '',
+  oncarddrop: (e: Event) => { const d = (e as CustomEvent<{ k: string; x: number; y: number }>).detail; fn(d.k, d.x, d.y); },
+});
+
 /** Is a companion box under (x, y)? */
 export const overCompanion = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest('[data-companion-drop]');
 
 /**
  * Pointer-down on a card in a plain pool: a drag (past a few pixels) carries a copy of the card that can be
- * dropped on the companion box; a click stays a click.
+ * dropped on the companion box or, with `into`, on the deck (`dropInto`); a click stays a click.
  */
-export function dragToCompanion(k: string) {
+export function dragToCompanion(k: string, into = true) {
   return (ev: PointerEvent) => {
     if (ev.button !== 0) return;
     const start = { x: ev.clientX, y: ev.clientY };
@@ -52,7 +59,9 @@ export function dragToCompanion(k: string) {
       const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
       addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);
-      if (u.type === 'pointerup') dropOnCompanion(u.clientX, u.clientY, k);
+      if (u.type !== 'pointerup' || dropOnCompanion(u.clientX, u.clientY, k) || !into) return;
+      document.elementFromPoint(u.clientX, u.clientY)?.closest('[data-drop-in]')
+        ?.dispatchEvent(new CustomEvent('carddrop', { detail: { k, x: u.clientX, y: u.clientY } }));
     };
     addEventListener('pointermove', mv);
     addEventListener('pointerup', up);

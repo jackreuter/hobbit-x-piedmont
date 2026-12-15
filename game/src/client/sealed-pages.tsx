@@ -16,7 +16,7 @@ import { deckSizeFor, deckSizeWarning, isBasic } from '../preparation';
 import { arrange, MAX_COLUMNS, MIN_COLUMNS, withColumnCount } from '../pile-layout';
 import { ArrangedColumns, ColumnCount } from './arrange';
 import { Hovered, useHover } from './hover';
-import { CompanionBox, dragToCompanion } from './companion-box';
+import { CompanionBox, dragToCompanion, dropInto } from './companion-box';
 import { companionProblem } from '../preparation';
 import {
   CardColumns, CardPreview, columnsOf, COLOR_NAME, COLORS, ColorPips, deckBreakdown, ManaCurve, mvOf, SiteNav, sortKeys, Sym, type GroupBy, type SortBy,
@@ -309,8 +309,8 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
   const poolKeys = useMemo(() => (show === 'unused' ? unused : pile).filter((k) => matches(k, filter)), [show, unused, pile, filter]);
   const columns = useMemo(() => columnsOf(poolKeys, group, sort), [poolKeys, group, sort]);
 
-  /** Move a card to a deck (or back to the unused cards, with null). */
-  const moveTo = (k: string, to: number | null, from?: number) => update((ds) => {
+  /** Move a card to a deck (or back to the unused cards, with null); `layout`: that deck's columns with it placed. */
+  const moveTo = (k: string, to: number | null, from?: number, layout?: string[][]) => update((ds) => {
     const at = from ?? (isBasic(k) ? active : where.get(k));
     const next = ds.map((d) => ({ ...d, main: [...d.main] }));
     if (at !== undefined) {
@@ -320,6 +320,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
       else if (to === null) return ds;
     } else if (to === null) return ds;
     if (to !== null) next[to].main.push(k);
+    if (to !== null && layout) next[to].layout = layout;
     return next;
   });
   /** Make k the active deck's companion, taking it from wherever it is (the old one goes back to unused). */
@@ -433,7 +434,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
               onCard={(k) => { const w = where.get(k); if (w === active) moveTo(k, null); else moveTo(k, active); }} />}
         </section>
 
-        <section class="builder-main felt" onPointerLeave={() => { pointer.current = null; }}>
+        <section class="builder-main felt" onPointerLeave={() => { pointer.current = null; }} {...(locked || overview ? {} : dropInto((k) => moveTo(k, active)))}>
           {overview ? (
             <div class="fds-overview">
               {decks.map((d, i) => <DeckList key={i} d={d} i={i} side={side} onHover={hov} onPick={() => { setActive(i); setOverview(false); }} onCard={(k) => moveTo(k, null, i)} />)}
@@ -450,6 +451,7 @@ function FourDeckBuilder({ conn, t, v }: { conn: SealedConnection; t: SealedTabl
                 {deck.main.length === 0
                   ? <p class="empty-note">Empty. Click cards above to add them, or try “Suggest four decks”.</p>
                   : <ArrangedColumns layout={arranged} onHover={hov} onCard={(k) => moveTo(k, null)} onDropOut={(keys) => keys.forEach((k) => moveTo(k, null))}
+                    onDropIn={locked ? undefined : (k, l) => { if (where.get(k) !== active || isBasic(k)) moveTo(k, active, undefined, l.cols); }}
                     onChange={(l) => update((ds) => ds.map((d, i) => (i === active ? { ...d, main: l.cols.flat(), layout: l.cols } : d)))} />}
                 <CompanionBox k={deck.companion ?? null} locked={locked} onHover={hov} onSet={setCompanion} onClear={clearCompanion}
                   problem={deck.companion ? companionProblem(deck.companion, deck.main) : null} />
@@ -540,9 +542,13 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [group, setGroup] = useState<GroupBy>('color');
   const [sort, setSort] = useState<SortBy>('rating');
+  /** The opponent's cards to steal from, or one of your decks to look at. */
+  const [tab, setTab] = useState<'steal' | number>('steal');
   const hover = useHover();
   const o = opp(v);
   const pool = v.stealFrom ?? [];
+  const side = useMemo(() => minus(v.pile, v.decks.flatMap(deckCards)), [v.pile, v.decks]);
+  const shown = tab === 'steal' ? null : v.decks[tab];
   const n = v.stealCount;
   const done = v.stealChosen[v.you];
   const keys = useMemo(() => pool.filter((k) => matches(k, filter)), [pool, filter]);
@@ -570,14 +576,30 @@ function StealPicker({ conn, t, v }: { conn: SealedConnection; t: SealedTableMsg
           {!done && <button class="primary" disabled={chosen.length !== n} onClick={() => conn.send({ t: 'steal', cards: chosen })}>Take {chosen.length === n ? 'these' : n} card{n === 1 ? '' : 's'}</button>}
         </div>
       </div>
+      <nav class="fds-tabs">
+        <button class={`fds-tab ${tab === 'steal' ? 'on' : ''}`} onClick={() => setTab('steal')}>{v.players[o].name}'s unused cards</button>
+        {v.decks.map((d, i) => (
+          <button key={i} class={`fds-tab ${tab === i ? 'on' : ''}`} onClick={() => setTab(i)}>
+            <span class="fds-tab-key">{i + 1}</span>
+            <span class="fds-tab-name">{d.name}</span>
+            <ColorPips colors={deckColorsOf(d.main)} />
+            <b class={`fds-size ${sizeClass(d.main.length, side)}`}>{d.main.length}</b>
+          </button>
+        ))}
+      </nav>
       <div class="builder-body fds-body steal">
-        <section class="builder-pool felt">
+        {shown ? (
+          <section class="builder-pool felt">
+            <div class="pool-bar"><h2>{shown.name}</h2></div>
+            <CardColumns columns={columnsOf(shown.companion ? [shown.companion, ...shown.main] : shown.main, 'mv')} onHover={hover.set} />
+          </section>
+        ) : <section class="builder-pool felt">
           <PoolBar filter={filter} setFilter={setFilter} group={group} setGroup={setGroup} sort={sort} setSort={setSort}>
             <h2>{v.players[o].name}'s unused cards</h2>
           </PoolBar>
           <p class="hint small">Click cards to choose them ({chosen.length} of {n}). {keys.length} shown.</p>
           <CardColumns columns={columns} onHover={hover.set} stackBasics={false} cardClass={(k) => (chosen.includes(k) ? 'chosen' : '')} onCard={(k, e) => { if (e.detail < 2) toggle(k); }} />
-        </section>
+        </section>}
         <aside class="builder-side paper"><Hovered hover={hover}>{(k) => <CardPreview k={k} />}</Hovered></aside>
       </div>
     </div>
