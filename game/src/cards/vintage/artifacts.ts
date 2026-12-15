@@ -81,7 +81,10 @@ export const ARTIFACTS: CardDef[] = [
     }],
   }),
   vintageCard('mir-307', { // Lion's Eye Diamond
-    activated: [{ text: 'Discard your hand, Sacrifice this artifact: Add three mana of any one color.', cost: { sacrificeSelf: true }, mana: { produce: 'any', amount: 3, after: (s, _self, p) => { for (const id of [...s.players[p].hand]) discard(s, id); } } }],
+    // A combo piece: bots use it only with nothing left to discard, or with Underworld Breach to escape what they discard.
+    activated: [{ text: 'Discard your hand, Sacrifice this artifact: Add three mana of any one color.', cost: { sacrificeSelf: true },
+      botWhen: (s, self) => !s.players[self.controller].hand.length || s.battlefield.some((id) => s.objects[id].def === 'thb-161' && s.objects[id].controller === self.controller),
+      mana: { produce: 'any', amount: 3, after: (s, _self, p) => { for (const id of [...s.players[p].hand]) discard(s, id); } } }],
   }),
   talisman('mh1-231', ['U', 'R']), talisman('mrd-253', ['U', 'B']), talisman('mrd-256', ['W', 'U']),
   vintageCard('c18-54', { // Coveted Jewel ("{T}: Add three mana of any one color." is parsed from its text)

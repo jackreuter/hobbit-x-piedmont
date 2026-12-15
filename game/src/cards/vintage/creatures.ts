@@ -270,8 +270,8 @@ export const CREATURES: CardDef[] = [
   vintageCard('mh3-199', { // Psychic Frog
     triggers: [{ text: 'Whenever this creature deals combat damage to a player or planeswalker, draw a card.', on: (_s, e, self) => e.kind === 'damage' && e.combat === true && e.source.id === self.id && (e.target.kind === 'player' || (_s.objects[e.target.id] && isType(_s, _s.objects[e.target.id], 'Planeswalker'))), resolve: (c) => draw(c.s, c.controller) }],
     activated: [
-      { text: 'Discard a card: Put a +1/+1 counter on this creature.', cost: { discard: 1 }, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, '+1/+1', 1); } },
-      { text: 'Exile three cards from your graveyard: This creature gains flying until end of turn.', cost: { exile: { count: 3, prompt: 'Exile three cards from your graveyard', zone: 'graveyard', filter: () => true } }, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['flying']); } },
+      { text: 'Discard a card: Put a +1/+1 counter on this creature.', cost: { discard: 1 }, botWhen: frogFights, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) addCounters(c.s, c.sourceId, '+1/+1', 1); } },
+      { text: 'Exile three cards from your graveyard: This creature gains flying until end of turn.', cost: { exile: { count: 3, prompt: 'Exile three cards from your graveyard', zone: 'graveyard', filter: () => true } }, botWhen: frogFlies, resolve: (c) => { if (exists(c.s, c.sourceId, 'battlefield')) grant(c.s, [c.sourceId], ['flying']); } },
     ],
   }),
   vintageCard('aer-181', { // Walking Ballista
@@ -315,3 +315,18 @@ function archon(when: 'enters' | 'attacks') {
 }
 
 register(...CREATURE_TOKENS, ...CREATURES);
+
+/** Psychic Frog, for bots: grow it only in a fight (blocks declared and it's in one) or in answer to something on the stack. */
+function frogFights(s: GameState, self: GameObject): boolean {
+  if (s.stack.length) return true;
+  const c = s.combat;
+  return !!c && s.step === 'declareBlockers' && (c.attackers.includes(self.id) || c.blocks.some((b) => b.blocker === self.id));
+}
+
+/** ...and fly only to get past blockers (attacking, before blocks) or to block a flier (untapped, flying attackers coming). */
+function frogFlies(s: GameState, self: GameObject): boolean {
+  const c = s.combat;
+  if (!c || s.step !== 'declareAttackers' || chars(s, self).keywords.has('flying')) return false;
+  if (c.attackers.includes(self.id)) return true;
+  return s.active !== self.controller && !self.tapped && c.attackers.some((a) => s.objects[a] && chars(s, s.objects[a]).keywords.has('flying'));
+}
