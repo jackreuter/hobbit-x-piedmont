@@ -124,14 +124,22 @@ export function costText(c: ManaCost): string {
 }
 
 /**
- * Mana from `pool` that pays all of `cost`, or null if it can't. Colored symbols take their color;
- * hybrid symbols the color you have more of; generic takes colorless first, then whatever color you
- * have the most of (one at a time), so the most varied mana is left floating. Phyrexian symbols are
- * paid with mana when the pool has it.
+ * Mana from `pool` that pays all of `cost` with no choice to make, or null (the player picks it, or it can't be
+ * paid). Colored symbols take their color; generic takes colorless first. Otherwise a choice of colors (a hybrid
+ * symbol either color could pay, generic with more than one color left) is the player's, unless the cost takes
+ * the whole pool. Phyrexian symbols are paid with mana when the pool has it.
  */
 export function poolPaysExactly(cost: ManaCost, pool: Record<ManaType, number>): Record<ManaType, number> | null {
+  const all = poolPays(cost, pool);
+  if (!all) return null;
+  const spent = MANA_TYPES.reduce((n, k) => n + all.pay[k], 0), floating = MANA_TYPES.reduce((n, k) => n + pool[k], 0);
+  return all.choice && spent < floating ? null : all.pay;
+}
+
+function poolPays(cost: ManaCost, pool: Record<ManaType, number>): { pay: Record<ManaType, number>; choice: boolean } | null {
   const pay = EMPTY();
   const left = { ...pool };
+  let choice = false;
   for (const k of MANA_TYPES) {
     const need = cost.colored[k];
     if (!need) continue;
@@ -139,17 +147,20 @@ export function poolPaysExactly(cost: ManaCost, pool: Record<ManaType, number>):
     left[k] -= need; pay[k] += need;
   }
   for (const symbol of cost.hybrid ?? []) {
-    const k = [...symbol].sort((a, b) => left[b] - left[a])[0];
-    if (!k || left[k] <= 0) return null;
+    const can = [...symbol].filter((x) => x in left && left[x as ManaType] > 0) as ManaType[];
+    const k = can.sort((a, b) => left[b] - left[a])[0];
+    if (!k) return null;
+    if (can.length > 1) choice = true;
     left[k]--; pay[k]++;
   }
   let g = cost.generic;
   const c = Math.min(g, left.C);
   left.C -= c; pay.C += c; g -= c;
+  if (g > 0 && MANA_TYPES.filter((x) => x !== 'C' && left[x] > 0).length > 1) choice = true;
   while (g > 0) {
     const k = MANA_TYPES.filter((x) => x !== 'C' && left[x] > 0).sort((a, b) => left[b] - left[a])[0];
     if (!k) return null;
     left[k]--; pay[k]++; g--;
   }
-  return pay;
+  return { pay, choice };
 }

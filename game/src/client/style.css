@@ -774,3 +774,9 @@ button.mana { min-width: 34px; }
 
 /* The basic land type chosen for a land (Multiversal Passage). */
 .land-type { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 999px; background: var(--page); color: var(--ink); font: 700 11px/16px var(--label); box-shadow: 0 1px 4px rgba(0,0,0,.6); white-space: nowrap; }
+
+/* A graveyard / exile opened in a window. While choosing a card from it, it sits left of the prompt and lets the table
+   take clicks around it (no dimming). */
+.pile-window.choosing { justify-content: flex-start; padding-left: 3vw; background: none; pointer-events: none; }
+.pile-window.choosing .lib-window { pointer-events: auto; }
+.pile-window .lib-window > .row:first-child { align-items: baseline; gap: 8px; }

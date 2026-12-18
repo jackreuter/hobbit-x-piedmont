@@ -1,7 +1,7 @@
 // Vintage cube cards, batch 6: graveyard permissions, squad/replicate/multikicker, stun counters, planeswalkers.
 import type { CardDef, Ctx, TriggerDef } from '../../engine/def';
 import { addCounters, addMana, dealDamage, destroy, discard, draw, firstObj, gainLife, loseLife, makeTokens, sacrifice, searchLibrary, stackItemFor, surveil, T, tap, untap } from '../../engine/effects';
-import { copySpell } from '../../engine/engine';
+import { castWithoutPaying, copySpell } from '../../engine/engine';
 import { manaValue } from '../../engine/mana';
 import { getDef, register, registerSpecial } from '../../engine/registry';
 import { randInt, shuffle } from '../../engine/rng';
@@ -270,6 +270,13 @@ export const BATCH6: CardDef[] = [
       resolve: (c) => {
         const id = Number(c.s.objects[c.sourceId]?.memory?.hidden);
         if (!exists(c.s, id, 'exile')) return;
+        // A spell is cast right now, as the ability resolves, whatever its type (a sorcery too, on any turn).
+        if (!hasType(obj(c.s, id), 'Land')) {
+          const name = getDef(obj(c.s, id).def).name;
+          if (c.ask<boolean>(c.controller, { kind: 'yesno', prompt: `Cast ${name} without paying its mana cost?` })) castWithoutPaying(c, id);
+          return;
+        }
+        // A land is played later this turn, the normal way (a land drop, in a main phase).
         c.s.mayPlay.push({ id, player: c.controller, untilTurn: c.s.turn, free: true });
         // It's about to be played: turned face up (under the land, lit up as playable) so both players see it.
         const m = { ...(c.s.objects[id].memory ?? {}) };

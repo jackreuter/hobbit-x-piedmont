@@ -1,7 +1,7 @@
 // UI-side logic: what a click on a card can do, building multi-step actions, auto-passing.
 import type { SacrificeSpec, TargetSpec } from '../engine/def';
 import { abilityByRef, activatedOf, manaColorsOf } from '../engine/abilities';
-import { apply, escaping, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
+import { apply, costOptions, escaping, freeManaSources, graveyardCost, graveyardPermit, libraryTopPermit, RETRACE_DISCARD, retraceOf, retracing, targetCandidates, type Action } from '../engine/engine';
 import { manaValue, parseCost, xCount } from '../engine/mana';
 import type { Override } from '../engine/manual';
 import { getDef, getSpecial } from '../engine/registry';
@@ -234,9 +234,7 @@ export function buildNeed(b: Build): 'color' | 'sacrifice' | 'escape' | 'targets
 export function buildCandidates(s: GameState, p: PlayerId, b: Build): Target[] {
   const need = buildNeed(b);
   if (need === 'sacrifice') {
-    const pool = b.sac!.zone ? s.players[p][b.sac!.zone] : s.battlefield;
-    return pool.filter((id) => (!b.sac!.another || id !== b.sourceId) && s.objects[id].controller === p && b.sac!.filter(s, s.objects[id], b.sourceId))
-      .map((id) => ({ kind: 'object', id }));
+    return costOptions(s, p, b.sac!, b.sourceId).map((id) => ({ kind: 'object', id }));
   }
   if (need === 'escape') return s.players[p].graveyard.filter((id) => id !== b.sourceId && !b.sacrifice.includes(id)).map((id) => ({ kind: 'object', id }));
   if (need === 'targets') {
@@ -528,7 +526,7 @@ export function menuItemOk(state: GameState, p: PlayerId, m: MenuItem, strict = 
   try {
     const targets = b.specs.map((sp) => targetCandidates(s, sp, p, b.sourceId, [], b.action.type === 'cast').slice(0, sp.min ?? 1));
     if (targets.some((t, i) => t.length < (b.specs[i].min ?? 1))) return false;
-    const chosen = b.sac ? s.battlefield.filter((x) => s.objects[x].controller === p && (!b.sac!.another || x !== b.sourceId) && b.sac!.filter(s, s.objects[x], b.sourceId)).slice(0, b.sac.count) : [];
+    const chosen = b.sac ? costOptions(s, p, b.sac, b.sourceId).slice(0, b.sac.count) : [];
     const a = finishBuild({ ...b, targets, sacrifice: chosen, step: b.specs.length });
     const withColor = a.type === 'activate' && b.colors?.length && !a.color ? { ...a, color: b.colors[0], ...(b.pair ? { color2: b.colors[0] } : {}), ...(b.combo ? { colors: Array(b.combo - 1).fill(b.colors[0]) } : {}) } : a;
     const err = apply(s, p, withColor).error;

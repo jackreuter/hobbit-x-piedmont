@@ -1008,6 +1008,16 @@ function playLand(s: GameState, p: PlayerId, id: ObjId): string | undefined {
   return;
 }
 
+/** The cards that could pay a sacrifice-style cost: permanents to sacrifice, or cards in hand (a discard) or the graveyard. */
+export function costOptions(s: GameState, p: PlayerId, spec: SacrificeSpec, sourceId: ObjId): ObjId[] {
+  const zone = spec.zone ?? 'battlefield';
+  const pool = zone === 'battlefield' ? s.battlefield : s.players[p][zone];
+  return pool.filter((x) => {
+    const o = s.objects[x];
+    return o && (zone === 'battlefield' ? o.controller === p : o.owner === p) && !((spec.another || zone !== 'battlefield') && x === sourceId) && spec.filter(s, o, sourceId);
+  });
+}
+
 function validateSacrifice(s: GameState, p: PlayerId, spec: SacrificeSpec | undefined, ids: ObjId[], sourceId: ObjId): string | undefined {
   if (!spec) return ids.length ? 'there is no sacrifice cost' : undefined;
   if (ids.length !== spec.count || new Set(ids).size !== ids.length) return spec.prompt;
@@ -1543,7 +1553,7 @@ export function castDuringResolution(c: Ctx, id: ObjId, exileAfter = false): boo
     action.targets = targets;
     if (d.additionalCost?.sacrifice) {
       const spec = d.additionalCost.sacrifice;
-      const options = s.battlefield.filter(x => obj(s, x).controller === p && (!spec.another || x !== id) && spec.filter(s, obj(s, x), id));
+      const options = costOptions(s, p, spec, id);
       if (options.length < spec.count) return false;
       action.sacrifice = c.ask<ObjId[]>(p, { kind: 'objects', prompt: spec.prompt, options, min: spec.count, max: spec.count });
     }
@@ -1575,10 +1585,14 @@ function castFree(c: Ctx, id: ObjId, opts: { exileAfter?: boolean } = {}): boole
   const additional = d.castingCost?.({ ...c, source: o, sourceId: id, targets, mode }) ?? {};
   if (d.additionalCost?.sacrifice) {
     const spec = d.additionalCost.sacrifice;
-    const options = s.battlefield.filter(x => obj(s, x).controller === p && (!spec.another || x !== id) && spec.filter(s, obj(s, x), id));
+    const options = costOptions(s, p, spec, id);
     if (options.length < spec.count) return false;
     const chosen = c.ask<ObjId[]>(p, { kind: 'objects', prompt: spec.prompt, options, min: spec.count, max: spec.count });
-    for (const x of chosen) sacrificeQuiet(s, x);
+    for (const x of chosen) {
+      if (s.objects[x]?.zone === 'hand') discard(s, x);
+      else if (s.objects[x]?.zone === 'graveyard') moveObject(s, x, 'exile');
+      else sacrificeQuiet(s, x);
+    }
   }
   const canSplice = d.types.some((t) => t === 'Instant' || t === 'Sorcery');
   const spliceCost = (parts: NonNullable<CastAction['splices']>) => {

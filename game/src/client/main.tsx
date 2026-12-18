@@ -1047,8 +1047,8 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     const err = ctl.act(viewer, { ...finishBuild(b), pay } as Action);
     if (err) showError(err); else setPaused(false);
   };
-  // Mana already floating that covers the rest of the cost is spent without clicking the symbols
-  // (colorless first for generic; see poolPaysExactly).
+  // Mana already floating that covers the rest of the cost is spent without clicking the symbols, when
+  // there's no choice of colors to make (see poolPaysExactly); otherwise the player clicks them.
   const freeKey = MANA_TYPES.map((k) => freeSpendable[k]).join(',');
   const leftKey = payLeft ? costText(payLeft) : '';
   useEffect(() => {
@@ -1190,11 +1190,12 @@ function Game({ ctl, s, onQuit }: { ctl: Controller; s: GameState; onQuit: () =>
     }
     const q = !build ? quickMana(s, viewer, id) : null;
     if (q?.build && canAct(viewer)) { advanceBuild(q.build); return; } // click a land to tap it for mana
-    // A card in your hand with just one way to play it: the click plays it (choose targets, then tap mana;
-    // it's cast once the mana is there). With several ways (alternative costs, two faces), the menu opens.
+    // A card in your hand with just one thing to do with it: the click does it (choose targets, then tap mana;
+    // it's cast once the mana is there). With several (alternative costs, two faces, cycling, a Spirit Guide's
+    // mana), the menu opens.
     if (clicked?.zone === 'hand' && clicked.owner === viewer && canAct(viewer) && !paying) {
-      const casts = menuFor(s, viewer, id).filter((m) => m.group === 'cast' && menuItemOk(s, viewer, m));
-      if (casts.length === 1 && !casts[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(casts[0]); return; }
+      const can = menuFor(s, viewer, id).filter((m) => m.group !== 'manual' && menuItemOk(s, viewer, m));
+      if (can.length === 1 && can[0].group === 'cast' && !can[0].amounts) { setUi({ ...ui, menu: null }); chooseMenu(can[0]); return; }
     }
     // A card that escapes from your graveyard: straight to choosing the cards to exile for it.
     if (clicked?.zone === 'graveyard' && clicked.owner === viewer && canAct(viewer) && !paying) {
@@ -1886,30 +1887,85 @@ function FanPile({ s, p, zone, cardProps, viewer }: { s: GameState; p: PlayerId;
   const ids = s.players[p][zone].filter((id) => !tucked.has(id));
   const faceDown = (id: ObjId) => !!s.objects[id].memory?.hiddenExile && p !== viewer;
   // On a phone the pile shows only its top card: tapping it opens the whole pile, stacked, instead.
+  // On a computer, clicking the pile opens it all in a window.
   const portrait = usePortrait();
   const [open, setOpen] = useState(false);
   const viewing = open && portrait && ids.length > 0;
   // Normally just the latest few; when you're choosing a card here (a target, a card to exile...),
-  // fan out the whole pile so every candidate can be clicked.
+  // fan out the whole pile so every candidate can be clicked: in the window when it's too big to fan.
   // A hovered spell or ability that targets a card here fans the pile out too, so the target shows.
-  const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id) || cardProps.aimed?.has(id));
-  const shown = choosing ? ids : ids.slice(-FAN_MAX);
+  const choosing = ids.some((id) => cardProps.highlight.has(id) || cardProps.selected.has(id));
+  const aimed = ids.some((id) => cardProps.aimed?.has(id));
+  const [closed, setClosed] = useState(false); // the window, opened for choosing, closed by hand
+  useEffect(() => { if (!choosing) setClosed(false); }, [choosing]);
+  const big = ids.length > FAN_MAX;
+  const windowed = !portrait && ids.length > 0 && (open || (choosing && big && !closed));
+  const shown = (choosing || aimed) && !windowed ? ids : ids.slice(-FAN_MAX);
   const older = ids.length - shown.length;
   return (
     <div class={`pile fan-pile ${zone} ${choosing ? 'choosing' : ''}`} data-pile={`${p}-${zone}`}
-      onClick={portrait && ids.length ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}>
+      onClick={ids.length ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}>
       <div class="fan" style={older ? stackStyle(older, ['#3a3836', '#1c1b1a']) : undefined}>
         {shown.length ? shown.map((id) => (
           <div key={id} class="fan-item" title={s.objects[id].memory?.hiddenExile ? (faceDown(id) ? 'Exiled face down' : 'Exiled face down: only you see it') : undefined}
             onMouseEnter={() => { if (faceDown(id)) return; cardProps.onHover?.(s.objects[id].def); cardProps.onHoverObj?.(id); }} onMouseLeave={() => cardProps.onHoverObj?.(null)}
-            onClick={(e) => { e.stopPropagation(); if (portrait) setOpen(true); else if (faceDown(id)) return; else cardProps.onClick(id, e as MouseEvent); }}>
+            onClick={(e) => {
+              e.stopPropagation();
+              // A card you can do something with (or pick) takes the click; any other opens the whole pile.
+              const act = choosing || cardProps.playable?.has(id) || usableFromGraveyard(s, p, id) || s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn);
+              if (portrait || !act) setOpen(true); else if (!faceDown(id)) cardProps.onClick(id, e as MouseEvent);
+            }}>
             <MiniPileCard s={s} id={id} faceUp={!faceDown(id)} cls={`${s.mayPlay.some((m) => m.id === id && m.untilTurn >= s.turn) ? 'may-play' : ''} ${zone === 'graveyard' && usableFromGraveyard(s, p, id) ? 'gy-usable' : ''} ${cardProps.playable?.has(id) ? 'playable' : ''} ${cardProps.highlight.has(id) ? 'hl' : ''} ${cardProps.selected.has(id) ? 'sel' : ''} ${cardProps.aimed?.has(id) ? 'aimed' : ''}`} />
           </div>
         )) : <div class="pile-empty" />}
       </div>
       <div class="pile-label">{zone === 'graveyard' ? 'Graveyard' : 'Exile'} {ids.length}</div>
       {viewing && <PileViewer s={s} p={p} viewer={viewer} zone={zone} cardProps={cardProps} onClose={() => setOpen(false)} />}
+      {windowed && <PileWindow s={s} p={p} viewer={viewer} zone={zone} ids={ids} cardProps={cardProps} choosing={choosing}
+        onClose={() => { setOpen(false); setClosed(true); }} />}
     </div>
+  );
+}
+
+/** A computer: a whole graveyard / exile in a window over the table, fanned in columns like a library search.
+ *  Hover a card to see it; click one to act on it (or pick it, while choosing). While choosing, the window sits
+ *  to the left so the prompt stays in view. */
+function PileWindow({ s, p, zone, ids, cardProps, viewer, choosing, onClose }: {
+  s: GameState; p: PlayerId; zone: 'graveyard' | 'exile'; ids: ObjId[]; cardProps: CardProps; viewer?: PlayerId; choosing: boolean; onClose: () => void;
+}) {
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', f);
+    return () => removeEventListener('keydown', f);
+  }, [onClose]);
+  const w = Math.min(innerWidth * (choosing ? 0.6 : 0.9), 1300) - 40;
+  const { lw, per } = libraryLayout(ids.length, w, innerHeight * 0.88 - 90);
+  const cols = Array.from({ length: Math.ceil(ids.length / per) }, (_, i) => ids.slice(i * per, (i + 1) * per));
+  const hidden = (id: ObjId) => !!s.objects[id].memory?.hiddenExile && p !== viewer;
+  return createPortal(
+    <div class={`lib-overlay pile-window ${choosing ? 'choosing' : ''}`} onClick={(e) => { e.stopPropagation(); if (!choosing) onClose(); }}>
+      <div class="prompt lib-window" onClick={(e) => e.stopPropagation()}>
+        <div class="row"><b class="ptitle">{s.players[p].name}'s {zone === 'graveyard' ? 'graveyard' : 'exile'}</b> <span class="muted">{ids.length}</span>
+          <span class="spacer" /><button class="tiny" onClick={onClose}>Close</button></div>
+        <div class="lib-search" style={{ '--lw': `${lw}px` } as Record<string, string>}>
+          {cols.map((col, c) => (
+            <div class="lib-col" key={c}>
+              {col.map((id) => {
+                const can = !choosing || cardProps.highlight.has(id) || cardProps.selected.has(id);
+                return (
+                  <div key={id} class={`lib-item ${can ? 'can' : 'dim'} ${cardProps.selected.has(id) ? 'picked' : ''}`}
+                    onMouseEnter={() => { if (!hidden(id)) cardProps.onHover?.(s.objects[id].def); }}
+                    onClick={(e) => { e.stopPropagation(); if (hidden(id) || !can) return; if (!choosing) onClose(); cardProps.onClick(id, e as MouseEvent); }}>
+                    <MiniPileCard s={s} id={id} faceUp={!hidden(id)} />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -2755,9 +2811,9 @@ function Staging({ s, viewer, id, from, choosing, showManual, onRect, onChoose, 
   const casts = items.filter((i) => i.group === 'cast');
   // Hide abilities that would do nothing useful here: anything needing {T} on a tapped card, and the
   // single free mana ability of a land or Treasure (clicking it on the table uses it: see quickMana). One that
-  // costs mana (Chromatic Star's {1}) is only reachable from here, so it stays.
+  // costs mana (Chromatic Star's {1}) is only reachable from here, so it stays; so does one used from the hand (Spirit Guides).
   const defAbilities = activatedOf(s, o).map((x) => x.ab);
-  const onlyMana = defAbilities.length === 1 && !!defAbilities[0].mana && !defAbilities[0].cost.mana;
+  const onlyMana = o.zone === 'battlefield' && defAbilities.length === 1 && !!defAbilities[0].mana && !defAbilities[0].cost.mana;
   const abilities = items.filter((i) => {
     if (i.group !== 'ability' || i.build?.action.type !== 'activate') return false;
     const ab = defAbilities[i.build.action.ability];
